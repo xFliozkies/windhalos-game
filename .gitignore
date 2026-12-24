@@ -1,0 +1,6 @@
+/artifacts/
+/.local/
+/builds/
+.godot/
+__pycache__/
+*.pyc

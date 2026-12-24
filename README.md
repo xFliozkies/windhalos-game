@@ -1,6 +1,5 @@
 # Windhalos
-The new game, at the asset and look stage. Start with [AGENTS.md](AGENTS.md).
+The new game, at the asset and look stage. Agents start with [AGENTS.md](AGENTS.md), then `artifacts/asset-lab/README.md`.
 
-- Walk the path scene: `artifacts/asset-lab/path-01/scene/launch`
-- Walk the rough Vitality forest: `artifacts/asset-lab/tree-01/scene/launch`
-- The old game: `~/orca/archive/windhalos-old-game` (run it there with `./dev run`)
+- Play the forest: `artifacts/asset-lab/play forest`
+- Walk the highland path: `artifacts/asset-lab/play path`

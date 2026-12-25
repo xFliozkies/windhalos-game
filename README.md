@@ -1,7 +1,15 @@
 # Windhalos
 A game about exploring endless highlands shaped by the shards of a broken God. So far there is one place to walk in: open highland with a far view.
 
-## Set up and play
+## Just play, on Windows
+Nothing has to be installed.
+1. Download **Windhalos-Windows.zip** from the [newest release](https://github.com/xFliozkies/windhalos-game/releases/latest) (about 500 MB). The repository is private: log in with an invited GitHub account, or let somebody send you the zip.
+2. Right-click the zip, **Extract All**.
+3. Double-click **Windhalos.exe**. If Windows says it protected your PC: **More info**, then **Run anyway**, because the game is not signed.
+
+For a new version, download the zip again. `uv run play.py package` makes it.
+
+## Set up from the source, on Linux or Windows
 You need a 64-bit computer with an Intel or AMD processor, a graphics chip with Vulkan, about 3 GB of free disk space, and the internet for the first start.
 
 The first start downloads the engine (Godot 4.8) and builds the land. This takes a few minutes. After that the game starts in a few seconds.

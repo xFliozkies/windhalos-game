@@ -100,15 +100,20 @@ Split cracked(vec2 p, vec3 v, vec2 dx, vec2 dy) {
     return o;
 }
 
-vec2 veins(vec2 p) {  // where the lightning went into the ground: x glows, y stays black for a while
-    vec2 q = p - struck_at.xy;
-    float r = length(q);
-    if (struck_at.w <= 0.0 || r > 15.0)
-        return vec2(0.0);
-    float a = texture(noise, q / 23.0 + struck_at.xy * 0.01).r, b = texture(noise, q / 8.0 + struck_at.yx * 0.01).g;
-    float v = max(1.0 - abs(a - 0.5) * (9.0 + r * 2.2), (1.0 - abs(b - 0.5) * (12.0 + r * 3.0)) * 0.8), here = 1.0 - smoothstep(3.0, 14.0, r);
-    v = max(smoothstep(0.35, 0.9, v) * here, 1.0 - smoothstep(0.3, 1.5, r));
-    return vec2(v * struck_at.w * exp(-struck_at.z / 1.1), max(v, 0.45 * (1.0 - smoothstep(0.0, 6.0, r))) * (1.0 - smoothstep(5.0, 8.0, struck_at.z)));
+vec3 veins(vec2 p) {  // where lightning went into the ground: x glows, y stays black for a while, z: how fresh it is
+    vec3 all = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec4 hit = struck_at[i];
+        vec2 q = p - hit.xy;
+        float r = length(q);
+        if (hit.w <= 0.0 || r > 15.0)
+            continue;
+        float a = textureLod(noise, q / 23.0 + hit.xy * 0.01, 0.0).r, b = textureLod(noise, q / 8.0 + hit.yx * 0.01, 0.0).g;
+        float v = max(1.0 - abs(a - 0.5) * (9.0 + r * 2.2), (1.0 - abs(b - 0.5) * (12.0 + r * 3.0)) * 0.8), here = 1.0 - smoothstep(3.0, 14.0, r);
+        v = max(smoothstep(0.35, 0.9, v) * here, 1.0 - smoothstep(0.3, 1.5, r));
+        all = max(all, vec3(v * hit.w * exp(-hit.z / 1.1), max(v, 0.45 * (1.0 - smoothstep(0.0, 6.0, r))) * (1.0 - smoothstep(5.0, 8.0, hit.z)), exp(-hit.z * 5.0)));
+    }
+    return all;
 }
 
 void vertex() {
@@ -220,7 +225,7 @@ void fragment() {
     c = mix(c, mix(q.green * 0.62, q.dirt_dark * 0.60, worn), m.a * 0.65);  // wet at the water
     n.xz += split.lean * 0.9;  // the edge is worn round: it catches the light on one side and turns away from it on the other
     c *= 1.0 + 0.25 * split.edge;
-    vec2 mark = veins(p);
+    vec3 mark = veins(p);
     c = mix(c, red_crack.rgb, mark.y * 0.75);
     n = normalize(n);
     vec3 shine = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * (near_shard(world, n) + lamp_light(world, n));
@@ -241,7 +246,7 @@ void fragment() {
     wrap = 0.42 * (1.0 - max(worn, bare)) * (1.0 - split.open_);  // grass catches the light on slopes that turn away from the sun as well
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = shine + mix(shard_light.rgb * 1.6, flash_color.rgb * 3.0, exp(-struck_at.z * 5.0)) * mark.x;
+    EMISSION = shine + mix(shard_light.rgb * 1.6, flash_color.rgb * 3.0, mark.z) * mark.x;
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

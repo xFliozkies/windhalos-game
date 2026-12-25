@@ -127,10 +127,10 @@ vec4 swirl(vec3 d) {
     vec3 c = mix(storm_dark.rgb * (1.0 - 0.60 * core), storm_pale.rgb, tone * (1.0 - 0.62 * core)) * day * mix(vec3(1.0), vec3(0.85, 0.42, 0.44), exp(-r / 240.0));  // blood in the middle, not pink
     // light inside the cloud shows its heaps: bright where it is thin, dark where it is thick
     vec2 at = q + storm.xy;
-    float far = length(at - flash_at.xz), wait = length(at - charge_at.xy), through = 0.10 + 1.5 * thin * thin;
+    float far = length(at - flash_at.xz), wait = length(at - charge_at.xy), up_there = length(at - sheet_at.xy), through = 0.10 + 1.5 * thin * thin;
     float turned_to = 0.55 + 0.9 * max(dot(n.xz, (flash_at.xz - at) / max(far, 1.0)), 0.0);
     c += flash_color.rgb * flash_at.w * (0.85 * exp(-far / 80.0) + 0.36 * exp(-far / 420.0) * turned_to) * through;
-    c += flash_color.rgb * vec3(0.80, 0.80, 1.0) * (charge_at.z * exp(-wait / 60.0) + charge_at.w * 0.42 * exp(-wait / 230.0)) * through;
+    c += flash_color.rgb * vec3(0.80, 0.80, 1.0) * (charge_at.z * exp(-wait / 60.0) + sheet_at.z * 0.42 * exp(-up_there / 230.0)) * through;
     // the shard shines up into the shaft and on every belly that looks at it
     float height = d.y * t + eye_.y - storm.z;
     vec3 to = normalize(vec3(-q.x, -height, -q.y));
@@ -153,8 +153,8 @@ vec3 sea(vec3 d) {
     float f = textureLod(noise, along(w, 2.0, 4.0, 0.054, 0.012), lod).g, heap = 1.0 - abs(f * 2.0 - 1.0);
     float tone = clamp(0.06 + smoothstep(0.18, 0.80, h) * 0.66 + (h - to) * 1.5 + (heap - 0.5) * 0.24, 0.0, 1.0);
     vec3 c = mix(storm_dark.rgb * 0.95, storm_pale.rgb * 1.12, tone) * mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.35);
-    float wait = length(q + storm.xy - charge_at.yx), hit = length(q + storm.xy - flash_at.xz);
-    c += flash_color.rgb * (charge_at.w * 0.5 * exp(-wait / 260.0) + flash_at.w * 0.30 * exp(-hit / 500.0)) * (0.2 + 1.3 * heap * heap);
+    float wait = length(q + storm.xy - sheet_at.xy), hit = length(q + storm.xy - flash_at.xz);
+    c += flash_color.rgb * (sheet_at.z * 0.5 * exp(-wait / 260.0) + flash_at.w * 0.30 * exp(-hit / 500.0)) * (0.2 + 1.3 * heap * heap);
     return mix(c, sky_low.rgb, far);
 }
 float leaves_isle(vec3 d) {  // how far a ray goes before it is over the edge: out there is no dust

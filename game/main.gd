@@ -153,12 +153,13 @@ func _init() -> void:
 		"flash_color",
 		"flash_dir",
 		"charge_at",
-		"struck_at",
+		"sheet_at",
 		"lost_at",
 		"isle_set",
 		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
 
 var sheets := [{}, {}]  # the maps the shaders read: outside, and on the island. put_maps() changes them over

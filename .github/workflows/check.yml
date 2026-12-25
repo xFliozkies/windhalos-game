@@ -16,6 +16,8 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
+    env:
+      WINDHALOS_BUILD: 1      # here the scripts must prove that they can build the land; the job "double-click" takes the finished one
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

@@ -16,7 +16,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 - If the user asks for a change and you stand on `main`, make the copy yourself and say so. Do not ask them to do it.
 - Several agents at once: each gets its own copy. Never two in one folder.
 - Never switch off or go around `tools/hooks`, never force-push, never delete a copy or branch that you did not make in this task.
-- The way back: commit, push your branch, open a pull request to `main`. Merge only when the owner of the repository says so.
+- The way back: commit, push your branch, open a pull request to `main`. Merge only when the owner of the repository says so. If `land/` has changed, first `uv run play.py share` in the copy (owner only): then nobody else has to build the land.
 
 ## Where things are
 | Path | Holds | Read first |

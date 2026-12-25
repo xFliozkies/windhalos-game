@@ -1,6 +1,6 @@
 extends Node3D
 # The ritual at the God Shard. Hold E near the stone: its light comes between the hands and builds a God Shard of one's own; let go, and it sinks in. Later E anywhere: it comes out.
-# Let go too early, and the light goes back. Light, sound and gestures were made and approved in the workshop (effect-ritual-light, sound/ritual).
+# Let go too early, and the light goes back. The light was made and approved in the workshop (effect-ritual-light); the sound comes from there too (sound/ritual/round-2).
 # First the hands make a series of seals (SEALS seconds, figure/gestures.gd), and the stone answers each one. Only then its light comes.
 # Two numbers say everything: t, seconds since the hands began (the light begins at t = SEALS), and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
 # How many shards somebody holds is kept only while the game runs: there are no saved worlds yet.
@@ -70,6 +70,7 @@ var taker := false  # the light of this stone went to me
 var hint := Label.new()
 var told := 0.0
 var shown := 0.0
+var hushed := 0.0  # dB by which the world is quieter
 var _crust: TriangleMesh
 var _crust_at := Vector3.ZERO
 
@@ -189,6 +190,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 	var l: Array = mine.shine()
 	main.me.shine(l[0], l[1], WRATH.glow_color)
 	_stone_shows()
+	_hush(dt)
 	_say(dt, hold, long)
 
 
@@ -209,6 +211,23 @@ func _stone_shows() -> void:  # the light it still has: what the one who draws i
 	var left := 1.0 - gone
 	if absf(left - main.storm.left) > 0.002 or left != main.storm.left and left in [0.0, 1.0]:
 		main.storm.burn(left)
+
+
+# Wind, thunder and steps step back while the player's own hands work, or nobody hears glove, voice and silence. Almost nothing is left
+# in the two silences of the sound: before the stone answers, and before the pieces are one
+func _hush(dt: float) -> void:
+	var i := AudioServer.get_bus_index(&"World")
+	if i < 0:
+		return
+	var one := SEALS + RitualLight.MELTS - (RitualLight.SKIPS if holds else 0.0)
+	var to := 0.0
+	if t > 0.0 and t < one + 1.2:
+		to = -10.0
+		if t > Gestures.TEARS and t < SEALS or t > one - 0.6 and t < one:
+			to = -26.0
+	hushed = move_toward(hushed, to, dt * (70.0 if to < hushed else 12.0))
+	if hushed != AudioServer.get_bus_volume_db(i):
+		AudioServer.set_bus_volume_db(i, hushed)
 
 
 # What the hands do. They follow the own God Shard to the heart, and there they begin when it comes out

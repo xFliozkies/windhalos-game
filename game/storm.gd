@@ -428,8 +428,8 @@ func sound(at: Vector3, seed_: int) -> void:
 		return
 	var p: AudioStreamPlayer3D = ears[seed_ % ears.size()]
 	var d := at.distance_to(eye)
-	if AudioServer.get_bus_index("Sounds") >= 0:
-		p.bus = "Sounds"
+	if AudioServer.get_bus_index("World") >= 0:
+		p.bus = "World"
 	p.stream = thunder[seed_ % TAKES]
 	p.position = shift + eye + (at - eye).normalized() * 40.0
 	p.unit_size = 40.0

@@ -15,6 +15,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --rite DIR --part body,mine,again,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
+| `GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --rite DIR --part film` | films the ritual with its sound; `--part breaks`: let go too early |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
 | `uv run play.py --tour DIR --walk 2395,2660` | runs by itself along a piece of the way (a point each metre), here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
@@ -46,7 +47,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/lamps.gdshaderinc`, `flame.gdshader` | the fires of the villages: a formula on walls and ground, no real lights |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
-| `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
+| `sounds.gd`, `sound/` | (bus "World" inside "Sounds": the ritual turns it down, `_hush()` in `ritual.gd`) wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
 | `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |

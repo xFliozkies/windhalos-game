@@ -1,5 +1,5 @@
 extends RefCounted
-# uv run play.py --rite DIR [--part body|mine|again|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
+# uv run play.py --rite DIR [--part body|mine|film|breaks|again|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
 const Ritual := preload("ritual.gd")
 var main: Node3D
 var dir := ""
@@ -50,6 +50,10 @@ func run(m: Node3D) -> void:
 		await body()
 	if "mine" in part:
 		await mine()
+	if "film" in part:
+		await film(17.6, 0)
+	if "breaks" in part:
+		await film(8.6, 1)
 	if "again" in part:
 		await again()
 	if "friend" in part:
@@ -148,6 +152,20 @@ func mine() -> void:
 	press(KEY_E, false)
 	await wait(3.0)
 	print("RITE own shard is in again: s %.2f, hands %s" % [main.ritual.s, main.me.hands.visible])
+
+
+func film(long: float, held: int) -> void:  # nothing but the ritual, to be filmed with its sound: GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --rite DIR --part film
+	main.ritual.again()
+	main.ritual.holds = held
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(2.0)
+	print("FILM E pressed at %.2f s" % (Engine.get_process_frames() / 60.0))
+	press(KEY_E, true)
+	await wait(long)
+	print("FILM E let go at %.2f s, t %.2f" % [Engine.get_process_frames() / 60.0, main.ritual.t])
+	press(KEY_E, false)
+	await wait(4.5)
 
 
 func again() -> void:  # a further shard, and whoever lets go in the middle of the seals

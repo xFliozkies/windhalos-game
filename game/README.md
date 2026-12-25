@@ -9,6 +9,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
+| `uv run play.py --tour DIR --walk 424,703` | runs by itself along a piece of the path, here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
 | `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |
 | `CARD=intel uv run play.py ...` | Linux: the chip inside the processor, for tests |

@@ -176,7 +176,7 @@ void fragment() {
         float hollow = smoothstep(0.55, 1.0, g.g);
         vec3 way = earth(p, q1, hollow);
         way = mix(way, dirt.rgb * 1.30, smoothstep(0.25, 0.95, m.r + (q1.g - 0.5) * 0.3) * 0.62);  // where many feet have gone it is lighter
-        float near = 1.0 - smoothstep(14.0, 45.0, d);
+        float near = (1.0 - smoothstep(14.0, 45.0, d)) * smoothstep(0.60, 0.86, n.y);  // seen from above, pebbles on a steep bank would be drawn out into streaks
         vec4 pb = texture(pebbles, p / 2.2);
         vec2 so = texture(soil, p / 1.9).rg - 0.5;
         pb.a = smoothstep(0.12, 0.30, pb.b) * smoothstep(-0.03, 0.03, pb.a - 0.60 + 0.30 * hollow - (q1.r - 0.5) * 0.6);

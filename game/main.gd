@@ -473,6 +473,18 @@ func warm() -> void:
 			for q: Array in far:
 				q[0].visibility_range_begin = q[1]
 				q[0].visibility_range_end = q[2]
+	if place.has("isle"):  # the other space as well, or the step through the fog would stop for a moment
+		var home := walker.position
+		walker.set_physics_process(false)
+		for x: Array in [[14.0, -620.0], [place.places[1][0], place.places[1][1]]]:
+			walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
+			walker.reset_physics_interpolation()
+			for i in 6:
+				walker.turn = i * TAU / 6.0
+				await RenderingServer.frame_post_draw
+		walker.position = home
+		walker.reset_physics_interpolation()
+		walker.set_physics_process(true)
 	menu.page.visible = false
 	walker.turn = 0.0
 	walker.tilt = 0.0
@@ -835,6 +847,50 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	RenderingServer.call_on_render_thread(meadow.tell)
 
 
+# ./launch --tour DIR --walk 360,640: runs along the path from one of its points to another and tells where a picture took long
+func walk(press: Callable) -> void:
+	var way: Array = place.path
+	var from := int((args.walk as String).get_slice(",", 0))
+	var to := mini(int((args.walk as String).get_slice(",", 1)), way.size() - 1)
+	walker.position = Vector3(way[from][0], ground_at(way[from][0], way[from][1]) + 0.1, way[from][1])
+	walker.reset_physics_interpolation()
+	for i in 40:
+		await get_tree().process_frame
+	var all := []
+	var i := from + 2
+	var shots := 0
+	var gone := 0.0
+	var was := Time.get_ticks_usec()
+	while i < to and gone < 100.0:
+		for k: Key in [KEY_W, KEY_SHIFT]:
+			if not Input.is_physical_key_pressed(k):
+				press.call(k, true)
+		var go := Vector2(way[i][0], way[i][1]) - Vector2(walker.position.x, walker.position.z)
+		if go.length() < 2.5:
+			i += 1
+			continue
+		walker.turn = lerp_angle(walker.turn, atan2(-go.x, -go.y), 0.2)
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var d := (now - was) / 1000.0
+		was = now
+		gone += d / 1000.0
+		all.append(d)
+		if d > 25.0:
+			print("   a long picture of %.0f ms at %.0f, %.0f, %s" % [d, walker.position.x, walker.position.z, "inside" if inside else "outside"])
+		if gone > shots * 3.0:
+			get_viewport().get_texture().get_image().save_png("%s/walk-%02d.png" % [args.tour, shots])
+			shots += 1
+			await get_tree().process_frame
+			was = Time.get_ticks_usec()
+	all.sort()
+	print(
+		"walked to point %d in %.1f s: %d pictures, the middle one %.1f ms, one in a hundred over %.1f ms, slowest %.1f ms"
+		% [i, gone, all.size(), all[all.size() / 2], all[all.size() * 99 / 100], all[-1]]
+	)
+	get_tree().quit()
+
+
 # ./launch --tour DIR: walks by itself, a test of legs, solid things and hitches. With --fast 400 a whole day goes by in its last part
 func tour() -> void:
 	var press := func(k: Key, on: bool) -> void:
@@ -843,6 +899,9 @@ func tour() -> void:
 		e.pressed = on
 		Input.parse_input_event(e)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if args.has("walk"):
+		await walk(press)
+		return
 	var n := 0
 	press.call(KEY_F3, true)
 	press.call(KEY_F3, false)

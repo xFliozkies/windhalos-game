@@ -1,5 +1,5 @@
 # Windhalos
-A game about exploring endless highlands shaped by the shards of a broken God. So far it is one world with two regions: the open highland with a far view, and the red land, where a storm stands over a God Shard on a mountain in the clouds. One walks from one to the other.
+A game about exploring endless highlands shaped by the shards of a broken God. So far it is one world with three regions: the open highland with a far view, the red land, where a storm stands over a God Shard on a mountain in the clouds, and a desert of dunes with an oasis and two villages. One walks from each to the others.
 
 ## Just play, on Windows
 Nothing has to be installed.
@@ -59,6 +59,9 @@ In the `windhalos` folder:
 
 At launch the game takes the strongest graphics chip and keeps it until you close it. Low, Medium and High only change how much is drawn.
 
+## The way to the desert
+Turn round at the start and follow the trail to the west, about 120 m, to the stone arch full of dust. Walk through it. A second arch in the desert leads back.
+
 ## The way to the red land
 At the start, turn round: a second path leaves the old one behind you and goes east over the hills. After about a kilometre the meadow turns red and the storm begins. Follow the path along the mountains, through the crack, through the fog, and up to the shard. At a run it takes about eleven minutes. `uv run play.py --at shard` begins beside the shard.
 
@@ -101,7 +104,7 @@ uv run play.py world red-canyon
 |---|---|
 | `play.py` | setup and start, for both systems. `play.bat` starts it on Windows |
 | `game/` | the game, a Godot project. `game/README.md` explains the files and tests |
-| `land/` | scripts that build the land, those for the red region in `land/red/`, into `game/data/` (not in Git). `land/README.md`: how to change the world |
+| `land/` | scripts that build the land, those for the red region in `land/red/`, those for the desert in `land/dune/`, into `game/data/` (not in Git). `land/README.md`: how to change the world |
 | `worlds/` | copies of the world, one folder and one branch each (not in Git of `main`) |
 | `AGENTS.md` | rules for AI agents; `CLAUDE.md` leads Claude to them |
 | `tools/hooks/` | stop commits and pushes that go straight to `main`. `play.py` switches them on |

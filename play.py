@@ -6,7 +6,7 @@
 
 uv run play.py              play. The first time it downloads the engine and builds the land
 uv run play.py setup        only set up
-uv run play.py land         build the land again (land highland: only what lies outside, land red: only the island in the red land)
+uv run play.py land         build the land again (land highland: only what lies outside, land red: only the island in the red land, land dune: only the desert)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
@@ -26,7 +26,8 @@ GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", HOME / ".local"  # all copies 
 LANDS = {
     "highland": "the land",
     "red": "the island in the red land",
-}  # highland: everything outside, the red plain and its range too; red: the space behind the crack
+    "dune": "the desert",
+}  # highland: everything outside, the red plain and its range too; red: the space behind the crack; dune: the one behind the arch full of dust
 ISLAND = ("isle_ground.py", "isle_mesh.py", "isle_places.py", "flora.py", "village.py", "cracks.py")  # scripts that only the island needs
 WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
@@ -107,7 +108,8 @@ def fingerprint(land: str = "") -> str:
     h = hashlib.sha256()
     files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
     for name, f in sorted(files.items()):
-        of = "red" if name.removeprefix("land/red/") in ISLAND else ""  # the island needs almost all scripts, but nothing else needs these
+        of = "dune" if name.startswith("land/dune/") else "red" if name.removeprefix("land/red/") in ISLAND else ""
+        # island and desert need almost all other scripts, but nothing else needs theirs
         if not land or of in ("", land):
             h.update(name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
@@ -137,10 +139,15 @@ def kept(job: str) -> Path:
     return LOCAL / "kept" / f"{job.split('/')[-1]}-{h.hexdigest()[:16]}"
 
 
+def land_of(job: str) -> str:
+    folder = job.split("/")[0]
+    return folder if folder in LANDS and job != "red/range" else "highland"
+
+
 def make(job: str) -> None:
-    """Runs one script of land/, for example "ground fine", or of the red land: "red/ground fine"."""
+    """Runs one script of land/, for example "ground fine", of the red land: "red/isle_ground", or of the desert: "dune/dune_ground"."""
     name, *args = job.split()
-    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
+    land = land_of(name)
     if job in KEPT and kept(job).exists():
         shutil.copytree(kept(job), GAME / "data" / land, dirs_exist_ok=True)
         return
@@ -153,7 +160,7 @@ def make(job: str) -> None:
         env={
             **os.environ,
             "PYTHONUTF8": "1",
-            "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
+            "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red"), str(LAND / "dune")]),
             "LAND": land,
         },
     )
@@ -190,6 +197,11 @@ STEPS = {
     "heather": (),
     "juniper": (),
     "crown": ("places",),
+    "dune/dune_ground": (),
+    "dune/dune_mesh": ("dune/dune_ground",),
+    "dune/dune_rocks": ("dune/dune_ground",),
+    "dune/dune_flora": ("dune/dune_rocks",),
+    "dune/dune_village": ("dune/dune_ground",),
 }
 
 
@@ -238,13 +250,7 @@ def build_land(which: list[str]) -> None:
     print(f"Building {' and '.join(LANDS[name] for name in which)}. This takes up to a quarter of an hour, only this once ...", flush=True)
     make("compiled")  # first, so that no two scripts compile at the same time
     shared = ["textures", "heather", "juniper", "crown"]
-    make_all(
-        [
-            job
-            for job in STEPS
-            if whole or job not in shared and ("red" if job.startswith("red/") and job != "red/range" else "highland") in which
-        ]
-    )
+    make_all([job for job in STEPS if whole or job not in shared and land_of(job) in which])
     r = subprocess.run(
         [engine(), "--headless", "--path", GAME, "--script", "res://build.gd", "--", *which],
         capture_output=True,
@@ -253,11 +259,15 @@ def build_land(which: list[str]) -> None:
         errors="replace",
     )
     if not all(
-        (data / f).exists() for f in ("highland/ground.res", "red/ground.res", "red/isle.res", "red/flora.res") if f.split("/")[0] in which
+        (data / f).exists()
+        for f in ("highland/ground.res", "red/ground.res", "red/isle.res", "red/flora.res", "dune/ground.res", "dune/plants.res")
+        if f.split("/")[0] in which
     ):
         sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
     for name in which:  # only the build needed them
-        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
+        for big in ("ground.bin", "isle.bin", "range.bin", "rocks.bin", "houses.bin", "plants.bin"):
+            (data / name / big).unlink(missing_ok=True)
+        for big in ("isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
             (data / name / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)

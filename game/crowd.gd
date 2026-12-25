@@ -1,12 +1,14 @@
 extends SceneTree
 # A test without a picture: many walkers (walker.gd itself) run over the land in all directions, and whoever stops without a reason is reported.
 # uv run play.py check [--many 200] [--seconds 30] [--seed 1] [--at x,z]
+# uv run play.py check --at -108,34 --turn 90: they begin before the arch that leads into the desert; --at 4,4404 --turn 180 before the one that leads back
 # uv run play.py check --route 1 [--many 8] [--seconds 420]: they follow the whole way from the start to the God Shard, and the test says how far each of them came
 const Main := preload("res://main.gd")
 const Walker := preload("res://walker.gd")
 const Menu := preload("res://menu.gd")
 const Village := preload("res://village.gd")
 const Things := preload("res://things.gd")
+const Dune := preload("res://dune.gd")
 var main: Node3D
 var crowd: Array[Dictionary] = []
 var args := {}
@@ -39,7 +41,7 @@ func _initialize() -> void:
 	for i in int(args.get("many", "200")):
 		var w := Walker.new()
 		root.add_child(w)
-		var p := somewhere(r, i % 3 == 0)
+		var p := somewhere(r, [1, 2, 0, 0][i % 4])
 		if args.has("at"):
 			var q: PackedStringArray = args.at.split(",")
 			p = Vector2(float(q[0]) + r.randf_range(-3, 3), float(q[1]) + r.randf_range(-3, 3))
@@ -65,9 +67,12 @@ func _initialize() -> void:
 	physics_frame.connect(tick)
 
 
-func somewhere(r: RandomNumberGenerator, island: bool) -> Vector2:  # one in three begins on the island. Not in the void, and not behind the range or inside it
+func somewhere(r: RandomNumberGenerator, space: int) -> Vector2:  # one in four begins on the island, one in the desert. Not in the void, and not behind the range or inside it
 	while true:
-		if island:
+		if space == 2:  # half of them where the first view, the villages and the arch are
+			var wide := 900.0 if r.randf() < 0.5 else 330.0
+			return Vector2(r.randf_range(-wide, wide), r.randf_range(-wide, wide)) + Vector2(main.DESERT.x, main.DESERT.z)
+		elif space == 1:
 			var p := Vector2(r.randf_range(-650, 1150), r.randf_range(-1650, -520)) + Vector2(main.IN.x, main.IN.z)
 			if main.floor_at(p.x, p.y) > -100.0:
 				return p
@@ -86,6 +91,7 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 	main.stones()
 	main.village = Village.new(main)
 	main.flora = Main.Flora.new(main)
+	main.dune = Dune.new(main)
 	var t := Things.new()
 	main.things = t
 	main.add_child(t)
@@ -164,6 +170,11 @@ func tick() -> void:
 		follow()
 	for c in crowd:  # walker.gd puts back whoever falls through the land: that must never be needed
 		var y: float = c.w.position.y
+		var here: int = main.space_at(c.w.position)
+		if here != c.get("space", here):  # gone over into another space, where the land has another height
+			c.y = y
+			c.top = y
+		c.space = here
 		if c.w.fetched > int(c.get("fetched", 0)):  # stepped off the island, and is back
 			c.fetched = c.w.fetched
 			off += 1
@@ -191,7 +202,7 @@ func tick() -> void:
 			var w: CharacterBody3D = c.w
 			var p := w.position
 			var gone := Vector2(p.x - c.from.x, p.z - c.from.z).length()
-			way += gone if gone < 100.0 else 0.0  # through the crack
+			way += gone if gone < 100.0 else 0.0  # through the crack or an arch
 			if gone > 100.0:
 				through += 1
 			c.from = p
@@ -251,7 +262,7 @@ func tick() -> void:
 	if ticks >= most:
 		print(
 			(
-				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, off the island and back %d, through the crack %d, through the land %d times"
+				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, off the island and back %d, through the crack or an arch %d, through the land %d times"
 				% [crowd.size(), way / 1000.0, stones, stuck, falls, deep, off, through, lost]
 			)
 		)

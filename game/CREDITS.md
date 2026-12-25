@@ -10,6 +10,9 @@ Models, textures and the land were made for this game.
 ## Night sky
 The galaxy is made from **Deep Star Maps 2020**, NASA's Scientific Visualization Studio, visualization by Ernie Wright (USRA), data: Gaia DR2, ESA/Gaia. https://svs.gsfc.nasa.gov/4851 , read on 2026-12-25. NASA pictures are generally free of copyright; NASA does not endorse this game.
 
+## The desert
+The four materials in `assets/dune/` (`dune`, `ripple`, `wash`, `sandstone`: color, relief, height, openness) were supplied by the owner of the project on 2026-12-26 as PNG files; **their origin and license were not stated**. `land/dune/dune_textures.py` made the WebP files out of them. Dunes, rocks, plants, houses and clouds of the desert were made for this game by script, nothing downloaded.
+
 ## Playing together
 WebRTC Native 1.2.2 by the Godot Engine contributors (MIT) with libdatachannel, libjuice, libsrtp, usrsctp, mbedTLS and plog. `play.py` downloads it with all license texts into `addons/webrtc_native/`. https://github.com/godotengine/webrtc-native
 

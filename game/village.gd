@@ -188,7 +188,9 @@ func solids() -> Array[StaticBody3D]:
 	ground.collision_layer = main.INSIDE
 	for f: Dictionary in list.floors:
 		var c := CollisionShape3D.new()
-		c.shape = terrace(f, false).mesh.create_trimesh_shape()
+		var e := terrace(f, false)
+		c.shape = e.mesh.create_trimesh_shape()
+		e.free()
 		ground.add_child(c)
 	bodies.ground = ground
 	var out: Array[StaticBody3D] = []

@@ -9,6 +9,7 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again
 uv run play.py check        200 walkers cross the land without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
+uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 import hashlib, os, platform, shutil, subprocess, sys, time, urllib.request, zipfile
@@ -28,11 +29,11 @@ ENGINES = {  # system: archive, program, SHA-512 of the archive from Godot's own
 }
 
 
-def engine() -> Path:
+def engine(system: str = platform.system()) -> Path:
     """The path of the engine; downloads it once into .local/."""
-    if platform.system() not in ENGINES or platform.machine().lower() not in ("x86_64", "amd64"):
+    if system not in ENGINES or platform.machine().lower() not in ("x86_64", "amd64"):
         sys.exit("Windhalos runs on 64-bit Linux and Windows computers with an Intel or AMD processor.")
-    archive, program, checksum = ENGINES[platform.system()]
+    archive, program, checksum = ENGINES[system]
     folder = LOCAL / f"godot-{VERSION}"
     path = folder / program
     if path.exists():
@@ -148,6 +149,41 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
     os.execve(command[0], command, env)
 
 
+def package() -> None:
+    """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project."""
+    setup()
+    out = ROOT / "builds" / "Windhalos-Windows.zip"
+    out.parent.mkdir(exist_ok=True)
+    part = out.with_suffix(".part")
+    print("Packing the game for Windows ...", flush=True)
+    top = "Windhalos/"
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        z.write(engine("Windows"), top + "Windhalos.exe")
+        z.writestr(top + "override.cfg", "[display]\nwindow/size/mode=3\n")  # fills the screen, like --fullscreen
+        z.writestr(top + "READ ME FIRST.txt", READ_ME.replace("\n", "\r\n"))
+        for f in sorted(GAME.rglob("*")):
+            name = f.relative_to(GAME).as_posix()
+            if f.is_dir() or name.startswith(".godot/") or name == "launch" or f.suffix in (".npz", ".uid") or f.name in ("ground.bin", "stamp.txt") or ".linux." in name:
+                continue
+            z.write(f, top + name)
+    part.replace(out)
+    print(f"{out}, {out.stat().st_size / 1e6:.0f} MB")
+
+
+READ_ME = """WINDHALOS
+
+1. Unzip the whole folder first (right-click the zip, "Extract All").
+2. Double-click Windhalos.exe.
+   If Windows says "Windows protected your PC": click "More info", then "Run anyway". The game is not signed.
+   If Windows asks about the network: click "Allow".
+3. To join a friend: type your name, click "Join a world", type the invite code, click "Join".
+
+Keys: W A S D and mouse, Shift runs, Space jumps, V microphone on/off, Enter chat, Tab who is here, Esc menu, F3 FPS.
+If the game does not open: install the newest driver of your graphics card.
+Everybody needs the same version of the game. Made with the Godot Engine, godotengine.org/license. Other sources: CREDITS.md
+"""
+
+
 def main() -> None:
     args = sys.argv[1:]
     game = GAME
@@ -155,10 +191,12 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends"):
+    if word not in ("play", "setup", "land", "check", "friends", "package"):
         sys.exit(__doc__)
     if word == "land":
         return build_land()
+    if word == "package":
+        return package()
     if game == GAME:
         setup()
     if word == "setup":

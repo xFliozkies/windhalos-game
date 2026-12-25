@@ -46,14 +46,17 @@ func _init(main: Node3D) -> void:
 	row.add_child(under)
 
 
-func show_word(list_: Array, chosen: int) -> void:
+func show_word(list_: Array, chosen: int, means: String) -> void:
+	if list_.size() != list.size():  # a word was won meanwhile: begin anew where it stands now
+		goal = chosen
+		place = chosen
 	list = list_
 	var n := list.size()
 	if left <= 0.0:
 		place = goal
 	goal += posmod(chosen - roundi(goal) + n / 2, n) - n / 2  # the short way round
 	left = STAYS
-	under.text = "%s, %s" % list[chosen] if chosen else String(list[0][1])
+	under.text = means
 
 
 func _process(dt: float) -> void:
@@ -68,7 +71,7 @@ func _process(dt: float) -> void:
 		var k := middle + i - 2
 		var off := k - place
 		var near := maxf(1.0 - absf(off), 0.0)
-		signs[i].text = list[posmod(k, list.size())][0]
+		signs[i].text = list[posmod(k, list.size())]
 		signs[i].position = Vector2(off * FAR - 120.0, 100.0)
 		signs[i].scale = Vector2.ONE * (0.55 + 0.45 * near)
 		signs[i].modulate.a = (0.28 + 0.72 * near) * clampf(2.0 - absf(off), 0.0, 1.0)

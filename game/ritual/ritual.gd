@@ -1,7 +1,8 @@
 extends Node3D
-# The ritual at the God Shard. Hold E near the stone: its light comes between the hands and builds a God Shard of one's own; let go, and it sinks in. Later E anywhere: it comes out.
+# The ritual at the God Shard. It is a word like the others (words/words.gd): the mouse wheel picks "mul", sleep!, and the hands make its seals, anywhere. Then hold the left button near the stone: its light comes between the hands
+# and builds a God Shard of one's own; let go, and it sinks in. The right button does nothing here. Later E anywhere: the own God Shard comes out.
 # Let go too early, and the light goes back. The light was made and approved in the workshop (effect-ritual-light); the sound comes from there too (sound/ritual/round-2).
-# First the hands make a series of seals (figure/gestures.gd), and the stone answers each one. Then they push a word of Kirren into it, "mul", sleep! Only then its light comes, and the word stays in the stone.
+# First the hands make a series of seals (figure/gestures.gd), and a stone that is near answers each one. At t = SEALS they wait for the click. Then they push a word of Kirren into it, "mul", sleep! Only then its light comes, and the word stays in the stone.
 # Two numbers say everything: t, seconds since the hands began (the light begins at t = LIGHT), and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
 # How many shards somebody holds is kept only while the game runs: there are no saved worlds yet.
 const RitualLight := preload("ritual_light.gd")
@@ -54,7 +55,8 @@ class Rite:  # the light and the sound of one player
 		if t > 0.0:
 			light.show_at(t, clock, palms[0], palms[1], eye, s)
 		elif now.x > 0.0 and s == 0.0:
-			light.show_seals(Gestures.flare(now.x), palms[0], palms[1])
+			var waits := 0.22 * smoothstep(3.3, 3.6, now.x) * (1.0 - smoothstep(3.6, 3.75, now.x))
+			light.show_seals(maxf(Gestures.flare(now.x), waits), palms[0], palms[1])
 			light.show_word(now.x, stone, palms[0], palms[1], eye)
 		else:
 			light.show_own(s, clock, palms[0], palms[1], eye)
@@ -131,6 +133,8 @@ func again() -> void:  # a new world: its stone is full of light. What the playe
 	s = 0.0
 	taker = false
 	main.net.gray = false
+	if main.words:
+		main.words.away()
 
 
 func state() -> Vector3:
@@ -149,7 +153,7 @@ func can_take() -> bool:
 	if main.net.gray or not near_stone() or not w.is_on_floor():
 		return false
 	for id: int in main.friends.all:
-		if main.friends.rite_of(id).x > 0.0:  # one after the other
+		if main.friends.rite_of(id).x > Gestures.SEALS + 0.005:  # one after the other
 			return false
 	var to := stone.global_position - w.position
 	return Vector2(-sin(w.turn), -cos(w.turn)).dot(Vector2(to.x, to.z).normalized()) > 0.5
@@ -157,17 +161,24 @@ func can_take() -> bool:
 
 func tick(dt: float) -> void:  # after the walker and the body
 	var w: CharacterBody3D = main.walker
-	var hold: bool = w.key(KEY_E) > 0.0
-	if hold and t == 0.0:
-		if can_take():  # also when their own God Shard is still outside
-			t = 1e-5 if s == 0.0 else Gestures.STRIKES - 0.01  # their hands are full already: no seals, the word strikes at once
-		elif holds and s == 0.0:
-			s = RitualLight.WAKES
+	var shows: bool = w.key(KEY_E) > 0.0  # they want to see their own God Shard
+	var picked: bool = main.words != null and main.words.takes()  # the wheel stands on the word of the ritual
+	var pulls: bool = picked and main.words.pulls()
+	if t == 0.0 and s == 0.0 and shows and holds and not picked:
+		s = RitualLight.WAKES
+	if t <= Gestures.SEALS:  # the seals make it ready, wherever the player is. They may walk meanwhile
+		if picked and t < Gestures.SEALS:
+			t = minf(t + dt, Gestures.SEALS) if s == 0.0 else t
+		elif picked and pulls and s == 0.0 and can_take():
+			t = Gestures.SEALS + 0.01
+		elif not picked:
+			t = 0.0 if t == Gestures.SEALS else maxf(t - dt * BACK, 0.0)
 	var long := LIGHT + RitualLight.length(holds)
-	if t > 0.0 and not taker:  # somebody else was quicker by the blink of an eye
+	var hold := shows if t == 0.0 else pulls and t > Gestures.SEALS
+	if t > Gestures.SEALS and not taker:  # somebody else was quicker by the blink of an eye
 		var other: bool = main.net.gray
 		for id: int in main.friends.all:
-			other = other or id < main.net.me and main.friends.rite_of(id).x > 0.0
+			other = other or id < main.net.me and main.friends.rite_of(id).x > Gestures.SEALS + 0.005
 		hold = hold and not other
 	if t > 0.0 and t == long and not hold:
 		t = 0.0
@@ -175,11 +186,12 @@ func tick(dt: float) -> void:  # after the walker and the body
 		taker = false
 		s = RitualLight.OWN
 		told = 0.0
-	if t > 0.0:
+		main.words.away()
+	if t > Gestures.SEALS:
 		var lit := t > LIGHT
-		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, 0.0)
+		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, Gestures.SEALS)
 		if lit and t <= LIGHT:
-			t = 0.0  # the light is back in the stone
+			t = Gestures.SEALS  # the light is back in the stone, and the hands are ready again
 		if holds and s == 0.0 and hold and t > LIGHT:
 			s = RitualLight.WAKES
 		if t == long and not taker:
@@ -190,7 +202,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 			s = minf(s + dt * 1.2, RitualLight.OWN)
 		elif RitualLight.is_closed(t - LIGHT):
 			s = maxf(s - dt, 0.0)
-	w.rooted = t > 0.0
+	w.rooted = t > Gestures.SEALS
 	main.me.pose = _pose(hold)
 	main.me.seals = t
 	main.me.holds = holds
@@ -204,10 +216,10 @@ func tick(dt: float) -> void:  # after the walker and the body
 
 
 func _stone_shows(dt: float) -> void:  # the light it still has: what the one who draws it has left there
-	var now := Vector3(t, 0.0, holds)  # who is farthest, me or a friend
+	var now := Vector3(t if near_stone() else 0.0, 0.0, holds)  # who is farthest, me or a friend. Seals that are made elsewhere do not reach it
 	for id: int in main.friends.all:
 		var r: Vector3 = main.friends.rite_of(id)
-		if r.x > now.x:
+		if r.x > now.x and main.friends.all[id].node.position.distance_to(stone.global_position) < REACH + 4.0:
 			now = r
 	var gone: float = 1.0 if main.net.gray and not (taker and t > 0.0) else 0.0
 	var flare := maxf(Gestures.flare(now.x), 1.3 * Gestures.struck(now.x))
@@ -243,7 +255,7 @@ func _hush(dt: float) -> void:
 		return
 	var one := LIGHT + RitualLight.MELTS - (RitualLight.SKIPS if holds else 0.0)
 	var to := 0.0
-	if t > 0.0 and t < one + 1.2:
+	if t > 0.0 and t < one + 1.2 and t != Gestures.SEALS:
 		to = -10.0
 		if t > Gestures.TEARS and t < Gestures.STRIKES or t > one - 0.6 and t < one:
 			to = -26.0
@@ -255,9 +267,9 @@ func _hush(dt: float) -> void:
 # What the hands do. They follow the own God Shard to the heart, and there they begin when it comes out
 func _pose(hold: bool) -> String:
 	if t > 0.0 and t < LIGHT and s == 0.0:
-		return "seals"  # also when they let go: then the series runs back, and no hand cuts through the other on the way down
+		return "seals"  # also when they put it away: then the series runs back, and no hand cuts through the other on the way down
 	if s == 0.0:  # there is none yet, or it is inside the player
-		return "draw" if t > 0.0 and (hold or taker) else "away"
+		return "draw" if t > LIGHT and (hold or taker) else "away"
 	if hold or not RitualLight.is_closed(t - LIGHT):  # they carry it until it has closed
 		return "heart" if s < 0.95 else "draw"
 	return "draw" if s > 1.90 else ("heart" if s > 0.50 else "away")
@@ -267,9 +279,13 @@ func _say(dt: float, hold: bool, long: float) -> void:
 	told += dt
 	var text := ""
 	if t == long:
-		text = "Let go of E"
-	elif t == 0.0 and s == 0.0 and not hold and can_take():
-		text = "Hold E"
+		text = "Let go"
+	elif t == 0.0 and s == 0.0 and can_take():
+		text = "Turn the mouse wheel to the word mul, sleep!"
+	elif t == Gestures.SEALS and s == 0.0 and can_take():
+		text = "Hold the left mouse button"
+	elif t == Gestures.SEALS and s == 0.0 and main.words.pulls():
+		text = "This God Shard is empty" if main.net.gray and near_stone() else "Step in front of a God Shard"
 	elif t == 0.0 and s == 0.0 and holds and told < 9.0:
 		text = "Hold E to see your God Shard"
 	elif t == 0.0 and s == 0.0 and holds and told < 30.0 and main.words and not main.words.known:

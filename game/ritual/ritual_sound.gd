@@ -1,10 +1,10 @@
 extends Node3D
 ## The sound of the ritual and of the player's own God Shard, round 2. It follows the same two numbers as the light:
-## x, seconds since E is held (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
+## x, seconds since the hands began (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
 ## So it is right when somebody lets go halfway, presses again, begins later because their own shard is out, or comes late.
 ##   var sound := RitualSound.new(); add_child(sound)
 ##   sound.follow(dt, x, s, holds, stone, hands)     every frame; stone, hands: places in the world. holds: how many shards the own God Shard is made of
-const LIGHT := 5.5  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
+const LIGHT := 5.95  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
 const SPEAKS := 3.6  # from here to LIGHT the word is pushed into the stone. The lines below know nothing of it: for them time stands still
 const SKIPS := 1.3  # a further shard: the same moments come so much earlier (RitualLight.SKIPS)
 const OWN := 2.3
@@ -29,9 +29,9 @@ const SEAL := [
 	[2.77, "answer_5", "stone", -5.0, LEAD],
 	[2.75, "strain", "hands", -5.0, 0.0],
 	[3.15, "tear", "hands", -2.0, LEAD],
-	[4.33, "word_writes", "hands", -5.0, 1.13],
-	[4.35, "word_spoken", "hands", -0.5, LEAD],
-	[4.72, "word_cuts", "stone", 0.0, LEAD]
+	[4.78, "word_writes", "hands", -5.0, 1.13],
+	[4.80, "word_spoken", "hands", -0.5, LEAD],
+	[5.17, "word_cuts", "stone", 0.0, LEAD]
 ]
 # the same, but in seconds t of the light
 const FIRST := [
@@ -408,9 +408,9 @@ func _own(dt: float, x: float, s: float) -> void:  # sinking in: s runs from OWN
 		way = 0
 	var out := smoothstep(1.4, 2.2, s)
 	if planned == 0 and x > 0.0:
-		out = maxf(out, smoothstep(17.5, 18.9, x))
+		out = maxf(out, smoothstep(12.0, 13.4, x - LIGHT))
 	elif x > 0.0:  # it holds its breath with everything else
-		out *= 1.0 - smoothstep(14.7, 15.35, x) + smoothstep(16.3, 17.6, x)
+		out *= 1.0 - smoothstep(9.2, 9.85, x - LIGHT) + smoothstep(10.8, 12.1, x - LIGHT)
 	_loop("hum", out, dt * 2.5)
 	if loops.hum.playing:
 		_move(loops.hum, _hands)

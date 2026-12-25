@@ -1,18 +1,7 @@
 extends "../ritual/test.gd"
+
+
 # uv run play.py --words DIR [--part throw,friend,limits,cost]: a player with a real mouse throws "tak"; a made-up friend does the same. Pictures go to DIR, which must exist
-var mouse := {}
-
-
-func click(b: MouseButton, on: bool) -> void:
-	mouse[b] = on
-	var e := InputEventMouseButton.new()
-	e.button_index = b
-	e.pressed = on
-	e.button_mask = (1 if mouse.get(MOUSE_BUTTON_LEFT, false) else 0) | (2 if mouse.get(MOUSE_BUTTON_RIGHT, false) else 0)
-	e.position = Vector2(300, 200)
-	Input.parse_input_event(e)
-
-
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.words
@@ -35,18 +24,8 @@ func run(m: Node3D) -> void:
 	main.get_tree().quit()
 
 
-func scroll(by := 1) -> void:
-	for on: bool in [true, false]:
-		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_WHEEL_DOWN if by > 0 else MOUSE_BUTTON_WHEEL_UP
-		e.pressed = on
-		e.position = Vector2(300, 200)
-		Input.parse_input_event(e)
-
-
 func pick() -> void:
-	if main.words.chosen == 0:
-		scroll()
+	await word("tak")
 	await wait(1.4)
 
 
@@ -64,7 +43,10 @@ func limits() -> void:
 	put(0, 4, 0, -8)
 	scroll()
 	await wait(0.1)
-	ok("without a God Shard the wheel does nothing", w.chosen == 0)
+	ok("without a God Shard the wheel knows only the word of the ritual", w.chosen == "mul")
+	scroll()
+	await wait(0.1)
+	ok("and empty hands", w.chosen == "pan")
 	click(MOUSE_BUTTON_LEFT, true)
 	await wait(0.5)
 	click(MOUSE_BUTTON_LEFT, false)
@@ -75,19 +57,19 @@ func limits() -> void:
 	await wait(0.3)
 	click(MOUSE_BUTTON_LEFT, false)
 	ok("empty hands throw nothing", w.charge == 0.0 and flying().is_empty())
-	scroll()
+	scroll(-1)
 	await wait(0.2)
-	ok("a word one passes makes no seal", w.chosen == 1 and w.gather == 0.0)
+	ok("a word one passes makes no seal", w.chosen == "tak" and w.gather == 0.0)
 	scroll()
 	await wait(0.6)
-	ok("and back at empty hands nothing happens", w.chosen == 0 and w.gather == 0.0)
-	scroll()
+	ok("and back at empty hands nothing happens", w.chosen == "pan" and w.gather == 0.0)
+	scroll(-1)
 	await wait(0.65)
 	ok("the wheel stands still: the seal begins, %.2f s" % w.gather, w.gather > 0.15 and w.gather < 0.45)
-	scroll(-1)
+	scroll()
 	await wait(0.5)
 	ok("turned on in the middle of it: the hands go back", w.gather == 0.0 and w.state() == 0.0)
-	scroll()
+	scroll(-1)
 	await wait(1.3)
 	ok("ready: %.1f" % w.state(), w.state() == 3.0)
 	click(MOUSE_BUTTON_LEFT, true)
@@ -135,14 +117,14 @@ func limits() -> void:
 	ok("after the throws it is still ready", w.state() == 3.0)
 	click(MOUSE_BUTTON_LEFT, true)
 	await wait(0.5)
-	scroll()
+	scroll(-1)
 	await wait(0.2)
 	click(MOUSE_BUTTON_LEFT, false)
 	ok("the wheel puts a charged word out", w.charge == 0.0)
 	await pick()
 	press(KEY_E, true)
 	await wait(0.8)
-	ok("their own God Shard needs the hands", w.state() == 0.0 and w.chosen == 0 and main.ritual.s > 0.0)
+	ok("their own God Shard needs the hands", w.state() == 0.0 and w.chosen == "pan" and main.ritual.s > 0.0)
 	press(KEY_E, false)
 	await wait(9.5)
 	ok("and nothing is left of them", flying().is_empty() and not main.me.hands.visible)
@@ -162,7 +144,7 @@ func throws() -> void:
 		put(q[1], q[2], q[3], q[4])
 		await wait(1.0)
 		if q[0] == "meadow":
-			scroll()
+			scroll(-1)
 			for t: float in [0.2, 0.55, 0.78, 0.9, 1.0, 1.1, 1.6]:
 				while main.words.turned < t:
 					await main.get_tree().process_frame
@@ -242,8 +224,8 @@ func films() -> void:  # GODOT --path game --write-movie FILE.avi --fixed-fps 60
 	]:
 		put(q[0], q[1], q[2], q[3])
 		await wait(1.2)
-		if main.words.chosen == 0:
-			scroll()
+		if main.words.chosen == "pan":
+			scroll(-1)
 			await wait(1.9)
 		for c: Array in q[4]:
 			click(MOUSE_BUTTON_LEFT, true)

@@ -1,5 +1,5 @@
 extends Node3D
-# Words of Kirren that the player throws. Whoever carries the light of a God Shard (ritual/ritual.gd, holds) can speak in its voice. The first word belongs to Wrath: "tak", break!
+# Words of Kirren that the player throws. "mul" absorbs a God Shard, everybody has it from the beginning. Whoever carries the light of a God Shard (ritual/ritual.gd, holds) can speak in its voice. The first word that is won belongs to Wrath: "tak", break!
 # No keys: the mouse wheel goes through the words (LIST), one of the places is empty hands. When it stands still, the hands make the seals of that word, and from then on it is ready, throw after throw,
 # until the wheel turns again or the ritual needs the hands. The graver a word, the more seals; tak has one. Scrolling on breaks them off.
 # Hold the left mouse button: the word writes itself between the hands, and a mark on the ground runs outward and shows how far it will fly. The right button as well: faster, but the word shakes and flies less straight.
@@ -8,7 +8,7 @@ extends Node3D
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
-const LIST := [["pan", "empty hands"], ["tak", "break!"]]  # pan: hand
+const LIST := {"pan": ["empty hands", 0], "mul": ["mul, sleep!  Absorb a God Shard", 0], "tak": ["tak, break!", 1]}  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once
 const TO := 42.0  # and the farthest
@@ -22,8 +22,8 @@ const POOL := 8  # so many can be in the air or in the ground at the same time
 var main: Node3D
 var known := false  # they have turned the wheel: no more hint
 var wheel: Wheel
-var chosen := 0
-var made := 0  # the word for which the hands have made, or are making, their seals
+var chosen := "pan"
+var made := ""  # the word for which the hands have made, or are making, their seals
 var turned := 99.0  # seconds since the wheel moved
 var gather := 0.0  # seconds of the seals; from Gestures.SEALED on it is ready
 var charge := 0.0
@@ -76,13 +76,27 @@ func may() -> bool:
 
 func turn(by: int) -> void:  # the wheel
 	var r: Node3D = main.ritual
-	if r.holds == 0 or r.t > 0.0 or r.s > 0.0 or not may():
+	if r.t > Gestures.SEALS or r.s > 0.0 or not may():
 		return
-	chosen = posmod(chosen + by, LIST.size())
+	var mine: Array = LIST.keys().filter(func(n: String) -> bool: return r.holds >= LIST[n][1])
+	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]
 	turned = 0.0
-	known = true
+	known = known or chosen == "tak"
 	main.walker.armed = false
-	wheel.show_word(LIST, chosen)
+	wheel.show_word(mine, mine.find(chosen), LIST[chosen][0])
+
+
+func away() -> void:  # empty hands
+	chosen = "pan"
+	main.walker.armed = false
+
+
+func takes() -> bool:  # the hands make the seals of the ritual, or have made them
+	return chosen == "mul" and turned > PAUSE and gather == 0.0 and since < 0.0
+
+
+func pulls() -> bool:
+	return main.walker.armed and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and may()
 
 
 func _seals(dt: float) -> void:  # the hands make the chosen word ready, or put it away
@@ -96,15 +110,15 @@ func _seals(dt: float) -> void:  # the hands make the chosen word ready, or put 
 			gather = maxf(minf(gather, 0.45) - dt * 2.0, 0.0)
 		else:
 			gather += dt
-	elif chosen > 0 and (gather > 0.0 or turned > PAUSE):
+	elif chosen == "tak" and (gather > 0.0 or turned > PAUSE) and main.ritual.t == 0.0:
 		made = chosen
 		gather = minf(gather + dt, Gestures.SEALED)
 
 
 func tick(dt: float) -> void:  # after the walker, the body and the ritual
 	var w: CharacterBody3D = main.walker
-	if main.ritual.holds == 0 or main.ritual.t > 0.0 or main.ritual.s > 0.0:  # the ritual needs the hands
-		chosen = 0
+	if main.ritual.s > 0.0 and chosen != "mul":  # their own God Shard needs the hands
+		chosen = "pan"
 		gather = 0.0
 		charge = 0.0
 		since = -1.0

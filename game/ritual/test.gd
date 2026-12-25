@@ -4,6 +4,7 @@ const Ritual := preload("ritual.gd")
 var main: Node3D
 var dir := ""
 var down := {}
+var mouse := {}
 
 
 func press(k: Key, on: bool) -> void:
@@ -13,6 +14,42 @@ func press(k: Key, on: bool) -> void:
 	e.keycode = k
 	e.pressed = on
 	Input.parse_input_event(e)
+
+
+func click(b: MouseButton, on: bool) -> void:
+	mouse[b] = on
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	e.pressed = on
+	e.button_mask = (1 if mouse.get(MOUSE_BUTTON_LEFT, false) else 0) | (2 if mouse.get(MOUSE_BUTTON_RIGHT, false) else 0)
+	e.position = Vector2(300, 200)
+	Input.parse_input_event(e)
+
+
+func scroll(by := 1) -> void:
+	for on: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_DOWN if by > 0 else MOUSE_BUTTON_WHEEL_UP
+		e.pressed = on
+		e.position = Vector2(300, 200)
+		Input.parse_input_event(e)
+
+
+func word(n: String) -> void:  # turns the wheel until it stands there
+	for i in 5:
+		if main.words.chosen == n:
+			return
+		scroll()
+		await main.get_tree().process_frame
+		await main.get_tree().process_frame
+
+
+func pull(on: bool) -> void:  # absorbs: picks the word, waits for the seals, holds the left button
+	if on:
+		await word("mul")
+		while main.ritual.t < Ritual.Gestures.SEALS or main.ritual.s > 0.0:
+			await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, on)
 
 
 func wait(s: float) -> void:  # a window without the focus lets go of all keys
@@ -56,6 +93,8 @@ func run(m: Node3D) -> void:
 		await film(10.5, 1)
 	if "again" in part:
 		await again(int(main.args.get("held", 1)))
+	if "absorb" in part:
+		await absorb()
 	if "friend" in part:
 		await friend()
 	if "cost" in part:
@@ -109,17 +148,25 @@ func mine() -> void:
 			% [main.walker.position.distance_to(main.ritual.stone.global_position), main.ritual.can_take()]
 		)
 	)
-	press(KEY_E, true)
+	await pull(true)
 	await wait(5.0 + Ritual.LIGHT)
 	print("RITE before letting go: t %.2f" % main.ritual.t)
-	press(KEY_E, false)
+	pull(false)
 	await wait(0.2)
-	print("RITE just after: t %.2f, key %s" % [main.ritual.t, Input.is_physical_key_pressed(KEY_E)])
+	print("RITE just after: t %.2f, key %s" % [main.ritual.t, Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)])
 	await shot("mine-01-goes-back")
 	await wait(2.6)
 	print("RITE let go early: t %.2f, stone gray %s, light left %.2f" % [main.ritual.t, main.net.gray, main.storm.left])
-	press(KEY_E, true)
-	for t: float in [0.3, 0.6, 0.95, 1.2, 1.4, 1.8, 2.3, 2.45, 2.9, 3.1, 3.2, 3.4, 3.7, 4.0, 4.3, 4.42, 4.52, 4.62, 4.7, 4.76, 4.9, 5.2]:  # the seals and the word
+	await word("pan")
+	await wait(0.5)
+	await word("mul")
+	for t: float in [
+		0.3, 0.6, 0.95, 1.2, 1.4, 1.8, 2.3, 2.45, 2.9, 3.1, 3.2, 3.4, 3.6, 4.0, 4.45, 4.75, 4.87, 4.97, 5.07, 5.15, 5.21, 5.35, 5.65
+	]:  # the seals and the word
+		if t > 3.6 and not mouse.get(MOUSE_BUTTON_LEFT, false):
+			await wait(0.8)
+			await shot("mine-00-waits")
+			click(MOUSE_BUTTON_LEFT, true)
 		while main.ritual.t < t:
 			await main.get_tree().process_frame
 			hold()
@@ -132,7 +179,7 @@ func mine() -> void:
 		await shot("mine-%04.1f" % t)
 	await wait(1.0)
 	await shot("mine-14-done")
-	press(KEY_E, false)
+	pull(false)
 	for i in 4:
 		await wait(0.6)
 		await shot("mine-15-sinks-%d" % i)
@@ -161,6 +208,53 @@ func mine() -> void:
 	print("RITE own shard is in again: s %.2f, hands %s" % [main.ritual.s, main.me.hands.visible])
 
 
+func absorb() -> void:  # the rules of the word that absorbs
+	var r: Node3D = main.ritual
+	var w: CharacterBody3D = main.walker
+	main.ritual.again()
+	main.ritual.holds = 0
+	var ok := func(what: String, good: bool) -> void: print("RITE %s  %s" % ["pass" if good else "FAIL", what])
+	put(0, 4, 0, -4)
+	await word("mul")
+	await wait(1.5)
+	press(KEY_W, true)
+	await wait(1.0)
+	ok.call("one can walk while the hands make the seals: t %.2f" % r.t, w.velocity.length() > 2.0 and r.t > 1.5)
+	press(KEY_W, false)
+	await word("pan")
+	await wait(1.5)
+	ok.call("broken off, the hands go back: t %.2f" % r.t, r.t == 0.0 and not main.me.hands.visible)
+	await pull(true)
+	await wait(0.6)
+	await shot("absorb-far")
+	ok.call("far from a stone the click does nothing", r.t == Ritual.Gestures.SEALS and not w.rooted)
+	pull(false)
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	click(MOUSE_BUTTON_RIGHT, true)
+	await wait(0.8)
+	click(MOUSE_BUTTON_RIGHT, false)
+	ok.call("the right button does nothing", r.t == Ritual.Gestures.SEALS and main.words.charge == 0.0)
+	await shot("absorb-ready")
+	press(KEY_E, true)
+	await wait(0.8)
+	press(KEY_E, false)
+	ok.call("E does not absorb any more", r.t == Ritual.Gestures.SEALS and r.s == 0.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_RIGHT, true)
+	await wait(1.0)
+	ok.call("the left one absorbs, not faster with the right one: t %.2f" % r.t, absf(r.t - 4.6) < 0.12 and w.rooted)
+	scroll()
+	await wait(0.2)
+	ok.call("the wheel stands still meanwhile", main.words.chosen == "mul" and r.t > 4.7)
+	click(MOUSE_BUTTON_LEFT, false)
+	click(MOUSE_BUTTON_RIGHT, false)
+	await wait(1.0)
+	ok.call("let go early: ready again, the light stays in the stone", r.t == Ritual.Gestures.SEALS and not main.net.gray and r.holds == 0)
+	await word("pan")
+	await wait(1.0)
+
+
 func film(long: float, held: int) -> void:  # nothing but the ritual, to be filmed with its sound: GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --rite DIR --part film
 	main.ritual.again()
 	main.ritual.holds = held
@@ -168,10 +262,10 @@ func film(long: float, held: int) -> void:  # nothing but the ritual, to be film
 	put(p.x, p.z, 0, 4)
 	await wait(2.0)
 	print("FILM E pressed at %.2f s" % (Engine.get_process_frames() / 60.0))
-	press(KEY_E, true)
+	await word("mul")
 	await wait(long)
 	print("FILM E let go at %.2f s, t %.2f" % [Engine.get_process_frames() / 60.0, main.ritual.t])
-	press(KEY_E, false)
+	await word("pan")
 	await wait(4.5)
 
 
@@ -182,24 +276,24 @@ func again(held := 1) -> void:  # a further shard, and whoever lets go in the mi
 	var p := stone_side()
 	put(p.x, p.z, 0, 4)
 	await wait(1.0)
-	press(KEY_E, true)
+	await pull(true)
 	while r.t < 2.0:
 		await main.get_tree().process_frame
 		hold()
-	press(KEY_E, false)
+	pull(false)
 	await wait(1.6)
 	print("RITE let go in the seals: t %.2f, s %.2f, hands %s, light %s" % [r.t, r.s, main.me.hands.visible, r.mine.light.visible])
-	press(KEY_E, true)
-	while r.t < 5.0:  # and in the middle of the word
+	await pull(true)
+	while r.t < 5.45:  # and in the middle of the word
 		await main.get_tree().process_frame
 		hold()
-	press(KEY_E, false)
+	pull(false)
 	await shot("again-word-back")
 	await wait(2.6)
 	await shot("again-word-gone")
 	print("RITE let go in the word: t %.2f, cut %.2f, glows %.2f" % [r.t, r.cut, r.hot])
-	press(KEY_E, true)
-	while r.t < 3.3:
+	await pull(true)
+	while r.t < 3.7:
 		await main.get_tree().process_frame
 		hold()
 	print("RITE a further shard, in the seals: s %.2f, must be 0" % r.s)
@@ -209,7 +303,7 @@ func again(held := 1) -> void:  # a further shard, and whoever lets go in the mi
 			hold()
 		await shot("again-%04.1f" % t)
 	await wait(0.5)
-	press(KEY_E, false)
+	pull(false)
 	await wait(3.2)
 	print("RITE a further shard: holds %d, t %.2f, s %.2f" % [r.holds, r.t, r.s])
 
@@ -230,7 +324,7 @@ func friend() -> void:  # a friend who is only made of messages
 	var t := -1.0
 	var s := 0.0
 	var step := 0
-	var marks := [0.1, 0.8, 1.4, 1.95, 2.45, 2.95, 4.1, 4.6, 5.0, 7.1, 9.0, 13.3, 15.5, 17.2]
+	var marks := [0.1, 0.8, 1.4, 1.95, 2.45, 2.95, 4.55, 5.05, 5.45, 7.55, 9.0, 13.3, 15.5, 17.2]
 	while t < 17.0:
 		t += main.get_process_delta_time()
 		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
@@ -322,10 +416,10 @@ func cost() -> void:  # milliseconds on the card and of the script, at the stone
 		main.net.players.erase(who)
 		main.friends.moved(who, Time.get_ticks_msec(), Vector3(900, 0, 900), 0.0, 0.0, 0, Vector3.ZERO)
 	await wait(0.5)
-	press(KEY_E, true)
+	await pull(true)
 	for t: float in [-3.0, -0.85, 1.6, 5.6, 7.2, 8.6, 10.0, 11.6]:
 		while main.ritual.t < t + Ritual.LIGHT:
 			await main.get_tree().process_frame
 			hold()
 		await gpu.call("ritual from %.1f s" % main.ritual.t)
-	press(KEY_E, false)
+	pull(false)

@@ -10,11 +10,12 @@ const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as
 const SEALS := 3.6
 const SERIES := [0.45, 1.10, 1.70, 2.25, 2.75]
 const TEARS := 3.05  # here the hands begin to tear apart
+# There they wait, low and ready, until the player clicks at a God Shard (t = SEALS, ritual/ritual.gd).
 # Then the word: between the hands that tear apart it writes itself, the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader)
-const WRITES := 3.2
-const PUSHES := 4.35
-const STRIKES := 4.72
-const LIGHT := 5.5  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
+const WRITES := 3.65
+const PUSHES := 4.8
+const STRIKES := 5.17
+const LIGHT := 5.95  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
 const RATE := 120.0  # stored moments of the series in a second
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
@@ -144,7 +145,9 @@ func pose(name_: String) -> void:
 # A pose, or "seals": then x seconds of the series, or "draw": the hands work on the light, x seconds since they began (below LIGHT: they only hold it).
 # holds: how many shards the own God Shard is made of
 func follow(name_: String, x: float, holds := 0) -> void:
-	if name_ == "seals" and x > SEALS:
+	if name_ == "seals" and waits(x):
+		_cast(READY)
+	elif name_ == "seals" and x > SEALS:
 		_speak(x)
 	elif name_ == "seals":
 		seal(x)
@@ -154,6 +157,10 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_cast(x)
 	else:
 		pose(name_)
+
+
+static func waits(x: float) -> bool:  # the seals of the ritual are made (also after the way over the network, in thousandths)
+	return absf(x - SEALS) < 0.002
 
 
 static func _blow(since: float, rise: float, fade: float) -> float:  # up at once, then slowly back

@@ -12,7 +12,10 @@ func _initialize() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 7
 	for holds: int in [0, 1, 9]:  # the whole ritual, then the own God Shard in the hands, and down
-		seals(3.0, Gestures.LIGHT)
+		seals(3.0, Gestures.SEALS)
+		if holds != 1:
+			ready_(0.6)  # it waits for the click
+		seals(Gestures.SEALS + 0.01, Gestures.LIGHT)
 		light(Gestures.LIGHT, 18.8, holds)
 		light(0.0, 0.5, holds + 1)
 		hold("heart", 1.0)
@@ -20,12 +23,17 @@ func _initialize() -> void:
 		hold("away", 0.9)
 	for i in 9:  # let go somewhere, and sometimes begin again before the hands are down
 		var x := dice.randf_range(0.3, 5.4)
-		seals(0.0, x)
-		seals(x, 0.0)
+		seals(0.0, minf(x, Gestures.SEALS))
+		ready_(dice.randf_range(0.0, 0.3))
+		if x > Gestures.SEALS:  # let go in the word: ready again, then away
+			seals(Gestures.SEALS + 0.01, x)
+			ready_(dice.randf_range(0.0, 0.4))
+		else:
+			seals(x, 0.0)
 		hold("away", dice.randf_range(0.0, 0.5))
 	for i in 24:  # change their mind on the way
 		if dice.randf() < 0.4:
-			var x := dice.randf_range(5.5, 18.0)
+			var x := dice.randf_range(5.95, 18.0)
 			light(x, x + dice.randf_range(0.05, 0.4), dice.randi() % 3)
 		else:
 			hold(["heart", "away"][dice.randi() % 2], dice.randf_range(0.05, 0.4))

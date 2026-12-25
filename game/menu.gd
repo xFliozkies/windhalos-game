@@ -9,8 +9,10 @@ const LEVELS := [
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const KEEP := "user://settings.json"
+const Music := preload("res://music.gd")
 var main: Node3D
 var kept := {}
+var music: Music  # null in the tests
 var chip := RenderingServer.get_video_adapter_name()
 var testing := false
 var font := FontFile.new()
@@ -130,6 +132,11 @@ func logo(width: float) -> TextureRect:
 # ---- the loading picture: the sky of this place, the name, nothing else
 func show_cover() -> void:
 	fit()
+	if not testing:
+		music = Music.new()
+		add_child(music)
+		music.loudness(float(kept.get("music", 100)))
+		music.rise()
 	cover = full(Control.new())
 	add_child(cover)
 	cover.add_child(full(shade(Color("#5f94c9"), Color("#c3daea"), Vector2(0, 1))))
@@ -493,7 +500,23 @@ func settings(p: Control) -> void:
 	)
 	s.drag_ended.connect(func(_c: bool) -> void: keep())
 	p.add_child(s)
-	y += 100
+	y += 76
+	p.add_child(label("Music", 28, Vector2(120, y + 6)))
+	var m := s.duplicate(0)
+	m.position.y = y + 16
+	m.value = float(kept.get("music", 100))
+	var tune := label("%d" % m.value, 22, Vector2(620, y + 10), Color(INK, 0.78))
+	p.add_child(tune)
+	m.value_changed.connect(
+		func(x_: float) -> void:
+			kept.music = x_
+			tune.text = "%d" % x_
+			if music:
+				music.loudness(x_)
+	)
+	m.drag_ended.connect(func(_c: bool) -> void: keep())
+	p.add_child(m)
+	y += 76
 	p.add_child(label("Voices", 28, Vector2(120, y + 6)))
 	var v := s.duplicate(0)
 	v.position.y = y + 16
@@ -577,6 +600,8 @@ func begin() -> void:  # the land is ready: the picture lifts and the sound rise
 
 func show_home(why := "") -> void:  # the main menu, the land behind it
 	at_home = true
+	if music:
+		music.rise()
 	main.walker.held = true
 	word.text = why
 	show_menu("home")
@@ -592,6 +617,8 @@ func show_home(why := "") -> void:  # the main menu, the land behind it
 # into the world
 func away() -> void:
 	at_home = false
+	if music:
+		music.sink()
 	keep()
 	main.net.look_for_worlds(false)
 	close()

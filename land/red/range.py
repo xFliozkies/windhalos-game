@@ -15,6 +15,7 @@ from where import OUT
 from sculpt import C, D, F, Light, beam, cut, f32, ptr, split, write
 
 STEP = 2.0
+UNDER = 5.0  # metres: so deep under the land lies the stone where no rock comes out
 X0, Z0, NX, NZ = -1010, -700, 2540, 440
 # great slabs. x, z of the root, direction (0: north, away from us, 90: east), steepness, length, half width, half thickness, curl
 SLABS = [
@@ -43,6 +44,16 @@ SLABS = [
 ]
 
 
+def ground_under(x, z):
+    """The land outside as ground.py makes it, at places counted from the middle of the red land."""
+    import ground
+    from cliffs import Wall
+    from plain import AT
+
+    ground.WALLS.update({k: Wall(k) for k in ground.TABLES})
+    return ground.bands(lambda x, z: ground.ground(x, z, True), x + AT[0], z + AT[1])[1]
+
+
 def plan():
     from cliffs import Wall
     from ground import foot_at
@@ -50,7 +61,9 @@ def plan():
 
     x, z = np.meshgrid(X0 + np.arange(NX, dtype=np.float64), Z0 + np.arange(NZ, dtype=np.float64))
     way = spatial.cKDTree(I.WAY_IN).query(np.stack([x, z], -1), workers=-1)[0]
-    tall = np.full(x.shape, 4.0)
+    earth = ground_under(x, z)
+    # where there is no rock the stone stays under the land, also in its hollows: else it lies over the meadow as a flat sheet
+    tall = np.minimum(4.0, earth - UNDER)
     wall = np.zeros(x.shape)
     for name in ("west", "east"):
         w = Wall(name)
@@ -76,16 +89,17 @@ def plan():
             * (52 * smooth(0.30, 0.95, ridged(x, z, 118, 705, 3)) ** 1.5 + 15 * smooth(0.4, 0.9, ridged(x, z, 41, 707, 2)))
             * smooth(-4, 26, e)
         )
-        s = foot - 5 + (H + 5) * t ** (1.75 + 0.5 * free * grad(x / 90, z / 90, 709)) + teeth + 1.5 * (e > 0)
+        base = np.minimum(foot, earth) - UNDER  # the wall rises out of the land, wherever that lies
+        s = base + (top - base) * t ** (1.75 + 0.5 * free * grad(x / 90, z / 90, 709)) + teeth + 1.5 * (e > 0)
         up = s > tall
         tall = np.where(up & (e > -out - 4), s, tall)
         wall = np.where(up, smooth(-out - 2, -out + 8, e), wall)
-    return x, z, tall.astype(f32), wall.astype(f32), way.astype(f32)
+    return x, z, tall.astype(f32), wall.astype(f32), way.astype(f32), earth.astype(f32)
 
 
 def main():
     t0 = time.time()
-    x, z, tall, wall, way = plan()
+    x, z, tall, wall, way, earth = plan()
     tall = ndimage.gaussian_filter(tall, 1.0)
     gz, gx = np.gradient(tall)
     tall = np.where((way < 7.0) & (z > -523), I.FLOOR - 1.0, tall).astype(
@@ -129,12 +143,14 @@ def main():
             B.append((X0 + i, g.uniform(0.0, 0.3) * big, Z0 + j, big, g.integers(1, 1 << 20)))
 
     for n, b in enumerate(B):
-        B[n] = (b[0], b[1] + max(at(tall, b[0], b[2]), 6.0) - 0.2 * b[3], *b[2:])
+        B[n] = (b[0], b[1] + max(at(tall, b[0], b[2]), at(earth, b[0], b[2])) - 0.2 * b[3], *b[2:])
     B = np.array(B, f32)
     C.blocks(ptr(B), D(len(B)))
     o, n, grid, P, T = cut(-6.0, 330.0, STEP, 0, X0, Z0, NX, NZ)
     light = Light(grid, o, n, STEP)
-    T = T[P[T][:, :, 1].max(1) > 1.0]  # away with what nobody sees: stone in the ground
+    deep = ndimage.map_coordinates(earth, [P[:, 2] - Z0, P[:, 0] - X0], order=1, mode="nearest") - P[:, 1]
+    # away with what nobody sees: stone in the ground, and the bottom of the block
+    T = T[(deep[T].min(1) < 3.0) & (P[T][:, :, 1].max(1) > -5.0)]
     e = np.concatenate([T[:, :2], T[:, 1:]])
     _, part = csgraph.connected_components(
         sparse.coo_matrix((np.ones(len(e), np.int8), (e[:, 0], e[:, 1])), shape=(len(P), len(P))), directed=False

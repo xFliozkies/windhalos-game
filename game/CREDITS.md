@@ -49,7 +49,11 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Thunder** (`sound/thunder_*.wav`): made for this game by `tools/thunder.py`, no recording.
 
+**Music of the menu** (`sound/menu.ogg`): written for this game, played by `tools/menu_music.py`. The instruments are recordings from VSCO 2 Community Edition by Versilian Studios, CC0 1.0, https://github.com/sgossner/VSCO-2-CE , read on 2026-12-26.
+
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
+
+**Kirren**, its font and the carved words (`assets/kirren/`): drawn for this game by `kirren/build.py`, nothing downloaded.
 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
 

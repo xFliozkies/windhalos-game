@@ -24,6 +24,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 | `land/` | scripts that build the land: here the highland and the one map of everything outside, in `land/red/` the red land | **`land/README.md`: what to change where**, `land/red/README.md` |
 | `game/` | the Godot project | `game/README.md`: every file and every test |
 | `game/data/` | the built land; never edit by hand, not in Git | |
+| `kirren/` | Kirren, the language of the ruins: grammar, dictionary, and the script that makes its font and the carved words | `kirren/README.md` |
 | `play.py`, `play.bat` | setup, start, tests, copies | the top of `play.py` |
 | `services/signaling/` | the online service for invite codes. **Live:** changes only with the owner's yes | its `README.md` |
 

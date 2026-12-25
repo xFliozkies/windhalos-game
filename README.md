@@ -6,6 +6,8 @@ You need a 64-bit computer with an Intel or AMD processor, a graphics chip with 
 
 The first start downloads the engine (Godot 4.8) and builds the land. This takes a few minutes. After that the game starts in a few seconds.
 
+The repository is private: whoever wants to download it needs a GitHub account that was invited (Settings, Collaborators). On Windows a window for the login opens by itself. On Linux install `gh` (`sudo apt install gh`) and run `gh auth login` once before step 4.
+
 ### Linux (Mint, Ubuntu, Debian)
 1. Open a terminal (Ctrl+Alt+T).
 2. Install Git and uv. uv brings everything else the setup needs:
@@ -16,7 +18,7 @@ The first start downloads the engine (Godot 4.8) and builds the land. This takes
 3. Close the terminal and open a new one, so that it finds uv.
 4. Get the game, go into its folder and play:
    ```bash
-   git clone REPOSITORY_ADDRESS windhalos
+   git clone https://github.com/xFliozkies/windhalos-game.git windhalos
    cd windhalos
    uv run play.py
    ```
@@ -31,7 +33,7 @@ The first start downloads the engine (Godot 4.8) and builds the land. This takes
 3. Close PowerShell and open it again, so that it finds both.
 4. Get the game, go into its folder and play:
    ```powershell
-   git clone REPOSITORY_ADDRESS windhalos
+   git clone https://github.com/xFliozkies/windhalos-game.git windhalos
    cd windhalos
    uv run play.py
    ```

@@ -1,11 +1,10 @@
 extends SceneTree
-# Only the hands before the eyes, without the land: every pose in seconds, through the eyes of the player and from the side, and how deep fingers stand in each other.
+# Only the hands before the eyes, without the land: every pose in seconds, through the eyes of the player and from the side. Whether anything goes through anything is asked by tools/hands/motion.py.
 #   GODOT --path game --script res://figure/test/hands_view.gd -- DIR [pose,pose]     pictures of poses at rest
 #   GODOT --path game --script res://figure/test/hands_view.gd -- DIR seals [step]     the whole series, a picture every step seconds
 const Figure := preload("res://figure/figure.gd")
 const Hands := preload("res://figure/hands.gd")
 const Gestures := preload("res://figure/gestures.gd")
-const THICK := [0.0100, 0.0088, 0.0092, 0.0086, 0.0076]  # half the thickness of a gloved finger in the middle, metres
 var cam := Camera3D.new()
 var hands: Hands
 
@@ -50,8 +49,6 @@ func run() -> void:
 			hands.gestures.pose(p)
 			for i in 100:
 				hands.gestures.step(0.05)
-			tell(p)
-			print("HOLLOW ", hands.gestures.hollow(1), "  bend ", bends())
 			await shots("%s/%s" % [a[0], p])
 	quit()
 
@@ -61,10 +58,7 @@ func series(dir: String, step: float) -> void:
 	var n := 0
 	while x < Gestures.SEALS + 0.4:
 		hands.gestures.seal(x)
-		if hands.gestures.now == "draw" and x > 3.4 and n % 6 == 0:
-			print("HOLLOW ", hands.gestures.hollow(1))
 		if n % roundi(step * 60.0) == 0:
-			tell("%.2f %s" % [x, hands.gestures.now])
 			await shots("%s/x%04.2f" % [dir, x], false)
 		hands.gestures.step(1.0 / 60.0)
 		x += 1.0 / 60.0
@@ -83,41 +77,3 @@ func shots(path: String, side := true) -> void:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_jpg("%s-%s.jpg" % [path, v[0]], 0.92)
-
-
-# Every finger is three rods. Millimetres by which rods of two fingers overlap: the worst five
-func tell(n: String) -> void:
-	var rods := []
-	for h: Gestures.Hand in hands.gestures.both:
-		for k in 5:
-			var o: int = Gestures.FIRST[k]
-			for j in 3:
-				var from := h.bones[o + j].origin
-				var tip: Vector3 = (Gestures.tips[Gestures.DIG[k]] - Gestures.heads[o + 2]) * Vector3(h.s, 1, 1)
-				var to := h.bones[o + j + 1].origin if j < 2 else h.bones[o + 2] * (tip * 0.88)
-				rods.append(
-					["%s-%s%d" % ["R" if h.s > 0.0 else "L", Gestures.DIG[k], j], from, to, THICK[k], k * 10 + (100 if h.s > 0.0 else 0), j]
-				)
-	var bad := []
-	for i in rods.size():
-		for j in range(i + 1, rods.size()):
-			if rods[i][4] == rods[j][4]:
-				continue
-			if rods[i][4] / 100 == rods[j][4] / 100 and (rods[i][5] == 0 and rods[j][5] == 0):
-				continue  # roots of one hand lie side by side
-			var p := Geometry3D.get_closest_points_between_segments(rods[i][1], rods[i][2], rods[j][1], rods[j][2])
-			var deep: float = rods[i][3] + rods[j][3] - p[0].distance_to(p[1])
-			if deep > 0.002:
-				bad.append([deep * 1000.0, rods[i][0], rods[j][0]])
-	bad.sort_custom(func(p: Array, q: Array) -> bool: return p[0] > q[0])
-	var out := ""
-	for b: Array in bad.slice(0, 6):
-		out += "  %s/%s %.0f" % [b[1], b[2], b[0]]
-	print("HANDS %-14s%s" % [n, out if out else "  free"])
-
-
-func bends() -> String:  # degrees by which the wrist is bent: up to 66 back, 55 in
-	var out := ""
-	for h: Gestures.Hand in hands.gestures.both:
-		out += "%.0f " % rad_to_deg(h.bones[0].basis.z.angle_to(h.bones[1].basis.z))
-	return out

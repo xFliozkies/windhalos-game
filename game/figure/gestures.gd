@@ -1,24 +1,30 @@
 extends RefCounted
-# What two hands do: springs carry them from pose to pose (poses.json, the gestures the director approved in the workshop).
+# What two hands do: springs carry them from pose to pose (poses.json), and the series of seals is one movement worked out beforehand (seals.bin).
+# Skeleton, skin, poses and series come from tools/hands/: there every moment was tested on the real skin, so that no hand goes through the other or through itself.
 # Everything in the space of the eyes: metres, x right, y up, -z ahead. Nothing here draws. hands.gd shows it before the player's own eyes, arms.gd on the figure that others see.
 const DIG := ["thumb", "index", "middle", "ring", "pinky"]
 const FIRST := [2, 5, 8, 12, 16]  # number of the first bone of each finger in hand_rig.json
-const COUNT := 19
+const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as far, so that the skin keeps its volume in a bend
 # The seals before the ritual: second at which each one is closed. Faster and faster; after the last one the hands tear apart and open.
-# The sound hangs on these seconds too (SEALS in ritual/ritual_sound.gd).
+# The sound hangs on these seconds (ritual/ritual_sound.gd), and the movement too (tools/hands/motion.py).
 const SEALS := 3.6
-const SERIES := [[0.45, "seal_palms"], [1.10, "seal_shard"], [1.70, "seal_blades"], [2.25, "seal_window"], [2.75, "seal_hook"]]
+const SERIES := [0.45, 1.10, 1.70, 2.25, 2.75]
 const TEARS := 3.05  # here the hands begin to tear apart
-const LEAVES := 0.24  # so long before a seal closes the hands leave the last one,
-const PARTED := 0.12  # and so long of it they go round each other instead of through each other
+const RATE := 120.0  # stored moments of the series in a second
+const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
+const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
 static var rig := {}
 static var poses := {}
+static var series := PackedFloat32Array()
 static var heads := PackedVector3Array()
 static var parents := PackedInt32Array()
+static var half := PackedInt32Array()
+static var axes := PackedVector3Array()
+static var thumb := Vector3.ZERO
 static var tips := {}
 
 
-class Hand:  # one hand: goals, and springs that hold a value and its speed
+class Hand:  # one hand, always written as if it were the right one; the left is mirrored at the very end
 	var s := 1.0  # 1 right, -1 left
 	var place := Vector3.ZERO
 	var speed := Vector3.ZERO
@@ -26,7 +32,7 @@ class Hand:  # one hand: goals, and springs that hold a value and its speed
 	var turn := Quaternion.IDENTITY
 	var spin := Vector3.ZERO
 	var cup := 0.0
-	var at: Array[Vector4] = []
+	var at: Array[Vector4] = []  # degrees. Fingers: root, to the side, middle joint, end joint. Thumb: away from the fingers (-), forward out of the palm, middle, end
 	var rush: Array[Vector4] = []
 	var to_place := Vector3.ZERO
 	var to_elbow := Vector3.ZERO
@@ -35,14 +41,13 @@ class Hand:  # one hand: goals, and springs that hold a value and its speed
 	var to: Array[Vector4] = []
 	var arm := 90.0
 	var finger := 120.0
-	var shake := 0.0  # millimetres by which it trembles under the strain
-	var calm := 1.55  # 2 would be without any swing beyond the goal
-	var bones: Array[Transform3D] = []  # the result: every bone of hand_rig.json in the space of the eyes
+	var bones: Array[Transform3D] = []  # the result: every bone in the space of the eyes
 
 
 var both: Array[Hand] = []  # left, right
 var now := ""
-var _apart := 0.0
+var _clip := false  # the series plays, no springs
+var _into := 0.0  # 0 to 1: from wherever the hands were into the series
 var _time := 0.0
 
 
@@ -58,34 +63,21 @@ static func _load() -> void:
 		heads.append(_v3(h))
 	for p: float in rig.parents:
 		parents.append(int(p))
+	for p: float in rig.half:
+		half.append(int(p))
 	for f: String in DIG:
 		tips[f] = _v3(rig.tips[f])
+		axes.append(_v3(rig.axes[f]).normalized())
+	thumb = _v3(rig.thumb).normalized()
+	series = FileAccess.get_file_as_bytes("res://figure/seals.bin").to_float32_array()
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
 	for k: String in raw:
 		if raw[k] is Dictionary:
-			var left: Dictionary = raw[k].duplicate()
-			left.merge(raw[k].get("left", {}), true)
-			poses[k] = [_read(left), _read(raw[k])]
-
-
-static func _read(d: Dictionary) -> Dictionary:
-	var f: Array[Vector4] = []
-	for n: String in DIG:
-		f.append(Vector4(d[n][0], d[n][1], d[n][2], d[n][3]))
-	var z := -_v3(d.fing).normalized()
-	var y := _v3(d.back)
-	y = (y - z * y.dot(z)).normalized()
-	return {
-		"place": _v3(d.wrist),
-		"elbow": _v3(d.elbow),
-		"turn": Basis(y.cross(z), y, z).get_rotation_quaternion(),
-		"fingers": f,
-		"cup": float(d.cup),
-		"arm": float(d.k_arm),
-		"finger": float(d.k_fing),
-		"shake": float(d.get("shake", 0.0)),
-		"calm": float(d.get("calm", 1.55))
-	}
+			poses[k] = {
+				"hands": [PackedFloat32Array(raw[k].hands[0]), PackedFloat32Array(raw[k].hands[1])],
+				"arm": raw[k].k_arm,
+				"finger": raw[k].k_fing
+			}
 
 
 func _init() -> void:
@@ -94,6 +86,10 @@ func _init() -> void:
 		var h := Hand.new()
 		h.s = s
 		h.bones.resize(COUNT)
+		for i in 5:
+			h.at.append(Vector4.ZERO)
+			h.to.append(Vector4.ZERO)
+			h.rush.append(Vector4.ZERO)
 		both.append(h)
 	pose("away")
 	for h in both:
@@ -102,29 +98,25 @@ func _init() -> void:
 		h.turn = h.to_turn
 		h.cup = h.to_cup
 		h.at = h.to.duplicate()
-		for i in 5:
-			h.rush.append(Vector4.ZERO)
 		_write(h)
 
 
-func pose(name_: String, apart := 0.0) -> void:  # apart: metres by which each hand stays out to its side
-	if name_ == now and apart == _apart:
+func pose(name_: String) -> void:
+	_clip = false
+	if name_ == now:
 		return
 	now = name_
-	_apart = apart
-	for h in both:
-		var p: Dictionary = poses[name_][1 if h.s > 0.0 else 0]
-		var m := Vector3(h.s, 1, 1)
-		h.to_place = (p.place + Vector3(apart, 0, 0)) * m
-		h.to_elbow = p.elbow * m
-		var q: Quaternion = p.turn
-		h.to_turn = q if h.s > 0.0 else Quaternion(q.x, -q.y, -q.z, q.w)
-		h.to = p.fingers
-		h.to_cup = p.cup
-		h.arm = p.arm
-		h.finger = p.finger
-		h.calm = p.calm
-		h.shake = p.shake
+	for i in 2:
+		var h := both[i]
+		var r: PackedFloat32Array = poses[name_].hands[i]
+		h.to_place = Vector3(r[0], r[1], r[2])
+		h.to_turn = Quaternion(r[3], r[4], r[5], r[6]).normalized()
+		h.to_elbow = Vector3(r[7], r[8], r[9])
+		for f in 5:
+			h.to[f] = Vector4(r[10 + 4 * f], r[11 + 4 * f], r[12 + 4 * f], r[13 + 4 * f])
+		h.to_cup = r[30]
+		h.arm = poses[name_].arm
+		h.finger = poses[name_].finger
 
 
 func follow(name_: String, x: float) -> void:  # a pose, or "seals": then x seconds of the series
@@ -138,39 +130,91 @@ func follow(name_: String, x: float) -> void:  # a pose, or "seals": then x seco
 static func flare(x: float) -> float:
 	var out := 0.0
 	for i in SERIES.size():
-		var since: float = x - SERIES[i][0]
+		var since: float = x - SERIES[i]
 		if since > -0.05:
 			out = maxf(out, (0.45 + 0.11 * i) * smoothstep(-0.05, 0.03, since) * exp(-maxf(since, 0.0) * 3.4))
 	out = maxf(out, 0.9 * smoothstep(2.85, 3.12, x))  # the hands pull, and tear it open
 	return out * (1.0 - smoothstep(3.12, SEALS, x))
 
 
-func seal(x: float) -> void:  # the series before the ritual, x seconds after it has begun
-	if x >= TEARS:
-		pose("draw")
-		return
-	var i := 0
-	while i + 1 < SERIES.size() and x >= SERIES[i + 1][0] - LEAVES:
-		i += 1
-	var left_at: float = SERIES[i][0] - LEAVES
-	pose(SERIES[i][1], 0.075 if x < left_at + PARTED else 0.0)
+# The series, x seconds after it has begun. It may stop at any moment and run back: every moment was tested by itself
+func seal(x: float) -> void:
+	if not _clip:
+		_into = 0.0 if x < 0.2 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
+	_clip = true
+	now = "seals"
+	var at := clampf(x, 0.0, SEALS) * RATE
+	@warning_ignore("integer_division")
+	var k := mini(int(at), series.size() / (2 * ROW) - 2)
+	for i in 2:
+		var h := both[i]
+		var o := (k * 2 + i) * ROW
+		var u := at - k
+		var n := func(j: int) -> float: return lerpf(series[o + j], series[o + j + 2 * ROW], u)
+		h.to_place = Vector3(n.call(0), n.call(1), n.call(2))
+		var a := Quaternion(series[o + 3], series[o + 4], series[o + 5], series[o + 6])
+		var b := Quaternion(series[o + 2 * ROW + 3], series[o + 2 * ROW + 4], series[o + 2 * ROW + 5], series[o + 2 * ROW + 6])
+		if a.dot(b) < 0.0:
+			b = -b
+		h.to_turn = (a * (1.0 - u) + b * u).normalized()
+		h.to_elbow = Vector3(n.call(7), n.call(8), n.call(9))
+		for f in 5:
+			h.to[f] = Vector4(n.call(10 + 4 * f), n.call(11 + 4 * f), n.call(12 + 4 * f), n.call(13 + 4 * f))
+		h.to_cup = n.call(30)
+	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
+	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011
+	if strain > 0.0:
+		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
+		for h in both:
+			h.to_place += way * Vector3(h.s, 1, 1)
 
 
 func step(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_time += dt
+	if _clip:
+		_into = minf(_into + dt / 0.15, 1.0)
+		for h in both:
+			_go(h, _into if _into < 1.0 else 1.0)
+			_write(h)
+		return
 	var n := maxi(1, ceili(dt / 0.006))
 	for h in both:
 		for i in n:
 			_spring(h, dt / n)
 		_write(h)
+		_wall(h)
+
+
+# A hand that swings beyond its goal must not swing into the other one: between them stands a wall that no finger passes
+func _wall(h: Hand) -> void:
+	var near := WALL
+	for b in h.bones:
+		near = minf(near, b.origin.x * h.s)
+	for k in 5:
+		var end: int = FIRST[k] + 2
+		near = minf(near, (h.bones[end] * ((tips[DIG[k]] - heads[end]) * Vector3(h.s, 1, 1))).x * h.s)
+	if near < WALL:
+		h.place.x += WALL - near
+		h.speed.x = maxf(h.speed.x, 0.0)
+		_write(h)
+
+
+func _go(h: Hand, u: float) -> void:
+	h.place = h.place.lerp(h.to_place, u)
+	h.elbow = h.elbow.lerp(h.to_elbow, u)
+	h.turn = h.turn.slerp(h.to_turn, u) if u < 1.0 else h.to_turn
+	h.cup = lerpf(h.cup, h.to_cup, u)
+	h.speed = Vector3.ZERO
+	h.spin = Vector3.ZERO
+	for k in 5:
+		h.at[k] = h.at[k].lerp(h.to[k], u)
+		h.rush[k] = Vector4.ZERO
 
 
 func _spring(h: Hand, dt: float) -> void:
-	var damp := h.calm * sqrt(h.arm)
+	var damp := 1.55 * sqrt(h.arm)  # 2 would be without any swing beyond the goal
 	var goal := h.to_place + Vector3(0, sin(_time * 1.7 + h.s) * 0.0016, 0)
-	if h.shake > 0.0:
-		goal += Vector3(sin(_time * 71.0) * h.s, sin(_time * 83.0 + h.s), 0) * h.shake * 0.001
 	h.speed += ((goal - h.place) * h.arm - h.speed * damp) * dt
 	h.place += h.speed * dt
 	var soft := 1.0 - exp(-9.0 * dt)
@@ -184,40 +228,45 @@ func _spring(h: Hand, dt: float) -> void:
 	if a > 1e-6:
 		h.turn = (Quaternion(h.spin.normalized(), a) * h.turn).normalized()
 	for k in 5:  # the little finger comes last
-		h.rush[k] += ((h.to[k] - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * minf(h.calm, 1.8) * sqrt(h.finger)) * dt
+		h.rush[k] += ((h.to[k] - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * 1.5 * sqrt(h.finger)) * dt
 		h.at[k] += h.rush[k] * dt
 
 
-# springs -> bones. Every bone of the rig lies like the hand itself at rest, so each turn is a turn in the frame of the hand
+# angles -> bones. At rest every bone lies like the hand itself, so each turn is a turn in the frame of the hand. The same sums as in tools/hands/model.py
 func _write(h: Hand) -> void:
-	var m := Vector3(h.s, 1, 1)
-	var fore := (heads[1] - heads[0]) * m
-	var straight := fore.normalized()
 	var l := h.turn.inverse() * (h.place - h.elbow).normalized()
 	var bend := clampf(atan2(l.y, -l.z), -1.152, 0.960)  # the elbow is a wish: a wrist bends only so far
-	var side := clampf(asin(clampf(l.x * h.s, -1.0, 1.0)), -0.593, 0.384)
-	var swing := Quaternion(straight, Vector3(sin(side) * h.s, cos(side) * sin(bend), -cos(side) * cos(bend)))
-	var arm := h.turn * swing
-	h.bones[0] = Transform3D(Basis(arm), h.place - arm * fore)
-	h.bones[1] = Transform3D(Basis(h.turn), h.place)
-	h.bones[11] = _on(h, 1, 11, Quaternion(Vector3.BACK, -deg_to_rad(h.cup * 0.45) * h.s))
-	h.bones[15] = _on(h, 1, 15, Quaternion(Vector3.BACK, -deg_to_rad(h.cup) * h.s))
+	var side := clampf(asin(clampf(l.x, -1.0, 1.0)), -0.593, 0.384)
+	var fore := Quaternion(Vector3.FORWARD, Vector3(sin(side), cos(side) * sin(bend), -cos(side) * cos(bend)))
+	var b := h.bones
+	b[1] = Transform3D(Basis(h.turn), h.place)
+	b[0] = Transform3D(Basis(h.turn * fore), h.place - h.turn * fore * (heads[1] - heads[0]))
+	b[19] = Transform3D(Basis(h.turn * fore.slerp(Quaternion.IDENTITY, 0.5)), h.place)
+	b[11] = on(b, 11, Quaternion(Vector3.BACK, -deg_to_rad(h.cup * 0.45)))
+	b[15] = on(b, 15, Quaternion(Vector3.BACK, -deg_to_rad(h.cup)))
 	for k in 5:
-		var f: String = DIG[k]
 		var o: int = FIRST[k]
 		var a := h.at[k]
-		var ax := _v3(rig.axes[f]) * Vector3(1, h.s, h.s)
-		var r := _v3(rig.rest[f])
-		var root := Quaternion(Vector3.UP, -deg_to_rad(a.y) * h.s) * Quaternion(ax, deg_to_rad(a.x - r.x))
+		var root := Quaternion(Vector3.UP, -deg_to_rad(a.y)) * Quaternion(axes[k], deg_to_rad(a.x))
 		if k == 0:
-			root = Quaternion(Vector3.BACK, deg_to_rad(a.y) * h.s) * Quaternion(Vector3.UP, -deg_to_rad(a.x) * h.s)
-		h.bones[o] = _on(h, parents[o], o, root)
-		h.bones[o + 1] = _on(h, o, o + 1, Quaternion(ax, deg_to_rad(a.z - r.y)))
-		h.bones[o + 2] = _on(h, o + 1, o + 2, Quaternion(ax, deg_to_rad(a.w - r.z)))
+			var roll: float = rig.thumb_roll
+			root = (
+				Quaternion(Vector3.UP, deg_to_rad(a.x))
+				* Quaternion(Vector3.BACK, deg_to_rad(a.y))
+				* Quaternion(thumb, deg_to_rad(a.y * roll))
+			)
+		var turns := [root, Quaternion(axes[k], deg_to_rad(a.z)), Quaternion(axes[k], deg_to_rad(a.w))]
+		for j in 3:
+			b[o + j] = on(b, o + j, turns[j])
+			b[19 + half.find(o + j)] = on(b, o + j, Quaternion.IDENTITY.slerp(turns[j], 0.5))
+	if h.s < 0.0:
+		for i in COUNT:
+			var q := b[i].basis.get_rotation_quaternion()
+			b[i] = Transform3D(Basis(Quaternion(q.x, -q.y, -q.z, q.w)), b[i].origin * Vector3(-1, 1, 1))
 
 
-func _on(h: Hand, parent: int, bone: int, turn: Quaternion) -> Transform3D:
-	return h.bones[parent] * Transform3D(Basis(turn), (heads[bone] - heads[parent]) * Vector3(h.s, 1, 1))
+static func on(b: Array[Transform3D], bone: int, turn: Quaternion, mirror := Vector3.ONE) -> Transform3D:
+	return b[parents[bone]] * Transform3D(Basis(turn), (heads[bone] - heads[parents[bone]]) * mirror)
 
 
 func hollow(side: int) -> Vector3:  # a little over the palm, where held light lies. In the space of the eyes
@@ -225,7 +274,7 @@ func hollow(side: int) -> Vector3:  # a little over the palm, where held light l
 	return h.bones[1] * Vector3(0, -0.046, -0.064)
 
 
-# ---- how the arm of the figure (character.glb) lies on this rig. Both were made after the same body, so the joints meet within a centimetre; only the fingers are bent differently.
+# ---- how the arm of the figure (character.glb) lies on this rig. This rig was made out of the figure's own glove, so the joints are the same; only the fingers are straight here.
 const NAMES := {
 	"Hand": 1,
 	"ThumbMetacarpal": 2,

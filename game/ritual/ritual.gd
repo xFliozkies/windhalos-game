@@ -233,7 +233,7 @@ func _hush(dt: float) -> void:
 # What the hands do. They follow the own God Shard to the heart, and there they begin when it comes out
 func _pose(hold: bool) -> String:
 	if t > 0.0 and t < SEALS and s == 0.0:
-		return "seals" if hold else "away"
+		return "seals"  # also when they let go: then the series runs back, and no hand cuts through the other on the way down
 	if s == 0.0:  # there is none yet, or it is inside the player
 		return "draw" if t > 0.0 and (hold or taker) else "away"
 	if hold or not RitualLight.is_closed(t - SEALS):  # they carry it until it has closed

@@ -7,6 +7,7 @@ extends Node3D
 # The workshop: character-black-coat. A new movement comes from there.
 const Arms := preload("arms.gd")
 const Gestures := preload("gestures.gd")
+const Hands := preload("hands.gd")
 # name -> speed over the ground in m/s, rounds of steps in the file. Written by the workshop
 const MOVES := {"Idle": [0.00, 1], "Walk": [1.17, 1], "Jog": [4.20, 1], "Run": [7.60, 1], "Air": [0.00, 1]}
 # Share of the usual reflection for each material: cloth throws back far less of the sky than leather
@@ -51,6 +52,8 @@ func read(path: String, shader: Shader) -> bool:
 			l.rename_animation(a, a.trim_suffix("-loop"))
 	var s: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
 	var done := {}
+	var wear := Hands.made()  # the same tested hands as before the eyes, instead of the gloves of the file
+	var skins_ := Hands.hang(s)
 	for i: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		var o: StandardMaterial3D = i.mesh.surface_get_material(0)
 		if i.name == "coat":
@@ -58,6 +61,10 @@ func read(path: String, shader: Shader) -> bool:
 			i.mesh = _marked(i, s)
 		elif i.name == "wrap":
 			i.mesh = _marked(i, s, 1.63)
+		elif i.name.begins_with("glove"):
+			var right := String(i.name).ends_with("right")
+			i.mesh = wear[0 if right else 1].duplicate()
+			i.skin = skins_[1 if right else 0]
 		i.set_meta("kind", o.resource_name)
 		if not done.has(o.resource_name):
 			var m := ShaderMaterial.new()
@@ -211,6 +218,6 @@ func joint(n: String) -> Vector3:  # in the space of the figure
 # the arms take up a gesture, or let go of it. eyes: in the world
 func gesture(eyes: Transform3D, on: bool, dt: float) -> void:
 	arms.much = move_toward(arms.much, 1.0 if on else 0.0, dt * 2.6)
-	arms.eyes = skeleton.global_transform.affine_inverse() * eyes
+	arms.eyes = (skeleton.global_transform.affine_inverse() * eyes).orthonormalized()  # the figure is smaller than life, but its hands keep their own measure
 	if arms.much > 0.0 or on:
 		arms.gestures.step(dt)

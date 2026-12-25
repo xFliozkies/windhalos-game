@@ -51,3 +51,7 @@ jobs:
           where uv && exit /b 1
           call play.bat setup || exit /b 1
           call play.bat friends || exit /b 1
+          call play.bat world trial || exit /b 1
+          cd worlds\trial
+          call play.bat friends || exit /b 1
+          if exist .local\uv exit /b 1

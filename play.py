@@ -160,7 +160,8 @@ def git(*args: str, folder: Path = ROOT) -> subprocess.CompletedProcess:
         program = str(found[-1]) if found else None
     if not program:
         return subprocess.CompletedProcess(args, 127, "", "Git is not installed.")
-    return subprocess.run([program, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password nobody sees
+    return subprocess.run([program, *args], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def guard() -> None:

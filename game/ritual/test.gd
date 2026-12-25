@@ -1,5 +1,5 @@
 extends RefCounted
-# uv run play.py --rite DIR [--part body|mine|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
+# uv run play.py --rite DIR [--part body|mine|film|breaks|again|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
 const Ritual := preload("ritual.gd")
 var main: Node3D
 var dir := ""
@@ -50,6 +50,12 @@ func run(m: Node3D) -> void:
 		await body()
 	if "mine" in part:
 		await mine()
+	if "film" in part:
+		await film(19.5, 0)
+	if "breaks" in part:
+		await film(10.5, 1)
+	if "again" in part:
+		await again(int(main.args.get("held", 1)))
 	if "friend" in part:
 		await friend()
 	if "cost" in part:
@@ -104,7 +110,7 @@ func mine() -> void:
 		)
 	)
 	press(KEY_E, true)
-	await wait(5.0)
+	await wait(5.0 + Ritual.LIGHT)
 	print("RITE before letting go: t %.2f" % main.ritual.t)
 	press(KEY_E, false)
 	await wait(0.2)
@@ -113,8 +119,13 @@ func mine() -> void:
 	await wait(2.6)
 	print("RITE let go early: t %.2f, stone gray %s, light left %.2f" % [main.ritual.t, main.net.gray, main.storm.left])
 	press(KEY_E, true)
-	for t: float in [1.6, 3.2, 5.6, 7.8, 9.2, 10.8, 11.8, 13.2]:
+	for t: float in [0.3, 0.6, 0.95, 1.2, 1.4, 1.8, 2.3, 2.45, 2.9, 3.1, 3.2, 3.4, 3.7, 4.0, 4.3, 4.42, 4.52, 4.62, 4.7, 4.76, 4.9, 5.2]:  # the seals and the word
 		while main.ritual.t < t:
+			await main.get_tree().process_frame
+			hold()
+		await shot("mine-00-seal-%04.2f" % t)
+	for t: float in [0.4, 1.6, 3.2, 5.6, 7.8, 9.2, 10.8, 11.8, 13.2]:
+		while main.ritual.t < t + Ritual.LIGHT:
 			await wait(0.0)
 			await main.get_tree().process_frame
 			hold()
@@ -140,7 +151,67 @@ func mine() -> void:
 	await shot("mine-17-out-down")
 	press(KEY_E, false)
 	await wait(3.0)
+	main.walker.tilt = 0.0
+	await wait(0.5)
+	await shot("mine-18-word")
+	main.walker.position += (main.ritual.stone.global_position - main.walker.position) * Vector3(0.45, 0, 0.45)
+	await wait(0.8)
+	await shot("mine-19-word-near")
+	print("RITE the word: %s" % main.ritual.stone.word)
 	print("RITE own shard is in again: s %.2f, hands %s" % [main.ritual.s, main.me.hands.visible])
+
+
+func film(long: float, held: int) -> void:  # nothing but the ritual, to be filmed with its sound: GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --rite DIR --part film
+	main.ritual.again()
+	main.ritual.holds = held
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(2.0)
+	print("FILM E pressed at %.2f s" % (Engine.get_process_frames() / 60.0))
+	press(KEY_E, true)
+	await wait(long)
+	print("FILM E let go at %.2f s, t %.2f" % [Engine.get_process_frames() / 60.0, main.ritual.t])
+	press(KEY_E, false)
+	await wait(4.5)
+
+
+func again(held := 1) -> void:  # a further shard, and whoever lets go in the middle of the seals. held: how many they have already
+	main.ritual.again()
+	main.ritual.holds = held
+	var r: Node3D = main.ritual
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(1.0)
+	press(KEY_E, true)
+	while r.t < 2.0:
+		await main.get_tree().process_frame
+		hold()
+	press(KEY_E, false)
+	await wait(1.6)
+	print("RITE let go in the seals: t %.2f, s %.2f, hands %s, light %s" % [r.t, r.s, main.me.hands.visible, r.mine.light.visible])
+	press(KEY_E, true)
+	while r.t < 5.0:  # and in the middle of the word
+		await main.get_tree().process_frame
+		hold()
+	press(KEY_E, false)
+	await shot("again-word-back")
+	await wait(2.6)
+	await shot("again-word-gone")
+	print("RITE let go in the word: t %.2f, cut %.2f, glows %.2f" % [r.t, r.cut, r.hot])
+	press(KEY_E, true)
+	while r.t < 3.3:
+		await main.get_tree().process_frame
+		hold()
+	print("RITE a further shard, in the seals: s %.2f, must be 0" % r.s)
+	for t: float in [0.7, 2.0, 4.6, 6.6, 7.4, 8.0, 9.0, 9.7, 10.4, 11.9]:
+		while r.t < t + Ritual.LIGHT:
+			await main.get_tree().process_frame
+			hold()
+		await shot("again-%04.1f" % t)
+	await wait(0.5)
+	press(KEY_E, false)
+	await wait(3.2)
+	print("RITE a further shard: holds %d, t %.2f, s %.2f" % [r.holds, r.t, r.s])
 
 
 func hold() -> void:
@@ -159,8 +230,8 @@ func friend() -> void:  # a friend who is only made of messages
 	var t := -1.0
 	var s := 0.0
 	var step := 0
-	var marks := [0.1, 3.5, 7.8, 10.0, 12.5]
-	while t < 13.4:
+	var marks := [0.1, 0.8, 1.4, 1.95, 2.45, 2.95, 4.1, 4.6, 5.0, 7.1, 9.0, 13.3, 15.5, 17.2]
+	while t < 17.0:
 		t += main.get_process_delta_time()
 		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
 		await main.get_tree().process_frame
@@ -252,8 +323,8 @@ func cost() -> void:  # milliseconds on the card and of the script, at the stone
 		main.friends.moved(who, Time.get_ticks_msec(), Vector3(900, 0, 900), 0.0, 0.0, 0, Vector3.ZERO)
 	await wait(0.5)
 	press(KEY_E, true)
-	for t: float in [1.6, 5.6, 7.2, 8.6, 10.0, 11.6]:
-		while main.ritual.t < t:
+	for t: float in [-3.0, -0.85, 1.6, 5.6, 7.2, 8.6, 10.0, 11.6]:
+		while main.ritual.t < t + Ritual.LIGHT:
 			await main.get_tree().process_frame
 			hold()
 		await gpu.call("ritual from %.1f s" % main.ritual.t)

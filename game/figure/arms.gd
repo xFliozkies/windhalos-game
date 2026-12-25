@@ -40,8 +40,63 @@ func _process_modification_with_delta(_dt: float) -> void:
 		for n: String in ["Spine", "Chest", "UpperChest"]:
 			_turn(s, n, -legs / 3.0)
 	if much > 0.001 and gestures and not _laid.is_empty():
+		var back := _short(s)
 		for h in gestures.both:
-			_arm(s, h, "Right" if h.s > 0.0 else "Left")
+			_arm(s, h, "Right" if h.s > 0.0 else "Left", back)
+	if not _laid.is_empty():
+		for side in 2:
+			_glove(s, side)
+
+
+# Arms too short for a gesture: metres by which both hands come nearer to the eyes, together, so that they stay as they are to each other
+func _short(s: Skeleton3D) -> float:
+	var back := 0.0
+	for h in gestures.both:
+		var side := "Right" if h.s > 0.0 else "Left"
+		var u := _bone(s, side + "UpperArm")
+		var reach: float = (
+			_binds[side + "UpperArm"].origin.distance_to(_binds[side + "LowerArm"].origin)
+			+ _binds[side + "LowerArm"].origin.distance_to(_binds[side + "Hand"].origin)
+			- 0.005
+		)
+		var to: Vector3 = eyes * (h.place * Vector3(h.s, 1, 1)) - s.get_bone_global_pose(s.get_bone_parent(u)) * s.get_bone_pose_position(u)
+		var ahead := -to.dot(eyes.basis.z)
+		var over := to.length_squared() - reach * reach
+		if over > 0.0:
+			back = maxf(back, ahead - sqrt(maxf(ahead * ahead - over, 0.0)))
+	return back
+
+
+# The hands hang on bones of their own (hands.gd): they take the turns of the figure's bones, whatever moves these, a step or a gesture
+func _glove(s: Skeleton3D, side: int) -> void:
+	var name_ := "Right" if side else "Left"
+	var first := _bone(s, "lr"[side] + "0")
+	var m := Vector3(1.0 if side else -1.0, 1, 1)
+	var at: Array[Transform3D] = []
+	at.resize(Gestures.COUNT)
+	var turn := func(n: String) -> Quaternion:
+		var b: Basis = s.get_bone_global_pose(_bone(s, n)).basis.orthonormalized() * _binds[n].basis.inverse() * _laid[n].inverse()
+		return b.get_rotation_quaternion()
+	var hand := s.get_bone_global_pose(_bone(s, name_ + "Hand"))
+	var q: Quaternion = turn.call(name_ + "Hand")
+	at[1] = Transform3D(Basis(q), hand.origin)
+	var l := q.inverse() * (hand.origin - s.get_bone_global_pose(_bone(s, name_ + "LowerArm")).origin).normalized()
+	var fore := Quaternion(Vector3.FORWARD, l)
+	at[0] = Transform3D(Basis(q * fore), hand.origin - q * fore * (Gestures.heads[1] - Gestures.heads[0]))
+	at[19] = Transform3D(Basis(q * fore.slerp(Quaternion.IDENTITY, 0.5)), hand.origin)
+	var cup := deg_to_rad(gestures.both[side].cup) * much
+	for k: int in [11, 15]:
+		at[k] = Gestures.on(at, k, Quaternion(Vector3.BACK, -cup * m.x * (0.45 if k == 11 else 1.0)), m)
+	for n: String in Gestures.NAMES:
+		var k: int = Gestures.NAMES[n]
+		if k == 1:
+			continue
+		var above := at[Gestures.parents[k]].basis.get_rotation_quaternion()
+		var own: Quaternion = above.inverse() * turn.call(name_ + n)
+		at[k] = Gestures.on(at, k, own, m)
+		at[19 + Gestures.half.find(k)] = Gestures.on(at, k, Quaternion.IDENTITY.slerp(own, 0.5), m)
+	for k in Gestures.COUNT:
+		s.set_bone_pose(first + k, at[k])
 
 
 func _turn(s: Skeleton3D, n: String, a: float) -> void:  # about the upright, in the space of the skeleton
@@ -56,7 +111,7 @@ static func _axes(d: Vector3, a: Vector3) -> Basis:
 	return Basis(x, y, x.cross(y))
 
 
-func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
+func _arm(s: Skeleton3D, h: Gestures.Hand, side: String, back: float) -> void:
 	var u := _bone(s, side + "UpperArm")
 	var l := _bone(s, side + "LowerArm")
 	var f := _bone(s, side + "Hand")
@@ -67,10 +122,10 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 	var b := pl.distance_to(ph)
 	var base := s.get_bone_global_pose(s.get_bone_parent(u))
 	var from := base * s.get_bone_pose_position(u)
-	var to := eyes * h.place - from
+	var to := eyes * (h.place * Vector3(h.s, 1, 1) + Vector3(0, 0, back)) - from
 	var far := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
 	var way := to.normalized()
-	var out := eyes * h.elbow - from
+	var out := eyes * (h.elbow * Vector3(h.s, 1, 1)) - from
 	out = (out - way * out.dot(way)).normalized()
 	var along := (a * a + far * far - b * b) / (2.0 * far)
 	var elbow := way * along + out * sqrt(maxf(a * a - along * along, 0.0))

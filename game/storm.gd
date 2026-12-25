@@ -428,8 +428,8 @@ func sound(at: Vector3, seed_: int) -> void:
 		return
 	var p: AudioStreamPlayer3D = ears[seed_ % ears.size()]
 	var d := at.distance_to(eye)
-	if AudioServer.get_bus_index("Sounds") >= 0:
-		p.bus = "Sounds"
+	if AudioServer.get_bus_index("World") >= 0:
+		p.bus = "World"
 	p.stream = thunder[seed_ % TAKES]
 	p.position = shift + eye + (at - eye).normalized() * 40.0
 	p.unit_size = 40.0
@@ -445,6 +445,7 @@ func crystal() -> void:  # the God Shard, the same stone as in the forest; here 
 		shard_look.set_shader_parameter(k + "_map", main.picture("res://assets/shard/shard_%s.png" % k))
 	for k: String in STONE:
 		shard_look.set_shader_parameter(k, STONE[k])
+	shard_look.set_shader_parameter("word_map", main.picture("res://assets/kirren/spoken.png"))
 	shard.name = "crag_shard"  # solid, like the rock
 	shard.mesh = model("god_shard")
 	shard.material_override = shard_look

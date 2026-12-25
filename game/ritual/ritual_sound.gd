@@ -1,60 +1,187 @@
 extends Node3D
-## The sound of the ritual and of the player's own God Shard. It follows the same two numbers as the light (effect-ritual-light): t, seconds of the ritual,
-## and s, how far the own God Shard is out. So it is right when somebody lets go halfway, presses again, or comes late.
+## The sound of the ritual and of the player's own God Shard, round 2. It follows the same two numbers as the light:
+## x, seconds since E is held (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
+## So it is right when somebody lets go halfway, presses again, begins later because their own shard is out, or comes late.
 ##   var sound := RitualSound.new(); add_child(sound)
-##   sound.follow(dt, t, s, holds, stone, hands)     every frame; stone, hands: places in the world. holds: how many shards the own God Shard is made of
+##   sound.follow(dt, x, s, holds, stone, hands)     every frame; stone, hands: places in the world. holds: how many shards the own God Shard is made of
+const LIGHT := 5.5  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
+const SPEAKS := 3.6  # from here to LIGHT the word is pushed into the stone. The lines below know nothing of it: for them time stands still
 const SKIPS := 1.3  # a further shard: the same moments come so much earlier (RitualLight.SKIPS)
 const OWN := 2.3
 const SHARDS := 10
-const REACH := {"stone": 5.0, "hands": 0.6}  # metres at which a sound has its full loudness: the engine never plays it louder than max_db, however close it is
-# second (as in the first ritual), file, at the stone or between the hands, dB
+const LEAD := 0.10  # every hit in files/ has its blow so many seconds after its beginning: sleeve or grating before it, and room for a late frame
+const HOLE := 0.12  # x must fall by so much before it counts as letting go: numbers from the network tremble
+# metres at which a sound has its full loudness: the engine never plays it louder than max_db, however close it is
+const REACH := {"stone": 5.0, "hands": 1.0, "valley": 9.0}
+const LOOPS := ["body", "voice_low", "voice_open", "stream_far", "stream_near", "hum"]
+# second x, file, where (">": it travels from the stone to the hands), dB, seconds of the file before that second
+const SEAL := [
+	[0.00, "rise", "hands", -5.0, 0.0],
+	[0.45, "seal_1", "hands", -7.0, LEAD],
+	[0.47, "answer_1", "stone", -13.0, LEAD],
+	[1.10, "seal_2", "hands", -6.0, LEAD],
+	[1.12, "answer_2", "stone", -11.0, LEAD],
+	[1.70, "seal_3", "hands", -5.0, LEAD],
+	[1.72, "answer_3", "stone", -9.0, LEAD],
+	[2.25, "seal_4", "hands", -4.0, LEAD],
+	[2.27, "answer_4", "stone", -7.0, LEAD],
+	[2.75, "seal_5", "hands", -2.5, LEAD],
+	[2.77, "answer_5", "stone", -5.0, LEAD],
+	[2.75, "strain", "hands", -5.0, 0.0],
+	[3.15, "tear", "hands", -2.0, LEAD],
+	[4.33, "word_writes", "hands", -5.0, 1.13],
+	[4.35, "word_spoken", "hands", -0.5, LEAD],
+	[4.72, "word_cuts", "stone", 0.0, LEAD]
+]
+# the same, but in seconds t of the light
 const FIRST := [
-	[0.02, "breath_in", "stone", -4.0],
-	[1.15, "splinter", "stone", 0.0],
-	[3.9, "arrives", "hands", -4.0],
-	[4.0, "beat", "stone", -1.0],
-	[11.2, "one", "hands", -1.0]
+	[0.0, "opens", "stone", -2.0, LEAD],
+	[1.15, "splinter", "stone", -1.0, LEAD],
+	[1.15, "flight", ">", -5.0, 0.0],
+	[3.9, "arrives", "hands", -7.0, LEAD],
+	[4.0, "beat", "stone", -8.0, LEAD],
+	[4.1, "surge_1", ">", -5.0, 0.3],
+	[5.9, "surge_2", ">", -4.0, 0.3],
+	[7.4, "surge_3", ">", -3.0, 0.3],
+	[11.2, "gather", "hands", -6.0, 1.8],
+	[11.2, "closes", "hands", -7.0, LEAD],
+	[11.52, "one_near", "hands", -1.5, LEAD],
+	[11.52, "one_far", "valley", -1.0, LEAD]
 ]
-const FURTHER := [  # these in seconds of the further ritual itself
-	[1.85, "beat", "hands", -4.0],
-	[2.25, "beat", "stone", -1.0],
-	[2.65, "beat", "hands", -2.0],
-	[3.6, "seams", "hands", -3.0],
-	[9.90, "petal_1", "hands", -10.0],
-	[9.93, "petal_2", "hands", -9.5],
-	[9.98, "petal_3", "hands", -9.0],
-	[10.03, "petal_4", "hands", -8.5],
-	[10.09, "petal_5", "hands", -8.0],
-	[10.15, "petal_6", "hands", -7.5],
-	[9.90, "one", "hands", -1.0]
+const FURTHER := [
+	[0.0, "opens", "stone", -4.0, LEAD],
+	[1.85, "beat", "hands", -12.0, LEAD],
+	[2.25, "beat", "stone", -8.0, LEAD],
+	[2.65, "beat", "hands", -9.0, LEAD],
+	[2.8, "surge_1", ">", -5.0, 0.3],
+	[3.6, "seams", "hands", -5.0, LEAD],
+	[4.6, "surge_2", ">", -4.0, 0.3],
+	[6.1, "surge_3", ">", -3.0, 0.3],
+	[9.90, "gather", "hands", -6.0, 1.8],
+	[9.90, "petal_1", "hands", -12.0, LEAD],
+	[9.93, "petal_2", "hands", -12.0, LEAD],
+	[9.98, "petal_3", "hands", -11.0, LEAD],
+	[10.03, "petal_4", "hands", -11.0, LEAD],
+	[10.09, "petal_5", "hands", -10.0, LEAD],
+	[10.15, "petal_6", "hands", -10.0, LEAD],
+	[10.22, "one_near", "hands", -1.5, LEAD],
+	[10.22, "one_far", "valley", -1.0, LEAD]
 ]
+# How loud each loop is at which second. The first shard's x; for a further shard everything after 3.6 is read SKIPS later.
+# Two holes: 3.2 to 3.6, before the stone answers, and 14.8 to 15.12, before it is one.
+const HUSHES: Array[Vector2] = [Vector2(3.12, 3.62), Vector2(14.72, 15.2)]
+static var lines := {
+	"body":
+	_line(
+		[0.0, 0.0, 0.45, 0.10, 2.75, 0.35, 3.12, 0.5, 3.16, 0.0, 3.7, 0.0, 4.0, 0.4, 7.5, 0.4, 8.6, 0.7, 14.0, 1.0, 14.76, 1.0, 14.78, 0.0]
+	),
+	"voice_low":
+	_line(
+		[
+			0.0,
+			0.0,
+			0.45,
+			0.05,
+			1.1,
+			0.12,
+			1.7,
+			0.2,
+			2.25,
+			0.3,
+			2.75,
+			0.42,
+			3.12,
+			0.6,
+			3.16,
+			0.0,
+			3.7,
+			0.0,
+			4.7,
+			0.2,
+			7.5,
+			0.28,
+			10.0,
+			0.6,
+			13.0,
+			0.9,
+			14.76,
+			1.0,
+			14.78,
+			0.0
+		]
+	),
+	"voice_open": _line([8.2, 0.0, 11.0, 0.35, 13.0, 0.7, 14.5, 1.0, 14.76, 1.0, 14.78, 0.0]),
+	"stream_far": _line([7.7, 0.0, 9.0, 0.9, 12.5, 0.7, 14.2, 0.25, 14.76, 0.2, 14.78, 0.0]),
+	"stream_near": _line([7.9, 0.0, 9.6, 0.5, 12.0, 1.0, 14.0, 0.8, 14.76, 0.7, 14.78, 0.0])
+}
+const LOUD := {"body": -12.0, "voice_low": -10.5, "voice_open": -11.0, "stream_far": -7.0, "stream_near": -10.5, "hum": -2.0}
+
+
+class Voice:
+	var p: AudioStreamPlayer3D
+	var file := ""
+	var at := ""
+	var db := 0.0
+	var from := 0.0  # x at which it began
+	var long := 1.0
+	var gain := 1.0
+	var to := 1.0  # 0: it fades and then stops
+	var on := false
+
+
 static var _files := {}
 var here := ""
 var plan := []
 var planned := -1
-var voices: Array[AudioStreamPlayer3D] = []
-var where := {}
-var shoal: AudioStreamPlayer3D
-var hum: AudioStreamPlayer3D
-var was_t := 0.0
+var next := 0  # the first moment of the plan that has not sounded yet
+var voices: Array[Voice] = []
+var loops := {}
+var level := {}
+var goal := {}  # where each loop is on its way to
+var was_x := 0.0
 var was_s := 0.0
+var top := 0.0  # the highest x since they pressed
 var back := false
-var last := 0
+var quiet := true  # no loop but the hum plays
+var way := 0  # of the own God Shard: 1 it comes out, -1 it sinks in
+var turn := 0  # loops take turns: each frame one of them gets its new place and pitch
+var stolen := 0  # sounds cut off because all voices were busy; for the test
 var luck := RandomNumberGenerator.new()
+var _stone := Vector3.ZERO
+var _hands := Vector3.ZERO
 
 
 ## Reads the files; may run beside the game while the world loads
 static func prepare(folder: String) -> void:
 	for file in DirAccess.get_files_at(folder):
-		if file.ends_with(".wav") and not _files.has(file.get_basename()):
+		var name_ := file.get_basename()
+		if file.ends_with(".wav") and not _files.has(name_):
 			var w := AudioStreamWAV.load_from_file(folder.path_join(file))
-			if file.get_basename() in ["shoal", "hum"]:
+			if name_ in LOOPS:
 				var raw := w.data
 				w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				w.loop_end = raw.size() / 2
 				raw.append_array(raw.slice(0, 64))  # the engine reads a little past the end when a loop turns
 				w.data = raw
-			_files[file.get_basename()] = w
+			_files[name_] = w
+
+
+static func _line(points: Array) -> PackedVector2Array:  # pairs of second and loudness
+	var c := PackedVector2Array()
+	for i in range(0, points.size(), 2):
+		c.append(Vector2(points[i], points[i + 1]))
+	return c
+
+
+static func _read(c: PackedVector2Array, y: float) -> float:
+	var a := c[0]
+	if y <= a.x:
+		return a.y
+	for b in c:
+		if y < b.x:
+			return lerpf(a.y, b.y, (y - a.x) / (b.x - a.x))
+		a = b
+	return a.y
 
 
 func _init(folder := "") -> void:
@@ -63,18 +190,22 @@ func _init(folder := "") -> void:
 
 func _ready() -> void:
 	prepare(here)
-	for i in 14:
-		voices.append(_voice())
-	shoal = _voice()
-	shoal.stream = _files.shoal
-	hum = _voice()
-	hum.stream = _files.hum
-	hum.unit_size = REACH.hands
-	hum.max_distance = 14.0
+	for i in 18:
+		var v := Voice.new()
+		v.p = _player()
+		voices.append(v)
+	for file: String in LOOPS:
+		loops[file] = _player()
+		loops[file].stream = _files[file]
+		level[file] = 0.0
+		goal[file] = 0.0
+	loops.hum.unit_size = 0.6
+	loops.hum.max_distance = 14.0
 
 
-func _voice() -> AudioStreamPlayer3D:
+func _player() -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
+	p.top_level = true  # its position is a place in the world
 	p.unit_size = 5.0
 	p.max_db = 0.0
 	p.max_distance = 70.0
@@ -85,104 +216,214 @@ func _voice() -> AudioStreamPlayer3D:
 	return p
 
 
-func play(file: String, at: String, db: float, pitch := 1.0) -> void:
-	var free_ := voices[0]
-	for v in voices:
-		if not v.playing:
-			free_ = v
+func play(file: String, at: String, db: float, late := 0.0) -> void:  # late: begin so far inside the file
+	var stream: AudioStreamWAV = _files[file]
+	var long := stream.get_length()
+	if late > 0.4 and long < 0.9 or late > long - 0.1:
+		return
+	var v := voices[0]
+	for o in voices:
+		if not o.p.playing:
+			v = o
 			break
-		if v.get_playback_position() > free_.get_playback_position():  # all are busy: the one that has rung longest
-			free_ = v
-	free_.stream = _files[file]
-	free_.volume_db = db
-	free_.pitch_scale = pitch
-	where[free_] = at
-	free_.unit_size = REACH[at]
-	free_.global_position = _places[at]
-	free_.play()
+		if o.p.get_playback_position() > v.p.get_playback_position():  # all are busy: the one that has rung longest
+			v = o
+	if v.p.playing:
+		stolen += 1
+	v.file = file
+	v.at = at
+	v.db = db
+	v.from = was_x
+	v.long = long
+	v.gain = 1.0 if late <= LEAD + 0.02 else 0.0  # begun in the middle: it fades in
+	v.to = 1.0
+	v.on = true
+	v.p.stream = stream
+	v.p.volume_db = db + linear_to_db(maxf(v.gain, 0.001))
+	v.p.max_distance = 140.0 if at == "valley" else 70.0
+	if at != ">":
+		v.p.unit_size = REACH[at]
+	_place(v, was_x)
+	v.p.play(late)
 
 
-var _places := {"stone": Vector3.ZERO, "hands": Vector3.ZERO}
+func _place(v: Voice, x: float) -> void:
+	if v.at == ">":
+		var k := smoothstep(0.1, 0.9, (x - v.from) / v.long)
+		_move(v.p, _stone.lerp(_hands, k))
+		v.p.unit_size = REACH.stone * pow(REACH.hands / REACH.stone, k)
+	else:
+		_move(v.p, _hands if v.at == "hands" else _stone)
 
 
-func _plan(holds: int) -> void:  # the moments of this ritual, and when each shard of light clicks into its place: uneven, closer and closer
+static func _move(p: AudioStreamPlayer3D, to: Vector3) -> void:  # less than a centimetre cannot be heard, but costs
+	if p.position.distance_squared_to(to) > 0.0001:
+		p.position = to
+
+
+func _fade(only: Array, but: Array) -> void:  # empty `only`: all
+	for v in voices:
+		if v.p.playing and (only.is_empty() or v.file in only) and not v.file in but:
+			v.to = 0.0
+
+
+func _plan(holds: int) -> void:  # the moments of this ritual, and when each crystal locks into its place: uneven, closer and closer
 	planned = mini(holds, 1)
-	plan = (FURTHER if planned else FIRST).duplicate()
+	plan = []
+	for e: Array in SEAL:
+		plan.append([e[0] - e[4], e[1], e[2], e[3]])
+	for e: Array in FURTHER if planned else FIRST:
+		plan.append([LIGHT + e[0] - e[4], e[1], e[2], e[3]])
 	luck.seed = 5
 	var many := 24 if planned else 36
-	var time := 8.0 - (SKIPS if planned else 0.0)
-	var long := 3.05
+	var time := LIGHT + 8.0 - (SKIPS if planned else 0.0)
 	var k := 0
 	for i in many:
 		k = (k + luck.randi_range(1, SHARDS - 1)) % SHARDS  # never the same one twice in a row
-		var part := pow((i + luck.randf_range(-0.45, 0.45)) / float(many), 0.75)
-		plan.append(
-			[
-				time + long * clampf(part, 0.0, 1.0),
-				"shard_%d" % (k + 1),
-				"hands",
-				lerpf(-17.0, -10.0, part if part > 0.0 else 0.0) + luck.randf_range(-2.5, 1.5)
-			]
-		)
+		var part := clampf(pow(maxf(i + luck.randf_range(-0.45, 0.45), 0.0) / float(many - 1), 0.75), 0.0, 1.0)
+		plan.append([time + 3.05 * part - LEAD, "shard_%d" % (k + 1), "hands", lerpf(-18.0, -11.5, part) + luck.randf_range(-2.5, 1.5)])
+	plan.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
-func follow(dt: float, t: float, s: float, holds: int, stone: Vector3, hands: Vector3) -> void:
-	_places.stone = stone
-	_places.hands = hands
-	if planned != mini(holds, 1) and t > 0.0:
+func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Vector3) -> void:
+	_stone = stone
+	_hands = hands
+	if x > 0.0 and (was_x == 0.0 or planned < 0):  # it begins: with the seals, with the stone, or somebody comes late and sees the rest
 		_plan(holds)
-	for v in voices:
-		if v.playing:
-			v.global_position = _places[where[v]]
+		was_x = maxf(x - 0.15, 0.0)
+		top = was_x
+		back = false
+		next = 0
+		while next < plan.size() and plan[next][0] < was_x:
+			next += 1
 	# ---- the ritual
-	if t > was_t:
+	if x == 0.0:
+		if back and was_x > LIGHT:  # the game ends it here, the hands do not make the seals backwards
+			_shuts()
 		back = false
-		for e: Array in plan:
-			if was_t < e[0] and e[0] <= t:
-				play(e[1], e[2], e[3])
-	elif t < was_t and t > 0.0 and not back:  # they have let go too early
+		top = 0.0
+	elif back and x > was_x:  # they press again
+		back = false
+		top = x
+		_fade(["goes_back", "lets_go", "shuts"], [])
+	elif not back and x < top - HOLE:  # they have let go too early
 		back = true
-		for v in voices:
-			if v.playing and v.stream in [_files.breath_in, _files.one, _files.seams]:
-				v.stop()
-		if t > 1.15 - SKIPS * planned:
-			play("goes_back", "hands" if t > 6.0 else "stone", -4.0 if t > 4.0 else -10.0)
-	elif t == 0.0:
-		back = false
-	var u := t + SKIPS * planned
-	var flows := smoothstep(4.1, 6.4, u) * (1.0 - smoothstep(10.2, 11.4, u)) if t > 0.0 else 0.0
-	_loop(shoal, flows * (0.6 if back else 1.0), -1.5, dt)
-	if shoal.playing:
-		shoal.unit_size = lerpf(REACH.stone, REACH.hands, smoothstep(5.6, 9.0, u))
-		shoal.global_position = stone.lerp(hands, smoothstep(5.6, 9.0, u))
-		shoal.pitch_scale = move_toward(shoal.pitch_scale, 0.8 if back else lerpf(0.94, 1.06, smoothstep(4.1, 11.0, u)), dt * 1.5)
-	# ---- the own God Shard. Sinking in: s runs from OWN to 0, the heart beats 1.4 and 2.0 s after they let go
-	var ended := was_t > 0.0 and t == 0.0 and s > OWN - 0.1
-	if s < was_s or ended:
-		if (was_s >= OWN or ended) and s > 0.5:
-			play("sinks", "hands", -3.0)
-		for beat: Array in [[OWN - 1.4, 0.0], [OWN - 2.0, -5.0]]:
-			if was_s > beat[0] and beat[0] >= s:
-				play("heart", "hands", beat[1])
-	elif s > was_s:
-		if was_s <= 0.6 and s < 1.2:
-			play("heart", "hands", -4.0)
-			play("comes_out", "hands", -4.0)
-	var out := smoothstep(1.4, 2.2, s)
-	if t > 0.0 and not planned:
-		out = maxf(out, smoothstep(11.6, 13.2, t))
-	_loop(hum, out, -2.0, dt)
-	if hum.playing:
-		hum.global_position = hands
-	was_t = t
+		_lets_go(top)
+	if back:
+		if was_x > LIGHT and x <= LIGHT and x > 0.0:
+			_shuts()
+		while next > 0 and plan[next - 1][0] > x:
+			next -= 1
+	elif x > top or top == 0.0 and x > 0.0:
+		was_x = x
+		top = x
+		var soon := x + clampf(dt, 0.012, 0.07)  # the engine starts a placed sound only at its next physics step, one frame later
+		while next < plan.size() and plan[next][0] <= soon:
+			var e: Array = plan[next]
+			if e[1] == "tear":
+				_fade(["strain", "answer_4", "answer_5"], [])  # and then nothing, for a breath
+			play(e[1], e[2], e[3], soon - e[0])
+			next += 1
+	turn += 1
+	var i := turn % 3
+	for v in voices:
+		i += 1
+		if v.on:
+			if i % 3 == 0:  # every third frame is enough to move it
+				v.on = v.p.playing
+				_place(v, x if not back else maxf(x, v.from))
+			if v.gain != v.to:
+				v.gain = move_toward(v.gain, v.to, dt * 7.0)
+				v.p.volume_db = v.db + linear_to_db(maxf(v.gain, 0.001))
+				if v.gain == 0.0:
+					v.p.stop()
+	_flow(dt, x)
+	_own(dt, x, s)
+	was_x = x
 	was_s = s
 
 
-func _loop(p: AudioStreamPlayer3D, much: float, db: float, dt: float) -> void:
-	var now := db_to_linear(p.volume_db - db) if p.playing else 0.0
-	now = move_toward(now, much, dt * 2.5)
+func _shuts() -> void:  # the light is home, the stone closes over it
+	if top > LIGHT + 0.6:
+		play("shuts", "stone", lerpf(-9.0, -3.0, smoothstep(0.6, 5.0, top - LIGHT)))
+
+
+func _lets_go(from: float) -> void:
+	_fade([], ["heart_1", "heart_2", "sinks", "comes_out"])
+	var t := from - LIGHT
+	if t < 0.25:
+		play("lets_go", "hands", lerpf(-14.0, -3.0, smoothstep(0.2, 2.6, from)))
+	else:
+		play("goes_back", "hands" if t > 3.9 - SKIPS * planned else "stone", lerpf(-10.0, -2.0, smoothstep(0.3, 6.0, t)))
+
+
+func _flow(dt: float, x: float) -> void:  # what does not stop: the body, the voice, the stream
+	var y := x - clampf(x - SPEAKS, 0.0, LIGHT - SPEAKS) + (SKIPS * planned if x > LIGHT else 0.0)
+	var hush := false
+	for h in HUSHES:
+		hush = hush or y > h.x and y < h.y
+	var there := smoothstep(9.0, 12.6, y)  # from the stone to the hands
+	var on := x > 0.0
+	if not on and quiet:
+		return
+	var i := -1
+	quiet = not on
+	for file: String in lines:
+		i += 1
+		var mine := turn % 5 == i
+		if mine or hush or not on:
+			goal[file] = (_read(lines[file], y) * (0.6 if back else 1.0)) if on else 0.0
+		var p: AudioStreamPlayer3D = loops[file]
+		if level[file] != goal[file]:
+			_loop(file, goal[file], dt * (14.0 if hush else 2.5))
+		quiet = quiet and not p.playing
+		if mine and p.playing:
+			var k := there * (1.0 if file == "stream_near" else (0.8 if file == "stream_far" else 0.55))  # the voice stays in the space between them
+			_move(p, _stone.lerp(_hands, k))
+			p.unit_size = REACH.stone * pow(REACH.hands / REACH.stone, k)
+			if file == "stream_near" or file == "stream_far":
+				p.pitch_scale = move_toward(p.pitch_scale, 0.75 if back else lerpf(0.88, 1.12, smoothstep(7.7, 14.6, y)), dt * 7.5)
+
+
+func _own(dt: float, x: float, s: float) -> void:  # sinking in: s runs from OWN to 0, the heart beats 1.4 and 2.0 s after they let go
+	if s < was_s and was_s - s < 1.0:
+		if way != -1:
+			way = -1
+			_fade(["comes_out"], [])
+			if s > 1.05:
+				play("sinks", "hands", -8.0, OWN - s)
+		if was_s > OWN - 1.4 + LEAD and s <= OWN - 1.4 + LEAD:
+			play("heart_1", "hands", -7.0)
+		if was_s > OWN - 2.0 + LEAD and s <= OWN - 2.0 + LEAD:
+			play("heart_2", "hands", -10.0)
+	elif s > was_s and s - was_s < 1.0:
+		if way != 1:
+			way = 1
+			_fade(["sinks"], [])
+			if s < 0.7:
+				play("heart_1", "hands", -8.0)
+			if s < 1.9:
+				play("comes_out", "hands", -4.0, maxf(s - 0.65, 0.0) / 1.2)
+	elif s == 0.0 or s - was_s >= 1.0:  # inside, or it was built just now
+		way = 0
+	var out := smoothstep(1.4, 2.2, s)
+	if planned == 0 and x > 0.0:
+		out = maxf(out, smoothstep(17.5, 18.9, x))
+	elif x > 0.0:  # it holds its breath with everything else
+		out *= 1.0 - smoothstep(14.7, 15.35, x) + smoothstep(16.3, 17.6, x)
+	_loop("hum", out, dt * 2.5)
+	if loops.hum.playing:
+		_move(loops.hum, _hands)
+
+
+func _loop(file: String, much: float, step: float) -> void:
+	var p: AudioStreamPlayer3D = loops[file]
+	var now := move_toward(level[file] as float, much, step)
+	if now == level[file] and (now == 0.0 or p.playing):
+		return
+	level[file] = now
 	if now > 0.001:
-		p.volume_db = linear_to_db(now) + db
+		p.volume_db = linear_to_db(now) + LOUD[file]
 		if not p.playing:
 			p.play(luck.randf_range(0.0, 5.0))
 	elif p.playing:

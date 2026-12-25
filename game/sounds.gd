@@ -102,6 +102,10 @@ func _ready() -> void:
 	if AudioServer.get_bus_index("Sounds") < 0:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Sounds")
+	if AudioServer.get_bus_index("World") < 0:  # everything but the ritual, which makes the world hold its breath (ritual.gd)
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "World")
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Sounds")
 	walker.stepped.connect(step)
 	walker.jumped.connect(jump)
 	walker.landed.connect(land)
@@ -140,7 +144,7 @@ func fetch() -> void:  # on a thread of its own
 # its loudness is worked out here, the engine only gives the direction. Muffling: see place()
 func voice(n := "") -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
-	p.bus = "Sounds"
+	p.bus = "World"
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	p.max_distance = 0.
 	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
@@ -156,13 +160,13 @@ func voice(n := "") -> AudioStreamPlayer3D:
 
 func open() -> void:
 	air = AudioStreamPlayer.new()
-	air.bus = "Sounds"
+	air.bus = "World"
 	air.stream = streams.air
 	air.volume_db = -80.
 	add_child(air)
 	air.play(rng.randf() * 20.)
 	night = AudioStreamPlayer.new()
-	night.bus = "Sounds"
+	night.bus = "World"
 	night.stream = streams.night
 	night.volume_db = -80.
 	add_child(night)

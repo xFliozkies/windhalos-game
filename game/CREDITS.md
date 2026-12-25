@@ -58,6 +58,8 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
 
+**The words the player throws** (`sound/words/`): calculated by a script of our own.
+
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
 

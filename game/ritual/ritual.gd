@@ -94,6 +94,7 @@ func _init(m: Node3D) -> void:
 	var crust: MeshInstance3D = main.inner.get_node("crag_crust")
 	_crust = crust.mesh.generate_triangle_mesh()
 	_crust_at = crust.position + main.IN
+	holds = maxi(holds, int(main.args.get("shards", "0")))  # to try the words without the long way
 
 
 func _ready() -> void:
@@ -271,6 +272,8 @@ func _say(dt: float, hold: bool, long: float) -> void:
 		text = "Hold E"
 	elif t == 0.0 and s == 0.0 and holds and told < 9.0:
 		text = "Hold E to see your God Shard"
+	elif t == 0.0 and s == 0.0 and holds and told < 30.0 and main.words and not main.words.known:
+		text = "Turn the mouse wheel: a word of Kirren"
 	if text != "":
 		hint.text = text
 	var free: bool = not main.walker.held and not main.menu.open

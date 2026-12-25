@@ -150,6 +150,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		seal(x)
 	elif name_ == "draw":
 		_struggle(x - LIGHT, holds)
+	elif name_ == "cast":
+		_cast(x)
 	else:
 		pose(name_)
 
@@ -168,6 +170,45 @@ func _speak(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.012 * blow + 0.02 * near / 0.06, 0.010 * blow, near + 0.035 * blow)
 		h.open = 0.45 * blow
+
+
+# Words that the player throws (words/words.gd). x to 1: how far it is charged; 1 to 2: 1 + seconds since the palm began to throw; READY: the hands wait, low, so that one sees the land;
+# from GATHERS: GATHERS + seconds since they began the seals that make the word ready. A light word has one seal: the first of the series, and out of it the same way back until the hands are apart
+const READY := 3.0
+const GATHERS := 4.0
+const LIFTS := 0.60  # the seal is held until then
+const OPENS := 0.24  # moment of the series at which the hands are apart again
+const UNDONE := 1.6  # so many times as fast out of it
+const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is ready
+
+
+func _cast(x: float) -> void:
+	if x >= GATHERS and x - GATHERS < SEALED:
+		var y := x - GATHERS
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE)
+		return
+	if x >= READY:
+		pose("press")
+		for h in both:
+			h.push = Vector3(0.030, -0.115, 0.015)
+		return
+	var since := x - 1.0
+	pose("press" if since <= 0.0 else ("push" if since < 0.30 else "grasp"))
+	if since <= 0.0:
+		_strain = 0.22 + 0.68 * x * x
+		for h in both:
+			h.push = Vector3(0.012 * x, 0.0, 0.055 * x)
+		return
+	_strain = 0.3
+	var blow := _blow(since - 0.10, 0.06, 0.12)
+	for h in both:
+		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
+		h.open = 0.4 * blow
+
+
+# How strongly the seal of a word glows, y seconds after the hands began
+static func spark(y: float) -> float:
+	return smoothstep(0.38, 0.46, y) * exp(-maxf(y - 0.46, 0.0) * 4.0)
 
 
 func _struggle(t: float, holds: int) -> void:

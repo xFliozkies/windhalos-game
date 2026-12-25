@@ -29,6 +29,14 @@ func _initialize() -> void:
 			light(x, x + dice.randf_range(0.05, 0.4), dice.randi() % 3)
 		else:
 			hold(["heart", "away"][dice.randi() % 2], dice.randf_range(0.05, 0.4))
+	for i in 14:  # words that are thrown (words/words.gd), also in quick succession and out of other gestures
+		gather(g.SEALED if i % 4 else dice.randf_range(0.1, 0.59))
+		if i % 4:
+			for k in i % 3 + 1:
+				ready_(dice.randf_range(0.0, 0.4))
+				cast([0.14, 0.3, 1.0][(i + k) % 3])
+			ready_(dice.randf_range(0.0, 0.4))
+		hold(["away", "away", "heart"][dice.randi() % 3], dice.randf_range(0.0, 0.5))
 	seals(0.0, 0.6)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())
@@ -51,6 +59,37 @@ func light(from: float, to: float, holds: int) -> void:
 		x += 1.0 / FPS
 		g.follow("draw", x, holds)
 		note(fposmod(x, 4.0 / FPS) < 1.0 / FPS)
+
+
+func gather(long: float) -> void:  # the seal of a light word, or broken off in the middle of it and back
+	var y := 0.0
+	while y < long:
+		y += 1.0 / FPS
+		g.follow("cast", g.GATHERS + y)
+		note()
+	if long < g.LIFTS:
+		y = minf(y, 0.45)
+		while y > 0.0:
+			y -= 2.0 / FPS
+			g.follow("cast", g.GATHERS + maxf(y, 0.0))
+			note()
+
+
+func ready_(long: float) -> void:
+	for i in roundi(long * FPS):
+		g.follow("cast", g.READY)
+		note()
+
+
+func cast(most: float) -> void:
+	var x := 0.0
+	while x < most:
+		x += 1.0 / FPS / 2.2
+		g.follow("cast", x)
+		note()
+	for i in 28:
+		g.follow("cast", 1.0 + (i + 0.5) / FPS)
+		note()
 
 
 func hold(pose: String, long: float) -> void:

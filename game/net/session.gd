@@ -7,7 +7,8 @@ signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
-signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3)  # rite: see pose
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float)  # rite, word: see pose
+signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
@@ -18,8 +19,8 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 107
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN }
+const PROTOCOL := 108
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -27,7 +28,7 @@ const SOUND := 163
 const LONGEST := 160
 const TICK := 0.05
 const QUIET := 15000
-const ROW := 29
+const ROW := 31
 var state := "alone"  # alone, joining, hosting, visiting
 # id: {name, ping}; the host is 1
 var me := 1
@@ -35,8 +36,9 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
-# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite]. flags: 1 microphone on, 2 speaking, 4 in the air.
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word]. flags: 1 microphone on, 2 speaking, 4 in the air.
 # rite: seconds since the hands began (first the seals, then the light), how far the own God Shard is out, how many shards that is made of (ritual.gd)
+# word: what the hands do with a word, _cast() in figure/gestures.gd
 var clock: Callable
 var pose: Callable
 signal clocked(time: float, ahead: float)
@@ -425,6 +427,11 @@ func take(from: String, b: PackedByteArray) -> void:
 					spread(who, b.slice(1))
 			TAKEN:
 				take_light()
+			WORD:
+				var v: Variant = read(b)
+				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
+					everybody(bytes(WORD, [who] + v))
+					thrown.emit(who, v[0], v[1], v[2])
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -486,12 +493,32 @@ func take(from: String, b: PackedByteArray) -> void:
 		VOICE:
 			if b.size() == 5 + SOUND and players.has(b.decode_u32(1)):
 				voiced.emit(b.decode_u32(1), b.slice(5))
+		WORD:
+			var v: Variant = read(b)
+			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
+				thrown.emit(v[0], v[1], v[2], v[3])
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
 				emptied.emit()
 		BYE:
 			end("The host has closed this world.")
+
+
+const THROW := 70.0  # metres: no word flies farther, whatever a message says
+
+
+static func a_word(v: Variant) -> bool:  # goal, normal, power
+	if not (v is Array and v.size() == 3 and v[0] is Vector3 and v[1] is Vector3 and v[2] is float):
+		return false
+	return v[0].is_finite() and v[1].is_finite() and absf(v[1].length() - 1.0) < 0.01 and v[2] >= 0.0 and v[2] <= 1.0
+
+
+func throw(goal: Vector3, normal: Vector3, power: float) -> void:
+	if state == "visiting":
+		send(way_out(), bytes(WORD, [goal, normal, power]))
+	elif together():
+		everybody(bytes(WORD, [me, goal, normal, power]))
 
 
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody
@@ -573,7 +600,8 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b.decode_u16(i + 20) / 65536.0 * TAU,
 			b.decode_u16(i + 22) / 100.0,
 			b[i + 24],
-			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28])
+			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
+			b.decode_u16(i + 29) / 1000.0
 		)
 
 
@@ -591,6 +619,7 @@ func my_row() -> PackedByteArray:
 	b.encode_u16(21, clampi(roundi(p[4].x * 1000.0), 0, 65535))
 	b[23] = clampi(roundi(p[4].y * 100.0), 0, 255)
 	b[24] = clampi(int(p[4].z), 0, 255)
+	b.encode_u16(25, clampi(ceili(p[5] * 1000.0), 0, 65535))
 	return b
 
 

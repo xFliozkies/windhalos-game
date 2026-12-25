@@ -239,6 +239,10 @@ func tint() -> void:  # the dust is as bright as the day
 	put("dust_color", Vector4(dusty.r * l, dusty.g * l, dusty.b * l, takes))
 
 
+func deck(r: float) -> float:  # how high over the heart the cloud hangs so far from it, a little inside it: roof() in shaders/sky.gdshader
+	return high + 62.0 + 400.0 * (1.0 - exp(-r * r / 3.2e6)) + 210.0 * exp(-pow(r / 185.0, 2.6))
+
+
 func hang() -> void:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ready_[1])
@@ -282,7 +286,7 @@ func draw(what: Dictionary) -> void:
 				u.append(Vector2(0.5 + 0.5 * sin(k * 0.9 + luck * 30.0) * sin(k * 0.37 + luck * 9.0), 0.0))
 		return p
 	var foot: Vector3 = what.foot
-	var tall := heart.y + high + 25.0 - foot.y
+	var tall := heart.y + deck(Vector2(foot.x - heart.x, foot.z - heart.z).length()) - foot.y
 	var top := foot + Vector3(r.randf_range(-50, 50), tall, r.randf_range(-50, 50))
 	var trunk: PackedVector3Array = way.call(top, foot, 7, 0.058, 1.0, 1.0, 0.0, 1.0)
 	for i in 9:

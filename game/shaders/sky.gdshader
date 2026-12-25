@@ -66,63 +66,94 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
 uniform vec4 storm_dark : source_color;
 uniform vec4 storm_pale : source_color;
 uniform float storm_high = 230.0;
-vec2 turn(vec2 q, float a) {
-    float c = cos(a), s = sin(a);
-    return vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+// THE STORM is one great wheel round the heart, to the horizon. Its clouds are not laid out in metres but in turns (angle) and in the logarithm of the distance:
+// there every spiral is a straight line, and turning or being sucked in is only a shift. So it can turn for hours and is never wound up,
+// and the farther out, the larger the clouds: from one's feet to ten miles away it is the same storm.
+const float PITCH = 0.42;  // how steeply the arms run inwards: 0 would be rings
+const float ARMS = 3.0;
+vec2 wheel(vec2 q) {  // x: turns, y: logarithm of the distance
+    return vec2(atan(q.y, q.x) / TAU, log(length(q) + 90.0));
 }
-float puffs(vec2 k) {  // round heaps, with dark seams between them
-    float a = texture(noise, k / 1500.0 + 0.3, 1.5).r, b = texture(noise, k / 620.0 + 0.7, 2.0).r;
-    return (1.0 - abs(a * 2.0 - 1.0)) * 0.72 + (1.0 - abs(b * 2.0 - 1.0)) * 0.28;
+vec2 along(vec2 w, float n, float m, float speed, float pull) {  // a place in the noise, drawn out along the arms. n and m are whole numbers, or there would be a seam
+    w += vec2(speed / TAU, pull) * wind.w;
+    return vec2(n * (w.x + w.y * PITCH / TAU), m * (w.y / (PITCH * TAU) - w.x));
 }
-const float ROUND = 46.0;  // seconds
-// The inside of the wheel turns faster than its rim. If one kind of cloud were simply turned like that, it would soon be wound up into threads.
-// So there are two, half a round apart: each is wound up a little and fades out while the other one stands fresh.
-vec4 wheel(vec2 q, float r) {  // x: the large shapes, y: the heaps, z: the large shapes a step nearer to the sun
-    float faster = 0.0105 * exp(-r / 620.0), all = 0.62 * log(r / 260.0 + 1.0) - wind.w * 0.0065;
-    vec3 sum = vec3(0.0);
-    float full = 0.0;
-    for (int i = 0; i < 2; i++) {
-        float t = fract(wind.w / ROUND + float(i) * 0.5), w = 1.0 - abs(2.0 * t - 1.0), a = all - faster * (t - 0.5) * ROUND;
-        vec2 k = turn(q, a) + float(i) * 1370.0, to = turn(sky_sun.xz * 120.0, a);
-        sum += w * (vec3(texture(noise, k / 3100.0, 1.0).r, puffs(k), texture(noise, (k + to) / 3100.0, 1.0).r) - 0.5);
-        full += w * w;
-    }
-    return vec4(sum / sqrt(full) + 0.5, 0.0);  // two pictures over each other are flat: give them back their depth
+float arm(vec2 w, float bend) {
+    float a = 0.5 + 0.5 * sin(ARMS * (w.y / PITCH - TAU * w.x - 0.030 * wind.w) + bend);
+    return a * a * (3.0 - 2.0 * a);
+}
+float bellies(vec2 w, float lod) {  // how far the cloud hangs down, 0 to 1: only what is large, for finding the way
+    float a = textureLod(noise, along(w, 1.0, 2.0, 0.030, 0.0036), lod).r, b = textureLod(noise, along(w, 3.0, 5.0, 0.042, 0.0075) + 0.37, lod + 0.7).r;
+    return arm(w, (a - 0.5) * 4.2) * 0.52 + a * 0.28 + b * 0.20;
+}
+float deep(float r) {  // how much relief there is, in metres
+    return (46.0 + 210.0 * (1.0 - exp(-r / 1700.0))) * smoothstep(0.0, 130.0, r);  // none in the very middle, where all lines meet
+}
+float roof(float r, float shaft) {  // the height over the heart from which the bellies hang: sunken in the middle, there a shaft goes up. deck() in storm.gd is the same
+    return storm_high + 62.0 + 400.0 * (1.0 - exp(-r * r / 3.2e6)) + shaft * exp(-pow(r / 185.0, 2.6));
 }
 vec4 swirl(vec3 d) {
+    float up = max(d.y, 0.004), flat_ = length(d.xz), low = storm.z + storm_high - 10.0 - eye_.y;
+    vec2 o = eye_.xz - storm.xy, mid = o + d.xz * (low + 90.0) / up;
+    float px = max(length(dFdx(mid)), length(dFdy(mid)) * 0.35) / (length(mid) + 90.0);
     if (d.y < 0.004)
         return vec4(0.0);
-    vec2 q = eye_.xz + d.xz * (storm.z + storm_high - eye_.y) / d.y - storm.xy;
-    float r = length(q);
-    if (r > 2600.0)
-        return vec4(0.0);
-    vec4 k = wheel(q, r);
-    float arms = sin(atan(q.y, q.x) * 2.0 + 3.1 * log(r / 160.0 + 1.0) - wind.w * 0.013) * smoothstep(60.0, 300.0, r);
-    float n = k.x * 0.60 + k.y * 0.40 + arms * 0.10, lit = k.x - k.z;
-    float body = 1.0 - smoothstep(420.0, 2100.0, r), hole = exp(-r * r / 5200.0), from = 0.71 - 0.60 * body;
-    float a = smoothstep(from, from + 0.20, n) * smoothstep(0.004, 0.05, d.y) * (1.0 - 0.45 * hole);
-    float edge = 1.0 - smoothstep(from + 0.08, from + 0.34, n);  // thin rims let the light through, thick bellies do not
-    float tone = clamp(0.30 + edge * 0.38 + (k.y - 0.55) * 0.95 - (k.x - 0.5) * 0.9 - arms * 0.16 + lit * 2.2, 0.0, 1.0);
-    vec3 c = mix(storm_dark.rgb, storm_pale.rgb, tone * (1.0 - 0.22 * body) + 0.35 * hole) *
-             mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.25);  // at night gray, only a little blue
+    float lod = clamp(log2(px * 512.0 * 0.8), 2.6, 7.0);  // never the finest grain: cloud is soft, hair is not
+    // feel the way up to the cloud: never farther than the steepest slope allows
+    float t = max(low, 0.0) / up, r = 0.0;
+    float lean = min(up / max(flat_, 0.001) / 0.85, 1.0);  // the flatter one looks, the flatter the relief: a sight line must meet the cloud only once, or it glitters
+    vec2 q = o;
+    for (int i = 0; i < 20; i++) {
+        q = o + d.xz * t;
+        r = length(q);
+        float gap = roof(r, 210.0 * lean) - deep(r) * mix(0.45, bellies(wheel(q), lod + log2((r + 90.0) / (r + 6.0))), lean) + storm.z - eye_.y - d.y * t;
+        t += gap / (up + flat_ * (0.12 + 0.55 * lean + 1.5 * exp(-pow(r / 270.0, 4.0))));
+    }
+    q = o + d.xz * t;
+    r = length(q);
+    lod += log2((r + 90.0) / (r + 6.0));
+    vec2 w = wheel(q);
+    float e = 0.035 * (r + 90.0), h = bellies(w, lod), much = deep(r);
+    float hx = bellies(wheel(q + vec2(e, 0.0)), lod), hz = bellies(wheel(q + vec2(0.0, e)), lod);
+    // the small heaps: they run ahead of the large ones, faster near the middle
+    float f1 = textureLod(noise, along(w, 2.0, 3.0, 0.054, 0.012), lod - 0.6).g, f2 = textureLod(noise, along(w, 5.0, 6.0, 0.075, 0.019) + 0.6, lod).g;
+    float heaps = (1.0 - abs(f1 * 2.0 - 1.0)) * 0.62 + f2 * 0.38;
+    float slope = (roof(r + e, 210.0) - roof(max(r - e, 0.0), 210.0)) / (2.0 * e);
+    vec3 n = normalize(vec3(-(hx - h) * much / e, -0.55, -(hz - h) * much / e) + vec3(q.x, 0.0, q.y) / max(r, 1.0) * slope);
+    float thin = clamp(1.0 - smoothstep(0.16, 0.80, h) + (heaps - 0.5) * 0.30, 0.0, 1.0), core = exp(-r / 420.0);
+    float side = dot(n, normalize(vec3(sky_sun.x, 0.05, sky_sun.z)));
+    float tone = clamp(0.02 + thin * 0.74 + side * 0.22 + (heaps - 0.5) * 0.12, 0.0, 1.0);
+    vec3 day = mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.25);  // at night gray, only a little blue
+    vec3 c = mix(storm_dark.rgb * (1.0 - 0.60 * core), storm_pale.rgb, tone * (1.0 - 0.62 * core)) * day * mix(vec3(1.0), vec3(0.85, 0.42, 0.44), exp(-r / 240.0));  // blood in the middle, not pink
     // light inside the cloud shows its heaps: bright where it is thin, dark where it is thick
-    float far = length(q + storm.xy - flash_at.xz), wait = length(q + storm.xy - charge_at.xy), through = 0.12 + 1.5 * k.y * k.y;
-    c += flash_color.rgb * flash_at.w * (0.85 * exp(-far / 80.0) + 0.36 * exp(-far / 420.0)) * through;
+    vec2 at = q + storm.xy;
+    float far = length(at - flash_at.xz), wait = length(at - charge_at.xy), through = 0.10 + 1.5 * thin * thin;
+    float turned_to = 0.55 + 0.9 * max(dot(n.xz, (flash_at.xz - at) / max(far, 1.0)), 0.0);
+    c += flash_color.rgb * flash_at.w * (0.85 * exp(-far / 80.0) + 0.36 * exp(-far / 420.0) * turned_to) * through;
     c += flash_color.rgb * vec3(0.80, 0.80, 1.0) * (charge_at.z * exp(-wait / 60.0) + charge_at.w * 0.42 * exp(-wait / 230.0)) * through;
-    c += shard_light.rgb * 0.10 * exp(-r / 150.0);
+    // the shard shines up into the shaft and on every belly that looks at it
+    float height = d.y * t + eye_.y - storm.z;
+    vec3 to = normalize(vec3(-q.x, -height, -q.y));
+    c += shard_light.rgb * (0.10 + 0.55 * max(dot(n, to), 0.0)) * (0.15 + 1.05 * thin) * exp(-r / 230.0) * 0.85;
+    // far out it tears open; at the horizon a strip of clear sky stays
+    float from = mix(-0.40, 0.44, smoothstep(1800.0, 9000.0, r));
+    float a = smoothstep(from, from + 0.22, h + (heaps - 0.5) * 0.22) * smoothstep(0.012, 0.060, d.y);
+    c = mix(c, mix(sky_low.rgb, sky_10.rgb, 0.5), 0.80 * (1.0 - exp(-t / 11000.0)));
     return vec4(c, a);
 }
-// Under the island there is no land: a sea of clouds far below, with the same light in it, and lightning that goes from one to the other
+// Under the island there is no land: a sea of clouds far below that turns with the storm, with the same light in it, and lightning that goes from one to the other
 const float SEA = -190.0;
 vec3 sea(vec3 d) {
     float t = (SEA - eye_.y) / min(d.y, -0.002);
-    vec2 q = eye_.xz + d.xz * t - isle_set.xy, go = wind.xy * wind.w * 3.0;
-    float far = 1.0 - exp(-t / 3600.0);
-    float a = texture(noise, (q - go) / 2300.0, 0.5).r, b = texture(noise, (q - go * 1.4) / 900.0 + 0.4, 0.5).g, to = texture(noise, (q - go + sky_sun.xz * 90.0) / 2300.0, 0.5).r;
-    float heap = puffs((q - go * 1.7) * 1.3), high = a * 0.55 + b * 0.25 + heap * 0.20;
-    float tone = clamp(0.05 + smoothstep(0.34, 0.66, high) * 0.75 + (a - to) * 2.4 + (heap - 0.5) * 0.5, 0.0, 1.0);
+    vec2 q = eye_.xz + d.xz * t - storm.xy;
+    float r = length(q), far = 1.0 - exp(-t / 4200.0), e = 0.035 * (r + 90.0);
+    float lod = clamp(log2(t * t / 190.0 / 1000.0 / (r + 90.0) * 180.0), 2.0, 7.0);
+    vec2 w = wheel(q), sun = normalize(sky_sun.xz + 1e-4);
+    float h = bellies(w, lod), to = bellies(wheel(q + sun * e), lod);
+    float f = textureLod(noise, along(w, 2.0, 4.0, 0.054, 0.012), lod).g, heap = 1.0 - abs(f * 2.0 - 1.0);
+    float tone = clamp(0.06 + smoothstep(0.18, 0.80, h) * 0.66 + (h - to) * 1.5 + (heap - 0.5) * 0.24, 0.0, 1.0);
     vec3 c = mix(storm_dark.rgb * 0.95, storm_pale.rgb * 1.12, tone) * mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.35);
-    float wait = length(q + isle_set.xy - charge_at.yx), hit = length(q + isle_set.xy - flash_at.xz);
+    float wait = length(q + storm.xy - charge_at.yx), hit = length(q + storm.xy - flash_at.xz);
     c += flash_color.rgb * (charge_at.w * 0.5 * exp(-wait / 260.0) + flash_at.w * 0.30 * exp(-hit / 500.0)) * (0.2 + 1.3 * heap * heap);
     return mix(c, sky_low.rgb, far);
 }

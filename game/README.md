@@ -63,6 +63,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
 | `data/` | `data/highland/` (everything outside), `data/red/` (the island) and what both share. Made by the scripts in `../land/`, not in Git |
 
+**The storm over the red land** (`swirl()` and `sea()` in `shaders/sky.gdshader`): one wheel round the heart, to the horizon. Its clouds are laid out in turns and in the logarithm of the distance, so that every spiral is a straight line there and turning is only a shift: it never winds up. `roof()` is its height (sunken round the heart, with a shaft going up in the middle; `deck()` in `storm.gd` holds the same numbers, for the top of the lightning), `bellies()` its relief, the third and fourth number of `along()` how fast it turns and is sucked in.
+
 **Wind:** a wide gust (about 75 m, every 10 to 25 s) carries small waves of 3 to 5 m. `front()` and `gust()` in the shaders and `front_at`, `gust_at` in `main.gd` are the same numbers; grass, leaves and sound follow them.
 
 **Day and night:** the sun rises in the east (right of the first view) and sets in the west; the full moon takes the same way half a round later. Hold T: 40 times faster. `--sun 176` holds the sun at that angle (0 rises, 90 highest, 180 sets, 270 deepest night), a view `start@176` does so for one picture, `--tour DIR --fast 400` lets a whole day pass. Which hill hides the sun at which angle is worked out with the land (`rising` in `ground.py`), so long shadows of hills cost nothing.

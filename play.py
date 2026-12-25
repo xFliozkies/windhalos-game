@@ -189,7 +189,9 @@ def world(name: str) -> None:
     elif git("show-ref", "--verify", f"refs/remotes/origin/{branch}").returncode == 0:
         made = git("worktree", "add", "--track", "-b", branch, str(folder), f"origin/{branch}")
     else:
-        newest = "origin/main" if git("merge-base", "--is-ancestor", "main", "origin/main").returncode == 0 else "main"
+        here, there = (git("rev-parse", "--verify", "-q", f"refs/{r}/main").returncode == 0 for r in ("heads", "remotes/origin"))
+        ahead = here and there and git("merge-base", "--is-ancestor", "main", "origin/main").returncode != 0
+        newest = "origin/main" if there and not ahead else "main" if here else "HEAD"
         made = git("worktree", "add", "--no-track", "-b", branch, str(folder), newest)
     if made.returncode:
         sys.exit("Git could not make the copy:\n" + made.stderr)

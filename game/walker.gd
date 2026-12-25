@@ -175,4 +175,5 @@ func _process(dt: float) -> void:
 	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:
-		rate.text = "%d FPS" % Engine.get_frames_per_second()
+		var w := get_window().size
+		rate.text = "%d FPS\n%s\n%d x %d, %s" % [Engine.get_frames_per_second(), main.menu.chip, w.x, w.y, main.menu.level().capitalize()]

@@ -8,10 +8,10 @@ uniform vec4 cloud : source_color;
 uniform vec4 cloud_low : source_color;
 uniform float amount = 1.0;
 uniform vec4 lay = vec4(0.30, 0.0, 0.0, 0.0);
-global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform vec4 sky_halo;
 global uniform vec4 sky_stars;  // stars: how many show, how far the heaven has turned
 varying vec3 dir;
+varying flat vec3 eye_;
 vec4 rnd(vec3 c) {
     uvec3 v = uvec3(ivec3(c) + 4096);
     v = v * 1664525u + 1013904223u;
@@ -54,6 +54,7 @@ vec3 milky(vec3 h, float px) {
 void vertex() {
     POSITION = vec4(VERTEX.xy, 0.0, 1.0);
     vec4 v = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 0.5, 1.0);
+    eye_ = CAMERA_POSITION_WORLD;
     dir = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 0.0)).xyz;
 }
 float layer(vec3 d, float scale, vec2 off, float turn) {
@@ -61,6 +62,74 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
     float c = cos(turn), s = sin(turn);
     q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale;
     return texture(feathers, q).r;
+}
+uniform vec4 storm_dark : source_color;
+uniform vec4 storm_pale : source_color;
+uniform float storm_high = 230.0;
+vec2 turn(vec2 q, float a) {
+    float c = cos(a), s = sin(a);
+    return vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+}
+float puffs(vec2 k) {  // round heaps, with dark seams between them
+    float a = texture(noise, k / 1500.0 + 0.3, 1.5).r, b = texture(noise, k / 620.0 + 0.7, 2.0).r;
+    return (1.0 - abs(a * 2.0 - 1.0)) * 0.72 + (1.0 - abs(b * 2.0 - 1.0)) * 0.28;
+}
+const float ROUND = 46.0;  // seconds
+// The inside of the wheel turns faster than its rim. If one kind of cloud were simply turned like that, it would soon be wound up into threads.
+// So there are two, half a round apart: each is wound up a little and fades out while the other one stands fresh.
+vec4 wheel(vec2 q, float r) {  // x: the large shapes, y: the heaps, z: the large shapes a step nearer to the sun
+    float faster = 0.0105 * exp(-r / 620.0), all = 0.62 * log(r / 260.0 + 1.0) - wind.w * 0.0065;
+    vec3 sum = vec3(0.0);
+    float full = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float t = fract(wind.w / ROUND + float(i) * 0.5), w = 1.0 - abs(2.0 * t - 1.0), a = all - faster * (t - 0.5) * ROUND;
+        vec2 k = turn(q, a) + float(i) * 1370.0, to = turn(sky_sun.xz * 120.0, a);
+        sum += w * (vec3(texture(noise, k / 3100.0, 1.0).r, puffs(k), texture(noise, (k + to) / 3100.0, 1.0).r) - 0.5);
+        full += w * w;
+    }
+    return vec4(sum / sqrt(full) + 0.5, 0.0);  // two pictures over each other are flat: give them back their depth
+}
+vec4 swirl(vec3 d) {
+    if (d.y < 0.004)
+        return vec4(0.0);
+    vec2 q = eye_.xz + d.xz * (storm.z + storm_high - eye_.y) / d.y - storm.xy;
+    float r = length(q);
+    if (r > 2600.0)
+        return vec4(0.0);
+    vec4 k = wheel(q, r);
+    float arms = sin(atan(q.y, q.x) * 2.0 + 3.1 * log(r / 160.0 + 1.0) - wind.w * 0.013) * smoothstep(60.0, 300.0, r);
+    float n = k.x * 0.60 + k.y * 0.40 + arms * 0.10, lit = k.x - k.z;
+    float body = 1.0 - smoothstep(420.0, 2100.0, r), hole = exp(-r * r / 5200.0), from = 0.71 - 0.60 * body;
+    float a = smoothstep(from, from + 0.20, n) * smoothstep(0.004, 0.05, d.y) * (1.0 - 0.45 * hole);
+    float edge = 1.0 - smoothstep(from + 0.08, from + 0.34, n);  // thin rims let the light through, thick bellies do not
+    float tone = clamp(0.30 + edge * 0.38 + (k.y - 0.55) * 0.95 - (k.x - 0.5) * 0.9 - arms * 0.16 + lit * 2.2, 0.0, 1.0);
+    vec3 c = mix(storm_dark.rgb, storm_pale.rgb, tone * (1.0 - 0.22 * body) + 0.35 * hole) *
+             mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.25);  // at night gray, only a little blue
+    // light inside the cloud shows its heaps: bright where it is thin, dark where it is thick
+    float far = length(q + storm.xy - flash_at.xz), wait = length(q + storm.xy - charge_at.xy), through = 0.12 + 1.5 * k.y * k.y;
+    c += flash_color.rgb * flash_at.w * (0.85 * exp(-far / 80.0) + 0.36 * exp(-far / 420.0)) * through;
+    c += flash_color.rgb * vec3(0.80, 0.80, 1.0) * (charge_at.z * exp(-wait / 60.0) + charge_at.w * 0.42 * exp(-wait / 230.0)) * through;
+    c += shard_light.rgb * 0.10 * exp(-r / 150.0);
+    return vec4(c, a);
+}
+// Under the island there is no land: a sea of clouds far below, with the same light in it, and lightning that goes from one to the other
+const float SEA = -190.0;
+vec3 sea(vec3 d) {
+    float t = (SEA - eye_.y) / min(d.y, -0.002);
+    vec2 q = eye_.xz + d.xz * t - isle_set.xy, go = wind.xy * wind.w * 3.0;
+    float far = 1.0 - exp(-t / 3600.0);
+    float a = texture(noise, (q - go) / 2300.0, 0.5).r, b = texture(noise, (q - go * 1.4) / 900.0 + 0.4, 0.5).g, to = texture(noise, (q - go + sky_sun.xz * 90.0) / 2300.0, 0.5).r;
+    float heap = puffs((q - go * 1.7) * 1.3), high = a * 0.55 + b * 0.25 + heap * 0.20;
+    float tone = clamp(0.05 + smoothstep(0.34, 0.66, high) * 0.75 + (a - to) * 2.4 + (heap - 0.5) * 0.5, 0.0, 1.0);
+    vec3 c = mix(storm_dark.rgb * 0.95, storm_pale.rgb * 1.12, tone) * mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.35);
+    float wait = length(q + isle_set.xy - charge_at.yx), hit = length(q + isle_set.xy - flash_at.xz);
+    c += flash_color.rgb * (charge_at.w * 0.5 * exp(-wait / 260.0) + flash_at.w * 0.30 * exp(-hit / 500.0)) * (0.2 + 1.3 * heap * heap);
+    return mix(c, sky_low.rgb, far);
+}
+float leaves_isle(vec3 d) {  // how far a ray goes before it is over the edge: out there is no dust
+    vec2 o = eye_.xz - isle_set.xy, e = d.xz;
+    float a = max(dot(e, e), 1e-6), b = dot(o, e), c = dot(o, o) - isle_set.z * isle_set.z, h = b * b - a * c;
+    return h > 0.0 ? max((-b + sqrt(h)) / a, 0.0) : 0.0;
 }
 void fragment() {
     vec3 d = normalize(dir);
@@ -71,7 +140,7 @@ void fragment() {
         vec3 h = turned(d);
         float here = smoothstep(0.35, 1.0, sky_stars.x) * smoothstep(-0.01, 0.16, d.y),
               clear = here * (1.0 - 0.80 * smoothstep(0.93, 0.999, m));
-        vec3 way = milky(h, px);
+        vec3 way = milky(h, px) * (1.0 - 0.8 * storm.w);  // in the gaps of the storm it would look like brown cloud
         float full = dot(way, vec3(0.3, 0.5, 0.2));
         float a1 = stars(h, 46.0, 0.12, px), a2 = stars(h.zxy, 120.0, 0.05 + 0.75 * sqrt(full), px),
               a3 = stars(h.yzx, 19.0, 0.07, px * 1.5);
@@ -98,6 +167,14 @@ void fragment() {
         vec3 face = mix(vec3(0.90, 0.89, 0.83), vec3(0.58, 0.61, 0.67), sea) * (1.0 - 0.18 * r * r);
         c += vec3(0.40, 0.52, 0.80) * (pow(m, 260.0) * 0.10 + pow(m, 2600.0) * 0.16) * shown;
         c = mix(c, face, disc * shown * (1.0 - veil * 0.45));
+    }
+    if (storm.w > 0.0) {
+        vec4 s = swirl(d);
+        c = mix(c, s.rgb, s.a);
+        if (isle_set.w > 0.5 && d.y < 0.012)
+            c = mix(c, sea(d), smoothstep(0.012, -0.004, d.y));
+        vec4 fog = dust_seen(CAMERA_POSITION_WORLD, d, isle_set.w > 0.5 ? min(leaves_isle(d), d.y < 0.0 ? max((eye_.y + 20.0) / -d.y, 1.0) : 5000.0) : 5000.0, 1.0 - isle_set.w);
+        c = c * (1.0 - fog.a) + fog.rgb;
     }
     ALBEDO = c;
 }

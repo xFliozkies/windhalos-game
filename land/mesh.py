@@ -85,15 +85,16 @@ if __name__ == "__main__":
     with open(OUT / "ground.bin", "wb") as o:
         for n, pieces in ((128, out), (32, small)):
             t = tris(n)
-            np.array([n, len(pieces), t.size], np.int32).tofile(o)
-            t.tofile(o)
+            np.array([n, len(pieces)], np.int32).tofile(o)
             for P, Q, levels in pieces:
+                np.array([0, t.size], np.int32).tofile(o)  # 0: everything lies in one space
+                t.tofile(o)
                 P.tofile(o)
                 Q.tofile(o)
                 np.array([len(levels)], np.int32).tofile(o)
-                for most, t in levels:
+                for most, few in levels:
                     np.array([most], np.float32).tofile(o)
-                    np.array([t.size], np.int32).tofile(o)
-                    t.tofile(o)
+                    np.array([few.size], np.int32).tofile(o)
+                    few.tofile(o)
     m = lambda p: [int(np.mean([q[2][i][1].size / 3 for q in p])) for i in range(len(OFF[1.0]))]
     print(k, "fine pieces, triangles by level 33280", m(out[:k]), "-", len(out) - k, "far", m(out[k:]), "-", len(small), "between")

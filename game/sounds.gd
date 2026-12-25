@@ -513,6 +513,8 @@ func land(fell: float) -> void:  # by the ground and by how fast one fell: 4.6 m
 
 # 4. the birds
 func bird(dt: float) -> void:
+	if main.storm:  # nothing sings in the red land
+		return
 	var lift := 3. * near
 	if lark.playing:  # it hangs in the sky and drifts slowly against the wind; before it falls silent it sinks away
 		lark_left -= dt
@@ -587,6 +589,8 @@ var look_cell := 0
 
 
 func hop(h: Dictionary, dt: float) -> void:
+	if main.storm:  # nothing sings in the red land
+		return
 	if h == hoppers[0] and (frame / 3) % 2 == 0:  # one square a time
 		var c := Vector2i(floori(ear.x / 14.), floori(ear.z / 14.)) + Vector2i(look_cell % 5 - 2, look_cell / 5 - 2)
 		look_cell = (look_cell + 1) % 25

@@ -1,12 +1,10 @@
 extends Node3D
-# The other players: STAND-IN bodies (the director: no player asset for now), the name above, and beside it the microphone: crossed out while it is off, white while it is on, golden with waves while the player speaks.
-const TINTS := ["#b0573f", "#3f6f8f", "#8a7a3c", "#5d7f55", "#7b5a86", "#a8763d", "#4c8580", "#94566a"]
+# The other players: the figure in the black coat (figure/figure.gd), the name above, and beside it the microphone: crossed out while it is off, white while it is on, golden with waves while the player speaks.
 const HEAD := 1.62
 const SIZE := 48
 var main: Node3D
 var net: Node
 var all := {}
-var skin := ShaderMaterial.new()
 static var signs := {}
 
 
@@ -14,7 +12,6 @@ func _init(m: Node3D, n: Node) -> void:
 	main = m
 	net = n
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	skin.shader = load("res://shaders/friend.gdshader")
 	net.moved.connect(moved)
 	net.left.connect(drop)
 	net.changed.connect(names)
@@ -56,22 +53,9 @@ static func show_sign(flags: int) -> Array:
 func body(id: int) -> Dictionary:
 	var n := Node3D.new()
 	add_child(n)
-	# the bar shows where it looks
-	var parts := [
-		[CapsuleMesh.new(), Vector3(0, 0.72, 0)], [SphereMesh.new(), Vector3(0, HEAD, 0)], [BoxMesh.new(), Vector3(0, HEAD + 0.02, -0.13)]
-	]
-	parts[0][0].radius = 0.27
-	parts[0][0].height = 1.44
-	parts[1][0].radius = 0.165
-	parts[1][0].height = 0.36
-	parts[2][0].size = Vector3(0.22, 0.07, 0.12)
-	for k in 3:
-		var m := MeshInstance3D.new()
-		m.mesh = parts[k][0]
-		m.position = parts[k][1]
-		m.material_override = skin
-		m.set_instance_shader_parameter("tint", [Color(TINTS[id % 8]), Color(TINTS[id % 8]).lightened(0.35), Color("#22262b")][k])
-		n.add_child(m)
+	var b: Node3D = main.pattern.copy()
+	b.rotation.y = PI  # it looks to +z, a player to -z
+	n.add_child(b)
 	var l := Label3D.new()
 	l.font = main.menu.font
 	l.font_size = SIZE
@@ -90,10 +74,22 @@ func body(id: int) -> Dictionary:
 	for q: GeometryInstance3D in [l, s]:
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.visible = false
-	return {"node": n, "label": l, "mic": s, "rows": [], "shift": 0.0, "gap": 60.0, "last": 0, "flags": 0}
+	return {
+		"node": n,
+		"label": l,
+		"mic": s,
+		"rows": [],
+		"shift": 0.0,
+		"gap": 60.0,
+		"last": 0,
+		"flags": 0,
+		"figure": b,
+		"rite": null,
+		"now": Vector3.ZERO
+	}
 
 
-func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int) -> void:
+func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3) -> void:
 	if not all.has(id):
 		all[id] = body(id)
 		names()
@@ -113,7 +109,7 @@ func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: 
 		f.rows.clear()
 	f.last = now
 	f.flags = flags
-	f.rows.append([stamp, at, turn])
+	f.rows.append([stamp, at, turn, flags, rite])
 	if f.rows.size() > 24:
 		f.rows.pop_front()
 
@@ -135,10 +131,16 @@ func flags_of(id: int) -> int:
 func drop(id: int) -> void:
 	if all.has(id):
 		all[id].node.queue_free()
+		if all[id].rite:
+			all[id].rite.queue_free()
 		all.erase(id)
 
 
-func _process(_dt: float) -> void:
+func rite_of(id: int) -> Vector3:  # seconds of the ritual, how far the own God Shard is out, how many shards that is made of
+	return all[id].now if all.has(id) else Vector3.ZERO
+
+
+func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
@@ -158,7 +160,16 @@ func _process(_dt: float) -> void:
 		var n: Node3D = f.node
 		n.position = a[1].lerp(b[1], k)
 		n.rotation.y = lerp_angle(a[2], b[2], k)
-		n.visible = true
+		var x: Vector3 = a[4]
+		var y: Vector3 = b[4]
+		f.now = Vector3(lerpf(x.x, y.x, k) if absf(x.x - y.x) < 1.0 else y.x, lerpf(x.y, y.y, k) if absf(x.y - y.y) < 1.0 else y.y, y.z)
+		var way: Vector3 = (b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 else Vector3.ZERO
+		f.way = (f.get("way", Vector3.ZERO) as Vector3).lerp(way, 1.0 - exp(-dt * 12.0))
+		n.visible = main.within(n.position) == main.within(cam.global_position)
+		acts(f, b[3] & 4 != 0, dt)
+		# nobody sees into the other space
+		if not n.visible:
+			continue
 		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
 		var l: Label3D = f.label
 		var s: Sprite3D = f.mic
@@ -182,3 +193,30 @@ func _process(_dt: float) -> void:
 		s.pixel_size = px * 0.80 * big
 		var wide: float = l.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x
 		s.offset = Vector2((wide * 0.5 + 46.0) / (0.80 * big), 0.0)
+
+
+func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and makes the gestures of the ritual with the arms
+	var b: Node3D = f.figure
+	b.move(f.way.rotated(Vector3.UP, -f.node.rotation.y - PI), air, dt)
+	if main.ritual == null:
+		return
+	var now: Vector3 = f.now
+	var busy: bool = now.x > 0.0 or now.y > 0.0
+	if not busy and (f.rite == null or not f.rite.light.visible) and b.arms.much == 0.0:
+		return
+	var pose := "away"
+	if now.y > 0.0 and now.y < 0.95:
+		pose = "heart" if now.y > 0.5 else "away"
+	elif busy:
+		pose = "draw"
+	b.arms.gestures.pose(pose)
+	# their eyes, only a little lower: held as high as the player sees them, the hands would hide the face
+	var eyes := Transform3D(f.node.global_basis, f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07))
+	b.gesture(eyes, pose != "away", dt)
+	if f.rite == null:
+		f.rite = main.ritual.rite()
+	var palms: Array[Vector3] = [eyes * b.arms.gestures.hollow(-1), eyes * b.arms.gestures.hollow(1)]
+	f.rite.visible = f.node.visible
+	f.rite.follow(dt, main.time, now, main.storm.shard, eyes.origin, palms)
+	var l: Array = f.rite.shine()
+	b.shine(l[0], l[1], main.ritual.WRATH.glow_color)

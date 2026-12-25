@@ -1,13 +1,23 @@
 extends Node3D
 # The starting place. ./launch opens it to walk; ./launch --pics DIR [--views a,b] [--looks one.json,two.json] takes pictures.
+const Lands := preload("res://lands.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
 const Quality := preload("quality.gd")
+const Storm := preload("storm.gd")
+var storm: Storm
+const Village := preload("village.gd")
+var village: Village
+const Flora := preload("flora.gd")
+var flora: Flora
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Session := preload("net/session.gd")
 const Friends := preload("net/friends.gd")
+const Figure := preload("figure/figure.gd")
+const Me := preload("figure/me.gd")
+const Ritual := preload("ritual/ritual.gd")
 const Panel_ := preload("net/panel.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
@@ -35,7 +45,26 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"brink": [330, -752, 1.7, 235, -14],
 	"leaf": [17.0, -19.0, 1.7, -30, 28],
 	"turf": [-1.2, -1.0, 1.7, 20, -40],
-	"high": [-20, 60, 60, -8, -14]
+	"high": [-20, 60, 60, -8, -14],
+	"red_way": [-14, -150, 1.7, -8, 4],
+	"red_gate": [4, -330, 1.7, -2, 14],
+	"red_fog": [0, -452, 1.7, -22, 4],
+	"red_reveal": [9, -560, 1.7, -4, 8],
+	"red_back": [14, -600, 1.7, 180, 6],
+	"red_plain": [-20, -800, 1.7, -8, 14],
+	"red_climb": [59, -900, 1.7, -71, 10],
+	"red_shelf": [-78, -1018, 1.7, 48, 8],
+	"red_behind": [-50, -1327, 1.7, -64, 10],
+	"red_side": [181, -1163, 1.7, 156, 2],
+	"red_top": [52, -1163, 1.7, 0, 8],
+	"red_edge": [330, -640, 1.7, -60, -8],
+	"red_foot": [-30, -835, 1.7, -20, 16],
+	"red_over": [-330, -700, 150, -38, -4],
+	"red_ruin": [58, -699, 1.7, 46, 4],
+	"red_hall": [-50, -776, 1.7, 65, 4],
+	"red_village": [-98, -1026, 1.7, 30, 6],
+	"red_old": [-52, -1322, 1.7, -72, 4],
+	"red_far": [-900, -900, 520, -72, -6]
 }
 var look := {}
 var args := {}
@@ -56,6 +85,9 @@ var net: Session
 var friends: Friends
 var voice: Voice
 var panel: Panel_
+var pattern: Figure  # the body of every player, once; each one gets a copy
+var me: Me
+var ritual: Ritual
 
 
 func _init() -> void:
@@ -64,14 +96,17 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("travel")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	look = read(args.get("look", "res://look.json"))
-	place = read("res://data/place.json")
-	height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
-	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun", "noise"]:
-		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/%s.png" % n))
+	Lands.begin(args, quiet or DisplayServer.get_name() == "headless")
+	look = read(args.get("look", Lands.about("look")))
+	place = read(Lands.file("place.json"))
+	height = FileAccess.get_file_as_bytes(Lands.file("fine_height.f32")).to_float32_array()
+	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun"]:
+		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file(n + ".png")))
+	add("noise", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/noise.png"))
+	add("plant_glow", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file("plant_glow.png")) if place.has("isle") else nothing())
 	add(
 		"fine_height",
 		RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D,
@@ -97,7 +132,19 @@ func _init() -> void:
 		"sky_sun",
 		"sky_halo",
 		"sky_stars",
-		"day_tint"
+		"day_tint",
+		"storm",
+		"dust_set",
+		"dust_color",
+		"shard_light",
+		"flash_at",
+		"flash_color",
+		"flash_dir",
+		"charge_at",
+		"struck_at",
+		"lost_at",
+		"isle_set",
+		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
@@ -107,8 +154,15 @@ func view(n: String) -> Array:
 	return VIEWS[n] if VIEWS.has(n) else Array(n.split(":")).map(func(k: String) -> float: return float(k))
 
 
+static var known := {}  # the engine keeps these when the land changes
+
+
 func add(n: String, type: int, v: Variant) -> void:
-	RenderingServer.global_shader_parameter_add(n, type, v)
+	if known.has(n):
+		RenderingServer.global_shader_parameter_set(n, v)
+	else:
+		RenderingServer.global_shader_parameter_add(n, type, v)
+		known[n] = true
 	kept[n] = v
 
 
@@ -120,6 +174,10 @@ func picture(path: String) -> ImageTexture:
 	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
 	i.generate_mipmaps()
 	return ImageTexture.create_from_image(i)
+
+
+func nothing() -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGB8))
 
 
 func ground_at(x: float, z: float) -> float:
@@ -157,7 +215,7 @@ var maps := {}
 # a point of fine_grows (red gold, green path, blue heather, alpha bare stone) or fine_more (red how close the path is, green how tall the meadow, blue flowers, alpha wet shore)
 func value(n: String, x: float, z: float) -> Color:
 	if not maps.has(n):
-		maps[n] = Image.load_from_file(ProjectSettings.globalize_path("res://data/%s.png" % n))
+		maps[n] = Image.load_from_file(ProjectSettings.globalize_path(Lands.file(n + ".png")))
 	var g: Dictionary = place.fine
 	var i: Image = maps[n]
 	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
@@ -246,18 +304,40 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 	var t := Time.get_ticks_msec()
-	for n in ["ground", "cliff", "sky", "grass"]:
+	var body := -1
+	if not picturing:  # beside everything else
+		pattern = Figure.new()
+		body = WorkerThreadPool.add_task(pattern.read.bind("res://assets/figure/character.glb", load("res://shaders/figure.gdshader")))
+		if place.has("storm"):
+			rest_ = WorkerThreadPool.add_task(Ritual.prepare)
+	add_child(outer)
+	add_child(inner)
+	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
+		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	for n in ["ground", "sky", "grass"] + (["crag", "crag_wall"] if place.has("isle") else ["cliff"]):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % n)
+		m.shader = load("res://shaders/%s.gdshader" % (Lands.about("ground") if n == "ground" else n))
 		mats[n] = m
-	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
-	mats.cliff.set_shader_parameter("close_rock", picture("res://data/cliff_near.png"))
-	mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
-	mats.cliff_small = mats.cliff.duplicate()
-	mats.cliff_small.set_shader_parameter("size", 17.0)
+	mats.ground.set_shader_parameter("rock", picture("res://data/cliff_near.png"))
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
+	if place.has("isle"):
+		var hewn := picture("res://data/hewn.png")
+		var grain := picture("res://assets/rocks/normal.png")
+		for m: ShaderMaterial in [mats.crag, mats.crag_wall]:
+			m.set_shader_parameter("grain", grain)
+			m.set_shader_parameter("hewn", hewn)
+			# where rock comes out of the earth it carries the earth's own relief
+			m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
+			m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
+		mats.crag_wall.set_shader_parameter("baked", 0.0)
+	else:
+		mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
+		mats.cliff.set_shader_parameter("close_rock", mats.ground.get_shader_parameter("rock"))
+		mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
+		mats.cliff_small = mats.cliff.duplicate()
+		mats.cliff_small.set_shader_parameter("size", 17.0)
 	mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png"))
 	mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp"))
 	mats.sky.render_priority = -128
@@ -292,13 +372,15 @@ func _ready() -> void:
 	sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
-	for m: ArrayMesh in load("res://data/ground.res").get_meta("pieces"):
+	var land: Resource = load(Lands.file("ground.res"))
+	var spaces: PackedInt32Array = land.get_meta("spaces")
+	for k in spaces.size():
 		var i := MeshInstance3D.new()
-		i.mesh = m
+		i.mesh = land.get_meta("pieces")[k]
 		i.material_override = mats.ground
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(i)
-	if picturing or args.has("tour"):
+		(inner if spaces[k] else outer).add_child(i)
+	if picturing or args.has("tour") or args.has("rite"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -307,9 +389,21 @@ func _ready() -> void:
 		meadow.setup(mats.grass, place, [kept.fine_height, kept.fine_grows, kept.fine_more, kept.fine_light, kept.noise, kept.fine_sun])
 	if not args.has("empty"):
 		things = Things.new()
+		things.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(things)
 		things.setup(self)
 	cliffs()
+	if place.has("isle"):
+		isle()
+	if place.has("storm"):
+		storm = Storm.new(self)
+		add_child(storm)
+		village = Village.new(self)
+		inner.add_child(village)
+		village.setup()
+		flora = Flora.new(self)
+		inner.add_child(flora)
+		flora.setup()
 	apply(look)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
@@ -329,20 +423,53 @@ func _ready() -> void:
 		if ResourceLoader.exists("res://sounds.gd"):
 			add_child(load("res://sounds.gd").new(self))
 			menu.loudness(0.0)
+		WorkerThreadPool.wait_for_task_completion(body)
+		together()
+		me = Me.new(walker, pattern)
+		walker.add_child(me)
+		if storm:
+			WorkerThreadPool.wait_for_task_completion(rest_)
+			ritual = Ritual.new(self)
+			add_child(ritual)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
-		together()
 		menu.begin()
 		if args.has("tour"):
 			walker.begin()
 			tour()
+		elif args.has("rite"):
+			set_meta("test", load("res://ritual/test.gd").new())
+			get_meta("test").run(self)
 		elif args.has("meet"):
 			set_meta("test", load("res://net/meet.gd").new())
 			get_meta("test").run(self)
 		else:
 			menu.show_home()
+			if not Lands.then.is_empty():
+				arrive()
+		set_meta("home", true)
+		if args.has("travel") and not get_tree().root.has_node("Travel"):
+			var n: Node = load("res://travel.gd").new()
+			n.name = "Travel"
+			get_tree().root.add_child(n)
+
+
+var rest_ := -1
+
+
+func arrive() -> void:  # this land was opened because the host is in it
+	var t: Dictionary = Lands.then
+	Lands.then = {}
+	menu.who.text = t.name
+	menu.show_sheet("join")
+	menu.go_to(t.to, t.port)
+
+
+func _exit_tree() -> void:
+	if pattern:
+		pattern.free()
 
 
 func together() -> void:  # everything for playing with others, see net/session.gd
@@ -356,7 +483,14 @@ func together() -> void:  # everything for playing with others, see net/session.
 	panel = Panel_.new(self, net, friends, voice)
 	add_child(panel)
 	net.clock = func() -> Array: return [time, day.ahead]
-	net.pose = func() -> Array: return [walker.position, walker.turn, Vector2(walker.velocity.x, walker.velocity.z).length(), voice.flags()]
+	net.pose = func() -> Array:
+		return [
+			walker.position,
+			walker.turn,
+			Vector2(walker.velocity.x, walker.velocity.z).length(),
+			voice.flags() | (0 if walker.is_on_floor() else 4),
+			ritual.state() if ritual else Vector3.ZERO
+		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(
 		func(t: float, a: float) -> void:
@@ -369,6 +503,10 @@ func together() -> void:  # everything for playing with others, see net/session.
 				behind = 0.0
 	)
 	net.changed.connect(enter)
+	net.elsewhere.connect(
+		func(land: String, to: String, port: int) -> void:
+			Lands.go(get_tree(), land, {"to": to, "port": port, "name": net.my_name})
+	)
 	net.ended.connect(func(why: String) -> void: menu.show_home(why))
 
 
@@ -388,6 +526,9 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	var r := 0.0 if id == 1 else 1.3 + 0.12 * (id % 12)
 	var x := cos(a) * r
 	var z := sin(a) * r
+	if args.get("at", "") == "shard":  # to try the ritual without the long way up
+		x += storm.heart.x
+		z += storm.heart.z + 14.0
 	walker.velocity = Vector3.ZERO
 	walker.position = Vector3(x, ground_at(x, z) + 0.05, z)
 	walker.step_y = walker.position.y
@@ -397,6 +538,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	if id == 1:
 		time = 0.0
 		day.ahead = 0.0
+		if ritual:
+			ritual.again()
 	menu.away()
 	walker.begin()
 
@@ -421,6 +564,27 @@ func warm() -> void:
 			for q: Array in far:
 				q[0].visibility_range_begin = q[1]
 				q[0].visibility_range_end = q[2]
+	if place.has("isle"):  # the other space as well, or the step through the fog would stop for a moment
+		var home := walker.position
+		walker.set_physics_process(false)
+		for x: Array in [[14.0, -620.0], [place.places[1][0], place.places[1][1]]]:
+			walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
+			walker.reset_physics_interpolation()
+			for i in 6:
+				walker.turn = i * TAU / 6.0
+				await RenderingServer.frame_post_draw
+		if ritual:  # and the light of the ritual in all its moments
+			walker.position = Vector3(storm.heart.x, ground_at(storm.heart.x, storm.heart.z + 7.0) + 0.1, storm.heart.z + 7.0)
+			walker.reset_physics_interpolation()
+			walker.turn = 0.0
+			me.pose = "draw"
+			for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
+				ritual.t = x
+				await RenderingServer.frame_post_draw
+			ritual.t = 0.0
+		walker.position = home
+		walker.reset_physics_interpolation()
+		walker.set_physics_process(true)
 	menu.page.visible = false
 	walker.turn = 0.0
 	walker.tilt = 0.0
@@ -429,7 +593,7 @@ func warm() -> void:
 
 
 func cliffs() -> void:
-	var f := FileAccess.open("res://data/cliffs.bin", FileAccess.READ)
+	var f := FileAccess.open(Lands.file("cliffs.bin"), FileAccess.READ)
 	for i in f.get_32():
 		var n := f.get_buffer(8).get_string_from_ascii()
 		var c := f.get_32()
@@ -451,8 +615,106 @@ func cliffs() -> void:
 		var e := MeshInstance3D.new()
 		e.name = "cliff_" + n
 		e.mesh = m
-		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n == "knob" else mats.cliff
-		add_child(e)
+		e.material_override = mats.ground if n.begins_with("turf") else rock_of(n)
+		outer.add_child(e)
+
+
+func rock_of(n: String) -> Material:
+	return mats.crag_wall if place.has("isle") else mats.cliff_small if n == "knob" else mats.cliff
+
+
+func isle() -> void:  # the sculpted rock: the island (land/sculpt.py), and the range outside (land/range.py)
+	stone("isle", inner)
+	stone("range", outer)
+
+
+func stone(what: String, into: Node3D) -> void:
+	var r: Resource = load(Lands.file(what + ".res"))
+	var names: Array = r.get_meta("names")
+	for i in names.size():
+		var e := MeshInstance3D.new()
+		e.name = "crag_" + names[i]
+		e.mesh = r.get_meta("pieces")[i]
+		e.material_override = mats.crag
+		e.lod_bias = 0.5
+		if names[i].begins_with("root"):
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var c := e.mesh.get_aabb().get_center()
+			if Vector2(c.x - place.isle.middle[0], c.z - place.isle.middle[1]).length() < 440.0:
+				deep_down.append(e)
+		elif not picturing:
+			e.set_meta("solid", r.get_meta("solid")[i])
+		into.add_child(e)
+
+
+# ---- the two spaces: the land outside, and the island in the clouds. They lie in one and the same world, but one never sees or meets the other.
+# Which one a place belongs to follows from the place alone; the change happens in the crack, where the fog is so dense that nobody sees it.
+var outer := Node3D.new()
+var inner := Node3D.new()
+var inside := false
+const OUTSIDE := 2  # collision layers; 1 belongs to both
+const INSIDE := 4
+
+
+var deep_down: Array[MeshInstance3D] = []  # the middle of the underside: nobody who stands on the island can see it
+
+
+func within(p: Vector3) -> bool:
+	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
+		return place.has("isle") and p.z < -400.0 and p.y < maxf(place.low - 4.0, ground_at(p.x, p.z) - 1.0)  # fallen past the edge of the island: under the land outside
+	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
+	return p.z < place.fog[1] or absf(p.x - crack_at(p.z)) > 11.0  # no wider than the crack is free to walk: on both sides of this line there is room in both spaces
+
+
+var crack := PackedVector2Array()
+
+
+func crack_at(z: float) -> float:  # x of the middle of the crack; it bends, and whoever walks close to its wall must not change over too early
+	if crack.is_empty():
+		for q: Array in place.path:
+			if q[1] < -420.0 and q[1] > -520.0:
+				crack.append(Vector2(q[0], q[1]))
+	for i in range(1, crack.size()):
+		if crack[i].y <= z:
+			return remap(z, crack[i - 1].y, crack[i].y, crack[i - 1].x, crack[i].x)
+	return crack[-1].x
+
+
+func enter_space(eye: Vector3, now := false) -> void:
+	if not place.has("isle"):  # a land with only one space
+		return
+	if not deep_down.is_empty():
+		var off := Vector2(eye.x - place.isle.middle[0], eye.z - place.isle.middle[1]).length() > 650.0 or eye.y < 0.0
+		if off != deep_down[0].visible:
+			for e in deep_down:
+				e.visible = off
+	var i := within(eye)
+	if i == inside and not now:
+		return
+	inside = i
+	outer.visible = not i
+	inner.visible = i
+	if things:
+		things.outer.visible = not i
+		things.inner.visible = i
+	var m: Array = place.isle.middle
+	RenderingServer.global_shader_parameter_set("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
+	if meadow:
+		meadow.space = 453.0 if i else -453.0
+
+
+var tops := PackedFloat32Array()
+
+
+func top_at(x: float, z: float) -> float:  # the highest thing over a place, stone or earth
+	var g: Dictionary = place.isle
+	if tops.is_empty():
+		tops = FileAccess.get_file_as_bytes(Lands.file("isle_top.f32")).to_float32_array()
+	var i := roundi((x - g.x) / g.s)
+	var j := roundi((z - g.z) / g.s)
+	if i < 0 or j < 0 or i >= int(g.nx) or j >= int(g.nz):
+		return ground_at(x, z)
+	return tops[j * int(g.nx) + i]
 
 
 func apply(l: Dictionary) -> void:  # hands the values of look.json to the shaders
@@ -485,6 +747,12 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 					)
 				)
 			)
+	for p: String in ["crag", "crag_wall", "building"]:  # the same earth on rock, walls and ground
+		for k: String in ["dirt", "dirt_dark", "stone"] if mats.has(p) else []:
+			mats[p].set_shader_parameter(k, Color(l.ground[k]))
+	if storm:
+		storm.apply(l)
+		flora.apply(l)
 	if meadow:
 		meadow.apply(l.grass)
 	day = Day.new(self)
@@ -667,6 +935,8 @@ func pictures() -> void:
 			var a: Array = view(n)
 			cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1])
 			cam.rotation_degrees = Vector3(a[4], a[3], 0)
+			if storm:
+				storm.look(cam.position)
 			moved(cam.position)
 			for i in 4:
 				await RenderingServer.frame_post_draw
@@ -682,6 +952,11 @@ var last := Vector2(1e6, 1e6)
 
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye
 	var p := Vector2(eye.x, eye.z)
+	enter_space(eye, last.x > 9e5)
+	if village:
+		village.look(eye)
+		if inside:
+			flora.near(p)
 	if things:
 		things.near_plants(p)
 	if things == null or meadow == null or p.distance_to(last) < 4.0:
@@ -689,6 +964,50 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	last = p
 	meadow.stones = things.near_places(p)
 	RenderingServer.call_on_render_thread(meadow.tell)
+
+
+# ./launch --tour DIR --walk 360,640: runs along the path from one of its points to another and tells where a picture took long
+func walk(press: Callable) -> void:
+	var way: Array = place.path
+	var from := int((args.walk as String).get_slice(",", 0))
+	var to := mini(int((args.walk as String).get_slice(",", 1)), way.size() - 1)
+	walker.position = Vector3(way[from][0], ground_at(way[from][0], way[from][1]) + 0.1, way[from][1])
+	walker.reset_physics_interpolation()
+	for i in 40:
+		await get_tree().process_frame
+	var all := []
+	var i := from + 2
+	var shots := 0
+	var gone := 0.0
+	var was := Time.get_ticks_usec()
+	while i < to and gone < 100.0:
+		for k: Key in [KEY_W, KEY_SHIFT]:
+			if not Input.is_physical_key_pressed(k):
+				press.call(k, true)
+		var go := Vector2(way[i][0], way[i][1]) - Vector2(walker.position.x, walker.position.z)
+		if go.length() < 2.5:
+			i += 1
+			continue
+		walker.turn = lerp_angle(walker.turn, atan2(-go.x, -go.y), 0.2)
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var d := (now - was) / 1000.0
+		was = now
+		gone += d / 1000.0
+		all.append(d)
+		if d > 25.0:
+			print("   a long picture of %.0f ms at %.0f, %.0f, %s" % [d, walker.position.x, walker.position.z, "inside" if inside else "outside"])
+		if gone > shots * 3.0:
+			get_viewport().get_texture().get_image().save_png("%s/walk-%02d.png" % [args.tour, shots])
+			shots += 1
+			await get_tree().process_frame
+			was = Time.get_ticks_usec()
+	all.sort()
+	print(
+		"walked to point %d in %.1f s: %d pictures, the middle one %.1f ms, one in a hundred over %.1f ms, slowest %.1f ms"
+		% [i, gone, all.size(), all[all.size() / 2], all[all.size() * 99 / 100], all[-1]]
+	)
+	get_tree().quit()
 
 
 # ./launch --tour DIR: walks by itself, a test of legs, solid things and hitches. With --fast 400 a whole day goes by in its last part
@@ -699,6 +1018,9 @@ func tour() -> void:
 		e.pressed = on
 		Input.parse_input_event(e)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if args.has("walk"):
+		await walk(press)
+		return
 	var n := 0
 	press.call(KEY_F3, true)
 	press.call(KEY_F3, false)

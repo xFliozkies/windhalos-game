@@ -44,4 +44,23 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | Chorthippus brunneus | ahabo | https://www.inaturalist.org/observations/183353895 |
 | Corvus corax | siznax | https://www.inaturalist.org/observations/15337150 |
 | Night forest, from "Sound effects pack" | OwlishMedia | https://opengameart.org/content/sound-effects-pack |
+| Vibraphone Bow F-F (the hum of the God Shard, `sound/ritual/hum.wav`) | cmorris035 | https://freesound.org/people/cmorris035/sounds/254349/ |
 | Vent al Valle del Ollo | Albert Murillo | https://archive.org/details/VentAlValleDelOllo |
+
+**Thunder** (`sound/thunder_*.wav`): made for this game by `tools/thunder.py`, no recording.
+
+**Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
+
+**The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
+
+## The figure in the black coat, and the hands
+`assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
+
+| What | From | License |
+|---|---|---|
+| the body the clothes were fitted on; shape and skeleton of the hands | MakeHuman (Data Collection AB, Joel Palmius, Jonas Hauquier), https://github.com/makehumancommunity/makehuman , read on 2026-12-25 | CC0 1.0 |
+| standing, walk, jog, run, jump | Universal Animation Library by Quaternius, https://quaternius.com/packs/universalanimationlibrary.html , https://opengameart.org/content/universal-animation-library , read on 2026-12-25 | CC0 1.0 |
+| the letters painted on the stole | Yuji Boku, The Yuji Project Authors, https://github.com/Kinutafontfactory/Yuji . The font itself is not in the game | SIL Open Font License 1.1 |
+| the poem on the stole, 將進酒 | Li Bai, 8th century | free of rights |
+| names and axes of the bones | Godot Engine, `SkeletonProfileHumanoid` | MIT |
+| fine texture of hat, coat and stole | pictures made with Gemini for this game | |

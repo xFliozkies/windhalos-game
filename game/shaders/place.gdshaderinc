@@ -8,7 +8,10 @@ global uniform sampler2D fine_sun : filter_linear_mipmap_anisotropic,
 global uniform sampler2D far_sun : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D fine_more : filter_linear_mipmap_anisotropic,
                                      repeat_disable;  // how close the path is, how tall the meadow, flowers, wet ground
+#ifndef NOISE_KNOWN
+#define NOISE_KNOWN
 global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 global uniform sampler2D fine_height : filter_linear, repeat_disable;
 global uniform vec4 fine_map;  // x, z of the first point, metres per point, number of points
 global uniform vec4 far_map;

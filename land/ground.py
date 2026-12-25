@@ -9,7 +9,8 @@ from scipy import ndimage, spatial
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import OUT
+
 N = 2048
 FINE = dict(x=-768.0, z=-1792.0, s=1.0)
 FAR = dict(x=-8192.0, z=-8192.0, s=8.0)

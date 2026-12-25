@@ -5,7 +5,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import SHARED as OUT
+
 W, H, N, S = 256, 768, 4, 4  # four cards beside each other, each 21 x 63 cm, drawn four times larger
 GREEN = [(92, 96, 58), (110, 112, 70), (128, 130, 84), (78, 80, 50), (120, 112, 74)]
 BUD = [(150, 112, 122), (172, 132, 140), (128, 94, 106), (188, 152, 156), (142, 104, 110), (112, 84, 94)]

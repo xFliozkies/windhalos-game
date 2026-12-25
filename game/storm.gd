@@ -1,0 +1,470 @@
+extends Node3D
+# The storm over the heart of the red land: hands dust, shard light and lightning to the shaders (shaders/storm.gdshaderinc), draws the bolt, plays the thunder.
+# When and where it strikes follows from the time alone, and the host's time holds for everybody: all players see the same lightning.
+const SLOT := 9.0  # seconds; in most of them it strikes once
+# A strike has a beginning, a height and an end. Seconds, counted from the moment it reaches the ground:
+const GATHER := 1.15  # so long before, light begins to gather in the cloud
+const FEEL := 0.10  # so long it feels its way down
+const LONG := 1.3  # after that nothing of it is left in the air
+const DUST := 3.4  # and the thrown-up earth has settled
+const SHEET := 2.9  # in between it flickers up in the cloud, at most once in so many seconds
+const TAKES := 3
+const SHARD := 2.4  # the stone is 3 m high at size 1
+const STONE := {  # smoky red quartz; its light is hot, but it stays red
+	"live_clear": Color(0.24, 0.05, 0.055),
+	"live_milky": Color(0.50, 0.22, 0.225),
+	"core_gold": Color(1.0, 0.36, 0.33),
+	"soil_color": Color("#6c3c35"),
+	"soil_height": 0.35,
+	"core_at": Vector3(0.30, 0.66, 0.15),
+}
+var main: Node3D
+var heart := Vector3.ZERO
+var high := 230.0
+var bolt := MeshInstance3D.new()
+var bolt_look := ShaderMaterial.new()
+var shard_look := ShaderMaterial.new()
+const GodShard := preload("ritual/god_shard.gd")
+var shard := GodShard.new()
+var left := 1.0  # how much of its light the stone still has: the whole land shines with it
+var burst := MeshInstance3D.new()
+var burst_look := ShaderMaterial.new()
+var grit := MeshInstance3D.new()
+var sparks := MeshInstance3D.new()
+var now := -1
+var struck := {}
+var eye := Vector3.ZERO
+var thunder: Array[AudioStreamWAV] = []
+var ears: Array[AudioStreamPlayer3D] = []
+var waiting := []
+
+
+func _init(m: Node3D) -> void:
+	main = m
+	var s: Array = main.place.storm
+	heart = Vector3(s[0], s[2], s[1])
+	put("storm", Vector4(heart.x, heart.z, heart.y, 1.0))
+	bolt_look.shader = load("res://shaders/bolt.gdshader")
+	bolt.material_override = bolt_look
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.visible = false
+	add_child(bolt)
+	burst_look.shader = load("res://shaders/burst.gdshader")
+	specks(burst, burst_look, 16, 54)
+	var grit_look := ShaderMaterial.new()
+	grit_look.shader = load("res://shaders/grit.gdshader")
+	specks(grit, grit_look, 0, 900)
+	cracks()
+	crystal()
+	if main.meadow:
+		main.meadow.combed = Vector3(heart.x, heart.z, 0.8)
+	if not main.picturing:
+		for i in TAKES:
+			thunder.append(AudioStreamWAV.load_from_file("res://sound/thunder_%d.wav" % (i + 1)))
+		for i in 3:
+			var p := AudioStreamPlayer3D.new()
+			p.max_distance = 6000.0
+			p.unit_size = 260.0
+			p.attenuation_filter_cutoff_hz = 20500.0
+			add_child(p)
+			ears.append(p)
+
+
+func put(n: String, v: Vector4) -> void:
+	RenderingServer.global_shader_parameter_set(n, v)
+
+
+func apply(l: Dictionary) -> void:
+	var s: Dictionary = l.storm
+	var d: Dictionary = l.dust
+	high = s.high
+	put("lost_at", Vector4(main.place.fog[0], main.place.fog[1], s.lost, main.place.low))
+	put("dust_set", Vector4(d.thick, d.height, d.bank, d.bank_thick))
+	dusty = Color(d.color).srgb_to_linear()
+	takes = d.takes
+	fire = Color(s.shard).srgb_to_linear() * float(s.shard_energy)
+	burn(left)
+	var c := Color(s.flash).srgb_to_linear()
+	put("flash_color", Vector4(c.r, c.g, c.b, 1.0))
+	main.mats.sky.set_shader_parameter("storm_dark", Color(s.dark))
+	main.mats.sky.set_shader_parameter("storm_pale", Color(s.pale))
+	main.mats.sky.set_shader_parameter("storm_high", high)
+
+
+var fire := Color.BLACK
+
+
+func burn(much: float) -> void:
+	left = much
+	put("shard_light", Vector4(fire.r * left, fire.g * left, fire.b * left, 1.0))
+	sparks.visible = left > 0.02
+
+
+var dusty := Color.BLACK
+var takes := 0.5
+
+
+func strike(slot: int) -> Dictionary:  # what happens in this slot of time, the same for everybody
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(slot * 7919 + 31)
+	if r.randf() > 0.72:
+		return {}
+	var a := r.randf() * TAU
+	var far := 40.0 + 420.0 * r.randf()
+	var x := heart.x + cos(a) * far
+	var z := heart.z + sin(a) * far
+	return {
+		"at": r.randf_range(GATHER + 0.1, SLOT - DUST),
+		"foot": Vector3(x, main.top_at(x, z), z),
+		"seed": r.randi(),
+		"power": r.randf_range(0.7, 1.0),
+		"again": again(r)
+	}
+
+
+func again(r: RandomNumberGenerator) -> Array:  # it runs down the same way once more, or a few times: [when, how strong]
+	var a := [[0.0, 1.0]]
+	var t := 0.0
+	for i in r.randi_range(1, 4):
+		t += r.randf_range(0.055, 0.12)
+		a.append([t, r.randf_range(0.4, 0.85)])
+	return a
+
+
+func _process(_dt: float) -> void:
+	if main.walker:
+		look(main.walker.cam.global_position)
+	for w: Array in waiting.duplicate():
+		if Time.get_ticks_msec() >= w[0]:
+			waiting.erase(w)
+			sound(w[1], w[2])
+
+
+func look(from: Vector3) -> void:
+	eye = from
+	var t: float = main.time
+	if main.args.has("strike"):  # for pictures: slot 3 or another one, held at the moment --since, in seconds
+		now = int(main.args.strike)
+		if struck.is_empty():
+			struck = strike(now)
+			draw(struck)
+			hang()
+		return moment(float(main.args.get("since", "0.01")), 0.0)
+	var slot := floori(t / SLOT)
+	if slot != now:
+		now = slot
+		struck = strike(slot)
+		heard = false
+		if not struck.is_empty():  # another core draws it, long before it is needed
+			WorkerThreadPool.add_task(draw.bind(struck))
+	if ready_ != null:
+		hang()
+	moment(t - slot * SLOT - struck.at if not struck.is_empty() else -99.0, t)
+
+
+func moment(since: float, t: float) -> void:
+	if since >= 0.0 and since < LONG and not heard and not main.args.has("strike"):
+		heard = true
+		waiting.append([Time.get_ticks_msec() + int(struck.foot.distance_to(eye) / 343.0 * 1000.0), struck.foot, struck.seed])
+	var power := 0.0
+	var land := 0.0
+	var ember := 0.0
+	var gather := 0.0
+	var grown := 1.0
+	if since >= -GATHER and since < 0.0:
+		gather = pow((since + GATHER) / GATHER, 2.4) * (0.62 + 0.38 * sin(since * 47.0) * sin(since * 19.0))
+		grown = pow(clampf((since + FEEL) / FEEL, 0.0, 1.0), 1.4)
+		power = 0.22 if since > -FEEL else 0.0
+	elif since >= 0.0 and since < LONG:
+		for a: Array in struck.again:
+			if since >= a[0]:
+				power = maxf(power, a[1] * exp(-(since - a[0]) / 0.06))
+		var last: float = struck.again.back()[0]
+		ember = exp(-maxf(since - last, 0.0) / 0.20) * smoothstep(LONG, LONG - 0.4, since)
+		# The whole land lights up once and dies down softly, with one weaker breath: never more than two flashes a second, that hurts nobody's eyes
+		land = minf(since / 0.015 + 0.3, 1.0) * exp(-since / 0.15) + 0.28 * exp(-pow((since - last - 0.05) / 0.06, 2.0))
+	var k: float = struck.get("power", 0.0)
+	bolt_look.set_shader_parameter("power", power * (0.5 + 0.5 * k))
+	bolt_look.set_shader_parameter("grown", grown)
+	bolt_look.set_shader_parameter("ember", ember)
+	first = maxi(first - 1, 0)
+	var warm: bool = first > 0 and not main.picturing
+	bolt.visible = drawn == now and since > -FEEL and since < LONG or warm
+	burst.visible = since >= 0.0 and since < DUST or warm
+	burst_look.set_shader_parameter("age", clampf(since, 0.0, DUST))
+	var foot: Vector3 = struck.get("foot", heart)
+	burst.position = foot
+	var middle := foot + Vector3.UP * (heart.y + high - foot.y) * 0.45
+	put("flash_at", Vector4(middle.x, middle.y, middle.z, land * k))
+	var d := (middle + Vector3.UP * 80.0 - eye).normalized()
+	put("flash_dir", Vector4(d.x, d.y, d.z, 0))
+	put("struck_at", Vector4(foot.x, foot.z, maxf(since, 0.0), k if since >= 0.0 else 0.0))
+	var up := sheet(t) if since < -GATHER or since > LONG else Vector3.ZERO
+	put("charge_at", Vector4(up.x, up.y, 0.0, up.z) if up.z > 0.0 else Vector4(foot.x, foot.z, gather * k, 0.0))
+	tint()
+
+
+func sheet(t: float) -> Vector3:  # a flash that never leaves the cloud: where, and how bright
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(floori(t / SHEET) * 5381 + 7)
+	if r.randf() > 0.6:
+		return Vector3.ZERO
+	var s := fposmod(t, SHEET) - r.randf_range(0.0, SHEET - 1.0)
+	var a := r.randf() * TAU
+	var far := r.randf_range(120.0, 900.0)
+	var k := smoothstep(0.0, 0.07, s) * exp(-maxf(s - 0.07, 0.0) / 0.22) * smoothstep(1.0, 0.7, s)
+	return Vector3(heart.x + cos(a) * far, heart.z + sin(a) * far, k * r.randf_range(0.4, 1.0))
+
+
+var heard := false
+var drawn := -2  # which slot the bolt in the scene belongs to
+var ready_: Variant = null  # drawn by the other core, not yet in the scene
+var first := 90  # so many pictures long an invisible bolt is drawn, behind the loading picture: the driver prepares it then and not at the first strike
+
+
+func tint() -> void:  # the dust is as bright as the day
+	var l: float = clampf(main.day.light if main.day else 1.0, 0.05, 1.0)
+	put("dust_color", Vector4(dusty.r * l, dusty.g * l, dusty.b * l, takes))
+
+
+func hang() -> void:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ready_[1])
+	bolt.mesh = m
+	bolt.extra_cull_margin = 40.0
+	drawn = ready_[0]
+	ready_ = null
+
+
+# A tree of strips: a trunk, branches, twigs on the branches. Each way is bent in the middle, then each half again, a little less each time.
+func draw(what: Dictionary) -> void:
+	var slot := now
+	var r := RandomNumberGenerator.new()
+	r.seed = what.seed
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var u := PackedVector2Array()
+	var way := func(
+		a: Vector3, b: Vector3, levels: int, wild: float, thick: float, rank: float, begin: float, end: float
+	) -> PackedVector3Array:
+		var p := PackedVector3Array([a, b])
+		var off := a.distance_to(b) * wild
+		for l in levels:
+			var q := PackedVector3Array()
+			for i in p.size() - 1:
+				q.append(p[i])
+				q.append(p[i].lerp(p[i + 1], r.randf_range(0.34, 0.66)) + Vector3(r.randfn(), r.randfn() * 0.35, r.randfn()) * off)
+			q.append(p[p.size() - 1])
+			p = q
+			off *= 0.56
+		var steps := p.size() - 1
+		var luck := r.randf()
+		for i in steps:
+			for q: Array in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
+				var k: int = i + q[0]
+				var f := float(k) / steps
+				v.append(p[k])
+				n.append((p[mini(k + 1, steps)] - p[maxi(k - 1, 0)]).normalized())
+				c.append(Color(q[1], thick * lerpf(1.0, 0.6 if rank > 0.9 else 0.15, f), lerpf(begin, end, f), rank))
+				u.append(Vector2(0.5 + 0.5 * sin(k * 0.9 + luck * 30.0) * sin(k * 0.37 + luck * 9.0), 0.0))
+		return p
+	var foot: Vector3 = what.foot
+	var tall := heart.y + high + 25.0 - foot.y
+	var top := foot + Vector3(r.randf_range(-50, 50), tall, r.randf_range(-50, 50))
+	var trunk: PackedVector3Array = way.call(top, foot, 7, 0.058, 1.0, 1.0, 0.0, 1.0)
+	for i in 9:
+		var f := pow(r.randf_range(0.02, 0.80), 0.8)
+		var from := trunk[int(f * 128)]
+		var a := r.randf() * TAU
+		var long := (1.0 - f) * tall * r.randf_range(0.25, 0.75)
+		var open_ := r.randf_range(0.35, 0.85)  # they lean away from the trunk, and still go down
+		var to := from + Vector3(cos(a) * sin(open_), -cos(open_), sin(a) * sin(open_)) * long
+		var late := minf(f + long / tall * 0.8, 0.99)
+		var arm: PackedVector3Array = way.call(from, to, 5, 0.10, 0.42, 0.55, f, late)
+		for j in 5:
+			var g := r.randf_range(0.1, 0.9)
+			var b := r.randf() * TAU
+			var w := long * r.randf_range(0.08, 0.30)
+			var at := arm[int(g * 32)]
+			way.call(
+				at,
+				at + ((to - from).normalized() + Vector3(cos(b), -0.1, sin(b)) * 0.8) * w,
+				3,
+				0.13,
+				0.16,
+				0.28,
+				lerpf(f, late, g),
+				minf(lerpf(f, late, g) + 0.08, 1.0)
+			)
+	for i in 14:  # and hair along the trunk
+		var f := r.randf_range(0.05, 0.92)
+		var a := r.randf() * TAU
+		var from := trunk[int(f * 128)]
+		way.call(
+			from,
+			from + Vector3(cos(a), -r.randf_range(0.3, 1.4), sin(a)) * r.randf_range(5, 17),
+			3,
+			0.13,
+			0.14,
+			0.25,
+			f,
+			minf(f + 0.05, 1.0)
+		)
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_NORMAL] = n
+	s[Mesh.ARRAY_COLOR] = c
+	s[Mesh.ARRAY_TEX_UV] = u
+	ready_ = [slot, s]
+
+
+func specks(into: MeshInstance3D, look_: Material, puffs: int, crumbs: int) -> void:  # many small squares in one mesh; the shader moves them
+	var r := RandomNumberGenerator.new()
+	r.seed = 11 + crumbs
+	var v := PackedVector3Array()
+	var u := PackedVector2Array()
+	var c := PackedColorArray()
+	for i in puffs + crumbs:
+		var a := r.randf() * TAU
+		var p := Vector3(cos(a) * r.randf(), r.randf_range(0.05, 0.55) if i < puffs else r.randf_range(0.3, 1.1), sin(a) * r.randf())
+		if puffs == 0:
+			p = Vector3(r.randf(), r.randf(), r.randf())
+		var tone := Color(r.randf(), r.randf(), r.randf(), 0.0 if i < puffs else 1.0)
+		for q in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+			v.append(p)
+			u.append(q)
+			c.append(tone)
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_TEX_UV] = u
+	s[Mesh.ARRAY_COLOR] = c
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
+	into.mesh = m
+	into.material_override = look_
+	into.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.custom_aabb = AABB(Vector3.ONE * -40.0, Vector3.ONE * 80.0)
+	if puffs == 0:
+		into.custom_aabb = AABB(Vector3.ONE * -4000.0, Vector3.ONE * 8000.0)
+	add_child(into)
+
+
+func cracks() -> void:  # the crust has burst round the shard (land/cracks.py), and here and there sparks fly out
+	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.Lands.file("cracks.json")))
+	var n := int(c.size)
+	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes(main.Lands.file("cracks.bin")))
+	main.mats.ground.set_shader_parameter("cracks", ImageTexture.create_from_image(map))
+	main.mats.ground.set_shader_parameter("cracks_span", c.span)
+	var vents := PackedVector4Array()
+	for v: Array in c.vents:
+		var x: float = heart.x + v[0]
+		var z: float = heart.z + v[1]
+		vents.append(Vector4(x, main.ground_at(x, z), z, v[2]))
+	var look_ := ShaderMaterial.new()
+	look_.shader = load("res://shaders/sparks.gdshader")
+	look_.set_shader_parameter("vents", vents)
+	main.mats.ground.set_shader_parameter("vents", vents)  # there it glows before the sparks come
+	sparks.mesh = strips(2400, 6, vents.size())
+	sparks.material_override = look_
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sparks.custom_aabb = AABB(heart - Vector3(28, 6, 28), Vector3(56, 34, 56))
+	add_child(sparks)
+
+
+func strips(many: int, pieces: int, places: int) -> ArrayMesh:  # thin strips; the shader lays each one along the way of its spark
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 23
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var c0 := PackedFloat32Array()
+	var c1 := PackedFloat32Array()
+	var ix := PackedInt32Array()
+	for n in many:
+		var a := [luck.randf(), luck.randf(), luck.randf(), luck.randf()]
+		var b := [luck.randf(), luck.randf(), luck.randf(), luck.randf()]
+		var strong := luck.randf()
+		for k in pieces + 1:
+			for side: float in [-1.0, 1.0]:
+				v.append(Vector3(side, float(k) / pieces, n % places))
+				uv.append(Vector2(strong, 0.0))
+				c0.append_array(a)
+				c1.append_array(b)
+			if k < pieces:
+				var o := (n * (pieces + 1) + k) * 2
+				ix.append_array([o, o + 1, o + 2, o + 1, o + 3, o + 2])
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_TEX_UV] = uv
+	s[Mesh.ARRAY_CUSTOM0] = c0
+	s[Mesh.ARRAY_CUSTOM1] = c1
+	s[Mesh.ARRAY_INDEX] = ix
+	var kind := (
+		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, kind)
+	return m
+
+
+func sound(at: Vector3, seed_: int) -> void:
+	if ears.is_empty():
+		return
+	var p: AudioStreamPlayer3D = ears[seed_ % ears.size()]
+	var d := at.distance_to(eye)
+	if AudioServer.get_bus_index("Sounds") >= 0:
+		p.bus = "Sounds"
+	p.stream = thunder[seed_ % TAKES]
+	p.position = eye + (at - eye).normalized() * 40.0
+	p.unit_size = 40.0
+	p.volume_db = -3.0 - 14.0 * smoothstep(80.0, 1200.0, d)
+	p.attenuation_filter_cutoff_hz = lerpf(9000.0, 700.0, smoothstep(60.0, 900.0, d))
+	p.pitch_scale = 0.92 + 0.16 * float(seed_ % 97) / 97.0
+	p.play()
+
+
+func crystal() -> void:  # the God Shard, the same stone as in the forest; here it holds the light of Wrath
+	shard_look.shader = load("res://shaders/god_shard.gdshader")
+	for k: String in ["normal_object", "mask", "veil", "grain"]:
+		shard_look.set_shader_parameter(k + "_map", main.picture("res://assets/shard/shard_%s.png" % k))
+	for k: String in STONE:
+		shard_look.set_shader_parameter(k, STONE[k])
+	shard.name = "crag_shard"  # solid, like the rock
+	shard.mesh = model("god_shard")
+	shard.material_override = shard_look
+	var y: float = main.ground_at(heart.x, heart.z)
+	shard.transform = Transform3D(
+		Basis.from_euler(Vector3(-0.067, 2.6, -0.083)).scaled(Vector3.ONE * SHARD), Vector3(heart.x, y - 0.35, heart.z)
+	)
+	shard.set_instance_shader_parameter("life", 1.0)
+	shard.set_instance_shader_parameter("pulse", 0.35)
+	shard.set_instance_shader_parameter("aspect_color", Color("#f01c2c"))
+	firm(shard)
+	# the plates of the crust it has broken and pushed up
+	var crust := MeshInstance3D.new()
+	crust.name = "crag_crust"
+	crust.mesh = model("crust")
+	crust.material_override = main.mats.crag_wall
+	crust.position = Vector3(heart.x, y, heart.z)
+	firm(crust)
+
+
+func model(file: String) -> ArrayMesh:
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	doc.append_from_file(ProjectSettings.globalize_path("res://assets/shard/%s.glb" % file), st)
+	var m: ArrayMesh = (st.get_meshes()[0].mesh as ImporterMesh).get_mesh()
+	m.surface_set_material(0, null)
+	return m
+
+
+func firm(e: MeshInstance3D) -> void:  # into the space of the island, and solid like its rock
+	var faces := e.mesh.get_faces()
+	for i in faces.size():
+		faces[i] = e.transform * faces[i]
+	e.set_meta("solid", faces)
+	main.inner.add_child(e)

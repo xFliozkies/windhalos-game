@@ -67,9 +67,15 @@ func run(main: Node3D) -> void:
 	if there == "public":
 		await shot.call("1-public")
 		there = main.menu.public_list[0].code
-	main.menu.go_to(there)
+	if main.Lands.then.is_empty():
+		main.menu.go_to(there)
+	else:  # the second half, when the host was in another land than we were
+		print("guest: now in the land of the host, ", main.Lands.now)
+		main.arrive()
 	while main.net.state != "visiting":
-		await wait.call(0.1)
+		await main.get_tree().process_frame
+		if not is_instance_valid(main) or main.is_queued_for_deletion():
+			return  # on the way to the land of the host: there the test begins anew
 	# speaks with a made tone: no microphone is touched in a test
 	print("guest is in as %d, clock %.1f" % [main.net.me, main.time])
 	w.position += Vector3(1.6, 0.4, -4.4)

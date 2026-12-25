@@ -1,5 +1,6 @@
 // Light, air and sky for everything in this place: ground, cliffs, grass, bushes and water fade into the same blue.
 // The values live in look.json, main.gd hands them over.
+#include "storm.gdshaderinc"
 global uniform vec4 air_near;  // the blue veil at some hundred metres
 global uniform vec4 air_far;   // the veil at the horizon
 global uniform vec4
@@ -16,7 +17,6 @@ global uniform vec4 sun_arc;       // x: how far the sun or the moon is on its w
 global uniform vec4 sky_glow;      // the band of light over the horizon where the sun stands low
 global uniform vec4 sky_sun;       // towards the sun itself, also when it is down and the moon lights the land
 global uniform vec4 day_tint;      // how bright the land is against the afternoon: 1
-global uniform vec4 wind;          // direction x z, strength, time
 
 vec3 glow(vec3 dir) {  // nothing by day
     float side = dot(dir.xz, sky_sun.xz) / max(length(dir.xz) * length(sky_sun.xz), 1e-4) * 0.5 + 0.5, up = max(dir.y, 0.0);
@@ -28,7 +28,12 @@ vec4 air(vec3 world, vec3 eye) {
     float up = v.y / h;
     float thin = exp(-max(eye.y, 0.0) / h) * (abs(up) > 0.001 ? (1.0 - exp(-up)) / up : 1.0);  // thinner higher up, summed along the way
     float a = 1.0 - exp(-pow(max(d - 40.0, 0.0) * thin * air_set.x, air_set.w));
-    return vec4(mix(air_near.rgb, air_far.rgb, a * a) + glow(v / max(d, 0.01)) * a * 0.8, min(a, air_set.y));
+    vec4 veil = vec4(mix(air_near.rgb, air_far.rgb, a * a) + glow(v / max(d, 0.01)) * a * 0.8, min(a, air_set.y));
+    vec4 fog = dust(eye, v / max(d, 0.01), d);
+    float all = max(1.0 - (1.0 - veil.a) * (1.0 - fog.a), 0.004);  // the dust lies in front of the blue
+    vec4 sum = vec4((veil.rgb * veil.a * (1.0 - fog.a) + fog.rgb) / all, all);
+    float sunk = isle_set.w * smoothstep(-70.0, -185.0, world.y);  // the root of the island goes down into the clouds
+    return mix(sum, vec4(mix(air_near.rgb, air_far.rgb, 0.4), 1.0), sunk);
 }
 vec3 sky_color(vec3 dir) {
     float e = degrees(asin(clamp(dir.y, -1.0, 1.0)));
@@ -42,5 +47,5 @@ float sunlit(vec2 way) {
     return smoothstep(-1.2, 1.8, a - way.x * 90.0) * smoothstep(-1.2, 1.8, 180.0 - way.y * 90.0 - a);
 }  // the hills in the way: way = when the light comes and when it goes (fine_sun, far_sun)
 vec3 ambient(vec3 n) {
-    return mix(bounce_color.rgb, shade_color.rgb, smoothstep(-1.0, 0.6, n.y));
+    return mix(bounce_color.rgb, shade_color.rgb, smoothstep(-1.0, 0.6, n.y)) + flash_on(n);
 }

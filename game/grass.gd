@@ -128,6 +128,9 @@ func prepare(textures: Array) -> void:  # on the render thread
 	tell()
 
 
+var combed := Vector3.ZERO  # x, z of a place from which the blades lean away, and how strongly
+
+
 func tell() -> void:  # hands over everything that does not change from picture to picture
 	var f := (
 		PackedFloat32Array(
@@ -168,6 +171,9 @@ func tell() -> void:  # hands over everything that does not change from picture 
 	for l in rings.size():
 		r[l * 4] = rings[l].x
 		r[l * 4 + 1] = rings[l].y
+	r[28] = combed.x
+	r[29] = combed.y
+	r[30] = combed.z
 	f.append_array(r.to_byte_array())
 	if look_buffer.is_valid():
 		rd.buffer_update(look_buffer, 0, f.size(), f)
@@ -236,6 +242,7 @@ func sow() -> void:  # just before a picture is drawn, when the camera stands wh
 
 
 var wind := Vector4(1, 0, 1, 0)
+var space := 0.0  # see now.player.w in sow.glsl
 
 
 # the part of the ground that can be in view within r metres: a wedge as wide as the widest ray on the edge of the picture
@@ -268,7 +275,7 @@ func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float) 
 	var tell_ := func(list: int, at: Array) -> void:
 		var b := base.to_byte_array()
 		b.append_array(PackedInt32Array(at).to_byte_array())
-		b.append_array(PackedFloat32Array([p.x, p.y, turned, 0]).to_byte_array())
+		b.append_array(PackedFloat32Array([p.x, p.y, turned, space]).to_byte_array())
 		rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[0])

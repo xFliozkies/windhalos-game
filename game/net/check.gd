@@ -16,9 +16,12 @@ var many := 0
 var named := ""
 var out := 0
 var chats := []
+var rites := 0  # the ritual of another player arrives as it was sent
 var voices := {}
 var stranger: Node  # has another land and must not come in
 var refused := ""
+var lost: Node  # is in another land of the same world and must hear where the host is
+var sent := []
 
 
 func _initialize() -> void:
@@ -38,10 +41,11 @@ func _initialize() -> void:
 func one(n: String) -> Node:
 	var s := Session.new()
 	s.my_name = n
+	s.region = "highland"
 	root.add_child(s)
 	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
-	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4]
+	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k)]
 	s.problem.connect(func(t: String) -> void: print("problem: ", t))
 	return s
 
@@ -55,8 +59,10 @@ func enter(to: String) -> void:
 	var s := one("Mara")
 	guests.append(s)
 	s.moved.connect(
-		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int) -> void:
+		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3) -> void:
 			seen[[s.get_instance_id(), id]] = at
+			if rite.is_equal_approx(Vector3(rite.z * 1.5, 2.3, rite.z)) and rite.z > 0.0:
+				rites += 1
 			out += 1
 	)
 	s.clocked.connect(
@@ -118,6 +124,8 @@ func _process(_dt: float) -> bool:
 			pings.min() >= 0 and guests[0].players.values().all(func(p: Dictionary) -> bool: return p.ping >= 0)
 		)
 		ok("the clock of the host arrives", clocks >= many)
+		ok("the ritual of another player arrives whole: %d of %d" % [rites, out], rites > 0 and rites >= out * 0.9)
+		guests[1].take_light()
 		chats.clear()
 		voices.clear()
 		guests[0].say("  Hello\nthere  ")
@@ -128,12 +136,21 @@ func _process(_dt: float) -> bool:
 		stranger.land = PackedStringArray(["other-world", "another fingerprint"])
 		stranger.ended.connect(func(why: String) -> void: refused = why)
 		stranger.join(host.code if args.has("code") else "127.0.0.1", 24890)
+		lost = one("Lost")
+		lost.region = "highland" if host.region == "red" else "red"
+		lost.elsewhere.connect(func(where: String, to: String, port: int) -> void: sent = [where, to, port])
+		lost.join(host.code if args.has("code") else "127.0.0.1", 24890)
 		step = 9
 		began = Time.get_ticks_msec()
-	elif step == 9 and t > 1.0 and (refused != "" or t > 20.0):
+	elif step == 9 and t > 1.0 and (refused != "" and not sent.is_empty() or t > 20.0):
 		ok("a player with another land stays out: %s" % refused, refused.contains("other-world") and host.players.size() == many + 1)
+		ok(
+			"a player from another land hears where to go: %s" % [sent],
+			sent.size() == 3 and sent[0] == host.region and sent[2] == 24890 and lost.state == "alone" and host.players.size() == many + 1
+		)
 		ok("chat reaches all: %s" % [chats.slice(0, 1)], chats.size() == many and chats[0][1] == "Hello there")
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
+		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))
 		guests[0].stop()
 		step = 2
 		began = Time.get_ticks_msec()

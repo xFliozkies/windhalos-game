@@ -19,6 +19,7 @@ var swing := 0.0
 var note := Label.new()
 var rate := Label.new()
 var shown := 0.0
+var veil := ColorRect.new()
 
 
 func setup(m: Node3D, at: Vector3) -> void:
@@ -48,6 +49,10 @@ func setup(m: Node3D, at: Vector3) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 40
 	add_child(layer)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.visible = false
+	layer.add_child(veil)
 	for l: Label in [note, rate]:
 		l.add_theme_font_override("font", main.menu.font)
 		l.add_theme_font_size_override("font_size", 21)
@@ -62,6 +67,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 	shown = 99.0
 
 
+var rooted := false  # during the ritual the feet stand still
 var held := true  # nobody walks behind the loading picture or behind the menu
 
 
@@ -89,7 +95,14 @@ func key(a: Key) -> float:
 
 
 func _physics_process(dt: float) -> void:
+	var island: bool = main.within(position)
+	collision_mask = 1 | (main.INSIDE if island else main.OUTSIDE)
+	if island != on_island:
+		on_island = island
+		make_room()
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
+	if rooted:
+		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
 	var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
@@ -100,7 +113,7 @@ func _physics_process(dt: float) -> void:
 	velocity.x = now.x
 	velocity.z = now.y
 	if is_on_floor():
-		if key(KEY_SPACE) > 0.0:
+		if key(KEY_SPACE) > 0.0 and not rooted:
 			velocity.y = JUMP
 			jumped.emit()
 		else:
@@ -120,7 +133,7 @@ func _physics_process(dt: float) -> void:
 			(was or climbs > 0)
 			and is_on_wall()
 			and way != Vector2.ZERO
-			and Vector2(position.x - from.x, position.z - from.z).length() < go.length() * 0.5
+			and (position - from).dot(go.normalized()) < go.length() * 0.5  # sliding back is no way forward
 			and climb(go)
 		)
 		else maxi(climbs - 1, 0)
@@ -131,9 +144,100 @@ func _physics_process(dt: float) -> void:
 	var far: float = f.s * main.place.n
 	position.x = clampf(position.x, f.x + 40, f.x + far - 40)
 	position.z = clampf(position.z, f.z + 40, f.z + far - 40)
-	if position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
-		position.y = under + 0.1
-		velocity.y = 0
+	over_the_edge(dt)
+	# The safety net. Under an overhang the map knows only the land above, so it is no proof to be lower than that:
+	# either there is nothing at all below, or one is shut in behind the rock and gets nowhere
+	# (beside the crack the map shows the land outside, also to whoever falls there from the edge of the island)
+	# and whoever fell off and drifts in under the rim sinks on into the clouds: over_the_edge() brings them back
+	var beside: bool = main.within(position) and (position.z > -460.0 or position.y < under - 12.0)
+	if not beside and position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
+		var gets := Vector2(position.x - from.x, position.z - from.z).length()
+		shut_in = shut_in + dt if is_on_floor() and way != Vector2.ZERO and gets < go.length() * 0.2 else 0.0
+		if shut_in > 2.0 or not is_on_floor() and nothing_below():
+			shut_in = 0.0
+			position.y = under + 0.1
+			velocity.y = 0
+
+
+# The change from one space to the other happens in the thickest fog, but the rock beside the way is not the same in both.
+# Whoever would come out in the middle of a stone is moved towards the middle of the way, where it is free
+var on_island := false
+
+
+func make_room() -> void:
+	if not is_inside_tree() or position.z > -440.0 or position.z < -510.0 or position.y < main.place.low - 3.0:
+		return
+	var middle: float = main.crack_at(position.z)
+	for k in 24:
+		var p := Vector3(move_toward(position.x, middle, k * 1.0), position.y, position.z)
+		if k:
+			p.y = maxf(p.y, main.ground_at(p.x, p.z) + 0.05)
+		if fits(p):
+			if k:
+				position = p
+				reset_physics_interpolation()
+			return
+
+
+func fits(p: Vector3) -> bool:  # room for a body, and not shut in behind the skin of a rock
+	var space := get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	var k := CapsuleShape3D.new()
+	k.radius = 0.4
+	k.height = 1.7
+	body.shape = k
+	body.transform = Transform3D(Basis(), p + Vector3.UP * 1.35)
+	body.collision_mask = collision_mask & ~1
+	body.exclude = [get_rid()]
+	if not space.intersect_shape(body, 1).is_empty():
+		return false
+	return not under_stone(p)
+
+
+func under_stone(p: Vector3) -> bool:  # rock is above, but it has no underside to be seen: one is in the middle of it. The engine never tells of a face seen from behind
+	var space := get_world_3d().direct_space_state
+	var rock := collision_mask & ~1
+	var up := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.UP * 500.0, rock)
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 500.0, p + Vector3.UP * 0.3, rock)
+	return space.intersect_ray(up).is_empty() and not space.intersect_ray(down).is_empty()
+
+
+# Whoever falls off the island sinks into the clouds and finds themself where they last stood well
+var firm := Vector3.INF
+var firm_for := 0.0
+var fetched := 0
+var mist := 0.0
+
+
+func over_the_edge(dt: float) -> void:
+	if not main.within(position):
+		return
+	if is_on_floor():
+		firm_for += dt
+		if firm_for > 0.5:
+			firm_for = 0.0
+			var good := true
+			for i in 6:
+				var a := i * TAU / 6.0
+				good = good and main.floor_at(position.x + cos(a) * 4.0, position.z + sin(a) * 4.0) > -100.0
+			if good:
+				firm = position
+	elif position.y < -48.0:
+		var p := firm if firm != Vector3.INF else Vector3(main.place.fog[0], main.place.low + 0.3, main.place.fog[1] - 6.0)
+		position = p + Vector3.UP * 0.1
+		velocity = Vector3.ZERO
+		fetched += 1
+		reset_physics_interpolation()
+
+
+var shut_in := 0.0
+
+
+func nothing_below() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(position + Vector3.UP * 0.5, position + Vector3.DOWN * 600.0)
+	q.exclude = [get_rid()]
+	q.hit_back_faces = true
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 var climbs := 0
@@ -171,7 +275,16 @@ func _process(dt: float) -> void:
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
+	if main.me:
+		main.me.tick(dt)
+	if main.ritual:
+		main.ritual.tick(dt)
 	shown += dt
+	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
+	if mist > 0.0 or veil.visible:
+		var l: float = 0.12 + 0.88 * main.day.light
+		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
+		veil.visible = mist > 0.0
 	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:

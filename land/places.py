@@ -6,6 +6,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
+from where import GAME
 from ground import FINE, FAR, OUT, N, POND, TABLES, rim_dist
 
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
@@ -376,7 +377,7 @@ for p in stones:
 def shape(kind):  # points and edges of a stone
     import struct
 
-    b = (OUT.parent / f"assets/rocks/{kind}/low.glb").read_bytes()
+    b = (GAME / f"assets/rocks/{kind}/low.glb").read_bytes()
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20 : 20 + n])
     d = b[28 + n :]

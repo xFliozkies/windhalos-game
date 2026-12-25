@@ -16,7 +16,7 @@ var high := Vector3.UP
 func _init(m: Node3D) -> void:
 	# begins in the approved light
 	main = m
-	day = main.read("res://day.json")
+	day = main.read(main.Lands.about("day"))
 	var s := Vector3(main.place.sun[0], main.place.sun[1], main.place.sun[2])
 	high = Vector3(0, s.y, s.z).normalized()
 	day.start = rad_to_deg(atan2(Vector2(s.y, s.z).length(), s.x))

@@ -1,39 +1,66 @@
-# The game: the starting place
-Open highland with a far view, made after a picture the director chose on 2026-12-25. Two things make it good, and both are rules: **ground and grass share one color** (one source, `shaders/place.gdshaderinc`), and **no swap of a model can be seen**.
+# The game
+**Two lands in one game** (`lands.gd`): the highland, where one begins, and the red land. The player chooses in the main menu; one land is loaded at a time. Guests come to the land of the host by themselves. `--land red` or `--land highland` chooses for any command below; tests begin in the highland, whatever the player has chosen.
+
+The highland: open with a far view, made after a picture the director chose on 2026-12-25. Two things make it good, and both are rules: **ground and grass share one color** (one source, `shaders/place.gdshaderinc`), and **no swap of a model can be seen**.
 
 | Command, in the folder above | Does |
 |---|---|
 | `uv run play.py` | walk. Esc: menu. F3: FPS. T: time runs faster |
-| `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere without a picture, about 20 s. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
+| `uv run play.py --land red --pics DIR --views red_way,red_plain` | pictures of the red land; its views begin with `red_` |
+| `uv run play.py --at shard` | the red land: begins beside the God Shard, to try the ritual without the long way up |
+| `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere in both lands without a picture, about a minute. `--land red`: only there. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
+| `uv run play.py --travel DIR` | goes from one land to the other six times and tells what stays in memory: the numbers must not grow |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
+| `uv run play.py --rite DIR --part body,mine,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
+| `uv run play.py --tour DIR --walk 424,703` | runs by itself along a piece of the path, here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
 | `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |
 | `CARD=intel uv run play.py ...` | Linux: the chip inside the processor, for tests |
-| `uv run play.py land` | the land again. Happens by itself when a file in `land/` has changed |
+| `uv run play.py land` | both lands again. Happens by itself when a file in `land/` has changed |
 
 | File | Holds |
 |---|---|
-| `look.json` | every color and light value of the afternoon, the approved look. Change it, start again, done |
-| `day.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
+| `lands.gd` | **the lands:** names, which look and day belong to which, the way from one to another |
+| `look.json`, `look_red.json` | every color and light value of the afternoon in the highland (the approved look) and in the red land. Change it, start again, done |
+| `day.json`, `day_red.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
+| `storm.gd`, `shaders/storm.gdshaderinc` | **the red land (Wrath):** dust, the light of the shard in it, storm cloud, lightning, thunder. All in closed formulas along the line of sight, no volume and no real lights. Every strike follows from the time, so all players see the same one. `--strike 3` holds a strike for pictures. `left` says how much light the stone still has: without it the land loses its glow |
+| `shaders/crag.gdshaderinc` (`crag`: island, `crag_wall`: outside range) | the red rock: broad colors, cut faces from `data/hewn.png`, earth on what is flat. From three sides, but only those that count for the point. At its foot (`low`) it takes the color, relief, shadow and light of the ground beside it, so that no line shows; a change of the earth in `ground_red.gdshader` belongs here too |
+| `shaders/ground.gdshader`, `cliff.gdshader` | ground and rock walls of the highland |
+| `shaders/earth.gdshaderinc` | bare red earth, one source for ground and rock: where they meet nobody can say where one ends |
+| `cracked()` in `shaders/ground_red.gdshader`, `shaders/sparks.gdshader` | cracks round the shard with real depth and no more triangles; sparks as thin curved lines, the way of one spark in 1/22 second. The method and why it looks right: `cracks()` and `strips()` in `storm.gd` |
+| `within()`, `enter_space()` in `main.gd` | the two spaces: which one a place belongs to, what is shown, what is solid. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
+| `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into |
+| `storm.gd`: `crystal()`, `shaders/god_shard.gdshader`, `assets/shard/` | the God Shard, the same stone as in the forest, with the light of Wrath, and the plates of crust it pushed up. `life`, `drain` and `exit_point` belong to the ritual |
+| `figure/figure.gd`, `shaders/figure.gdshaderinc`, `assets/figure/` | **the figure in the black coat:** friends, and the own body. Read once in a thread, then copied. `move()` blends standing, walk, jog, run, jump; the way of the legs may differ from the way of the chest |
+| `figure/me.gd` | **the own body:** one sees it only when one looks down (from about 60 degrees), its shadow always. Head and hat only throw their shadow |
+| `figure/hands.gd` | **the hands before the own eyes:** a pair of its own with its own field of view, made of the figure's gloves and sleeves. Nobody else sees them |
+| `figure/gestures.gd`, `poses.json`, `hand_rig.json` | what two hands do: springs between poses. One source for the own hands and for the arms of the figure (`arms.gd`) that friends see |
+| `ritual/ritual.gd` | **the ritual:** hold E at the shard. `t` second of the ritual, `s` how far the own God Shard is outside, `holds` how many shards of light it is made of. These three numbers go over the network, everything else follows from them. Only one player at a time; whoever lets go too early gives the light back. **Kept only while the game runs: there are no saved worlds yet** |
+| `ritual/ritual_light.gd`, `ritual_sound.gd`, `pieces.gd`, the shaders there | light and sound of the ritual, closed formulas of the time. No real lights: the figure gets the light between its hands as `held_at` |
+| `flora.gd`, `shaders/wrath_*.gdshader*` | the two trees and five plants of the red island, everything leans away from the shard. Two of the plants are magical: **stonebearer** (carries small God Shards as fruit; along the way and round the heart) and **heartcup** (light climbs through its veins; near rock). `wrath_magic.gdshader` makes their light, `magic_pool.gdshader` lays it on the ground, `magic.gdshaderinc` lets all of them flare up just before a strike. No real lights. Roots and cushions follow every slope in the shader (`roots`, `drape`), and the wind does not move roots. `recolor` on the leaves is prepared for the time when the biome burns back |
+| `shaders/lamps.gdshaderinc`, `flame.gdshader` | the fires of the villages: a formula on walls and ground, no real lights |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
-| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign (**the bodies are stand-ins**); player list and chat |
+| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |
 | `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
-| `../land/cliffs.py` | rock walls in broken blocks, with grass over the rim |
+| `../land/cliffs.py` | the table mountains: rock walls in broken blocks, with grass over the rim |
+| `../land/red/` | the scripts of the red land, the same names where they do the same work |
+| `../land/red/sculpt.py`, `range.py`, `sculpt.c` | the island and the outside range, cut out of solid stone |
 | `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |
 | `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
 | `../land/crown.py` | the crown of the tree for Low and Medium: three small leaves for each large one |
 | `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
+| `shaders/beat.gdshaderinc` | one clock for cracks and sparks: a crack glows up before sparks leave it |
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
-| `data/` | made by the scripts in `../land/`, not in Git |
+| `data/` | `data/highland/`, `data/red/` and what both share. Made by the scripts in `../land/`, not in Git |
 
 **Wind:** a wide gust (about 75 m, every 10 to 25 s) carries small waves of 3 to 5 m. `front()` and `gust()` in the shaders and `front_at`, `gust_at` in `main.gd` are the same numbers; grass, leaves and sound follow them.
 

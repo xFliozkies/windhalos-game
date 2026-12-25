@@ -68,7 +68,7 @@ layout(push_constant, std430) uniform Now {
     ivec4 at;
     vec4 player;
 }
-now;  // player: x z, then how far the sun is on its way; at: first tile x z, level, what to do
+now;  // player: x z, then how far the sun is on its way, then where the island's space begins: above 0 the eye is in it, below 0 outside; at: first tile x z, level, what to do
 const float CELL = 1.0 / 30.0, TUFT = 7.0 / 30.0;
 const uint ROOM = 60000u;
 
@@ -205,12 +205,16 @@ void main() {
     vec2 uf = ((q - look.map.xy) / look.map.z + 0.5) / look.map.w;
     if (any(lessThan(uf, vec2(0.0005))) || any(greaterThan(uf, vec2(0.9995))))
         return;
+    if (now.player.w > 0.0 && q.y > -now.player.w || now.player.w < 0.0 && q.y < now.player.w)
+        return;  // grows in the other space
     vec2 hf = fract(uf * look.map.w - 0.5 + 0.002);
     vec4 h4 = textureGather(height_map, uf + 0.002 / look.map.w);
     float top = max(max(h4.x, h4.y), max(h4.z, h4.w)), foot = min(min(h4.x, h4.y), min(h4.z, h4.w)),
           high = top - foot > 2.5
                      ? top
                      : mix(mix(h4.w, h4.z, hf.x), mix(h4.x, h4.y, hf.x), hf.y);  // at the edge of a rock wall the turf ends level
+    if (foot < -200.0)
+        return;  // the last metre before the void: a row of blades would hang in the air there
     if (top - foot > 1.0 && top - foot <= 2.5 && high < top - 0.25 * (top - foot))
         return;  // where a wall runs out low, the land behind the rock is a steep ramp: blades there would stick through the stone
     vec3 root = vec3(q.x, high, q.y), way = root - eye;
@@ -264,6 +268,8 @@ void main() {
     // where it leans: with the wind, turned a little by its lock, and away from the middle of its tuft
     float turn = (big - 0.5) * 1.5 + (small - 0.5) * 1.3;
     vec2 w = vec2(now.wind.x * cos(turn) - now.wind.y * sin(turn), now.wind.x * sin(turn) + now.wind.y * cos(turn));
+    vec2 blown = q - look.rings[7].xy;  // the red land: every blade is combed away from the shard
+    w = normalize(mix(w, blown / max(length(blown), 1.0), look.rings[7].z) + 1e-4);
     vec2 off = q - middle;
     off = off / max(length(off), 0.001) * clamp(length(off) / 0.05, 0.3, 1.2);
     float an = r.w * 6.2832;
@@ -283,6 +289,7 @@ void main() {
     float tilt = (straw ? 0.10 + 0.34 * r.y : 0.12 + 0.50 * r.y) * min(ll, 1.3) + gust * 0.16 + press * 0.7,
           bend = (straw ? 0.70 + 0.75 * r2.y : 0.55 + 0.95 * r2.y) * mix(0.75, 1.1, min(ll, 1.2)) + gust * 0.55 +
                  sin(now.wind.w * (4.0 + 3.0 * r.z) + an + dot(q, vec2(1.7, 1.1))) * 0.07 * now.wind.z * look.set_.w;
+    tilt += look.rings[7].z * (straw ? 0.42 : 0.30);
     if (low)
         bend *= 0.6;
     bend *= 1.0 - 0.45 * reed;

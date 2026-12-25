@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 from noise import _h, _GX, _GZ
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import SHARED as OUT
 
 
 def tg(x, z, px, pz, s):  # gradient noise that repeats after px, pz bumps
@@ -243,7 +243,52 @@ def straw(
     im.resize((n, n), Image.LANCZOS).save(OUT / "straw.png")
 
 
-ALL = dict(noise=noise, cliff=cliff, cliff_near=cliff_near, cirrus=cirrus, straw=straw)
+def hewn(n=1024, seed=77):
+    """stone as if cut with a few large strokes: flat facets that lean a little, soft edges between them. red green: normal, blue: tone of the facet, alpha: 1 on a facet, less in the seam. Tiles"""
+    r = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n] / n
+    height = np.zeros((n, n))
+    tone = np.zeros((n, n))
+    seam = np.ones((n, n))
+    for many, high, share in ((38, 1.0, 1.0), (120, 0.30, 0.4)):
+        p = r.random((many, 2))
+        q = (p[:, None] + np.stack(np.meshgrid((-1, 0, 1), (-1, 0, 1)), -1).reshape(-1, 2)[None]).reshape(-1, 2)
+        who = np.repeat(np.arange(many), 9)
+        wx = x + 0.012 * np.sin(2 * np.pi * (3 * y + 2 * x)) + 0.006 * np.sin(2 * np.pi * (7 * x - 5 * y))
+        wy = y + 0.012 * np.sin(2 * np.pi * (2 * x - 3 * y))
+        tree = spatial.cKDTree(q * [1, 0.62])
+        lean = np.clip(r.normal(0, 0.30, (many, 2)), -0.42, 0.42)
+        deep = r.normal(0, 0.03 / np.sqrt(many), many)
+        shade = r.normal(0, 1, many)
+        for rows in np.array_split(np.arange(n), 16):  # in strips: all at once would take 8 GB of memory
+            o = np.stack([wx[rows].ravel(), wy[rows].ravel()], 1)
+            d, i = tree.query(o * [1, 0.62], k=min(many * 9, 90), workers=-1)
+            a = who[i]
+            o = o[:, None] - q[i]
+            # every stroke leaves a shallow bowl; the deepest one counts. So the faces meet in an edge and never in a step
+            bowl = (lean[a] * o).sum(-1) + 0.32 * np.sqrt(many) * d**2 + deep[a]
+            first = bowl.argmin(1)
+            two = np.partition(bowl, 1, axis=1)
+            height[rows] += high * two[:, 0].reshape(-1, n)
+            tone[rows] += share * shade[a[np.arange(len(a)), first]].reshape(-1, n)
+            seam[rows] = np.minimum(seam[rows], 1 - share * (1 - np.clip((two[:, 1] - two[:, 0]) / 0.010, 0, 1)).reshape(-1, n))
+    height = ndimage.gaussian_filter(height, 3.4, mode="wrap")
+    gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * n / 2
+    gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * n / 2
+    g = np.clip(np.stack([gx, gy], -1) * 0.55, -1, 1)
+    a = np.stack(
+        [
+            0.5 - 0.5 * g[..., 0],
+            0.5 - 0.5 * g[..., 1],
+            np.clip(0.5 + 0.16 * ndimage.gaussian_filter(tone, 1.5, mode="wrap"), 0, 1),
+            ndimage.gaussian_filter(seam, 1.5, mode="wrap"),
+        ],
+        -1,
+    )
+    Image.fromarray((a * 255 + 0.5).astype(np.uint8), "RGBA").save(OUT / "hewn.png")
+
+
+ALL = dict(noise=noise, cliff=cliff, cliff_near=cliff_near, cirrus=cirrus, straw=straw, hewn=hewn)
 if __name__ == "__main__":
     for k in sys.argv[1:] or ALL:
         ALL[k]()

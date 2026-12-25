@@ -6,8 +6,8 @@
 
 uv run play.py              play. The first time it downloads the engine and builds the land
 uv run play.py setup        only set up
-uv run play.py land         build the land again
-uv run play.py check        200 walkers cross the land without a picture; must report 0 stops without a reason and 0 falls through the land
+uv run play.py land         build the lands again (land highland, land red: only this one)
+uv run play.py check        200 walkers cross each land without a picture; must report 0 stops without a reason and 0 falls through the land (--land red: only this one)
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parent
 COPY = ROOT.parent.name == "worlds" and (ROOT.parent.parent / "play.py").exists()  # this is a copy made by "world"
 HOME = ROOT.parent.parent if COPY else ROOT
 GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", HOME / ".local"  # all copies share one engine
+LANDS = {"highland": "the highland", "red": "the red land"}  # game/lands.gd says what each one is called and looks like
+OWN = tuple(f"land/{n}.py" for n in ("cliffs", "ground", "mesh", "places"))  # only the highland; the rest of land/ is for all
 WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
 URL = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
@@ -96,16 +98,26 @@ def link() -> None:
     part.unlink(missing_ok=True)
 
 
-def fingerprint() -> str:
-    """Changes when a script that builds the land changes, so the land is built again after a git pull."""
+def fingerprint(land: str = "") -> str:
+    """Changes when a script that builds the land changes, so the land is built again after a git pull. With a name: only what this one land depends on."""
     h = hashlib.sha256()
-    for f in sorted([*LAND.glob("*.py"), *LAND.glob("*.c"), GAME / "build.gd"]):
-        h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
+    files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
+    for name, f in sorted(files.items()):
+        of = "red" if name.startswith("land/red/") else "highland" if name in OWN else ""
+        if not land or of in ("", land):
+            h.update(name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 
 
+def old_lands() -> list[str]:
+    """The lands whose scripts have changed since they were built."""
+    stamp = GAME / "data" / "stamp.txt"
+    built = dict(line.split() for line in stamp.read_text().splitlines() if len(line.split()) == 2) if stamp.exists() else {}
+    return [name for name in LANDS if built.get(name) != fingerprint(name)]
+
+
 def make(job: str) -> None:
-    """Runs one script of land/, for example "ground fine"."""
+    """Runs one script of land/, for example "ground fine", or of the red land: "red/ground fine"."""
     name, *args = job.split()
     r = subprocess.run(
         [sys.executable, "-B", str(LAND / f"{name}.py"), *args],
@@ -113,41 +125,64 @@ def make(job: str) -> None:
         text=True,
         encoding="utf-8",
         errors="replace",
-        env={**os.environ, "PYTHONUTF8": "1"},
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(LAND), "LAND": "red" if name.startswith("red/") else "highland"},
     )
     if r.returncode:
         raise RuntimeError(f"land/{job}\n{r.stdout}{r.stderr}")
 
 
-def build_land() -> None:
+def build_land(which: list[str]) -> None:
+    """Builds these lands; if it is all of them, also what they share."""
     try:
         import numpy, PIL, scipy, ziglang  # noqa: F401
     except ImportError:
         sys.exit("Please start with: uv run play.py")
     data = GAME / "data"
     data.mkdir(exist_ok=True)
-    for old in data.iterdir():  # remove, never write over: another copy of the game may share these files
-        old.unlink()
+    whole = len(which) == len(LANDS)
+    stamp = data / "stamp.txt"
+    done = (
+        [line for line in stamp.read_text().splitlines(True) if line.split(" ")[0] in LANDS and line.split(" ")[0] not in which]
+        if stamp.exists()
+        else []
+    )
+    # remove, never write over: another copy of the game may share these files
+    for old in list(data.iterdir()) if whole else [data / name for name in which]:
+        shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)
+    for name in which:
+        (data / name).mkdir()
     (data / ".gdignore").touch()
+    stamp.write_text("".join(done))  # what is being built counts as missing until it is there
     began = time.time()
-    print("Building the land. This takes a few minutes, only this once ...", flush=True)
+    print(f"Building {' and '.join(LANDS[name] for name in which)}. This takes a few minutes, only this once ...", flush=True)
     make("compiled")  # first, so that no two scripts compile at the same time
-    steps = [["textures", "heather", "juniper", "ground fine", "ground far"], ["cliffs", "mesh", "places"], ["crown"]]
+    shared = ["textures", "heather", "juniper"]
+    steps = [  # three scripts at a time; the longest one first
+        ["red/sculpt", "red/range", "red/cracks", "ground fine", "ground far", "red/ground far", *shared],
+        ["red/ground fine", "cliffs", "mesh", "places"],
+        ["red/cliffs", "red/mesh", "red/places", "red/village", "red/flora", "crown"],
+    ]
+    wanted = lambda job: whole or job not in shared and ("red" if job.startswith("red/") else "highland") in which  # noqa: E731
+    steps = [[job for job in step if wanted(job)] for step in steps]
     for n, step in enumerate(steps, 1):
         with ThreadPoolExecutor(3) as pool:
             list(pool.map(make, step))
         print(f"  step {n} of {len(steps) + 1} done", flush=True)
     r = subprocess.run(
-        [engine(), "--headless", "--path", GAME, "--script", "res://build.gd"],
+        [engine(), "--headless", "--path", GAME, "--script", "res://build.gd", "--", *which],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
     )
-    if not (data / "ground.res").exists():
+    if not all(
+        (data / f).exists() for f in ("highland/ground.res", "red/ground.res", "red/isle.res", "red/flora.res") if f.split("/")[0] in which
+    ):
         sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
-    (data / "ground.bin").unlink(missing_ok=True)  # 400 MB that only build.gd needed
-    (data / "stamp.txt").write_text(fingerprint())
+    for name in which:  # only the build needed them
+        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "fine_inside.f32", "fine_outside.f32"):
+            (data / name / big).unlink(missing_ok=True)
+    (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
 
 
@@ -209,14 +244,14 @@ def setup() -> None:
     engine()
     link()
     guard()
-    stamp = GAME / "data" / "stamp.txt"
-    if not stamp.exists() or stamp.read_text() != fingerprint():
-        build_land()
+    if old := old_lands():
+        build_land(old)
     # who joins another player needs the same land: net/session.gd compares the second line and names the first
     (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
 
-def run(args: list[str], engine_args: list[str], game: Path) -> None:
+def run(args: list[str], engine_args: list[str], game: Path, stay: bool = False) -> int:
+    """Starts the game and becomes it. With stay it waits for the end and returns the exit code."""
     env = dict(os.environ)
     if not WINDOWS:
         # On a laptop with two graphics chips Linux gives a program the weak one, so the NVIDIA card has to be asked for.
@@ -232,9 +267,11 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
         with subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
             for line in p.stdout:
                 print(line.decode("utf-8", "replace").rstrip(), flush=True)
-        sys.exit(p.returncode)
-    os.chdir(game)
+        return p.returncode if stay else sys.exit(p.returncode)
     sys.stdout.flush()
+    if stay:
+        return subprocess.run(command, cwd=game, env=env).returncode
+    os.chdir(game)
     os.execve(command[0], command, env)
 
 
@@ -292,7 +329,7 @@ def main() -> None:
     if word == "world":
         return world(args[0] if args else "")
     if word == "land":
-        return build_land()
+        return build_land([args[0]] if args and args[0] in LANDS and not set(old_lands()) - {args[0]} else list(LANDS))
     if word == "package":
         return package()
     if game == GAME:
@@ -300,7 +337,17 @@ def main() -> None:
     if word == "setup":
         return print("Everything is ready. Start with: uv run play.py")
     if word == "check":
-        run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
+        worst = 0
+        if not args or args[0] == "--land" and len(args) == 2:
+            args = ["--many", "200", "--seconds", "20", *args]
+        for land in [None] if "--land" in args else LANDS:
+            if land:
+                print(f"--- {land}", flush=True)
+            more = ["--land", land] if land else []
+            worst = max(
+                worst, abs(run([*args, *more], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game, stay=True))
+            )
+        sys.exit(worst)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
     test = [
@@ -312,7 +359,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args:
+    if "--tour" in args or "--meet" in args or "--travel" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, ["--fullscreen"], game)
 

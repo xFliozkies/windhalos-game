@@ -5,20 +5,23 @@ extends Node
 # Nothing here draws or asks the land. net/check.gd runs a host and many guests without a picture.
 signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
+signal elsewhere(land: String, to: String, port: int)  # the host is in another land of the same world: go there and join again
 signal joined(id: int)
 signal left(id: int)
-signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int)
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3)  # rite: see pose
+signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
 signal voiced(id: int, sound: PackedByteArray)
 signal found(list: Array, note: String)  # public worlds: {code, name, players}
 signal problem(text: String)  # something did not work, the world goes on
+const Lands := preload("res://lands.gd")
 const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 102
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE }
+const PROTOCOL := 104
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, ELSEWHERE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -26,7 +29,7 @@ const SOUND := 163
 const LONGEST := 160
 const TICK := 0.05
 const QUIET := 15000
-const ROW := 25
+const ROW := 29
 var state := "alone"  # alone, joining, hosting, visiting
 # id: {name, ping}; the host is 1
 var me := 1
@@ -34,7 +37,10 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
-# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags]: 1 microphone on, 2 speaking
+var region := Lands.now  # which of its lands is open here, see lands.gd
+var aim := ["", 0]  # whom we want to join
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite]. flags: 1 microphone on, 2 speaking, 4 in the air.
+# rite: seconds of the ritual, how far the own God Shard is out, how many shards that is made of (ritual.gd)
 var clock: Callable
 var pose: Callable
 signal clocked(time: float, ahead: float)
@@ -59,6 +65,7 @@ var ear: PacketPeerUDP
 var worlds := {}
 var next_shout := 0
 var public := false
+var gray := false  # the God Shard of this world has lost its light. The host knows it, everybody hears it
 var next_notice := 0
 var post: HTTPRequest
 var seek: HTTPRequest
@@ -138,6 +145,7 @@ func host(with_code := true, port := PORT, for_all := false) -> bool:
 func join(to: String, port := PORT) -> void:  # an invite code or an address
 	stop()
 	to = to.strip_edges()
+	aim = [to, port]
 	var c := to.replace("-", "").replace(" ", "").to_upper()
 	state = "joining"
 	my_name = clean(my_name)
@@ -325,7 +333,7 @@ func arrived(way: String, id: int) -> void:
 		heard[way + str(id)] = Time.get_ticks_msec()
 	elif state == "joining" and id == 1:
 		since = Time.get_ticks_msec()
-		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))
+		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land), region]))
 
 
 func gone(way: String, id: int, cut := false) -> void:  # cut: the line may still stand
@@ -352,7 +360,7 @@ func gone(way: String, id: int, cut := false) -> void:  # cut: the line may stil
 static func other_land(ours: String, theirs: String) -> String:
 	if ours == theirs:
 		return "The land of the host is older or newer than yours. Both need the newest one."
-	return "The host plays the world \"%s\" and you have \"%s\". Both need the same one." % [ours, theirs]
+	return 'The host plays the world "%s" and you have "%s". Both need the same one.' % [ours, theirs]
 
 
 func tell() -> void:
@@ -381,17 +389,20 @@ func take(from: String, b: PackedByteArray) -> void:
 			if v[0] != PROTOCOL:
 				send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one."))
 				return
-			if v.size() != 3 or not v[2] is String:
+			if v.size() != 4 or not v[2] is String or not v[3] is String:
 				return
 			var theirs: PackedStringArray = v[2].split("\n")
 			if theirs[-1] != land[-1]:
 				send(from, bytes(REFUSED, other_land(clean(land[0]), clean(theirs[0]))))
 				return
+			if v[3] != region:
+				send(from, bytes(ELSEWHERE, region))
+				return
 			who = next_id
 			next_id += 1
 			links[from] = who
 			players[who] = {"name": free_name(clean(v[1])), "ping": -1}
-			send(from, bytes(WELCOME, [who] + clock.call()))
+			send(from, bytes(WELCOME, [who] + clock.call() + [gray]))
 			tell()
 			joined.emit(who)
 			changed.emit()
@@ -420,6 +431,8 @@ func take(from: String, b: PackedByteArray) -> void:
 			VOICE:
 				if b.size() == 1 + SOUND and often(who, "voice", 70):
 					spread(who, b.slice(1))
+			TAKEN:
+				take_light()
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -431,12 +444,18 @@ func take(from: String, b: PackedByteArray) -> void:
 	match kind:
 		WELCOME:
 			var v: Variant = read(b)
-			if state == "joining" and v is Array and v.size() == 3:
+			if state == "joining" and v is Array and v.size() == 4:
 				state = "visiting"
+				gray = v[3] == true
 				me = int(v[0])
 				players = {me: {"name": my_name, "ping": -1}}
 				clocked.emit(float(v[1]), float(v[2]))
 				changed.emit()
+		ELSEWHERE:
+			var v: Variant = read(b)
+			if state == "joining" and v is String and Lands.ALL.has(v) and v != region:
+				stop()
+				elsewhere.emit(v, aim[0], aim[1])
 		REFUSED:
 			end(str(read(b)))
 		PLAYERS:
@@ -480,8 +499,23 @@ func take(from: String, b: PackedByteArray) -> void:
 		VOICE:
 			if b.size() == 5 + SOUND and players.has(b.decode_u32(1)):
 				voiced.emit(b.decode_u32(1), b.slice(5))
+		TAKEN:
+			if state == "visiting" and not gray:
+				gray = true
+				emptied.emit()
 		BYE:
 			end("The host has closed this world.")
+
+
+func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody
+	if gray:
+		return
+	gray = true
+	if state == "visiting":
+		send(way_out(), bytes(TAKEN, null))
+	elif state == "hosting":
+		everybody(bytes(TAKEN, null))
+	emptied.emit()
 
 
 static func tidy(t: String) -> String:
@@ -551,7 +585,8 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			Vector3(b.decode_float(i + 8), b.decode_float(i + 12), b.decode_float(i + 16)),
 			b.decode_u16(i + 20) / 65536.0 * TAU,
 			b.decode_u16(i + 22) / 100.0,
-			b[i + 24]
+			b[i + 24],
+			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28])
 		)
 
 
@@ -566,6 +601,9 @@ func my_row() -> PackedByteArray:
 	b.encode_u16(16, int(fposmod(p[1], TAU) / TAU * 65536.0) & 65535)
 	b.encode_u16(18, clampi(int(p[2] * 100.0), 0, 65535))
 	b[20] = int(p[3])
+	b.encode_u16(21, clampi(roundi(p[4].x * 1000.0), 0, 65535))
+	b[23] = clampi(roundi(p[4].y * 100.0), 0, 255)
+	b[24] = clampi(int(p[4].z), 0, 255)
 	return b
 
 

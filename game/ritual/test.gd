@@ -58,6 +58,9 @@ func run(m: Node3D) -> void:
 
 
 func body() -> void:
+	main.play(1)
+	await wait(0.6)
+	await shot("start")
 	put(0, 4, 0)
 	await wait(1.0)
 	for tilt: int in [0, -45, -65, -85, -89]:

@@ -4,6 +4,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | Command, in the folder above | Does |
 |---|---|
 | `uv run play.py` | walk. Esc: menu. F3: FPS. T: time runs faster |
+| `uv run play.py --at shard` | the red land: begins beside the God Shard, to try the ritual without the long way up |
 | `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere without a picture, about 20 s. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |

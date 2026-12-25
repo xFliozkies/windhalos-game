@@ -483,6 +483,9 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	var r := 0.0 if id == 1 else 1.3 + 0.12 * (id % 12)
 	var x := cos(a) * r
 	var z := sin(a) * r
+	if args.get("at", "") == "shard":  # to try the ritual without the long way up
+		x += storm.heart.x
+		z += storm.heart.z + 14.0
 	walker.velocity = Vector3.ZERO
 	walker.position = Vector3(x, ground_at(x, z) + 0.05, z)
 	walker.step_y = walker.position.y

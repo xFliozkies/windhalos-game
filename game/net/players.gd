@@ -5,8 +5,9 @@ const Friends := preload("res://net/friends.gd")
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color("#ffcf6b")
 const MOST := 64
-const HEAD := 176.0
-const MARGIN := 40.0
+const HEAD := 104.0
+const MARGIN := 26.0
+const ZOOM := 0.62  # how large the view of the land is drawn
 const TIMES := [
 	[14, "Sunrise"],
 	[38, "Early morning"],
@@ -47,8 +48,8 @@ var asked := 0.0
 var short := {}  # name and width: the name as it fits
 var columns := 1
 var each := 0  # lines in a column
-var high := 56.0
-var wide := 880.0
+var high := 38.0
+var wide := 600.0
 var shown := 0.0
 var due := 0.0
 
@@ -132,9 +133,9 @@ func gather() -> void:  # who is here, how much room that takes, and the light o
 			born[ids[i]] = now() + (0.1 * i / ids.size() if shown < 1.0 else 0.0)
 	columns = 1 if ids.size() <= 14 else 2 if ids.size() <= 28 else 4
 	each = ceili(ids.size() / float(columns))
-	high = 56.0 if each <= 10 else 44.0
-	wide = minf([0.0, 880.0, 1340.0, 0.0, 1760.0][columns], get_viewport_rect().size.x - 60.0)
-	size = Vector2(wide, HEAD + 14.0 + each * high + (54.0 if lonely() else 22.0))
+	high = 38.0 if each <= 10 else 33.0
+	wide = minf([0.0, 600.0, 940.0, 0.0, 1240.0][columns], get_viewport_rect().size.x - 60.0)
+	size = Vector2(wide, HEAD + 8.0 + each * high + (36.0 if lonely() else 12.0))
 	plate.size = size + Vector2.ONE * MARGIN * 2.0
 	color()
 	queue_redraw()
@@ -163,9 +164,9 @@ func color() -> void:
 	var part := fmod(a, 180.0) / 180.0
 	var tell := paint.set_shader_parameter
 	var air: Color = get_.call("air_near")
-	tell.call("size", size)
-	tell.call("margin", MARGIN)
-	tell.call("head", HEAD)
+	tell.call("size", size / ZOOM)
+	tell.call("margin", MARGIN / ZOOM)
+	tell.call("head", HEAD / ZOOM)
 	tell.call("sky_top", calm(get_.call("sky_45"), 0.13))
 	tell.call("sky_low", calm(get_.call("sky_low"), 0.30))
 	tell.call("far", calm(air, 0.11))
@@ -177,7 +178,7 @@ func color() -> void:
 	)
 	tell.call("rim", INK.lerp(GOLD, 0.5))
 	# it rises and sets behind the hills, and goes over the right half only, the left belongs to the letters
-	tell.call("lamp", Vector2(size.x - 60.0 - 330.0 * (1.0 - part), HEAD - 12.0 - 118.0 * sin(part * PI)))
+	tell.call("lamp", Vector2(size.x - 38.0 - 210.0 * (1.0 - part), HEAD - 7.0 - 72.0 * sin(part * PI)) / ZOOM)
 	tell.call("moon", 0.0 if by_sun else 1.0)
 	tell.call("stars", lerpf(s.stars, t.stars, red))
 	tell.call("red", smoothstep(0.35, 0.65, red))
@@ -216,19 +217,19 @@ static func write(on: Control, t: String, x: float, y: float, s: int, c: Color, 
 
 
 func _draw() -> void:
-	write(self, fit(title(), font, 40, wide * 0.55), 40.0, 62.0, 40, INK, font)
+	write(self, fit(title(), font, 27, wide * 0.55), 24.0, 36.0, 27, INK, font)
 	var many: int = maxi(net.players.size(), 1)
 	var says := "%s, %s" % [hour(), "nobody else is here" if many == 1 else "%d players" % many]
 	if many > MOST:
 		says += ", %d shown" % MOST
-	write(self, says, 41.0, 102.0, 22, Color(INK, 0.86), thin)
+	write(self, says, 25.0, 62.0, 17, Color(INK, 0.86), thin)
 	if lonely() and net.state == "alone":
-		write(self, "Esc opens the menu. There you can let others in.", 40.0, size.y - 34.0, 20, Color(INK, 0.72), thin)
+		write(self, "Esc opens the menu. There you can let others in.", 24.0, size.y - 22.0, 16, Color(INK, 0.72), thin)
 
 
 func place(dt: float) -> void:  # moves the lines, and asks some of them each frame whether they have something new to show
-	var room := (wide - 40.0 - 16.0 * (columns - 1)) / columns
-	var line := Vector2(room, high - 6.0)
+	var room := (wide - 24.0 - 10.0 * (columns - 1)) / columns
+	var line := Vector2(room, high - 4.0)
 	var t := now()
 	for i in ids.size():
 		var l: Line = lines[ids[i]]
@@ -239,7 +240,7 @@ func place(dt: float) -> void:  # moves the lines, and asks some of them each fr
 		if not l.visible or l.size != line:  # it appears, or there is another number of columns
 			l.look(line)
 			l.visible = true
-		l.position = Vector2(20.0 + (i / each) * (room + 16.0) - 10.0 * (1.0 - k), HEAD + 14.0 + (i % each) * high)
+		l.position = Vector2(12.0 + (i / each) * (room + 10.0) - 8.0 * (1.0 - k), HEAD + 8.0 + (i % each) * high)
 		var much := 1.0 + 0.10 * sin(t * 8.0) if l.flags & 2 else 1.0
 		l.modulate = Color(much, much, much, k)
 		if l.arrow.visible:
@@ -269,8 +270,8 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		arrow.texture = all.drawn("arrow")
 		arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		arrow.size = Vector2(20, 20)
-		arrow.pivot_offset = Vector2(10, 10)
+		arrow.size = Vector2(15, 15)
+		arrow.pivot_offset = Vector2(7.5, 7.5)
 		arrow.modulate = Color(INK, 0.95)
 		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		arrow.visible = false
@@ -310,10 +311,10 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 		var mine: bool = has[1]
 		var y := size.y * 0.5
 		var full: bool = all.columns == 1
-		var letters := 25 if size.y > 44.0 else 22
+		var letters := 19 if size.y > 30.0 else 17
 		# the plate, with the same broken corner
 		var e := size
-		var c := 11.0
+		var c := 8.0
 		var left := Color(INK, 0.17 if mine else 0.07)
 		var right := Color(INK, 0.06 if mine else 0.03)
 		if flags & 2:
@@ -325,42 +326,42 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 		if mine:
 			draw_rect(Rect2(0, 0, 3, e.y), GOLD)
 		var s: Array = Friends.show_sign(flags)
-		draw_texture_rect(Friends.sign_(s[0]), Rect2(18, y - 14, 28, 28), false, s[1])
+		draw_texture_rect(Friends.sign_(s[0]), Rect2(11, y - 10, 20, 20), false, s[1])
 		# from the right: connection, shards, place; the name takes what is left
-		var x := e.x - 18.0
+		var x := e.x - 12.0
 		connection(x, y)
-		x -= 124.0 if all.columns < 4 else 74.0
+		x -= 88.0 if all.columns < 4 else 50.0
 		shards(has[4], x, y, full)
-		x -= 118.0 if full else 58.0
+		x -= 78.0 if full else 42.0
 		var soft := Color(INK, 0.80)
 		if all.columns < 4:
-			arrow.position = Vector2(x - 26.0, y - 10.0)
-			all.write(self, has[6], x - 34.0, y, 20, soft, all.thin, true)
-			x -= 250.0 if full else 120.0
+			arrow.position = Vector2(x - 18.0, y - 7.5)
+			all.write(self, has[6], x - 24.0, y, 16, soft, all.thin, true)
+			x -= 160.0 if full else 84.0
 			if full:
-				all.write(self, has[5], x, y, 20, soft, all.thin)
-		all.write(self, all.fit(has[0], all.font, letters, x - 72.0), 60.0, y, letters, GOLD if mine else INK, all.font)
+				all.write(self, has[5], x, y, 16, soft, all.thin)
+		all.write(self, all.fit(has[0], all.font, letters, x - 50.0), 40.0, y, letters, GOLD if mine else INK, all.font)
 
 	func connection(x: float, y: float) -> void:
 		if not all.net.players.has(id):
 			return
 		if id == 1:
-			all.write(self, "Host", x, y, 20, Color(INK, 0.80), all.font, true)
+			all.write(self, "Host", x, y, 16, Color(INK, 0.80), all.font, true)
 			return
 		var ping: int = has[3]
 		var good := 0 if ping < 0 else 4 if ping < 80 else 3 if ping < 160 else 2 if ping < 300 else 1
 		var c: Color = [INK, Color("#ff9a7c"), Color("#ff9a7c"), Color("#f5cc6e"), Color("#b5e09a")][good]
 		for i in 4:
-			var h := 6.0 + 4.0 * i
-			draw_rect(Rect2(x - 22.0 + 6.0 * i, y + 9.0 - h, 4.0, h), c if i < good else Color(INK, 0.22))
+			var h := 4.0 + 3.0 * i
+			draw_rect(Rect2(x - 15.0 + 4.0 * i, y + 6.0 - h, 3.0, h), c if i < good else Color(INK, 0.22))
 		if all.columns < 4:
-			all.write(self, "..." if ping < 0 else "%d ms" % ping, x - 32.0, y, 19, Color(INK, 0.80), all.thin, true)
+			all.write(self, "..." if ping < 0 else "%d ms" % ping, x - 22.0, y, 15, Color(INK, 0.80), all.thin, true)
 
 	func shards(n: int, x: float, y: float, full: bool) -> void:  # up to five beside each other, more as one and the number
 		if n <= 0:
 			return
 		var single := full and n <= 5
 		if not single and n > 1:
-			x -= all.write(self, str(n), x, y, 20, INK, all.font, true) + 7.0
+			x -= all.write(self, str(n), x, y, 16, INK, all.font, true) + 4.0
 		for i in n if single else 1:
-			draw_texture_rect(all.drawn("shard"), Rect2(x - 15.0 - 18.0 * i, y - 15.0, 18.0, 30.0), false)
+			draw_texture_rect(all.drawn("shard"), Rect2(x - 12.0 - 13.0 * i, y - 10.5, 12.6, 21.0), false)

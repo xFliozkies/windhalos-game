@@ -57,7 +57,7 @@ void fragment() {
 	vec2 at = (cell + 0.2 + 0.6 * vec2(hash(cell), hash(cell + 7.7))) * 26.0;
 	float big = 0.6 + 0.9 * hash(cell + 3.1);
 	float shine = 1.0 - smoothstep(big - 0.5 * px, big + px, length(p - at));
-	shine *= smoothstep(300.0, 420.0, p.x); // none behind the letters
+	shine *= smoothstep(360.0, 480.0, p.x); // none behind the letters
 	c += stars * shine * step(0.45, hash(cell + 1.9)) * (0.45 + 0.25 * sin(now * 1.3 + 40.0 * hash(cell)));
 	// sun or moon with its glow
 	float r = length(p - lamp);

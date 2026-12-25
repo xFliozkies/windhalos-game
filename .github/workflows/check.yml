@@ -19,3 +19,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv run play.py setup
       - run: uv run play.py check
+      - run: uv run play.py friends

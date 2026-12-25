@@ -53,10 +53,25 @@ In the `windhalos` folder:
 | W A S D, mouse | walk, look |
 | Shift, Space | run, jump |
 | T, held | time runs 40 times faster. A whole day and night takes 40 minutes, with T one minute |
+| Enter | chat, while others are here |
+| V | your microphone on or off. It is off until you turn it on |
+| Tab, held | who is here, and their ping |
 | Esc | menu: graphics, sound, leave the game |
 | F3 | FPS |
 
 At launch the game takes the strongest graphics chip and keeps it until you close it. Low, Medium and High only change how much is drawn.
+
+## Play together
+In the main menu, write your name, then:
+
+| You want to | Do |
+|---|---|
+| let friends into your world | **Host a world**, **Friends**. Esc shows the invite code; "Copy the invite code" and send it to them |
+| let everybody in | **Host a world**, **Everybody**. Your world stands in the public list under your name |
+| go to somebody | **Join a world**: type the code, or choose a world from the lists |
+
+One player hosts, and the world is open as long as they play. All need the same version of the game. The game sets no limit of players; the internet connection of the host does. Voices carry 40 metres. In a public world everybody nearby hears you when your microphone is on.
+The first time, Windows asks whether the game may use the network: allow it, or nobody on your network can join.
 
 ## If something goes wrong
 | What you see | What helps |

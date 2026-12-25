@@ -1,6 +1,7 @@
 # Made by play.py: the engine, compiled parts, the land
 /.local/
 /game/data/
+/game/addons/webrtc_native/
 
 # Made by Godot and Python
 .godot/

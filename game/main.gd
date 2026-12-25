@@ -298,6 +298,9 @@ func _ready() -> void:
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
+	for m: ShaderMaterial in [mats.crag, mats.crag_wall]:  # where rock comes out of the earth it carries the earth's own relief
+		m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
+		m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
 	mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png"))
 	mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp"))
 	mats.sky.render_priority = -128
@@ -629,7 +632,7 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 				)
 			)
 	for p: String in ["crag", "crag_wall", "building"]:  # the same earth on rock, walls and ground
-		for k: String in ["dirt", "dirt_dark"] if mats.has(p) else []:
+		for k: String in ["dirt", "dirt_dark", "stone"] if mats.has(p) else []:
 			mats[p].set_shader_parameter(k, Color(l.ground[k]))
 	if storm:
 		storm.apply(l)

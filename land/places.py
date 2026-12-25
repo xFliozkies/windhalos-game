@@ -165,10 +165,11 @@ for t, n, s0, s1 in ((TABLES["west"], 80, 1.4, 4.2), (TABLES["east"], 80, 1.4, 4
 # what has crumbled from the mountain: small stones lie where the rock comes out of the earth, more of them the nearer to it
 wall = ndimage.distance_transform_edt(ISLE["bare"] < 0.5)
 calm = (ISLE["rim"] > 9) & (wall > 0.6) & (wall < 9) & (ISLE["way"] > -1.0) & (ISLE["roof"] < ISLE["earth"] + 0.1)
-pick = r.choice(calm.size, 900, replace=False, p=(calm * np.exp(-wall / 2.2)).ravel() / (calm * np.exp(-wall / 2.2)).sum())
+often = calm * (np.exp(-wall / 2.2) + 1.6 * np.exp(-wall / 0.9))
+pick = r.choice(calm.size, 1500, replace=False, p=often.ravel() / often.sum())
 for k in pick:
     j, i = divmod(int(k), I.NX)
-    s = float(np.clip(r.lognormal(-0.75, 0.6), 0.2, 2.0))
+    s = float(np.clip(r.lognormal(-0.95, 0.6), 0.2, 2.0))
     x, z = I.X0 + i + r.uniform(-0.5, 0.5), I.Z0 + j + r.uniform(-0.5, 0.5)
     if z < -470 and even(x, z):
         stones.append(

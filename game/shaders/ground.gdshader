@@ -159,12 +159,13 @@ void fragment() {
     c = mix(c, mix(heath.rgb, heath_bud.rgb, smoothstep(0.55, 0.9, lock.b)) * (0.75 + 0.5 * lock.g),
             bush * smoothstep(bush_from, bush_to, d));
     float bare = g.a * smoothstep(0.35, 0.65, g.a * 0.8 + n2.g * 0.35);
+    vec2 rough = vec2(0.0);
     vec3 slab = stone.rgb * (0.72 + 0.5 * lock.r);
     if (bare > 0.01 && d < 160.0) {
         float near = 1.0 - smoothstep(60.0, 160.0, d);
         vec4 b1 = texture(rock, p / 13.0), b2 = texture(rock, p.yx / 3.1 + 0.3);
         slab *= mix(1.0, (0.10 + 1.15 * b1.b + 0.75 * b2.b) * mix(0.62, 1.0, b1.a) * mix(0.75, 1.0, b2.a), near);
-        n.xz += ((b1.rg - 0.5) * vec2(1.0, -1.0) * 0.9 + (b2.gr - 0.5) * 0.45) * near * bare;
+        rough = ((b1.rg - 0.5) * vec2(1.0, -1.0) * 0.9 + (b2.gr - 0.5) * 0.45) * near * bare;
     }
     c = mix(c, slab, bare);
     vec4 q1 = vec4(0.5);
@@ -184,6 +185,7 @@ void fragment() {
         n.xz -= mix(so * 1.3, (pb.rg - 0.5) * 1.7, pb.a) * near * worn;
         c = mix(c, way, worn);
     }
+    n.xz += rough * (1.0 - worn);  // earth hides the relief of the stone below it, so that it meets the rock as one
     c = mix(c, mix(green.rgb * 0.62, dirt_dark.rgb * 0.60, worn), m.a * 0.65);  // wet at the water
     n.xz += split.lean * 0.9;  // the edge is worn round: it catches the light on one side and turns away from it on the other
     c *= 1.0 + 0.25 * split.edge;

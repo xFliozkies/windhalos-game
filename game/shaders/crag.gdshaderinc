@@ -13,6 +13,10 @@ varying vec3 world;
 varying vec3 flat_n;
 varying vec4 lay;
 varying float seen;
+varying float low;  // 1 where the stone comes out of the earth: there it has the soil, the relief and the light of the ground beside it
+uniform sampler2D pebbles : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D soil_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 stone : source_color;
 // From three sides, but only from those that count here: mostly one or two. s: size in metres, x y: how the place changes from pixel to pixel
 vec4 three(sampler2D t, vec3 p, vec3 k, float s, vec3 x, vec3 y) {
     vec4 c = vec4(0.0);
@@ -104,19 +108,45 @@ void fragment() {
     float over = world.y - textureLod(fine_height, u, 0.0).r;
     // earth lies on what is flat, and is blown and washed against the foot
     float rest = smoothstep(0.70, 0.90, n.y + (mid.r - 0.5) * 0.35 + (small.g - 0.5) * 0.18);
-    float foot = (1.0 - smoothstep(0.05, 1.5, over + (mid.g - 0.5) * 2.4 + (small.r - 0.5) * 0.9)) * step(-60.0, over);
+    float foot = (1.0 - smoothstep(0.05, 1.5, over + (mid.g - 0.5) * 1.2 + (small.g - 0.5) * 0.6)) * step(-60.0, over);
     float covered = max(rest * 0.92, foot * smoothstep(-0.2, 0.35, n.y + 0.15));
-    c = mix(c, earth(world.xz, texture(noise, world.xz / 2.1), 1.0), covered);
-    c = mix(c, c * 0.72 + dirt_dark.rgb * 0.2, (1.0 - smoothstep(0.0, 5.0, over)) * (1.0 - covered) * 0.5);
+    // the seam. The ground is unfolded up the wall, so that nothing on it is drawn out into streaks; its upper edge is ragged
+    float rag = (mid.g - 0.5) * 0.9 + (small.r - 0.5) * 0.8 + (small.g - 0.5) * 0.5, here = step(-60.0, over);
+    vec2 p = world.xz - n.xz * clamp(over, 0.0, 3.0);
+    low = (1.0 - smoothstep(0.06, 1.0, over + rag * 0.6 * smoothstep(0.0, 0.5, over))) * here;  // at the line itself nothing but ground
+    covered = max(covered, (1.0 - smoothstep(0.2, 1.7, over + rag * 0.9 * smoothstep(0.0, 0.7, over))) * here);
+    vec4 q1 = texture(noise, p / 2.1), light_ = vec4(0.5, 0.5, 0.0, 1.0);
+    vec3 way = earth(p, q1, 1.0);
+    if (low > 0.0) {
+        light_ = texture(fine_light, u);
+        vec3 g;
+        g.xz = light_.rg * 2.0 - 1.0;
+        g.y = sqrt(max(1.0 - dot(g.xz, g.xz), 0.02));
+        float hollow = smoothstep(0.55, 1.0, texture(fine_grows, u).g), near = 1.0 - smoothstep(14.0, 45.0, d);
+        vec3 there = earth(p, q1, hollow);
+        there = mix(there, dirt.rgb * 1.30, smoothstep(0.25, 0.95, texture(fine_more, u).r + (q1.g - 0.5) * 0.3) * 0.62);
+        if (near > 0.0) {
+            vec4 pb = texture(pebbles, p / 2.2);
+            vec2 so = texture(soil_relief, p / 1.9).rg - 0.5;
+            pb.a = smoothstep(0.12, 0.30, pb.b) * smoothstep(-0.03, 0.03, pb.a - 0.60 + 0.30 * hollow - (q1.r - 0.5) * 0.6);
+            there = mix(there, stone.rgb * (0.70 + 0.40 * pb.b), pb.a * near);
+            g.xz -= mix(so * 1.3, (pb.rg - 0.5) * 1.7, pb.a) * near;
+        }
+        way = mix(way, there, low);
+        r = normalize(mix(r, normalize(g), low));
+    }
+    c = mix(c, way, covered);
+    c = mix(c, c * 0.72 + dirt_dark.rgb * 0.2, (1.0 - smoothstep(0.0, 5.0, over)) * (1.0 - covered) * 0.35);
     NORMAL = normalize((VIEW_MATRIX * vec4(r, 0.0)).xyz);
     ALBEDO = c;
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
     float arc = sun_arc.x;  // softer than on the ground: the light changes from point to point here
     seen = mix(1.0, smoothstep(-7.0, 7.0, arc - lay.b * 90.0) * smoothstep(-7.0, 7.0, 180.0 - lay.a * 90.0 - arc), baked);
-    EMISSION = c * (ambient(r) * mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
+    seen = mix(seen, sunlit(texture(fine_sun, u).ra), low);
+    EMISSION = c * (ambient(r) * mix(mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)), mix(0.45, 1.0, light_.a), low) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {
-    DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * smoothstep(0.0, 0.16, dot(normalize(flat_n), sun_dir.xyz)) * ATTENUATION * seen * LIGHT_COLOR / PI;
+    DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * mix(smoothstep(0.0, 0.16, dot(normalize(flat_n), sun_dir.xyz)), 1.0, low) * ATTENUATION * seen * LIGHT_COLOR / PI;
 }  // where the sun only grazes a wall, the shadow map would draw little stairs

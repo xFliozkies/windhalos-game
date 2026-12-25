@@ -32,7 +32,7 @@ Outside a plain and a mountain range, split by one crack. In the crack the fog g
 | the cracks round the shard and where sparks fly | `cracks.py` |
 | how thick the fog is, clouds, lightning | `../game/look.json`: `storm` (`lost`: how far the fog in the crack reaches), `dust` |
 
-`sculpt.py` cuts the rock out of one solid block of stone, 1.7 million points, and says where the earth lies on it, so that both fit. Rules that made rock and earth meet well: the earth begins as a soft bank above the way; below it the land falls over a shoulder; where it is steeper than 45 degrees there is rock, never a wall of earth.
+`sculpt.py` cuts the rock out of one solid block of stone, 1.7 million points, and says where the earth lies on it, so that both fit. Rules that made rock and earth meet well: the earth begins as a soft bank above the way; below it the land falls over a shoulder; where it is steeper than 45 degrees there is rock, never a wall of earth. `heap()` then banks earth against the foot of every rock, and `places.py` strews crumbled stones there.
 
 Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_back`, `red_plain`, `red_foot`, `red_climb`, `red_shelf`, `red_side`, `red_behind`, `red_top`, `red_edge`, `red_over`, `red_far`, `red_ruin`, `red_hall`, `red_village`, `red_old`.
 Also run `uv run play.py check --route 1 --many 6 --seconds 420` (all must come to the end of the path) and `uv run play.py check --many 60 --seconds 15 --at 12,-494` (the change between the two spaces).

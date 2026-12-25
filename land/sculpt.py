@@ -179,6 +179,26 @@ def write(file, pieces):
             t.astype(i32).tofile(f)
 
 
+def heap(
+    G, P, rim, way
+):  # earth washed and blown against the foot of every rock: metres to add. Without it a wall stands on the ground like a box on a table
+    over = P[:, 1] - ndimage.map_coordinates(G, [P[:, 2] - I.Z0, P[:, 0] - I.X0], order=1, mode="nearest")
+    j = np.clip(np.round(P[:, 2] - I.Z0).astype(int), 0, I.NZ - 1)
+    i = np.clip(np.round(P[:, 0] - I.X0).astype(int), 0, I.NX - 1)
+    line = np.zeros(G.shape, bool)
+    line[j[np.abs(over) < 0.45], i[np.abs(over) < 0.45]] = True  # where the skin of the stone comes out of the earth
+    tall = np.zeros(G.shape, f32)
+    k = (over > 0) & (over < 3.6)
+    np.maximum.at(tall, (j[k], i[k]), over[k])
+    tall = ndimage.gaussian_filter(ndimage.maximum_filter(tall, 5), 1.5)
+    x, z = np.meshgrid(I.X0 + np.arange(I.NX, dtype=f32), I.Z0 + np.arange(I.NZ, dtype=f32))
+    luck = np.clip(0.75 + 0.9 * grad(x / 7, z / 7, 641) + 0.35 * grad(x / 2.7, z / 2.7, 642), 0.2, 1.4)  # high here, hardly any there
+    far = ndimage.distance_transform_edt(~line)
+    up = 0.36 * np.clip(tall - 0.5, 0, 2.8) * luck * np.exp(-((np.clip(far - 0.6, 0, None) / (1.1 + 0.9 * luck)) ** 1.5))
+    up *= smooth(0.0, 2.4, way) * smooth(5.0, 9.0, rim) * smooth(1.0, 4.0, I.yard(x, z)[0])
+    return ndimage.gaussian_filter(up, 0.6)
+
+
 def main():
     t0 = time.time()
     say = lambda *a: print("%5.1f s" % (time.time() - t0), *a, flush=True)
@@ -278,6 +298,7 @@ def main():
     C.roofs(ptr(grid), ptr(o), F(STEP), D(n[0]), D(n[1]), D(n[2]), ptr(roof))
     j, i = np.mgrid[0 : I.NZ, 0 : I.NX] / STEP
     roof = ndimage.map_coordinates(roof, [j, i], order=1, mode="nearest").astype(f32)
+    G = (G + heap(G, P, rim, way)).astype(f32)
     o2, n2, grid2, P2, T2 = cut(-300.0, 24.0, 3.0, 1)
     say("underside:", len(T2), "triangles")
     # what nobody can see goes away: stone under the earth

@@ -12,6 +12,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py check --route 1 --many 4 --seconds 800` | walkers follow the whole way from the start to the shard; all must come to its end. About five minutes |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
+| `uv run play.py --meet DIR --as list` | pictures of the list of players with made-up players: alone, by day, at sunset, at night, in the red land, 24 and 70 players; and what the list costs. `--only day,red` takes only these |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --rite DIR --part body,mine,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
@@ -48,7 +49,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
-| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |
+| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; chat and microphone |
+| `net/players.gd`, `shaders/vista.gdshader` | **the list of players** (Tab): a small view of the land one stands in, with the sun or moon of this hour, all a formula; below it voice, name, place, distance and direction, shards of light and connection of each player. Up to 64 in one, two or four columns |
 | `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
 | `../land/cliffs.py` | the table mountains: rock walls in broken blocks, with grass over the rim |

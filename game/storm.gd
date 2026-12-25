@@ -1,7 +1,6 @@
 extends Node3D
 # The storm over the heart of the red land: hands dust, shard light and lightning to the shaders (shaders/storm.gdshaderinc), draws the bolt, plays the thunder.
 # When and where it strikes follows from the time alone, and the host's time holds for everybody: all players see the same lightning.
-# THE CRYSTAL IS A STAND-IN. The finished God Shard takes its place later.
 const SLOT := 9.0  # seconds; in most of them it strikes once
 # A strike has a beginning, a height and an end. Seconds, counted from the moment it reaches the ground:
 const GATHER := 1.15  # so long before, light begins to gather in the cloud
@@ -10,12 +9,22 @@ const LONG := 1.3  # after that nothing of it is left in the air
 const DUST := 3.4  # and the thrown-up earth has settled
 const SHEET := 2.9  # in between it flickers up in the cloud, at most once in so many seconds
 const TAKES := 3
+const SHARD := 2.4  # the stone is 3 m high at size 1
+const STONE := {  # smoky red quartz; its light is hot, but it stays red
+	"live_clear": Color(0.24, 0.05, 0.055),
+	"live_milky": Color(0.50, 0.22, 0.225),
+	"core_gold": Color(1.0, 0.36, 0.33),
+	"soil_color": Color("#6c3c35"),
+	"soil_height": 0.35,
+	"core_at": Vector3(0.30, 0.66, 0.15),
+}
 var main: Node3D
 var heart := Vector3.ZERO
 var high := 230.0
 var bolt := MeshInstance3D.new()
 var bolt_look := ShaderMaterial.new()
 var shard_look := ShaderMaterial.new()
+var shard := MeshInstance3D.new()
 var burst := MeshInstance3D.new()
 var burst_look := ShaderMaterial.new()
 var grit := MeshInstance3D.new()
@@ -407,50 +416,44 @@ func sound(at: Vector3, seed_: int) -> void:
 	p.play()
 
 
-func crystal() -> void:  # STAND-IN: one large and four small six-sided crystals
-	shard_look.shader = load("res://shaders/red_shard.gdshader")
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var r := RandomNumberGenerator.new()
-	r.seed = 5
-	var one := func(at: Vector3, size: float, wide: float, lean: Basis) -> void:
-		var ring := []
-		for i in 6:
-			var a := i * TAU / 6.0 + r.randf_range(-0.16, 0.16)
-			ring.append(Vector3(cos(a), 0, sin(a)) * wide * r.randf_range(0.8, 1.15))
-		var tip := Vector3(wide * 0.25, size, -wide * 0.1)
-		var up := []
-		for i in 6:
-			up.append(ring[i] * 0.86 + Vector3.UP * size * r.randf_range(0.62, 0.80))
-		var face := func(p: Array) -> void:
-			for k in range(1, p.size() - 1):
-				var q := [lean * p[0] + at, lean * p[k] + at, lean * p[k + 1] + at]
-				var m: Vector3 = (q[2] - q[0]).cross(q[1] - q[0]).normalized()
-				for e: Vector3 in q:
-					v.append(e)
-					n.append(m)
-		for i in 6:
-			var j := (i + 1) % 6
-			face.call([ring[i] - Vector3.UP * 1.5, up[i], up[j], ring[j] - Vector3.UP * 1.5])
-			face.call([up[i], tip, up[j]])
-	one.call(Vector3.ZERO, 7.2, 1.05, Basis(Vector3(0, 0, 1), -0.22) * Basis(Vector3(1, 0, 0), 0.08))
-	for q: Array in [[1.3, 0.4, 2.3, -0.6, 0.2], [-1.0, 0.8, 1.7, 0.5, 0.4], [0.3, -1.2, 1.9, -0.1, -0.6], [-0.9, -0.7, 1.3, 0.6, -0.3]]:
-		one.call(Vector3(q[0], 0, q[1]), q[2], q[2] * 0.17, Basis(Vector3(0, 0, 1), q[3]) * Basis(Vector3(1, 0, 0), q[4]))
-	var s := []
-	s.resize(Mesh.ARRAY_MAX)
-	s[Mesh.ARRAY_VERTEX] = v
-	s[Mesh.ARRAY_NORMAL] = n
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
-	var e := MeshInstance3D.new()
-	e.name = "cliff_shard"  # solid, like the rock walls
-	e.mesh = m
-	e.material_override = shard_look
-	# the points themselves are moved: what is solid takes them as they are
-	var at := Vector3(heart.x, main.ground_at(heart.x, heart.z), heart.z)
-	for i in v.size():
-		v[i] += at
-	s[Mesh.ARRAY_VERTEX] = v
-	m.clear_surfaces()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
+func crystal() -> void:  # the God Shard, the same stone as in the forest; here it holds the light of Wrath
+	shard_look.shader = load("res://shaders/god_shard.gdshader")
+	for k: String in ["normal_object", "mask", "veil", "grain"]:
+		shard_look.set_shader_parameter(k + "_map", main.picture("res://assets/shard/shard_%s.png" % k))
+	for k: String in STONE:
+		shard_look.set_shader_parameter(k, STONE[k])
+	shard.name = "crag_shard"  # solid, like the rock
+	shard.mesh = model("god_shard")
+	shard.material_override = shard_look
+	var y: float = main.ground_at(heart.x, heart.z)
+	shard.transform = Transform3D(
+		Basis.from_euler(Vector3(-0.067, 2.6, -0.083)).scaled(Vector3.ONE * SHARD), Vector3(heart.x, y - 0.35, heart.z)
+	)
+	shard.set_instance_shader_parameter("life", 1.0)
+	shard.set_instance_shader_parameter("pulse", 0.35)
+	shard.set_instance_shader_parameter("aspect_color", Color("#f01c2c"))
+	firm(shard)
+	# the plates of the crust it has broken and pushed up
+	var crust := MeshInstance3D.new()
+	crust.name = "crag_crust"
+	crust.mesh = model("crust")
+	crust.material_override = main.mats.crag_wall
+	crust.position = Vector3(heart.x, y, heart.z)
+	firm(crust)
+
+
+func model(file: String) -> ArrayMesh:
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	doc.append_from_file(ProjectSettings.globalize_path("res://assets/shard/%s.glb" % file), st)
+	var m: ArrayMesh = (st.get_meshes()[0].mesh as ImporterMesh).get_mesh()
+	m.surface_set_material(0, null)
+	return m
+
+
+func firm(e: MeshInstance3D) -> void:  # into the space of the island, and solid like its rock
+	var faces := e.mesh.get_faces()
+	for i in faces.size():
+		faces[i] = e.transform * faces[i]
+	e.set_meta("solid", faces)
 	main.inner.add_child(e)

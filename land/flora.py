@@ -1,4 +1,4 @@
-"""What grows on the island of Wrath and nowhere else: two trees and four plants. Writes game/data/flora.json (trees) and flora.bin (plants) for game/flora.gd.
+"""What grows on the island of Wrath and nowhere else: two trees and five plants, two of them magical. Writes game/data/flora.json (trees) and flora.bin (plants) for game/flora.gd.
 Everything that grows here has been bent by the shout: it leans away from the shard (local +x)."""
 
 import json, sys
@@ -19,13 +19,17 @@ FILES = [
     "sword_a",
     "sword_b",
     "sword_c",
-    "rattle_a",
-    "rattle_b",
-    "rattle_c",
-    "creeper_lie",
+    "stonebearer_a",
+    "stonebearer_b",
+    "stonebearer_c",
+    "heartcup_a",
+    "heartcup_b",
+    "heartcup_c",
     "creeper_hang_a",
     "creeper_hang_b",
 ]
+STONE = ["stonebearer_a", "stonebearer_b", "stonebearer_c"]
+CUP = ["heartcup_a", "heartcup_b", "heartcup_c"]
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 SOFT = ndimage.gaussian_filter(np.maximum(H, -40), 1.2)
 GZ, GX = np.gradient(SOFT)
@@ -33,6 +37,8 @@ M = dict(np.load(OUT / "isle.npz"))
 X, Z = np.meshgrid(I.X0 + np.arange(I.NX, dtype=np.float32), I.Z0 + np.arange(I.NZ, dtype=np.float32))
 BARE = np.maximum(M["rocky"] > 0.4, M["roof"] > M["earth"] + 0.15)
 CLEAR = ndimage.distance_transform_edt(~BARE & (M["rim"] > 5)).astype(np.float32)  # metres to rock or to the edge
+HIDDEN = M["roof"] > M["earth"] - 0.7  # rock just under the earth: there the light of a plant would lie crooked on the ground
+BURIED = ndimage.distance_transform_edt(~HIDDEN).astype(np.float32)
 WALKED = village.trodden(X, Z)
 YARD = I.yard(X, Z)[0]
 HEART = np.hypot(X - I.MOUNT[0], Z - I.MOUNT[1])
@@ -111,6 +117,7 @@ def put(x, z, turn, size, tilt):  # rows of numbers as the engine wants them for
 def plants(stand):
     got = {f: [] for f in FILES}
     free = (CLEAR > 0.9) & (WALKED < 0.12) & (M["way"] > -1.5) & (HEART > I.R_TOP + 1)
+    deep = free & (BURIED > 2.2)
     trunk = spatial.cKDTree(np.array([(t["at"][0], t["at"][2]) for t in stand]))
     way = smooth(-1.5, 2.5, M["way"])
 
@@ -118,7 +125,7 @@ def plants(stand):
         c = spread(can, apart)
         k = r.integers(many[0], many[1] + 1, len(c))
         p = np.repeat(c, k, 0) + r.normal(0, wide, (k.sum(), 2))
-        ok = look(free, p[:, 0], p[:, 1]) & (trunk.query(p)[0] > 1.6)
+        ok = look(deep if files[0] in STONE + CUP else free, p[:, 0], p[:, 1]) & (trunk.query(p)[0] > 1.6)
         p = p[ok]
         kind = r.choice(len(files), len(p), p=np.array(share) / sum(share))
         turn = r.uniform(0, 6.28, len(p)) if turned is None else lee(p[:, 0], p[:, 1]) + np.radians(r.uniform(-turned, turned, len(p)))
@@ -128,8 +135,16 @@ def plants(stand):
 
     more = smooth(-0.5, 0.5, WET)
     group(free * way * more * (STEEP < 0.6), 27.0, (2, 5), 1.5, ["sword_a", "sword_b", "sword_c"], [1, 2, 1], (0.7, 1.2), 0.4)
-    group(free * way * (1.1 - more) * (STEEP < 0.6), 24.0, (1, 4), 2.0, ["rattle_a", "rattle_b", "rattle_c"], [1, 1, 1], (0.8, 1.3), 0.5)
-    group(free * way * (STEEP < 0.7), 23.0, (1, 2), 1.2, ["creeper_lie"], [1], (0.7, 1.25), 1.0, 40)
+    # the two that carry light are rare, and one meets them where they mean something: stonebearers stand along the way and in a ring round the
+    # heart, always bowed away from it; heartcups grow in the shelter of rock, a few together
+    beside = smooth(9.0, 3.5, M["way"]) * way
+    ring = smooth(170.0, 60.0, HEART)
+    group(
+        np.clip(deep * (STEEP < 0.6) * (beside * 0.8 + ring * 0.6 * way), 0, 1), 21.0, (1, 2), 1.3, STONE, [1, 1, 1], (0.8, 1.25), 0.3, 35
+    )
+    group(deep * way * more * (STEEP < 0.5), 62.0, (1, 3), 2.2, STONE, [1, 1, 1], (0.8, 1.2), 0.3, 35)
+    lee_ = np.clip(smooth(9.0, 3.5, CLEAR) * 0.8 + 0.05, 0, 1) * deep * way
+    group(lee_ * (STEEP < 0.6), 30.0, (2, 5), 1.0, CUP, [1, 1, 1], (0.65, 1.3), 0.6)
     foot = free * (CLEAR < 5) * 0.8 + free * (HEART < 150) * 0.5
     group(np.clip(foot, 0, 1), 16.0, (3, 7), 0.7, ["cushion_a", "cushion_b", "cushion_c"], [1, 1, 1], (0.6, 1.35), 1.0)
     # over the walls of the terraces: the edge there is known to a hand's breadth

@@ -5,6 +5,8 @@ const TREES := [[-2.0, -1.0, 26.0, 34.0], [26.0, 34.0, 82.0, 98.0], [82.0, 98.0,
 const PLANTS := [[-2.0, -1.0, 12.0, 17.0], [12.0, 17.0, 34.0, 44.0], [34.0, 44.0, 120.0, 150.0]]
 const CELL := 16.0
 const SHADE := 45.0  # metres to which small plants throw a shadow
+const MAGIC := ["stonebearer", "heartcup"]  # they carry light, and it falls on the ground round them
+const POOL := 40.0
 const DEAD := {"bark": Color("#8d7a70"), "crack": Color("#43302c"), "lay": Vector2(1.0, 0.42), "relief": 0.8}
 var main: Node3D
 var pieces := {}
@@ -21,15 +23,15 @@ func _init(m: Node3D) -> void:
 	trees = main.read("res://data/flora.json").trees
 
 
-func look(what: String, fade: Array) -> ShaderMaterial:  # what: leaf, bark or dead
+func look(what: String, fade: Array) -> ShaderMaterial:  # what: leaf, magic, bark or dead
 	var n := "wrath_%s_%s" % [what, fade]
 	if looks.has(n):
 		return looks[n]
-	var wood := what != "leaf"
+	var wood := what in ["bark", "dead"]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/wrath_%s.gdshader" % ("bark" if wood else "leaf"))
+	m.shader = load("res://shaders/wrath_%s.gdshader" % ("bark" if wood else what))
 	for k: String in ["base", "nah"] if wood else ["base", "nal"]:
-		var file := "res://assets/flora/wrath_%s_%s.png" % ["bark" if wood else "leaf", k]
+		var file := "res://assets/flora/wrath_%s_%s.png" % ["bark" if wood else what, k]
 		if not looks.has(file):
 			looks[file] = main.picture(file)
 		m.set_shader_parameter(k, looks[file])
@@ -71,6 +73,7 @@ func setup() -> void:
 				kind.cells[c] = PackedByteArray()
 			kind.cells[c].append_array(raw.slice(k * 48, k * 48 + 48))
 		var levels: Dictionary = pieces[piece].levels
+		var magic := piece.get_slice("_", 0) in MAGIC
 		for l in 4:
 			var shade := l == 3
 			var mm := MultiMesh.new()
@@ -78,13 +81,48 @@ func setup() -> void:
 			mm.mesh = levels[1 if shade else l].mesh
 			var e := MultiMeshInstance3D.new()
 			e.multimesh = mm
-			e.material_override = look("leaf", ALWAYS if shade else PLANTS[l])
+			e.material_override = look("magic" if magic else "leaf", ALWAYS if shade else PLANTS[l])
 			e.cast_shadow = (
 				GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			)
 			add_child(e)
 			kind.draw.append([e, SHADE if shade else PLANTS[l][3] * 1.4])
+		if magic:
+			kind.draw.append([pool(), POOL])
 		kinds.append(kind)
+
+
+func pool() -> MultiMeshInstance3D:  # a disc of rings; the shader lays it on the land
+	var v := PackedVector3Array([Vector3.ZERO])
+	var ix := PackedInt32Array()
+	for ring in 4:
+		for i in 14:
+			var a := i * TAU / 14.0
+			v.append(Vector3(cos(a), 0, sin(a)) * [0.22, 0.45, 0.7, 1.0][ring])
+			var o := 1 + ring * 14
+			var j := (i + 1) % 14
+			if ring == 0:
+				ix.append_array([0, o + i, o + j])
+			else:
+				ix.append_array([o + i - 14, o + i, o + j, o + i - 14, o + j, o + j - 14])
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
+	if not looks.has("pool"):
+		looks.pool = ShaderMaterial.new()
+		looks.pool.shader = load("res://shaders/magic_pool.gdshader")
+		looks.pool.set_meta("fade", ALWAYS)
+	var e := MultiMeshInstance3D.new()
+	e.multimesh = MultiMesh.new()
+	e.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	e.multimesh.mesh = m
+	e.material_override = looks.pool
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(e)
+	return e
 
 
 func where(t: Dictionary) -> Transform3D:
@@ -105,6 +143,7 @@ func apply(l: Dictionary) -> void:  # the red earth that lies on roots and bough
 	for m: Variant in looks.values():
 		if m is ShaderMaterial:
 			m.set_shader_parameter("earth", Color(l.ground.dirt))
+			m.set_shader_parameter("dirt", Color(l.ground.dirt))
 
 
 func reach(share: float) -> void:  # on the lower settings each level hands over earlier; nothing ends earlier

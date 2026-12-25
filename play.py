@@ -10,11 +10,12 @@ uv run play.py land         build the land again (land highland: only what lies 
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
+uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 
-import hashlib, os, platform, re, shutil, subprocess, sys, time, urllib.request, zipfile
+import gzip, hashlib, json, os, platform, re, shutil, subprocess, sys, time, urllib.request, zipfile, zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
@@ -262,6 +263,110 @@ def build_land(which: list[str]) -> None:
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
 
 
+# The finished land lies on GitHub, in the release "land": every file once, named by its content, and for each state of the scripts a list of what belongs to it.
+# So an update brings only the files that have changed, and whoever changes the land builds it as before.
+REPO = "xFliozkies/windhalos-game"
+SHARED = f"https://github.com/{REPO}/releases/download/land/"
+
+
+def digest(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def list_name() -> str:
+    return f"land-{fingerprint()[:16]}.json"
+
+
+def fetch_land() -> bool:
+    """Downloads the finished land for exactly these scripts. False: there is none, or it did not work; then it has to be built. WINDHALOS_BUILD=1: always build."""
+    if os.environ.get("WINDHALOS_BUILD"):
+        return False
+    try:
+        with urllib.request.urlopen(SHARED + list_name(), timeout=20) as r:
+            files = json.load(r)
+    except (OSError, ValueError):
+        return False
+    data = GAME / "data"
+    data.mkdir(exist_ok=True)
+    (data / ".gdignore").touch()
+    (data / "stamp.txt").write_text("")  # until all is there
+    missing = [n for n, f in files.items() if not (data / n).exists() or digest(data / n) != f["sha256"]]
+    size = sum(files[n]["packed"] for n in missing)
+    print(f"Downloading the finished land, {size / 1e6:.0f} MB ...", flush=True)
+    got, told = 0, 0
+
+    def one(name: str) -> None:
+        nonlocal got, told
+        target = data / name
+        target.parent.mkdir(exist_ok=True)
+        part = target.with_name(target.name + ".part")
+        unpack, h = zlib.decompressobj(31), hashlib.sha256()
+        with urllib.request.urlopen(SHARED + files[name]["sha256"][:32] + ".gz", timeout=60) as source, open(part, "wb") as out:
+            while block := source.read(1 << 20):
+                plain = unpack.decompress(block)
+                h.update(plain)
+                out.write(plain)
+                got += len(block)
+                if got * 10 // max(size, 1) > told:
+                    told = got * 10 // size
+                    print(f"  {told * 10} %", flush=True)
+        if h.hexdigest() != files[name]["sha256"]:
+            raise OSError(f"{name} is damaged")
+        part.replace(target)
+
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(one, missing))
+    except (OSError, zlib.error) as e:
+        print(f"That did not work ({e}). The land is built here instead.", flush=True)
+        return False
+    for f in [f for f in data.rglob("*") if f.is_file()]:  # what an older land has left behind
+        if f.relative_to(data).as_posix() not in (*files, ".gdignore", "stamp.txt", "world.txt"):
+            f.unlink()
+    (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
+    print("The land is ready.", flush=True)
+    return True
+
+
+def share() -> None:
+    """Puts the land that is built here on GitHub. Do it before the scripts come into main, then the others find it there."""
+    setup()
+    data = GAME / "data"
+    gh = lambda *args: subprocess.run(["gh", *args, "--repo", REPO], capture_output=True, text=True, encoding="utf-8")  # noqa: E731
+    there = gh("release", "view", "land", "--json", "assets", "--jq", ".assets[].name")
+    if there.returncode:
+        note = "Files for play.py, which downloads them by itself. To play, take the newest release of the game instead."
+        made = gh("release", "create", "land", "--prerelease", "--target", "main", "--title", "The finished land", "--notes", note)
+        if made.returncode:
+            sys.exit(made.stderr)
+    known = set(there.stdout.split())
+    folder = LOCAL / "share"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    names = [f for f in sorted(data.rglob("*")) if f.is_file() and f.suffix != ".npz"]
+    names = [f for f in names if f.name not in (".gdignore", "stamp.txt", "world.txt")]
+
+    def pack(f: Path) -> tuple[str, dict]:
+        b = gzip.compress(f.read_bytes(), 6, mtime=0)
+        sha = digest(f)
+        if sha[:32] + ".gz" not in known:
+            (folder / (sha[:32] + ".gz")).write_bytes(b)
+        return f.relative_to(data).as_posix(), {"sha256": sha, "packed": len(b)}
+
+    with ThreadPoolExecutor(4) as pool:
+        files = dict(pool.map(pack, names))
+    new = sorted(folder.iterdir())
+    print(f"{len(files)} files, {len(new)} of them new, {sum(f.stat().st_size for f in new) / 1e6:.0f} MB to send ...", flush=True)
+    (folder / list_name()).write_text(json.dumps(files, indent=1), newline="\n")
+    for some in (new, [folder / list_name()]):  # the list last: whoever finds it finds everything
+        sent = gh("release", "upload", "land", *map(str, some), "--clobber") if some else None
+        if sent and sent.returncode:
+            sys.exit(sent.stderr)
+    shutil.rmtree(folder)
+    print(f"The land {list_name()} is on GitHub.")
+
+
 def git(*args: str, folder: Path = ROOT) -> subprocess.CompletedProcess:
     """Runs git. GitHub Desktop on Windows brings its own, which no terminal finds by itself."""
     program = shutil.which("git")
@@ -320,8 +425,8 @@ def setup() -> None:
     engine()
     link()
     guard()
-    if old := old_lands():
-        build_land(old)
+    if old_lands() and not fetch_land():
+        build_land(old_lands())
     # who joins another player needs the same land: net/session.gd compares the second line and names the first
     (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
@@ -398,12 +503,14 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "world"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world"):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
     if word == "land":
         return build_land([args[0]] if args and args[0] in LANDS and not set(old_lands()) - {args[0]} else list(LANDS))
+    if word == "share":
+        return share()
     if word == "package":
         return package()
     if game == GAME:

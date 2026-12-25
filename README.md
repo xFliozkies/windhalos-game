@@ -3,7 +3,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. S
 
 ## Just play, on Windows
 Nothing has to be installed.
-1. Download **Windhalos-Windows.zip** from the [newest release](https://github.com/xFliozkies/windhalos-game/releases/latest) (about 500 MB). The repository is private: log in with an invited GitHub account, or let somebody send you the zip.
+1. Download **Windhalos-Windows.zip** from the [newest release](https://github.com/xFliozkies/windhalos-game/releases/latest) (about 500 MB).
 2. Right-click the zip, **Extract All**.
 3. Double-click **Windhalos.exe**. If Windows says it protected your PC: **More info**, then **Run anyway**, because the game is not signed.
 
@@ -12,9 +12,7 @@ For a new version, download the zip again. `uv run play.py package` makes it.
 ## Set up from the source, on Linux or Windows
 You need a 64-bit computer with an Intel or AMD processor, a graphics chip with Vulkan, about 3 GB of free disk space, and the internet for the first start.
 
-The first start downloads the engine (Godot 4.8) and builds the land. This takes about five to fifteen minutes. After that the game starts in a few seconds.
-
-The repository is private: whoever wants to download it needs a GitHub account that was invited (Settings, Collaborators). On Linux install `gh` (`sudo apt install gh`) and run `gh auth login` once before step 4.
+The first start downloads the engine (Godot 4.8) and the finished land, together about 900 MB. After that the game starts in a few seconds. Without the download, or when you change the land yourself, your computer builds it, which takes about ten minutes.
 
 ### Linux (Mint, Ubuntu, Debian)
 1. Open a terminal (Ctrl+Alt+T).
@@ -43,7 +41,7 @@ In the `windhalos` folder:
 | Command | Does |
 |---|---|
 | `uv run play.py` (Windows: double-click `play.bat`) | play |
-| `git pull`, then `uv run play.py` | get the newest version and play. If the land has changed, it is built again; rock that is still the same is kept, so this is mostly quicker than the first time |
+| `git pull`, then `uv run play.py` | get the newest version and play. If the land has changed, only the changed files are downloaded |
 | `uv run play.py setup` | set everything up without starting the game |
 
 ## Keys

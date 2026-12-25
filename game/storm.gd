@@ -19,7 +19,8 @@ const STONE := {  # smoky red quartz; its light is hot, but it stays red
 	"core_at": Vector3(0.30, 0.66, 0.15),
 }
 var main: Node3D
-var heart := Vector3.ZERO
+var heart := Vector3.ZERO  # in the space of the island. Everything here counts from there
+var shift := Vector3.ZERO  # and from outside one sees it so much farther on
 var high := 230.0
 var bolt := MeshInstance3D.new()
 var bolt_look := ShaderMaterial.new()
@@ -41,9 +42,8 @@ var waiting := []
 
 func _init(m: Node3D) -> void:
 	main = m
-	var s: Array = main.place.storm
+	var s: Array = main.red.storm
 	heart = Vector3(s[0], s[2], s[1])
-	put("storm", Vector4(heart.x, heart.z, heart.y, 1.0))
 	bolt_look.shader = load("res://shaders/bolt.gdshader")
 	bolt.material_override = bolt_look
 	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -56,8 +56,6 @@ func _init(m: Node3D) -> void:
 	specks(grit, grit_look, 0, 900)
 	cracks()
 	crystal()
-	if main.meadow:
-		main.meadow.combed = Vector3(heart.x, heart.z, 0.8)
 	if not main.picturing:
 		for i in TAKES:
 			thunder.append(AudioStreamWAV.load_from_file("res://sound/thunder_%d.wav" % (i + 1)))
@@ -70,6 +68,14 @@ func _init(m: Node3D) -> void:
 			ears.append(p)
 
 
+func enter(by: Vector3) -> void:  # the eye has changed over to the other space
+	shift = by
+	bolt.position = shift
+	sparks.visible = left > 0.02 and shift == Vector3.ZERO
+	var fog: Array = main.red.fog
+	put("lost_at", Vector4(fog[0] + shift.x, fog[1] + shift.z, lost, main.red.low))
+
+
 func put(n: String, v: Vector4) -> void:
 	RenderingServer.global_shader_parameter_set(n, v)
 
@@ -78,7 +84,8 @@ func apply(l: Dictionary) -> void:
 	var s: Dictionary = l.storm
 	var d: Dictionary = l.dust
 	high = s.high
-	put("lost_at", Vector4(main.place.fog[0], main.place.fog[1], s.lost, main.place.low))
+	lost = s.lost
+	enter(shift)
 	put("dust_set", Vector4(d.thick, d.height, d.bank, d.bank_thick))
 	dusty = Color(d.color).srgb_to_linear()
 	takes = d.takes
@@ -92,12 +99,13 @@ func apply(l: Dictionary) -> void:
 
 
 var fire := Color.BLACK
+var lost := 0.0
 
 
 func burn(much: float) -> void:
 	left = much
 	put("shard_light", Vector4(fire.r * left, fire.g * left, fire.b * left, 1.0))
-	sparks.visible = left > 0.02
+	sparks.visible = left > 0.02 and shift == Vector3.ZERO
 
 
 var dusty := Color.BLACK
@@ -141,7 +149,9 @@ func _process(_dt: float) -> void:
 
 
 func look(from: Vector3) -> void:
-	eye = from
+	eye = from - shift
+	put("storm", Vector4(heart.x + shift.x, heart.z + shift.z, heart.y, main.share))
+	grit.visible = main.share > 0.0 or first > 0
 	var t: float = main.time
 	if main.args.has("strike"):  # for pictures: slot 3 or another one, held at the moment --since, in seconds
 		now = int(main.args.strike)
@@ -163,7 +173,7 @@ func look(from: Vector3) -> void:
 
 
 func moment(since: float, t: float) -> void:
-	if since >= 0.0 and since < LONG and not heard and not main.args.has("strike"):
+	if since >= 0.0 and since < LONG and not heard and main.share > 0.02 and not main.args.has("strike"):
 		heard = true
 		waiting.append([Time.get_ticks_msec() + int(struck.foot.distance_to(eye) / 343.0 * 1000.0), struck.foot, struck.seed])
 	var power := 0.0
@@ -189,18 +199,20 @@ func moment(since: float, t: float) -> void:
 	bolt_look.set_shader_parameter("ember", ember)
 	first = maxi(first - 1, 0)
 	var warm: bool = first > 0 and not main.picturing
-	bolt.visible = drawn == now and since > -FEEL and since < LONG or warm
-	burst.visible = since >= 0.0 and since < DUST or warm
+	var near: bool = main.share > 0.25
+	bolt.visible = near and drawn == now and since > -FEEL and since < LONG or warm
+	burst.visible = near and since >= 0.0 and since < DUST or warm
 	burst_look.set_shader_parameter("age", clampf(since, 0.0, DUST))
 	var foot: Vector3 = struck.get("foot", heart)
-	burst.position = foot
+	burst.position = foot + shift
 	var middle := foot + Vector3.UP * (heart.y + high - foot.y) * 0.45
-	put("flash_at", Vector4(middle.x, middle.y, middle.z, land * k))
+	put("flash_at", Vector4(middle.x + shift.x, middle.y, middle.z + shift.z, land * k * main.share))
 	var d := (middle + Vector3.UP * 80.0 - eye).normalized()
 	put("flash_dir", Vector4(d.x, d.y, d.z, 0))
-	put("struck_at", Vector4(foot.x, foot.z, maxf(since, 0.0), k if since >= 0.0 else 0.0))
+	put("struck_at", Vector4(foot.x + shift.x, foot.z + shift.z, maxf(since, 0.0), k if since >= 0.0 else 0.0))
 	var up := sheet(t) if since < -GATHER or since > LONG else Vector3.ZERO
-	put("charge_at", Vector4(up.x, up.y, 0.0, up.z) if up.z > 0.0 else Vector4(foot.x, foot.z, gather * k, 0.0))
+	var by := Vector4(shift.x, shift.z, 0.0, 0.0)
+	put("charge_at", by + (Vector4(up.x, up.y, 0.0, up.z) if up.z > 0.0 else Vector4(foot.x, foot.z, gather * k, 0.0)))
 	tint()
 
 
@@ -353,9 +365,9 @@ func specks(into: MeshInstance3D, look_: Material, puffs: int, crumbs: int) -> v
 
 
 func cracks() -> void:  # the crust has burst round the shard (land/cracks.py), and here and there sparks fly out
-	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.Lands.file("cracks.json")))
+	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.ISLAND + "cracks.json"))
 	var n := int(c.size)
-	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes(main.Lands.file("cracks.bin")))
+	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes(main.ISLAND + "cracks.bin"))
 	main.mats.ground.set_shader_parameter("cracks", ImageTexture.create_from_image(map))
 	main.mats.ground.set_shader_parameter("cracks_span", c.span)
 	var vents := PackedVector4Array()
@@ -419,9 +431,9 @@ func sound(at: Vector3, seed_: int) -> void:
 	if AudioServer.get_bus_index("Sounds") >= 0:
 		p.bus = "Sounds"
 	p.stream = thunder[seed_ % TAKES]
-	p.position = eye + (at - eye).normalized() * 40.0
+	p.position = shift + eye + (at - eye).normalized() * 40.0
 	p.unit_size = 40.0
-	p.volume_db = -3.0 - 14.0 * smoothstep(80.0, 1200.0, d)
+	p.volume_db = -3.0 - 14.0 * smoothstep(80.0, 1200.0, d) + linear_to_db(maxf(main.share, 0.001))
 	p.attenuation_filter_cutoff_hz = lerpf(9000.0, 700.0, smoothstep(60.0, 900.0, d))
 	p.pitch_scale = 0.92 + 0.16 * float(seed_ % 97) / 97.0
 	p.play()
@@ -437,9 +449,8 @@ func crystal() -> void:  # the God Shard, the same stone as in the forest; here 
 	shard.mesh = model("god_shard")
 	shard.material_override = shard_look
 	var y: float = main.ground_at(heart.x, heart.z)
-	shard.transform = Transform3D(
-		Basis.from_euler(Vector3(-0.067, 2.6, -0.083)).scaled(Vector3.ONE * SHARD), Vector3(heart.x, y - 0.35, heart.z)
-	)
+	var at: Vector3 = Vector3(heart.x, y, heart.z) - main.IN
+	shard.transform = Transform3D(Basis.from_euler(Vector3(-0.067, 2.6, -0.083)).scaled(Vector3.ONE * SHARD), at + Vector3.DOWN * 0.35)
 	shard.set_instance_shader_parameter("life", 1.0)
 	shard.set_instance_shader_parameter("pulse", 0.35)
 	shard.set_instance_shader_parameter("aspect_color", Color("#f01c2c"))
@@ -449,7 +460,7 @@ func crystal() -> void:  # the God Shard, the same stone as in the forest; here 
 	crust.name = "crag_crust"
 	crust.mesh = model("crust")
 	crust.material_override = main.mats.crag_wall
-	crust.position = Vector3(heart.x, y, heart.z)
+	crust.position = at
 	firm(crust)
 
 

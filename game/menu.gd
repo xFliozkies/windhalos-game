@@ -9,7 +9,6 @@ const LEVELS := [
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const KEEP := "user://settings.json"
-const Lands := preload("res://lands.gd")
 var main: Node3D
 var kept := {}
 var chip := RenderingServer.get_video_adapter_name()
@@ -47,7 +46,7 @@ var public_list := []
 func _init(m: Node3D) -> void:
 	main = m
 	layer = 50
-	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite") or m.args.has("travel")
+	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite")
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")
 	if not testing and FileAccess.file_exists(KEEP):
@@ -73,9 +72,12 @@ func level() -> String:  # the player's choice for this chip, or what suits it
 	)
 
 
+const WORLD := "one"  # another word when there is much new to draw
+
+
 # the graphics driver translates all shaders once, that takes a while
 func first_time() -> bool:
-	return not kept.get("drawn", {}).get(chip, []).has(Lands.now)
+	return not kept.get("drawn", {}).get(chip, []).has(WORLD)
 
 
 func label(text: String, size: int, at: Vector2, color := INK, f: Font = font) -> Label:
@@ -249,38 +251,13 @@ func home(p: Control) -> void:
 	who.text_changed.connect(func(t: String) -> void: kept.name = t)
 	who.focus_exited.connect(keep)
 	who.text_submitted.connect(func(_t: String) -> void: who.release_focus())
-	var x := 226.0
-	p.add_child(label("Land", 22, Vector2(120, 478), Color(INK, 0.78)))
-	for n: String in Lands.ALL:
-		var b := put(p, Lands.ALL[n].title, 468, travel.bind(n), 26, x)
-		if n == Lands.now:
-			var line := StyleBoxFlat.new()
-			line.bg_color = Color.TRANSPARENT
-			line.border_color = GOLD
-			line.border_width_bottom = 2
-			line.content_margin_top = 6
-			line.content_margin_bottom = 6
-			for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
-				b.add_theme_stylebox_override(s, line)
-			b.add_theme_color_override("font_color", GOLD)
-		else:
-			b.add_theme_color_override("font_color", Color(INK, 0.62))
-		x += b.get_minimum_size().x + 38
-	put(p, "Play alone", 544, func() -> void: main.play())
-	put(p, "Host a world", 604, show_sheet.bind("host"))
-	put(p, "Join a world", 664, show_sheet.bind("join"))
-	put(p, "Settings", 724, show_sheet.bind("settings"))
-	put(p, "Leave the game", 800, func() -> void: get_tree().quit())
-	word = folded(label("", 22, Vector2(120, 878), GOLD), 760)
+	put(p, "Play alone", 504, func() -> void: main.play())
+	put(p, "Host a world", 564, show_sheet.bind("host"))
+	put(p, "Join a world", 624, show_sheet.bind("join"))
+	put(p, "Settings", 684, show_sheet.bind("settings"))
+	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
+	word = folded(label("", 22, Vector2(120, 838), GOLD), 760)
 	p.add_child(word)
-
-
-func travel(to_: String) -> void:  # opens another land
-	if to_ == Lands.now:
-		return
-	kept.land = to_
-	keep()
-	Lands.go(get_tree(), to_, {})
 
 
 func hosting(p: Control) -> void:
@@ -592,7 +569,7 @@ func begin() -> void:  # the land is ready: the picture lifts and the sound rise
 	if first_time():
 		if not kept.has("drawn"):
 			kept.drawn = {}
-		kept.drawn[chip] = kept.drawn.get(chip, []) + [Lands.now]
+		kept.drawn[chip] = kept.drawn.get(chip, []) + [WORLD]
 		keep()
 	if not kept.get("graphics", {}).has(chip):
 		choose(main.level)

@@ -9,7 +9,7 @@ from scipy import ndimage, spatial
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import fbm, smooth
-from ground import FINE, N, OUT
+from isle_ground import FINE, N, OUT
 from where import GAME
 import inside as I
 import village

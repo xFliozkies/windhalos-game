@@ -13,8 +13,8 @@ var shades := []
 
 func _init(m: Node3D) -> void:
 	main = m
-	list = main.read(main.Lands.file("buildings.json"))
-	pieces = load(main.Lands.file("buildings.res")).get_meta("pieces")
+	list = main.read(main.ISLAND + "buildings.json")
+	pieces = load(main.ISLAND + "buildings.res").get_meta("pieces")
 
 
 func setup() -> void:
@@ -140,7 +140,7 @@ func fires() -> void:
 var near := -1
 
 
-func look(eye: Vector3) -> void:  # the lamps of the nearest village light its walls and its ground
+func look(eye: Vector3) -> void:  # eye: from the middle of the island. The lamps of the nearest village light its walls and its ground
 	var best := -1
 	for i in list.lamps.size():
 		var g: Array = list.lamps[i].middle
@@ -156,12 +156,12 @@ func look(eye: Vector3) -> void:  # the lamps of the nearest village light its w
 	var all := PackedVector4Array()
 	all.resize(12)
 	for i in c.at.size():
-		all[i] = Vector4(c.at[i][0], c.at[i][1] + 0.12, c.at[i][2], fposmod(i * 0.381 + 0.13, 1.0))
+		all[i] = Vector4(c.at[i][0] + main.IN.x, c.at[i][1] + 0.12, c.at[i][2] + main.IN.z, fposmod(i * 0.381 + 0.13, 1.0))
 	for m: String in ["building", "ground", "crag"]:
 		main.mats[m].set_shader_parameter("lamps", all)
 	if main.flora:
 		main.flora.lamps(all)
-	RenderingServer.global_shader_parameter_set("lamps_mid", Vector4(c.middle[0], c.middle[1], c.middle[2], 1.0))
+	RenderingServer.global_shader_parameter_set("lamps_mid", Vector4(c.middle[0] + main.IN.x, c.middle[1], c.middle[2] + main.IN.z, 1.0))
 
 
 # one body for each place, so that no body gets too many parts
@@ -171,7 +171,6 @@ func solids() -> Array[StaticBody3D]:
 	for p: Dictionary in list.pieces:
 		if not bodies.has(p.site):
 			bodies[p.site] = StaticBody3D.new()
-			bodies[p.site].collision_layer = main.INSIDE
 		if not shapes.has(p.piece):
 			shapes[p.piece] = pieces[p.piece].solid.map(
 				func(v: PackedVector3Array) -> ConvexPolygonShape3D:
@@ -185,7 +184,6 @@ func solids() -> Array[StaticBody3D]:
 			c.transform = Transform3D(Basis(Vector3.UP, p.turn), Vector3(p.at[0], p.at[1], p.at[2]))
 			bodies[p.site].add_child(c)
 	var ground := StaticBody3D.new()
-	ground.collision_layer = main.INSIDE
 	for f: Dictionary in list.floors:
 		var c := CollisionShape3D.new()
 		var e := terrace(f, false)

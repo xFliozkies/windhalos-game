@@ -11,10 +11,11 @@ from scipy.sparse import csgraph
 sys.path.insert(0, str(Path(__file__).parent))
 import inside as I
 from noise import smooth, ridged, grad
+from where import OUT
 from sculpt import C, D, F, Light, beam, cut, f32, ptr, split, write
 
 STEP = 2.0
-X0, Z0, NX, NZ = -1010, -590, 2540, 330
+X0, Z0, NX, NZ = -1010, -700, 2540, 440
 # great slabs. x, z of the root, direction (0: north, away from us, 90: east), steepness, length, half width, half thickness, curl
 SLABS = [
     # the gate: two pairs that lean away from the crack
@@ -44,20 +45,25 @@ SLABS = [
 
 def plan():
     from cliffs import Wall
-    from ground import PATH, TABLES, foot_at
+    from ground import foot_at
+    from plain import RANGE
 
     x, z = np.meshgrid(X0 + np.arange(NX, dtype=np.float64), Z0 + np.arange(NZ, dtype=np.float64))
-    way = spatial.cKDTree(np.concatenate([I.WAY_IN, PATH[PATH[:, 1] < -300]])).query(np.stack([x, z], -1), workers=-1)[0]
+    way = spatial.cKDTree(I.WAY_IN).query(np.stack([x, z], -1), workers=-1)[0]
     tall = np.full(x.shape, 4.0)
     wall = np.zeros(x.shape)
     for name in ("west", "east"):
         w = Wall(name)
         e, _, top = (q.reshape(x.shape) for q in w.ask(x.ravel(), z.ravel()))
+        ragged = 26 * grad(x / 70, z / 70, 711) + 9 * grad(
+            x / 23, z / 23, 713
+        )  # the back is drawn as a straight line: here it gets its bays
         far = -spatial.cKDTree(w.line[:, [0, 2]]).query(np.stack([x, z], -1), workers=-1)[0]
         near = w.line[spatial.cKDTree(w.line[:, [0, 2]]).query(np.stack([x, z], -1), workers=-1)[1], 1]
         e = np.where(e > 0, e, far)  # metres behind the edge, less than 0: in front of it
+        e = e + ragged * smooth(-530, -580, z)
         top = np.where(e > -29, top, near)
-        foot = foot_at(TABLES[name], x, z)
+        foot = foot_at(RANGE[name], x, z)
         H = top - foot
         # pillars and gullies: here the foot comes far out, there it stands steep. In the crack it stays as it is
         free = smooth(16, 70, way)
@@ -88,7 +94,11 @@ def main():
     flat = 1 / np.sqrt(1 + gx * gx + gz * gz)
     clear = way - 9.5  # room for the way through the crack, open to the sky
     behind = z < -523  # nobody comes so far in this space: the crack ends in rock, or one would see the sky through it
-    tall = np.where(behind & (np.abs(x - 5) < 70), np.maximum(tall, 176), tall).astype(f32)
+    plug = 176 * smooth(-612, -585, z + 9 * grad(x / 26, z / 26, 715)) ** 0.6
+    tall = np.where(behind & (np.abs(x - 5) < 70), np.maximum(tall, plug), tall).astype(f32)
+    np.savez(
+        OUT / "range.npz", x=X0, z=Z0, top=np.where(way < 9.0, np.where(behind, tall, 0), tall).astype(f32)
+    )  # for the light on the land
     clear = np.where(behind, 60.0, clear)
     maps = [
         tall,
@@ -124,8 +134,7 @@ def main():
     C.blocks(ptr(B), D(len(B)))
     o, n, grid, P, T = cut(-6.0, 330.0, STEP, 0, X0, Z0, NX, NZ)
     light = Light(grid, o, n, STEP)
-    # away with what nobody sees: stone in the ground, and the back
-    T = T[(P[T][:, :, 1].max(1) > 1.0) & (P[T][:, :, 2].max(1) > -575)]
+    T = T[P[T][:, :, 1].max(1) > 1.0]  # away with what nobody sees: stone in the ground
     e = np.concatenate([T[:, :2], T[:, 1:]])
     _, part = csgraph.connected_components(
         sparse.coo_matrix((np.ones(len(e), np.int8), (e[:, 0], e[:, 1])), shape=(len(P), len(P))), directed=False

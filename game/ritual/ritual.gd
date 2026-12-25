@@ -59,7 +59,7 @@ var stone: MeshInstance3D
 var mine: Rite
 var t := 0.0
 var s := 0.0
-static var holds := 0  # stays with the player on the way from one land to another
+static var holds := 0
 var taker := false  # the light of this stone went to me
 var hint := Label.new()
 var told := 0.0
@@ -79,7 +79,7 @@ func _init(m: Node3D) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var crust: MeshInstance3D = main.inner.get_node("crag_crust")
 	_crust = crust.mesh.generate_triangle_mesh()
-	_crust_at = crust.position
+	_crust_at = crust.position + main.IN
 
 
 func _ready() -> void:

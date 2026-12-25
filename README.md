@@ -1,5 +1,5 @@
 # Windhalos
-A game about exploring endless highlands shaped by the shards of a broken God. So far there are two lands to walk in: the open highland with a far view, and the red land, where a storm stands over a God Shard on a mountain in the clouds.
+A game about exploring endless highlands shaped by the shards of a broken God. So far it is one world with two regions: the open highland with a far view, and the red land, where a storm stands over a God Shard on a mountain in the clouds. One walks from one to the other.
 
 ## Just play, on Windows
 Nothing has to be installed.
@@ -12,7 +12,7 @@ For a new version, download the zip again. `uv run play.py package` makes it.
 ## Set up from the source, on Linux or Windows
 You need a 64-bit computer with an Intel or AMD processor, a graphics chip with Vulkan, about 3 GB of free disk space, and the internet for the first start.
 
-The first start downloads the engine (Godot 4.8) and builds both lands. This takes about five to ten minutes. After that the game starts in a few seconds.
+The first start downloads the engine (Godot 4.8) and builds the land. This takes about five to fifteen minutes. After that the game starts in a few seconds.
 
 The repository is private: whoever wants to download it needs a GitHub account that was invited (Settings, Collaborators). On Linux install `gh` (`sudo apt install gh`) and run `gh auth login` once before step 4.
 
@@ -43,7 +43,7 @@ In the `windhalos` folder:
 | Command | Does |
 |---|---|
 | `uv run play.py` (Windows: double-click `play.bat`) | play |
-| `git pull`, then `uv run play.py` | get the newest version and play. If a land has changed, it is built again |
+| `git pull`, then `uv run play.py` | get the newest version and play. If the land has changed, it is built again; rock that is still the same is kept, so this is mostly quicker than the first time |
 | `uv run play.py setup` | set everything up without starting the game |
 
 ## Keys
@@ -61,8 +61,8 @@ In the `windhalos` folder:
 
 At launch the game takes the strongest graphics chip and keeps it until you close it. Low, Medium and High only change how much is drawn.
 
-## The two lands
-Choose one in the main menu, under your name: **Highland** or **Red land**. The game remembers it. To go to the other one, press Esc, **Back to the main menu**, and choose it there; this takes five to ten seconds. In the red land follow the path: through the crack in the mountains, through the fog, and up to the shard. `uv run play.py --at shard` begins beside it.
+## The way to the red land
+At the start, turn round: a second path leaves the old one behind you and goes east over the hills. After about a kilometre the meadow turns red and the storm begins. Follow the path along the mountains, through the crack, through the fog, and up to the shard. At a run it takes about eleven minutes. `uv run play.py --at shard` begins beside the shard.
 
 ## Play together
 In the main menu, write your name, then:
@@ -71,7 +71,7 @@ In the main menu, write your name, then:
 |---|---|
 | let friends into your world | **Host a world**, **Friends**. Esc shows the invite code; "Copy the invite code" and send it to them |
 | let everybody in | **Host a world**, **Everybody**. Your world stands in the public list under your name |
-| go to somebody | **Join a world**: type the code, or choose a world from the lists. If the host is in the other land, the game takes you there by itself |
+| go to somebody | **Join a world**: type the code, or choose a world from the lists. |
 
 One player hosts, and the world is open as long as they play. All need the same version of the game. The game sets no limit of players; the internet connection of the host does. Voices carry 40 metres. In a public world everybody nearby hears you when your microphone is on.
 The first time, Windows asks whether the game may use the network: allow it, or nobody on your network can join.
@@ -103,7 +103,7 @@ uv run play.py world red-canyon
 |---|---|
 | `play.py` | setup and start, for both systems. `play.bat` starts it on Windows |
 | `game/` | the game, a Godot project. `game/README.md` explains the files and tests |
-| `land/` | scripts that build the highland, and in `land/red/` the red land, into `game/data/` (not in Git). `land/README.md`: how to change the world |
+| `land/` | scripts that build the land, those for the red region in `land/red/`, into `game/data/` (not in Git). `land/README.md`: how to change the world |
 | `worlds/` | copies of the world, one folder and one branch each (not in Git of `main`) |
 | `AGENTS.md` | rules for AI agents; `CLAUDE.md` leads Claude to them |
 | `tools/hooks/` | stop commits and pushes that go straight to `main`. `play.py` switches them on |

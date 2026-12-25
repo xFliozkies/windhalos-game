@@ -1,6 +1,8 @@
 extends Node3D
 # The starting place. ./launch opens it to walk; ./launch --pics DIR [--views a,b] [--looks one.json,two.json] takes pictures.
-const Lands := preload("res://lands.gd")
+# What lies outside (data/highland: the start, the way, the red plain and its range) and what lies behind the crack (data/red: the island in the clouds)
+const LAND := "res://data/highland/"
+const ISLAND := "res://data/red/"
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -66,21 +68,25 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"red_old": [-52, -1322, 1.7, -72, 4],
 	"red_far": [-900, -900, 520, -72, -6]
 }
-var look := {}
+var look := {}  # look.json, the highland; look_red.json, the red land
+var look_red := {}
 var args := {}
-var place := {}
-var height := PackedFloat32Array()
+var place := {}  # data/highland/place.json
+var red := {}  # data/red/place.json, moved to where the island lies
+var height := PackedFloat32Array()  # of the land outside
+var height_in := PackedFloat32Array()  # and of the island
+var realm: Image  # how red the land is; alpha: how much of the red air there is for an eye at that place
+var share := 0.0  # that, where the eye is now: 0 highland, 1 the red land
 var mats := {}
 var sun: DirectionalLight3D
 var time := 0.0
 var picturing := false
-var kept := {}
+var noise: ImageTexture
 var meadow: Meadow
 var things: Things
 var walker: Walker
 var menu: Menu
 var day: Day
-var look_light := Color.WHITE
 var net: Session
 var friends: Friends
 var voice: Voice
@@ -96,24 +102,30 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("travel")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	Lands.begin(args, quiet or DisplayServer.get_name() == "headless")
-	look = read(args.get("look", Lands.about("look")))
-	place = read(Lands.file("place.json"))
-	height = FileAccess.get_file_as_bytes(Lands.file("fine_height.f32")).to_float32_array()
-	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun"]:
-		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file(n + ".png")))
-	add("noise", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/noise.png"))
-	add("plant_glow", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file("plant_glow.png")) if place.has("isle") else nothing())
-	add(
-		"fine_height",
-		RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D,
-		ImageTexture.create_from_image(Image.create_from_data(int(place.n), int(place.n), false, Image.FORMAT_RF, height.to_byte_array()))
-	)
-	for n in ["fine", "far"]:
-		add(n + "_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(place[n].x, place[n].z, place[n].s, place.n))
+	look = read(args.get("look", "res://look.json"))
+	look_red = read(args.get("look-red", "res://look_red.json"))
+	read_places()
+	for n in ["far_grows", "far_light", "far_sun", "realm"]:
+		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(LAND + n + ".png"))
+	noise = picture("res://data/noise.png")
+	add("noise", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, noise)
+	for i in 2:
+		var from: String = [LAND, ISLAND][i]
+		var g: Dictionary = [place, red][i].fine
+		var h: PackedFloat32Array = [height, height_in][i]
+		for n in ["fine_grows", "fine_light", "fine_more", "fine_sun"]:
+			sheets[i][n] = picture(from + n + ".png")
+		sheets[i].plant_glow = picture(from + "plant_glow.png") if i else nothing()
+		sheets[i].fine_height = ImageTexture.create_from_image(
+			Image.create_from_data(int(g.nx), int(g.nz), false, Image.FORMAT_RF, h.to_byte_array())
+		)
+	for n: String in sheets[0]:
+		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, sheets[0][n])
+	add("fine_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, spread(place.fine))
+	add("far_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, spread(place.far))
 	for n in [
 		"air_near",
 		"air_far",
@@ -149,21 +161,41 @@ func _init() -> void:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
 
-# a name, or x:z:eye:turn:tilt
+var sheets := [{}, {}]  # the maps the shaders read: outside, and on the island. put_maps() changes them over
+
+
+func read_places() -> void:
+	place = read(LAND + "place.json")
+	height = FileAccess.get_file_as_bytes(LAND + "fine_height.f32").to_float32_array()
+	height_in = FileAccess.get_file_as_bytes(ISLAND + "fine_height.f32").to_float32_array()
+	realm = Image.load_from_file(ProjectSettings.globalize_path(LAND + "realm.png"))
+	red = read(ISLAND + "place.json")
+	for g: Dictionary in [red.fine, red.isle]:
+		g.x += IN.x
+		g.z += IN.z
+	for p: Array in [red.storm, red.fog, red.isle.middle] + red.places + red.path:
+		p[0] += IN.x
+		p[1] += IN.z
+
+
+func spread(g: Dictionary) -> Vector4:  # see on() in shaders/place.gdshaderinc
+	return Vector4(g.x - 0.5 * g.s, g.z - 0.5 * g.s, 1.0 / (g.s * g.nx), 1.0 / (g.s * g.nz))
+
+
+# a name, or x:z:eye:turn:tilt. Those of the red land count from its own middle
 func view(n: String) -> Array:
-	return VIEWS[n] if VIEWS.has(n) else Array(n.split(":")).map(func(k: String) -> float: return float(k))
-
-
-static var known := {}  # the engine keeps these when the land changes
+	if not VIEWS.has(n):
+		return Array(n.split(":")).map(func(k: String) -> float: return float(k))
+	var v: Array = VIEWS[n].duplicate()
+	if n.begins_with("red_"):
+		var by := OUT if v[1] > -494 else IN
+		v[0] += by.x
+		v[1] += by.z
+	return v
 
 
 func add(n: String, type: int, v: Variant) -> void:
-	if known.has(n):
-		RenderingServer.global_shader_parameter_set(n, v)
-	else:
-		RenderingServer.global_shader_parameter_add(n, type, v)
-		known[n] = true
-	kept[n] = v
+	RenderingServer.global_shader_parameter_add(n, type, v)
 
 
 func read(path: String) -> Dictionary:
@@ -180,21 +212,26 @@ func nothing() -> ImageTexture:
 	return ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGB8))
 
 
+func grid(z: float) -> Dictionary:
+	return red.fine if z < LINE else place.fine
+
+
 func ground_at(x: float, z: float) -> float:
-	var g: Dictionary = place.fine
-	var n := int(place.n)
+	var g := grid(z)
+	var h := height_in if z < LINE else height
+	var n := int(g.nx)
 	var a := clampf((x - g.x) / g.s, 0, n - 1.001)
-	var b := clampf((z - g.z) / g.s, 0, n - 1.001)
+	var b := clampf((z - g.z) / g.s, 0, g.nz - 1.001)
 	var i := int(a)
 	var j := int(b)
 	a -= i
 	b -= j
 	i += j * n
 	# at the edge of a rock wall the turf ends level
-	var p := height[i]
-	var q := height[i + 1]
-	var r := height[i + n]
-	var s := height[i + n + 1]
+	var p := h[i]
+	var q := h[i + 1]
+	var r := h[i + n]
+	var s := h[i + n + 1]
 	var most := maxf(maxf(p, q), maxf(r, s))
 	if most - minf(minf(p, q), minf(r, s)) > 2.5:
 		return most
@@ -202,10 +239,26 @@ func ground_at(x: float, z: float) -> float:
 
 
 func floor_at(x: float, z: float) -> float:  # the lowest ground near a point: nobody falls below it
-	var g: Dictionary = place.fine
-	var n := int(place.n)
-	var i := int(clampf((x - g.x) / g.s, 0, n - 1.001)) + int(clampf((z - g.z) / g.s, 0, n - 1.001)) * n
-	return minf(minf(height[i], height[i + 1]), minf(height[i + n], height[i + n + 1]))
+	var g := grid(z)
+	var h := height_in if z < LINE else height
+	var n := int(g.nx)
+	var i := int(clampf((x - g.x) / g.s, 0, n - 1.001)) + int(clampf((z - g.z) / g.s, 0, g.nz - 1.001)) * n
+	return minf(minf(h[i], h[i + 1]), minf(h[i + n], h[i + n + 1]))
+
+
+func share_at(x: float, z: float) -> float:  # how much of the red air, light and storm there is at a place
+	if z < LINE:
+		return 1.0
+	var g: Dictionary = place.far
+	var u := clampf((x - g.x) / g.s, 0.0, g.nx - 1.001)
+	var v := clampf((z - g.z) / g.s, 0.0, g.nz - 1.001)
+	var i := int(u)
+	var j := int(v)
+	return lerpf(
+		lerpf(realm.get_pixel(i, j).a, realm.get_pixel(i + 1, j).a, u - i),
+		lerpf(realm.get_pixel(i, j + 1).a, realm.get_pixel(i + 1, j + 1).a, u - i),
+		v - j
+	)
 
 
 # ---- questions other parts may ask (sound, later the game)
@@ -214,16 +267,20 @@ var maps := {}
 
 # a point of fine_grows (red gold, green path, blue heather, alpha bare stone) or fine_more (red how close the path is, green how tall the meadow, blue flowers, alpha wet shore)
 func value(n: String, x: float, z: float) -> Color:
-	if not maps.has(n):
-		maps[n] = Image.load_from_file(ProjectSettings.globalize_path(Lands.file(n + ".png")))
-	var g: Dictionary = place.fine
-	var i: Image = maps[n]
+	var from := ISLAND if z < LINE else LAND
+	if not maps.has(from + n):
+		maps[from + n] = Image.load_from_file(ProjectSettings.globalize_path(from + n + ".png"))
+	var g := grid(z)
+	var i: Image = maps[from + n]
 	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
 
 
 # metres of water
 func depth_at(x: float, z: float) -> float:
-	return maxf(place.pond.level - ground_at(x, z), 0.0)
+	var p: Dictionary = place.pond  # elsewhere a hollow may lie lower than the lake and is still dry
+	if absf(x - p.x) > p.rx * 1.3 or absf(z - p.z) > p.rz * 1.3:
+		return 0.0
+	return maxf(p.level - ground_at(x, z), 0.0)
 
 
 func under(x: float, z: float) -> Dictionary:  # what lies under a foot, each 0..1; water in metres
@@ -308,36 +365,32 @@ func _ready() -> void:
 	if not picturing:  # beside everything else
 		pattern = Figure.new()
 		body = WorkerThreadPool.add_task(pattern.read.bind("res://assets/figure/character.glb", load("res://shaders/figure.gdshader")))
-		if place.has("storm"):
-			rest_ = WorkerThreadPool.add_task(Ritual.prepare)
-	add_child(outer)
-	add_child(inner)
+		rest_ = WorkerThreadPool.add_task(Ritual.prepare)
+	place_spaces()
 	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
 		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	for n in ["ground", "sky", "grass"] + (["crag", "crag_wall"] if place.has("isle") else ["cliff"]):
+	for n in ["ground", "sky", "grass", "crag", "crag_wall", "cliff"]:
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % (Lands.about("ground") if n == "ground" else n))
+		m.shader = load("res://shaders/%s.gdshader" % n)
 		mats[n] = m
 	mats.ground.set_shader_parameter("rock", picture("res://data/cliff_near.png"))
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
-	if place.has("isle"):
-		var hewn := picture("res://data/hewn.png")
-		var grain := picture("res://assets/rocks/normal.png")
-		for m: ShaderMaterial in [mats.crag, mats.crag_wall]:
-			m.set_shader_parameter("grain", grain)
-			m.set_shader_parameter("hewn", hewn)
-			# where rock comes out of the earth it carries the earth's own relief
-			m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
-			m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
-		mats.crag_wall.set_shader_parameter("baked", 0.0)
-	else:
-		mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
-		mats.cliff.set_shader_parameter("close_rock", mats.ground.get_shader_parameter("rock"))
-		mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
-		mats.cliff_small = mats.cliff.duplicate()
-		mats.cliff_small.set_shader_parameter("size", 17.0)
+	var hewn := picture("res://data/hewn.png")
+	var grain := picture("res://assets/rocks/normal.png")
+	for m: ShaderMaterial in [mats.crag, mats.crag_wall]:
+		m.set_shader_parameter("grain", grain)
+		m.set_shader_parameter("hewn", hewn)
+		# where rock comes out of the earth it carries the earth's own relief
+		m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
+		m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
+	mats.crag_wall.set_shader_parameter("baked", 0.0)
+	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
+	mats.cliff.set_shader_parameter("close_rock", mats.ground.get_shader_parameter("rock"))
+	mats.cliff.set_shader_parameter("grain", grain)
+	mats.cliff_small = mats.cliff.duplicate()
+	mats.cliff_small.set_shader_parameter("size", 17.0)
 	mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png"))
 	mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp"))
 	mats.sky.render_priority = -128
@@ -372,39 +425,36 @@ func _ready() -> void:
 	sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
-	var land: Resource = load(Lands.file("ground.res"))
-	var spaces: PackedInt32Array = land.get_meta("spaces")
-	for k in spaces.size():
-		var i := MeshInstance3D.new()
-		i.mesh = land.get_meta("pieces")[k]
-		i.material_override = mats.ground
-		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(inner if spaces[k] else outer).add_child(i)
+	for i in 2:
+		for piece: Mesh in load([LAND, ISLAND][i] + "ground.res").get_meta("pieces"):
+			var e := MeshInstance3D.new()
+			e.mesh = piece
+			e.material_override = mats.ground
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			[outer, inner][i].add_child(e)
 	if picturing or args.has("tour") or args.has("rite"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
 		meadow = Meadow.new()
 		add_child(meadow)
-		meadow.setup(mats.grass, place, [kept.fine_height, kept.fine_grows, kept.fine_more, kept.fine_light, kept.noise, kept.fine_sun])
+		meadow.setup(mats.grass, place, noise, sheets)
 	if not args.has("empty"):
 		things = Things.new()
 		things.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(things)
 		things.setup(self)
 	cliffs()
-	if place.has("isle"):
-		isle()
-	if place.has("storm"):
-		storm = Storm.new(self)
-		add_child(storm)
-		village = Village.new(self)
-		inner.add_child(village)
-		village.setup()
-		flora = Flora.new(self)
-		inner.add_child(flora)
-		flora.setup()
-	apply(look)
+	stones()
+	storm = Storm.new(self)
+	add_child(storm)
+	village = Village.new(self)
+	inner.add_child(village)
+	village.setup()
+	flora = Flora.new(self)
+	inner.add_child(flora)
+	flora.setup()
+	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
 		pictures()
@@ -427,10 +477,9 @@ func _ready() -> void:
 		together()
 		me = Me.new(walker, pattern)
 		walker.add_child(me)
-		if storm:
-			WorkerThreadPool.wait_for_task_completion(rest_)
-			ritual = Ritual.new(self)
-			add_child(ritual)
+		WorkerThreadPool.wait_for_task_completion(rest_)
+		ritual = Ritual.new(self)
+		add_child(ritual)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
@@ -447,24 +496,10 @@ func _ready() -> void:
 			get_meta("test").run(self)
 		else:
 			menu.show_home()
-			if not Lands.then.is_empty():
-				arrive()
 		set_meta("home", true)
-		if args.has("travel") and not get_tree().root.has_node("Travel"):
-			var n: Node = load("res://travel.gd").new()
-			n.name = "Travel"
-			get_tree().root.add_child(n)
 
 
 var rest_ := -1
-
-
-func arrive() -> void:  # this land was opened because the host is in it
-	var t: Dictionary = Lands.then
-	Lands.then = {}
-	menu.who.text = t.name
-	menu.show_sheet("join")
-	menu.go_to(t.to, t.port)
 
 
 func _exit_tree() -> void:
@@ -503,10 +538,6 @@ func together() -> void:  # everything for playing with others, see net/session.
 				behind = 0.0
 	)
 	net.changed.connect(enter)
-	net.elsewhere.connect(
-		func(land: String, to: String, port: int) -> void:
-			Lands.go(get_tree(), land, {"to": to, "port": port, "name": net.my_name})
-	)
 	net.ended.connect(func(why: String) -> void: menu.show_home(why))
 
 
@@ -564,27 +595,28 @@ func warm() -> void:
 			for q: Array in far:
 				q[0].visibility_range_begin = q[1]
 				q[0].visibility_range_end = q[2]
-	if place.has("isle"):  # the other space as well, or the step through the fog would stop for a moment
-		var home := walker.position
-		walker.set_physics_process(false)
-		for x: Array in [[14.0, -620.0], [place.places[1][0], place.places[1][1]]]:
-			walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
-			walker.reset_physics_interpolation()
-			for i in 6:
-				walker.turn = i * TAU / 6.0
-				await RenderingServer.frame_post_draw
-		if ritual:  # and the light of the ritual in all its moments
-			walker.position = Vector3(storm.heart.x, ground_at(storm.heart.x, storm.heart.z + 7.0) + 0.1, storm.heart.z + 7.0)
-			walker.reset_physics_interpolation()
-			walker.turn = 0.0
-			me.pose = "draw"
-			for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
-				ritual.t = x
-				await RenderingServer.frame_post_draw
-			ritual.t = 0.0
-		walker.position = home
+	# the red land and the island as well, or the step through the fog would stop for a moment
+	var home := walker.position
+	walker.set_physics_process(false)
+	var stops := [[OUT.x - 14.0, -150.0], [OUT.x + 4.0, -430.0], [red.fog[0], red.fog[1] - 126.0], [red.places[1][0], red.places[1][1]]]
+	for x: Array in stops:
+		walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
 		walker.reset_physics_interpolation()
-		walker.set_physics_process(true)
+		for i in 6:
+			walker.turn = i * TAU / 6.0
+			await RenderingServer.frame_post_draw
+	# and the light of the ritual in all its moments
+	walker.position = Vector3(storm.heart.x, ground_at(storm.heart.x, storm.heart.z + 7.0) + 0.1, storm.heart.z + 7.0)
+	walker.reset_physics_interpolation()
+	walker.turn = 0.0
+	me.pose = "draw"
+	for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
+		ritual.t = x
+		await RenderingServer.frame_post_draw
+	ritual.t = 0.0
+	walker.position = home
+	walker.reset_physics_interpolation()
+	walker.set_physics_process(true)
 	menu.page.visible = false
 	walker.turn = 0.0
 	walker.tilt = 0.0
@@ -593,7 +625,7 @@ func warm() -> void:
 
 
 func cliffs() -> void:
-	var f := FileAccess.open(Lands.file("cliffs.bin"), FileAccess.READ)
+	var f := FileAccess.open(LAND + "cliffs.bin", FileAccess.READ)
 	for i in f.get_32():
 		var n := f.get_buffer(8).get_string_from_ascii()
 		var c := f.get_32()
@@ -619,17 +651,17 @@ func cliffs() -> void:
 		outer.add_child(e)
 
 
-func rock_of(n: String) -> Material:
-	return mats.crag_wall if place.has("isle") else mats.cliff_small if n == "knob" else mats.cliff
+func rock_of(n: String) -> Material:  # slabs: the great stones that lean away from the shard
+	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
-func isle() -> void:  # the sculpted rock: the island (land/sculpt.py), and the range outside (land/range.py)
-	stone("isle", inner)
-	stone("range", outer)
+func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), and the range outside (land/red/range.py)
+	stone(ISLAND + "isle.res", inner)
+	stone(LAND + "range.res", ranges)
 
 
-func stone(what: String, into: Node3D) -> void:
-	var r: Resource = load(Lands.file(what + ".res"))
+func stone(file: String, into: Node3D) -> void:
+	var r: Resource = load(file)
 	var names: Array = r.get_meta("names")
 	for i in names.size():
 		var e := MeshInstance3D.new()
@@ -639,40 +671,61 @@ func stone(what: String, into: Node3D) -> void:
 		e.lod_bias = 0.5
 		if names[i].begins_with("root"):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var c := e.mesh.get_aabb().get_center()
-			if Vector2(c.x - place.isle.middle[0], c.z - place.isle.middle[1]).length() < 440.0:
+			var c := e.mesh.get_aabb().get_center() + into.position
+			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
 		elif not picturing:
 			e.set_meta("solid", r.get_meta("solid")[i])
 		into.add_child(e)
 
 
-# ---- the two spaces: the land outside, and the island in the clouds. They lie in one and the same world, but one never sees or meets the other.
-# Which one a place belongs to follows from the place alone; the change happens in the crack, where the fog is so dense that nobody sees it.
+# ---- the two spaces: the land outside, and the island in the clouds. They lie in one and the same world, far apart; one never sees or meets the other.
+# Which one a place belongs to follows from the place alone. In the crack, where the fog is so dense that nobody sees anything, through() moves whoever walks there from one to the other.
+const OUT := Vector3(2048, 0, 0)  # here the middle of the red land lies outside (AT in land/red/plain.py)
+const IN := Vector3(0, 0, -2048)  # and here the island
+const LINE := -1900.0  # smaller z: the space of the island
+const ROCK := 2  # collision layer; 1: the ground
 var outer := Node3D.new()
 var inner := Node3D.new()
+var ranges := Node3D.new()  # the range outside
 var inside := false
-const OUTSIDE := 2  # collision layers; 1 belongs to both
-const INSIDE := 4
+
+
+func place_spaces() -> void:
+	inner.position = IN
+	ranges.position = OUT
+	outer.add_child(ranges)
+	add_child(outer)
+	add_child(inner)
 
 
 var deep_down: Array[MeshInstance3D] = []  # the middle of the underside: nobody who stands on the island can see it
 
 
 func within(p: Vector3) -> bool:
-	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
-		return place.has("isle") and p.z < -400.0 and p.y < maxf(place.low - 4.0, ground_at(p.x, p.z) - 1.0)  # fallen past the edge of the island: under the land outside
-	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
-	return p.z < place.fog[1] or absf(p.x - crack_at(p.z)) > 11.0  # no wider than the crack is free to walk: on both sides of this line there is room in both spaces
+	return p.z < LINE
+
+
+func through(p: Vector3) -> Vector3:  # where one is after a step: the same place, or the one that belongs to it in the other space
+	var f: float = red.fog[1]
+	if within(p):
+		var free := absf(p.x - crack_at(p.z)) < 11.0  # no wider than the crack is free to walk: beside it is only the edge of the island
+		return p + OUT - IN if p.z > f + 0.5 and p.z < f + 60.0 and free and p.y > red.low - 3.0 else p
+	var q := p + IN - OUT
+	return q if q.z < f - 0.5 and q.z > f - 31.0 and absf(q.x - crack_at(q.z)) < 14.0 else p
+
+
+func middle_at(p: Vector3) -> float:  # x of the middle of the crack, in the space where p is
+	return crack_at(p.z) if within(p) else crack_at(p.z + IN.z - OUT.z) + OUT.x - IN.x
 
 
 var crack := PackedVector2Array()
 
 
-func crack_at(z: float) -> float:  # x of the middle of the crack; it bends, and whoever walks close to its wall must not change over too early
+func crack_at(z: float) -> float:  # x of the middle of the crack, in the space of the island; it bends
 	if crack.is_empty():
-		for q: Array in place.path:
-			if q[1] < -420.0 and q[1] > -520.0:
+		for q: Array in red.path:
+			if q[1] < red.fog[1] + 74.0 and q[1] > red.fog[1] - 40.0:
 				crack.append(Vector2(q[0], q[1]))
 	for i in range(1, crack.size()):
 		if crack[i].y <= z:
@@ -681,10 +734,8 @@ func crack_at(z: float) -> float:  # x of the middle of the crack; it bends, and
 
 
 func enter_space(eye: Vector3, now := false) -> void:
-	if not place.has("isle"):  # a land with only one space
-		return
 	if not deep_down.is_empty():
-		var off := Vector2(eye.x - place.isle.middle[0], eye.z - place.isle.middle[1]).length() > 650.0 or eye.y < 0.0
+		var off := Vector2(eye.x - red.isle.middle[0], eye.z - red.isle.middle[1]).length() > 650.0 or eye.y < 0.0
 		if off != deep_down[0].visible:
 			for e in deep_down:
 				e.visible = off
@@ -697,19 +748,24 @@ func enter_space(eye: Vector3, now := false) -> void:
 	if things:
 		things.outer.visible = not i
 		things.inner.visible = i
-	var m: Array = place.isle.middle
-	RenderingServer.global_shader_parameter_set("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
+	var set := RenderingServer.global_shader_parameter_set
+	var m: Array = red.isle.middle
+	set.call("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
+	for n: String in sheets[int(i)]:
+		set.call(n, sheets[int(i)][n])
+	set.call("fine_map", spread(red.fine if i else place.fine))
 	if meadow:
-		meadow.space = 453.0 if i else -453.0
+		meadow.enter(int(i), red.fine if i else place.fine)
+	storm.enter(OUT - IN if not i else Vector3.ZERO)
 
 
 var tops := PackedFloat32Array()
 
 
-func top_at(x: float, z: float) -> float:  # the highest thing over a place, stone or earth
-	var g: Dictionary = place.isle
+func top_at(x: float, z: float) -> float:  # the highest thing over a place of the island, stone or earth
+	var g: Dictionary = red.isle
 	if tops.is_empty():
-		tops = FileAccess.get_file_as_bytes(Lands.file("isle_top.f32")).to_float32_array()
+		tops = FileAccess.get_file_as_bytes(ISLAND + "isle_top.f32").to_float32_array()
 	var i := roundi((x - g.x) / g.s)
 	var j := roundi((z - g.z) / g.s)
 	if i < 0 or j < 0 or i >= int(g.nx) or j >= int(g.nz):
@@ -717,47 +773,37 @@ func top_at(x: float, z: float) -> float:  # the highest thing over a place, sto
 	return tops[j * int(g.nx) + i]
 
 
-func apply(l: Dictionary) -> void:  # hands the values of look.json to the shaders
+func apply(l: Dictionary, r: Dictionary) -> void:  # hands the values of look.json and look_red.json to the shaders
 	# the engine does not convert shared colors
 	look = l
-	var set := RenderingServer.global_shader_parameter_set
-	var c := func(h: String, e := 1.0) -> Vector4:
-		var k := Color(h).srgb_to_linear() * e
-		return Vector4(k.r, k.g, k.b, 1)
-	set.call("air_set", Vector4(1.0 / l.air.distance, l.air.most, l.air.height, l.air.begin))
+	look_red = r
 	for p: String in mats:  # a material takes the section with its own name, or with the part before the "_"
 		if p == "sky":
 			continue
-		var part := p if l.has(p) else p.get_slice("_", 0)
-		for k: String in l.get(part, {}):
-			var v: Variant = l[part][k]
-			mats[p].set_shader_parameter(
-				k,
-				(
-					Color(v)
-					if v is String
-					else (
-						v
-						if not v is Array
-						else (
-							Vector2(v[0], v[1])
-							if v.size() == 2
-							else Vector3(v[0], v[1], v[2]) if v.size() == 3 else Vector4(v[0], v[1], v[2], v[3])
-						)
-					)
-				)
-			)
+		var part := p if r.has(p) else p.get_slice("_", 0)
+		if part == "crag":  # only in the red land
+			dress(p, r.crag)
+			continue
+		dress(p, l.get(part, {}))
+		if part in ["ground", "grass", "stone", "heather", "juniper"]:  # these grow and lie in both, see red_at() in the shaders
+			dress(p, r[part], "red_")
 	for p: String in ["crag", "crag_wall", "building"]:  # the same earth on rock, walls and ground
 		for k: String in ["dirt", "dirt_dark", "stone"] if mats.has(p) else []:
-			mats[p].set_shader_parameter(k, Color(l.ground[k]))
-	if storm:
-		storm.apply(l)
-		flora.apply(l)
-	if meadow:
-		meadow.apply(l.grass)
+			mats[p].set_shader_parameter(k, Color(r.ground[k]))
+	storm.apply(r)
+	flora.apply(r)
 	day = Day.new(self)
-	look_light = Color(l.sun.color).srgb_to_linear() * float(l.sun.energy) + Color(l.shade.color).srgb_to_linear() * float(l.shade.energy)
 	day.tell(time)
+
+
+func dress(p: String, values: Dictionary, before := "") -> void:
+	for k: String in values:
+		var v: Variant = values[k]
+		if v is String:
+			v = Color(v)
+		elif v is Array:
+			v = Vector2(v[0], v[1]) if v.size() == 2 else Vector3(v[0], v[1], v[2]) if v.size() == 3 else Vector4(v[0], v[1], v[2], v[3])
+		mats[p].set_shader_parameter(before + k, v)
 
 
 var level := "high"
@@ -863,6 +909,7 @@ func measure() -> void:
 			cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1])
 			cam.rotation_degrees = Vector3(a[4], a[3], 0)
 			moved(cam.position)
+			storm.look(cam.position)
 			time += 1.0
 			for i in mini(30, many):
 				await RenderingServer.frame_post_draw
@@ -927,7 +974,8 @@ func pictures() -> void:
 		sun.shadow_blur = float(args.blur)
 	for file in (args.get("looks", "") as String).split(",") if args.has("looks") else [""]:
 		if file != "":
-			apply(read(file))
+			var red_: bool = "red" in file.get_file()
+			apply(look if red_ else read(file), read(file) if red_ else look_red)
 		for w in (args.views as String).split(",") if args.has("views") else VIEWS.keys():  # start@176: with the sun at that angle
 			var n: String = w.get_slice("@", 0)
 			if "@" in w:
@@ -935,9 +983,9 @@ func pictures() -> void:
 			var a: Array = view(n)
 			cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1])
 			cam.rotation_degrees = Vector3(a[4], a[3], 0)
-			if storm:
-				storm.look(cam.position)
 			moved(cam.position)
+			day.tell(time)
+			storm.look(cam.position)
 			for i in 4:
 				await RenderingServer.frame_post_draw
 			v.get_texture().get_image().save_png(
@@ -953,22 +1001,31 @@ var last := Vector2(1e6, 1e6)
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye
 	var p := Vector2(eye.x, eye.z)
 	enter_space(eye, last.x > 9e5)
-	if village:
-		village.look(eye)
-		if inside:
-			flora.near(p)
+	share = share_at(eye.x, eye.z)
+	village.look(eye - IN)
+	if inside:
+		flora.near(p - Vector2(IN.x, IN.z))
 	if things:
 		things.near_plants(p)
 	if things == null or meadow == null or p.distance_to(last) < 4.0:
 		return
 	last = p
+	meadow.combed = Vector3(storm.heart.x + storm.shift.x, storm.heart.z + storm.shift.z, 0.8 * share)
+	meadow.tall = lerpf(look.grass.tall, look_red.grass.tall, share)
+	meadow.sway = look.grass.sway
 	meadow.stones = things.near_places(p)
 	RenderingServer.call_on_render_thread(meadow.tell)
 
 
-# ./launch --tour DIR --walk 360,640: runs along the path from one of its points to another and tells where a picture took long
+func journey() -> Array:  # the whole way, a point each metre: from the start to the crack, and on the island up to the shard
+	var all: Array = place.way.filter(func(q: Array) -> bool: return q[1] > red.fog[1] - IN.z + OUT.z - 3.0)
+	all.append_array(red.path.filter(func(q: Array) -> bool: return q[1] < red.fog[1] - 3.0))
+	return all
+
+
+# ./launch --tour DIR --walk 360,640: runs along the way from one of its points to another and tells where a picture took long
 func walk(press: Callable) -> void:
-	var way: Array = place.path
+	var way := journey()
 	var from := int((args.walk as String).get_slice(",", 0))
 	var to := mini(int((args.walk as String).get_slice(",", 1)), way.size() - 1)
 	walker.position = Vector3(way[from][0], ground_at(way[from][0], way[from][1]) + 0.1, way[from][1])

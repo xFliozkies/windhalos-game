@@ -492,8 +492,13 @@ func cliffs() -> void:
 		outer.add_child(e)
 
 
-func isle() -> void:  # the sculpted rock of the island (land/sculpt.py)
-	var r: Resource = load("res://data/isle.res")
+func isle() -> void:  # the sculpted rock: the island (land/sculpt.py), and the range outside (land/range.py)
+	stone("isle", inner)
+	stone("range", outer)
+
+
+func stone(what: String, into: Node3D) -> void:
+	var r: Resource = load("res://data/%s.res" % what)
 	var names: Array = r.get_meta("names")
 	for i in names.size():
 		var e := MeshInstance3D.new()
@@ -508,7 +513,7 @@ func isle() -> void:  # the sculpted rock of the island (land/sculpt.py)
 				deep_down.append(e)
 		elif not picturing:
 			e.set_meta("solid", r.get_meta("solid")[i])
-		inner.add_child(e)
+		into.add_child(e)
 
 
 # ---- the two spaces: the land outside, and the island in the clouds. They lie in one and the same world, but one never sees or meets the other.
@@ -525,7 +530,7 @@ var deep_down: Array[MeshInstance3D] = []  # the middle of the underside: nobody
 
 func within(p: Vector3) -> bool:
 	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
-		return place.has("isle") and p.z < -400.0 and p.y < place.low - 4.0  # fallen past the edge of the island: no land outside lies so low here
+		return place.has("isle") and p.z < -400.0 and p.y < maxf(place.low - 4.0, ground_at(p.x, p.z) - 1.0)  # fallen past the edge of the island: under the land outside
 	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
 	var middle := remap(p.z, -453.0, place.fog[1], -4.0, 14.0)
 	return p.z < place.fog[1] or absf(p.x - middle) > 16.0

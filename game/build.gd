@@ -1,10 +1,11 @@
 extends SceneTree
 
 
-# One time after the makers have run: turns data/ground.bin and data/isle.bin into meshes with coarser levels.
+# One time after the makers have run: turns data/ground.bin, isle.bin and range.bin into meshes with coarser levels.
 func _init() -> void:
 	ground()
-	isle()
+	stone("isle")
+	stone("range")
 	quit()
 
 
@@ -41,9 +42,9 @@ func ground() -> void:
 
 # The sculpted rock. The engine makes the coarser levels; the edges of the pieces stay as they are, so that no gaps open.
 # What one walks on is one of these levels, at most a hand's breadth off.
-func isle() -> void:
+func stone(what: String) -> void:
 	var t := Time.get_ticks_msec()
-	var f := FileAccess.open("res://data/isle.bin", FileAccess.READ)
+	var f := FileAccess.open("res://data/%s.bin" % what, FileAccess.READ)
 	var jobs := []
 	for i in f.get_32():
 		var job := {"name": f.get_buffer(8).get_string_from_ascii()}
@@ -61,12 +62,11 @@ func isle() -> void:
 	res.set_meta("names", jobs.map(func(j: Dictionary) -> String: return j.name))
 	res.set_meta("pieces", jobs.map(func(j: Dictionary) -> ArrayMesh: return j.mesh))
 	res.set_meta("solid", jobs.map(func(j: Dictionary) -> PackedVector3Array: return j.solid))
-	ResourceSaver.save(res, "res://data/isle.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(res, "res://data/%s.res" % what, ResourceSaver.FLAG_COMPRESS)
 	var all := 0
 	for j: Dictionary in jobs:
 		all += j.solid.size() / 3
-	print(jobs[20].name, " ", jobs[20].faces.size() / 12, " ", jobs[20].off)
-	print("isle: %d pieces, solid %d triangles, %.1f s" % [jobs.size(), all, (Time.get_ticks_msec() - t) / 1000.0])
+	print("%s: %d pieces, solid %d triangles, %.1f s" % [what, jobs.size(), all, (Time.get_ticks_msec() - t) / 1000.0])
 
 
 func piece(job: Dictionary) -> void:
@@ -90,13 +90,16 @@ func piece(job: Dictionary) -> void:
 	job.off = range(m.get_surface_lod_count(0)).map(
 		func(l: int) -> String: return "%.2f:%d" % [m.get_surface_lod_size(0, l), m.get_surface_lod_indices(0, l).size() / 3]
 	)
-	if job.name.begins_with("isle"):
+	if not job.name.begins_with("root"):
 		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 		if m.get_surface_lod_count(0):  # the first coarser level: half the triangles
 			index = m.get_surface_lod_indices(0, 0)
 		# the levels may use points of their own
 		var v: PackedVector3Array = m.get_surface_arrays(0)[Mesh.ARRAY_VERTEX]
-		faces.resize(index.size())
-		for i in index.size():
-			faces[i] = v[index[i]]
+		var low: float = 60.0 if job.name.begins_with("rang") else INF  # nobody comes up there
+		for i in range(0, index.size(), 3):
+			if minf(v[index[i]].y, v[index[i + 1]].y) < low:
+				faces.append(v[index[i]])
+				faces.append(v[index[i + 1]])
+				faces.append(v[index[i + 2]])
 	job.solid = faces

@@ -31,7 +31,8 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign (**the bodies are stand-ins**); player list and chat |
 | `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
-| `../land/cliffs.py` | rock walls in broken blocks, with grass over the rim |
+| `../land/cliffs.py` | the small table mountain outside: rock walls in broken blocks, with grass over the rim |
+| `../land/sculpt.py`, `range.py`, `sculpt.c` | the island and the outside range, cut out of solid stone |
 | `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |
 | `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |

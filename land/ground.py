@@ -486,6 +486,8 @@ if __name__ == "__main__":
         lit, sky = light(h, g["s"], reach)
         rise, down = rising(h, g["s"], reach)
         edges([lit, sky, rise, down], g, sd)
+        range_ = (z < -300) & (z > -640) & (x > -1010) & (x < 1530)  # under the range the land stays low: range.py has cut its rock whole
+        h, solid = np.where(range_, low, h), np.where(range_, low, solid)
         if fine:  # the land outside knows nothing of the island, and the other way round
             outside, inside, _ = put_island(low, h, solid, top, sd, gx, gz, path)
             j, i = ISLAND["j"], ISLAND["i"]

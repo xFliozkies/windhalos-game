@@ -20,7 +20,8 @@ Outside a plain and a mountain range, split by one crack. In the crack the fog g
 
 | To change | Edit |
 |---|---|
-| the outside range, the crack, where the fog lies | `inside.py`: `WEST_ROCK`, `EAST_ROCK`, `CRACK`, `FOG` |
+| where the outside range stands, the crack, where the fog lies | `inside.py`: `WEST_ROCK`, `EAST_ROCK`, `CRACK`, `FOG` |
+| the form of the outside range, its leaning slabs | `range.py`: `SLABS`. The way through it must stay free: run the route test |
 | the outline of the island, how high the mountain is | `inside.py`: `ISLE`, `MOUNT`, `TOP` |
 | the way up, the level places on it (fights, villages) | `inside.py`: `WAY`, `GROUNDS` |
 | the great slabs, the curled rocks on the plain, the gate | `sculpt.py`: `GREAT`, `WAVES`, `GATE` |

@@ -141,7 +141,8 @@ func _physics_process(dt: float) -> void:
 	# The safety net. Under an overhang the map knows only the land above, so it is no proof to be lower than that:
 	# either there is nothing at all below, or one is shut in behind the rock and gets nowhere
 	# (beside the crack the map shows the land outside, also to whoever falls there from the edge of the island)
-	var beside: bool = position.z > -460.0 and main.within(position)
+	# and whoever fell off and drifts in under the rim sinks on into the clouds: over_the_edge() brings them back
+	var beside: bool = main.within(position) and (position.z > -460.0 or position.y < under - 12.0)
 	if not beside and position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
 		var gets := Vector2(position.x - from.x, position.z - from.z).length()
 		shut_in = shut_in + dt if is_on_floor() and way != Vector2.ZERO and gets < go.length() * 0.2 else 0.0

@@ -105,6 +105,80 @@ def parallel(job, n, parts=48):
         list(e.map(lambda k: job(int(cut[k]), int(cut[k + 1])), range(parts)))
 
 
+def cut(low, high, step, under, x0=I.X0, z0=I.Z0, nx=I.NX, nz=I.NZ):  # the rock as a skin of triangles
+    o = np.array([x0, low, z0], f32)
+    n = [int((nx - 1) / step), int((high - low) / step), int((nz - 1) / step)]
+    n = [k // 12 * 12 for k in n]
+    grid = np.empty((n[2], n[1], n[0]), i8)
+    parallel(
+        lambda a, b: C.fill(ptr(grid), ptr(o), F(step), D(n[0]), D(n[1]), D(n[2]), D(a * 12), D(b * 12), D(under)),
+        n[2] // 12,
+        n[2] // 12,
+    )
+    P, T, tris = np.empty((6000000, 3), f32), np.empty((12000000, 3), i32), L(0)
+    np_ = C.skin(ptr(grid), ptr(o), F(step), D(n[0]), D(n[1]), D(n[2]), ptr(P), L(len(P)), ptr(T), L(len(T)), ctypes.byref(tris))
+    P, T = P[:np_].copy(), np.ascontiguousarray(T[: tris.value][:, ::-1])  # clockwise is the front in the engine
+    for _ in range(2):  # the grid leaves teeth on the edges: even them out, then back onto the stone
+        e = T.ravel()
+        to = T[:, [1, 2, 0]].ravel()
+        many = np.bincount(e, minlength=np_).astype(f32)
+        mean = np.stack([np.bincount(e, P[to, k], np_) for k in range(3)], 1) / np.maximum(many, 1)[:, None]
+        P = np.ascontiguousarray(P * 0.4 + mean * 0.6, f32)
+        parallel(lambda a, b: C.settle(ptr(P), L(a), L(b), D(under)), np_, 200)
+    return o, n, grid, P, T
+
+
+class Light:  # what the sun and the sky do to a point, worked out on a coarse picture of all stone
+    def __init__(self, grid, o, n, step):
+        k = 4
+        q = grid[: n[2] // k * k, : n[1] // k * k, : n[0] // k * k].reshape(n[2] // k, k, n[1] // k, k, n[0] // k, k)
+        self.stone = (q < 0).mean((1, 3, 5), dtype=f32)
+        self.o = o + step * (k - 1) / 2
+        self.step = step * k
+        self.angles = np.array([0, 2.5, 5, 8, 12, 17, 23, 30, 38, 48, 60, 90], f32)
+        self.ways = np.array(
+            [s * np.cos(np.radians(a)) * I.EAST + np.sin(np.radians(a)) * I.HIGH for s in (1, -1) for a in self.angles], f32
+        )
+
+    def on(self, p, under=0):  # normals; open to the sky, edge or hollow, sun comes, sun goes, bed, kind
+        N, A = np.empty((len(p), 3), f32), np.empty((len(p), 6), f32)
+        z, y, x = self.stone.shape
+        what = (ptr(N), ptr(A), ptr(self.stone), ptr(self.o), F(self.step), D(x), D(y), D(z), ptr(self.ways), ptr(self.angles))
+        parallel(lambda a, b: C.shade(ptr(p), L(a), L(b), *what, D(len(self.angles)), D(under)), len(p), 200)
+        return N, A
+
+
+def split(name, P, T, light, under=0, side=128, x0=I.X0, z0=I.Z0):  # in square pieces, so that the engine draws only what is in view
+    used = np.unique(T)
+    new = np.full(len(P), -1, i32)
+    new[used] = np.arange(len(used))
+    p, t = np.ascontiguousarray(P[used]), new[T]
+    N, A = light.on(p, under)
+    tile = np.floor((p[t].mean(1)[:, [0, 2]] - [x0, z0]) / side).astype(int)
+    key = tile[:, 1] * 1000 + tile[:, 0]
+    pieces = []
+    for u in np.unique(key):
+        f = t[key == u]
+        v = np.unique(f)
+        new = np.full(len(p), -1, i32)
+        new[v] = np.arange(len(v))
+        pieces.append((f"{name}{u % 1000:02d}{u // 1000:02d}", p[v], N[v], A[v], new[f]))
+    return pieces
+
+
+def write(file, pieces):
+    with open(OUT / file, "wb") as f:
+        np.array([len(pieces)], i32).tofile(f)
+        for name, p, N, A, t in pieces:
+            f.write(name.ljust(8).encode())
+            np.array([len(p), len(t)], i32).tofile(f)
+            p.tofile(f)
+            N.astype(f32).tofile(f)
+            (np.clip(A[:, :4], 0, 1) * 255 + 0.5).astype(u8).tofile(f)
+            A[:, 4:6].astype(f32).tofile(f)
+            t.astype(i32).tofile(f)
+
+
 def main():
     t0 = time.time()
     say = lambda *a: print("%5.1f s" % (time.time() - t0), *a, flush=True)
@@ -198,28 +272,6 @@ def main():
     G = G + (level - G) * beside * (1 - smooth(4.0, 7.0, way)) * smooth(-0.6, 0.0, h - way_y)
     G = (G + (h - G) * (1 - smooth(-1.0, 0.5, way))).astype(f32)
 
-    def cut(low, high, step, under):
-        o = np.array([I.X0, low, I.Z0], f32)
-        n = [int((I.NX - 1) / step), int((high - low) / step), int((I.NZ - 1) / step)]
-        n = [k // 12 * 12 for k in n]
-        grid = np.empty((n[2], n[1], n[0]), i8)
-        parallel(
-            lambda a, b: C.fill(ptr(grid), ptr(o), F(step), D(n[0]), D(n[1]), D(n[2]), D(a * 12), D(b * 12), D(under)),
-            n[2] // 12,
-            n[2] // 12,
-        )
-        P, T, tris = np.empty((6000000, 3), f32), np.empty((12000000, 3), i32), L(0)
-        np_ = C.skin(ptr(grid), ptr(o), F(step), D(n[0]), D(n[1]), D(n[2]), ptr(P), L(len(P)), ptr(T), L(len(T)), ctypes.byref(tris))
-        P, T = P[:np_].copy(), np.ascontiguousarray(T[: tris.value][:, ::-1])  # clockwise is the front in the engine
-        for _ in range(2):  # the grid leaves teeth on the edges: even them out, then back onto the stone
-            e = T.ravel()
-            to = T[:, [1, 2, 0]].ravel()
-            many = np.bincount(e, minlength=np_).astype(f32)
-            mean = np.stack([np.bincount(e, P[to, k], np_) for k in range(3)], 1) / np.maximum(many, 1)[:, None]
-            P = np.ascontiguousarray(P * 0.4 + mean * 0.6, f32)
-            parallel(lambda a, b: C.settle(ptr(P), L(a), L(b), D(under)), np_, 200)
-        return o, n, grid, P, T
-
     o, n, grid, P, T = cut(-12.0, 432.0, STEP, 0)
     say("mountain:", len(T), "triangles")
     roof = np.empty((n[2], n[0]), f32)
@@ -248,86 +300,13 @@ def main():
     bad = (low > 0.2) & ~keeps & (size < 6000)
     T = T[~bad[part[T[:, 0]]]]
     say(int((bad & (size > 3)).sum()), "splinters taken away")
-    # a coarse picture of all stone, for light and shadow
-    k = 4
-    q = grid[: n[2] // k * k, : n[1] // k * k, : n[0] // k * k].reshape(n[2] // k, k, n[1] // k, k, n[0] // k, k)
-    coarse = (q < 0).mean((1, 3, 5), dtype=f32)
-    co = o + STEP * (k - 1) / 2
-    angles = np.array([0, 2.5, 5, 8, 12, 17, 23, 30, 38, 48, 60, 90], f32)
-    ways = np.array([s * np.cos(np.radians(a)) * I.EAST + np.sin(np.radians(a)) * I.HIGH for s in (1, -1) for a in angles], f32)
-    pieces = []
-    for name, p, t, under in (("isle", P, T, 0), ("root", P2, T2, 1)):
-        used = np.unique(t)
-        new = np.full(len(p), -1, i32)
-        new[used] = np.arange(len(used))
-        p, t = np.ascontiguousarray(p[used]), new[t]
-        N, A = np.empty((len(p), 3), f32), np.empty((len(p), 6), f32)
-        parallel(
-            lambda a, b: C.shade(
-                ptr(p),
-                L(a),
-                L(b),
-                ptr(N),
-                ptr(A),
-                ptr(coarse),
-                ptr(co),
-                F(STEP * k),
-                D(coarse.shape[2]),
-                D(coarse.shape[1]),
-                D(coarse.shape[0]),
-                ptr(ways),
-                ptr(angles),
-                D(len(angles)),
-                D(under),
-            ),
-            len(p),
-            200,
-        )
-        side = 128 if not under else 256
-        tile = np.floor((p[t].mean(1)[:, [0, 2]] - [I.X0, I.Z0]) / side).astype(int)
-        key = tile[:, 1] * 1000 + tile[:, 0]
-        for u in np.unique(key):
-            f = t[key == u]
-            v = np.unique(f)
-            new = np.full(len(p), -1, i32)
-            new[v] = np.arange(len(v))
-            pieces.append((f"{name}{u % 1000:02d}{u // 1000:02d}", p[v], N[v], A[v], new[f]))
+    light = Light(grid, o, n, STEP)
+    pieces = split("isle", P, T, light) + split("root", P2, T2, light, 1, 256)
     say(sum(len(q[4]) for q in pieces), "triangles in", len(pieces), "pieces,", sum(len(q[1]) for q in pieces), "points")
-    with open(OUT / "isle.bin", "wb") as f:
-        np.array([len(pieces)], i32).tofile(f)
-        for name, p, N, A, t in pieces:
-            f.write(name.ljust(8).encode())
-            np.array([len(p), len(t)], i32).tofile(f)
-            p.tofile(f)
-            N.astype(f32).tofile(f)
-            (np.clip(A[:, :4], 0, 1) * 255 + 0.5).astype(u8).tofile(f)
-            A[:, 4:6].astype(f32).tofile(f)
-            t.astype(i32).tofile(f)
+    write("isle.bin", pieces)
     # the same light for the earth, on every second metre: so that rock and earth are lit as one
     q = (slice(None, None, 2), slice(None, None, 2))
-    p = np.ascontiguousarray(np.stack([x[q], G[q] + 0.25, z[q]], -1).reshape(-1, 3), f32)
-    N, A = np.empty((len(p), 3), f32), np.empty((len(p), 6), f32)
-    parallel(
-        lambda a, b: C.shade(
-            ptr(p),
-            L(a),
-            L(b),
-            ptr(N),
-            ptr(A),
-            ptr(coarse),
-            ptr(co),
-            F(STEP * k),
-            D(coarse.shape[2]),
-            D(coarse.shape[1]),
-            D(coarse.shape[0]),
-            ptr(ways),
-            ptr(angles),
-            D(len(angles)),
-            D(0),
-        ),
-        len(p),
-        200,
-    )
+    _, A = light.on(np.ascontiguousarray(np.stack([x[q], G[q] + 0.25, z[q]], -1).reshape(-1, 3), f32))
     sky, rise, down = (ndimage.zoom(ndimage.gaussian_filter(A[:, c].reshape(x[q].shape), 0.6), 2, order=1).astype(f32) for c in (0, 2, 3))
     top = np.maximum(roof, G)
     top[rim < 0] = -400

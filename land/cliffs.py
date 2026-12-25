@@ -294,7 +294,7 @@ def turf(w, a):  # from the edge inward until the land itself takes over; a thic
 
 if __name__ == "__main__":
     parts = []
-    for name in KINDS:
+    for name in ("left",):  # west and east: range.py cuts their rock, only their edge comes from here
         w = Wall(name)
         a = dict(np.load(OUT / f"table_{name}.npz"))
         m = np.r_[w.P[-1].mean(0)]

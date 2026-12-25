@@ -90,7 +90,7 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 			"%d pieces of rock wall"
 			% (
 				main.find_children("cliff_*", "MeshInstance3D", true, false).size()
-				+ main.find_children("crag_isle*", "MeshInstance3D", true, false).size()
+				+ main.find_children("crag_*", "MeshInstance3D", true, false).size()
 			)
 		)
 	)

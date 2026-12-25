@@ -46,7 +46,7 @@ vec4 dust_seen(vec3 eye, vec3 dir, float d, float banks) {  // light it adds, an
     float a = 1.0 - exp(-(d * thin * dust_set.x * drift + cap + lost));
     float away = distance(eye, heart), soft = clamp(away * 0.10, 3.0, 60.0);  // from afar no point of light, only a glow in the cloud
     float red = lamp(eye, dir, d, heart - vec3(0.0, 4.0, 0.0), soft) * (1.0 + soft * 0.09), white = lamp(eye, dir, d, flash_at.xyz, 16.0);
-    vec3 c = mix(dust_color.rgb, dust_color.rgb * vec3(0.72, 0.80, 0.95), clamp(cap, 0.0, 1.0)) * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
+    vec3 c = mix(dust_color.rgb, dust_color.rgb * vec3(0.72, 0.80, 0.95), clamp(cap, 0.0, 1.0) * exp(-lost)) * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
     c += (shard_light.rgb * red * dust_color.w + flash_color.rgb * white * flash_at.w * 3.6) * exp(-lost);  // nothing shines through the fog in the crack
     return vec4(c, a);
 }

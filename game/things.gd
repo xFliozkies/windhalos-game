@@ -559,9 +559,11 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		body.collision_layer = main.INSIDE if main.inner.is_ancestor_of(e) else main.OUTSIDE
 		add_child(body)
 		one.call(e.mesh.create_trimesh_shape(), Transform3D())
-	for e: MeshInstance3D in main.find_children("crag_isle*", "MeshInstance3D", true, false):
+	for e: MeshInstance3D in main.find_children("crag_*", "MeshInstance3D", true, false):
+		if not e.has_meta("solid") or e.get_meta("solid").is_empty():
+			continue
 		body = StaticBody3D.new()
-		body.collision_layer = main.INSIDE
+		body.collision_layer = main.INSIDE if main.inner.is_ancestor_of(e) else main.OUTSIDE
 		add_child(body)
 		var c := ConcavePolygonShape3D.new()
 		c.set_faces(e.get_meta("solid"))

@@ -34,7 +34,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/earth.gdshaderinc` | bare red earth, one source for ground and rock: where they meet nobody can say where one ends |
 | `cracked()` in `shaders/ground.gdshader`, `shaders/sparks.gdshader` | cracks round the shard with real depth and no more triangles; sparks as thin curved lines, the way of one spark in 1/22 second. The method and why it looks right: `cracks()` and `strips()` in `storm.gd` |
 | `within()` in `main.gd` | which of the two spaces a place belongs to: the island lies at z below `LINE`. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
-| `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into |
+| `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into. `CARVED` and `cut()`: words cut into a stone, with real depth and no more triangles (view `red_words`) |
+| `assets/kirren/` | the font of Kirren, the language of the ruins, and the words on the gate. Made by `../kirren/build.py`; the language: `../kirren/README.md` |
 | `storm.gd`: `crystal()`, `shaders/god_shard.gdshader`, `assets/shard/` | the God Shard, the same stone as in the forest, with the light of Wrath, and the plates of crust it pushed up. `life`, `drain` and `exit_point` belong to the ritual |
 | `figure/figure.gd`, `shaders/figure.gdshaderinc`, `assets/figure/` | **the figure in the black coat:** friends, and the own body. Read once in a thread, then copied. `move()` blends standing, walk, jog, run, jump; the way of the legs may differ from the way of the chest |
 | `figure/me.gd` | **the own body:** one sees it only when one looks down (from about 60 degrees), its shadow always. Head and hat only throw their shadow |

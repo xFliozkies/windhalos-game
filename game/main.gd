@@ -63,6 +63,7 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"red_foot": [-30, -835, 1.7, -20, 16],
 	"red_over": [-330, -700, 150, -38, -4],
 	"red_ruin": [58, -699, 1.7, 46, 4],
+	"red_words": [26.5, -731.5, 1.7, 44, 12],
 	"red_hall": [-50, -776, 1.7, 65, 4],
 	"red_village": [-98, -1026, 1.7, 30, 6],
 	"red_old": [-52, -1322, 1.7, -72, 4],

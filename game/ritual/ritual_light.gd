@@ -615,7 +615,7 @@ func show_word(x: float, stone: MeshInstance3D, left: Vector3, right: Vector3, e
 		var n := _words[i]
 		n.visible = i == 0 or flies and landed == 0.0
 		n.global_transform = Transform3D(Basis(a) * Basis.from_scale(Vector3(size.x, size.y, 1.0)), held.origin.lerp(goal.origin, k))
-		n.set_instance_shader_parameter(&"written", smoothstep(Gestures.WRITES, Gestures.PUSHES - 0.12, x) if x < Gestures.PUSHES else 1.0)
+		n.set_instance_shader_parameter(&"written", smoothstep(Gestures.WRITES, Gestures.HELD - 0.02, x))
 		n.set_instance_shader_parameter(&"strength", [1.0, 0.45, 0.25, 0.12][i] * (1.0 - landed))
 		n.set_instance_shader_parameter(&"moment", x)
 	if flies:  # its light flies with it, and bursts on the stone

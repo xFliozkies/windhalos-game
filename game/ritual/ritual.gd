@@ -1,8 +1,9 @@
 extends Node3D
-# The ritual at the God Shard. It is a word like the others (words/words.gd): the mouse wheel picks "mul", sleep!, and the hands make its seals, anywhere. Then hold the left button near the stone: its light comes between the hands
+# The ritual at the God Shard. It is a word like the others (words/words.gd): the mouse wheel picks "mul", sleep!, and the hands make its seals, anywhere. Then hold the left button near the stone: the word
+# writes itself between the hands. Let go: it flies and burns itself into the stone. Click again and hold: through the word the light of the stone comes between the hands
 # and builds a God Shard of one's own; let go, and it sinks in. The right button does nothing here. Later E anywhere: the own God Shard comes out.
-# Let go too early, and the light goes back. The light was made and approved in the workshop (effect-ritual-light); the sound comes from there too (sound/ritual/round-2).
-# First the hands make a series of seals (figure/gestures.gd), and a stone that is near answers each one. At t = SEALS they wait for the click. Then they push a word of Kirren into it, "mul", sleep! Only then its light comes, and the word stays in the stone.
+# Let go too early, and the light goes back, but the word stays: click again. It goes out when they turn the wheel, walk away or wait too long (STAYS). The light was made and approved in the workshop (effect-ritual-light); the sound comes from there too (sound/ritual/round-2).
+# First the hands make a series of seals (figure/gestures.gd), and a stone that is near answers each one. Three times t stands still: at SEALS the hands wait for the click, at HELD the word "mul", sleep! waits in them, at STANDS it stands in the stone and waits for the second click. Afterwards it stays there for good.
 # Two numbers say everything: t, seconds since the hands began (the light begins at t = LIGHT), and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
 # How many shards somebody holds is kept only while the game runs: there are no saved worlds yet.
 const RitualLight := preload("ritual_light.gd")
@@ -11,6 +12,7 @@ const Gestures := preload("../figure/gestures.gd")
 const LIGHT := Gestures.LIGHT
 const BACK := 3.2  # let go: it runs back so many times as fast
 const REACH := 8.5  # metres to the middle of the stone
+const STAYS := 25.0  # seconds the word stands in the stone without the second click. Meanwhile nobody else can take its light
 const WRATH := {
 	"pale": Color(1.0, 0.86, 0.80), "gold": Color(1.0, 0.33, 0.25), "deep": Color(0.70, 0.035, 0.06), "glow_color": Color(1.0, 0.22, 0.15)
 }
@@ -38,11 +40,11 @@ class Rite:  # the light and the sound of one player
 	func follow(dt: float, clock: float, now: Vector3, stone: MeshInstance3D, eye: Vector3, palms: Array[Vector3]) -> void:  # now: t, s, holds
 		var seat := RitualLight.seat_of(palms[0], palms[1])
 		var x := maxf(now.x - LIGHT, 0.0)
-		if now.x > Gestures.WRITES and not aims:
+		if now.x > Gestures.HELD + 0.002 and not aims:
 			stone.chest_height = 0.95
 			stone.face_player(eye)
 			stone.place_word()
-		aims = now.x > Gestures.WRITES
+		aims = now.x > Gestures.HELD + 0.002
 		if x > 0.0 and t == 0.0:
 			light.begin(stone, eye, palms[0], palms[1], int(now.z), now.y)
 		elif now.x == 0.0 and now.y > 0.0 and t == 0.0 and s == 0.0:
@@ -73,6 +75,7 @@ var mine: Rite
 var t := 0.0
 var s := 0.0
 static var holds := 0
+var stood := 0.0  # seconds the word has waited in the stone
 var taker := false  # the light of this stone went to me
 var hint := Label.new()
 var told := 0.0
@@ -153,7 +156,7 @@ func can_take() -> bool:
 	if main.net.gray or not near_stone() or not w.is_on_floor():
 		return false
 	for id: int in main.friends.all:
-		if main.friends.rite_of(id).x > Gestures.SEALS + 0.005:  # one after the other
+		if main.friends.rite_of(id).x > Gestures.HELD + 0.005:  # one after the other
 			return false
 	var to := stone.global_position - w.position
 	return Vector2(-sin(w.turn), -cos(w.turn)).dot(Vector2(to.x, to.z).normalized()) > 0.5
@@ -174,12 +177,14 @@ func tick(dt: float) -> void:  # after the walker and the body
 		elif not picked:
 			t = 0.0 if t == Gestures.SEALS else maxf(t - dt * BACK, 0.0)
 	var long := LIGHT + RitualLight.length(holds)
-	var hold := shows if t == 0.0 else pulls and t > Gestures.SEALS
-	if t > Gestures.SEALS and not taker:  # somebody else was quicker by the blink of an eye
+	var hold := shows if t == 0.0 else pulls and t > Gestures.STANDS
+	if t > Gestures.HELD and not taker:  # somebody else was quicker by the blink of an eye
 		var other: bool = main.net.gray
 		for id: int in main.friends.all:
-			other = other or id < main.net.me and main.friends.rite_of(id).x > Gestures.SEALS + 0.005
+			other = other or id < main.net.me and main.friends.rite_of(id).x > Gestures.HELD + 0.005
 		hold = hold and not other
+		if other and t <= Gestures.STANDS:
+			t = Gestures.SEALS
 	if t > 0.0 and t == long and not hold:
 		t = 0.0
 		holds += 1
@@ -187,11 +192,13 @@ func tick(dt: float) -> void:  # after the walker and the body
 		s = RitualLight.OWN
 		told = 0.0
 		main.words.away()
-	if t > Gestures.SEALS:
+	if t > Gestures.SEALS and t <= Gestures.STANDS:
+		_word(dt, picked, pulls)
+	elif t > Gestures.STANDS:
 		var lit := t > LIGHT
-		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, Gestures.SEALS)
+		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, Gestures.STANDS)
 		if lit and t <= LIGHT:
-			t = Gestures.SEALS  # the light is back in the stone, and the hands are ready again
+			t = Gestures.STANDS  # the light is back in the stone, and the hands are ready again
 		if holds and s == 0.0 and hold and t > LIGHT:
 			s = RitualLight.WAKES
 		if t == long and not taker:
@@ -202,7 +209,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 			s = minf(s + dt * 1.2, RitualLight.OWN)
 		elif RitualLight.is_closed(t - LIGHT):
 			s = maxf(s - dt, 0.0)
-	w.rooted = t > Gestures.SEALS
+	w.rooted = t > Gestures.HELD and t != Gestures.STANDS
 	main.me.pose = _pose(hold)
 	main.me.seals = t
 	main.me.holds = holds
@@ -213,6 +220,23 @@ func tick(dt: float) -> void:  # after the walker and the body
 	_stone_shows(dt)
 	_hush(dt)
 	_say(dt, hold, long)
+
+
+func _word(dt: float, picked: bool, pulls: bool) -> void:  # it is written, held, thrown, and waits in the stone
+	if t < Gestures.HELD:
+		t = minf(t + dt, Gestures.HELD) if pulls else maxf(t - dt * BACK, Gestures.SEALS)
+	elif t == Gestures.HELD:
+		if not pulls:  # they let go: at the stone it flies, elsewhere it goes out
+			t += dt if can_take() and main.words.may() else -dt
+	elif t < Gestures.STANDS:
+		t = minf(t + dt, Gestures.STANDS)
+		stood = 0.0
+	else:
+		stood += dt
+		if pulls and s == 0.0 and can_take():
+			t += 0.01
+		elif not picked or not near_stone() or stood > STAYS:
+			t = Gestures.SEALS
 
 
 func _stone_shows(dt: float) -> void:  # the light it still has: what the one who draws it has left there
@@ -255,9 +279,9 @@ func _hush(dt: float) -> void:
 		return
 	var one := LIGHT + RitualLight.MELTS - (RitualLight.SKIPS if holds else 0.0)
 	var to := 0.0
-	if t > 0.0 and t < one + 1.2 and t != Gestures.SEALS:
+	if t > 0.0 and t < one + 1.2 and not Gestures.waits(t):
 		to = -10.0
-		if t > Gestures.TEARS and t < Gestures.STRIKES or t > one - 0.6 and t < one:
+		if t > Gestures.TEARS and t < Gestures.STRIKES and t != Gestures.HELD or t > one - 0.6 and t < one:
 			to = -26.0
 	hushed = move_toward(hushed, to, dt * (70.0 if to < hushed else 12.0))
 	if hushed != AudioServer.get_bus_volume_db(i):
@@ -284,6 +308,10 @@ func _say(dt: float, hold: bool, long: float) -> void:
 		text = "Turn the mouse wheel to the word mul, sleep!"
 	elif t == Gestures.SEALS and s == 0.0 and can_take():
 		text = "Hold the left mouse button"
+	elif t == Gestures.HELD:
+		text = "Let go" if can_take() else "Turn to the God Shard"
+	elif t == Gestures.STANDS and s == 0.0 and can_take():
+		text = "Hold the left mouse button again"
 	elif t == Gestures.SEALS and s == 0.0 and main.words.pulls():
 		text = "This God Shard is empty" if main.net.gray and near_stone() else "Step in front of a God Shard"
 	elif t == 0.0 and s == 0.0 and holds and told < 9.0:

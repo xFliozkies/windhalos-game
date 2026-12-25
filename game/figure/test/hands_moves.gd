@@ -15,7 +15,8 @@ func _initialize() -> void:
 		seals(3.0, Gestures.SEALS)
 		if holds != 1:
 			ready_(0.6)  # it waits for the click
-		seals(Gestures.SEALS + 0.01, Gestures.LIGHT)
+		throw_word()
+		seals(Gestures.STANDS + 0.01, Gestures.LIGHT)
 		light(Gestures.LIGHT, 18.8, holds)
 		light(0.0, 0.5, holds + 1)
 		hold("heart", 1.0)
@@ -26,7 +27,11 @@ func _initialize() -> void:
 		seals(0.0, minf(x, Gestures.SEALS))
 		ready_(dice.randf_range(0.0, 0.3))
 		if x > Gestures.SEALS:  # let go in the word: ready again, then away
-			seals(Gestures.SEALS + 0.01, x)
+			if x < Gestures.HELD:
+				seals(Gestures.SEALS + 0.01, x)
+				seals(x, Gestures.SEALS)
+			else:
+				throw_word()
 			ready_(dice.randf_range(0.0, 0.4))
 		else:
 			seals(x, 0.0)
@@ -49,6 +54,14 @@ func _initialize() -> void:
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())
 	quit()
+
+
+func throw_word() -> void:  # written, held for a while, let go
+	seals(Gestures.SEALS + 0.01, Gestures.HELD)
+	for i in 30:
+		seals(Gestures.HELD - 0.0001, Gestures.HELD)
+	seals(Gestures.HELD, Gestures.STANDS)
+	ready_(0.5)
 
 
 func seals(from: float, to: float) -> void:

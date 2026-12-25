@@ -11,10 +11,13 @@ const SEALS := 3.6
 const SERIES := [0.45, 1.10, 1.70, 2.25, 2.75]
 const TEARS := 3.05  # here the hands begin to tear apart
 # There they wait, low and ready, until the player clicks at a God Shard (t = SEALS, ritual/ritual.gd).
-# Then the word: between the hands that tear apart it writes itself, the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader)
+# Then the word: between the hands it writes itself, and there it stays (HELD) as long as the button is held. Let go: the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader).
+# There it stands (STANDS), and the hands are ready again: with the second click the light comes
 const WRITES := 3.65
+const HELD := 4.6
 const PUSHES := 4.8
 const STRIKES := 5.17
+const STANDS := 5.7
 const LIGHT := 5.95  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
 const RATE := 120.0  # stored moments of the series in a second
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
@@ -159,8 +162,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		pose(name_)
 
 
-static func waits(x: float) -> bool:  # the seals of the ritual are made (also after the way over the network, in thousandths)
-	return absf(x - SEALS) < 0.002
+static func waits(x: float) -> bool:  # the seals of the ritual are made, or the word stands in the stone (also after the way over the network, in thousandths)
+	return absf(x - SEALS) < 0.002 or absf(x - STANDS) < 0.002
 
 
 static func _blow(since: float, rise: float, fade: float) -> float:  # up at once, then slowly back

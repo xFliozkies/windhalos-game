@@ -76,7 +76,7 @@ func may() -> bool:
 
 func turn(by: int) -> void:  # the wheel
 	var r: Node3D = main.ritual
-	if r.t > Gestures.SEALS or r.s > 0.0 or not may():
+	if r.t > Gestures.SEALS and r.t != Gestures.STANDS or r.s > 0.0 or not may():
 		return
 	var mine: Array = LIST.keys().filter(func(n: String) -> bool: return r.holds >= LIST[n][1])
 	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]

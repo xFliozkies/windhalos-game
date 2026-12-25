@@ -149,6 +149,7 @@ func moved(eye: Vector3) -> void:      # the meadow leaves room for the stones n
 func tour() -> void:      # ./launch --tour DIR: walks by itself, a test of legs, solid things and hitches
 	var press := func(k: Key, on: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; var n := 0
+	press.call(KEY_F3, true); press.call(KEY_F3, false)
 	for part: Array in [[3.0, [KEY_W], 0], [3.0, [KEY_W, KEY_SHIFT], -40], [1.2, [KEY_W, KEY_SPACE], -40], [4.0, [KEY_W, KEY_SHIFT], -48], [3.0, [KEY_W], -90], [4.0, [KEY_W, KEY_SHIFT], 0], [5.0, [KEY_W, KEY_SHIFT], 12]]:
 		walker.turn = deg_to_rad(part[2]); for k: Key in part[1]: press.call(k, true)
 		var t := 0.0; var worst := 0.0; var sum := 0.0; var c := 0; var last_ := Time.get_ticks_usec()

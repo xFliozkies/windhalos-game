@@ -6,7 +6,7 @@ func run(main: Node3D) -> void:
 	var press := func(k: Key, on: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = on; Input.parse_input_event(e)
 	var stop: Callable = main.get_tree().quit; main.get_tree().create_timer(70.0).timeout.connect(stop); main.menu.who.text = "Mara" if host else "Ilo"; main.menu.show_home()
 	if host:
-		await wait.call(1.3); await shot.call("1-home"); main.menu.show_sheet("host"); await wait.call(0.2); await shot.call("2-who"); main.menu.open_world(main.args.has("public")); w.turn = deg_to_rad(-20); print("host: ", main.net.state)
+		await wait.call(1.3); await shot.call("1-home"); main.menu.show_sheet("host"); await wait.call(0.2); await shot.call("2-who"); main.menu.show_sheet("settings"); await wait.call(0.2); await shot.call("2-settings"); main.menu.open_world(main.args.has("public")); w.turn = deg_to_rad(-20); print("host: ", main.net.state)
 		if main.args.has("public"): while main.net.code == "": await wait.call(0.2)
 		while main.net.players.size() < 2: await wait.call(0.1)
 		main.net.say("Welcome! The lake is down there."); await wait.call(4.0); print("the guest is %.1f m away, sees flags %d" % [main.friends.head(2).distance_to(w.position), main.friends.flags_of(2)]); var to: Vector3 = main.friends.head(2) - w.cam.position; w.turn = atan2(-to.x, -to.z); await wait.call(0.3); await shot.call("3-guest"); press.call(KEY_TAB, true); await wait.call(0.4); await shot.call("4-players"); press.call(KEY_TAB, false)

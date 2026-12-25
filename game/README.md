@@ -46,6 +46,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
+| `music.gd`, `sound/menu.ogg` | **the music** of the loading picture and the main menu. It sinks when one walks into the world and comes back in the main menu; its own slider in the settings. The notes and how it is played: `../tools/menu_music.py`; if the form changes, `LOOP` changes too |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
 | `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |

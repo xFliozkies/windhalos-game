@@ -162,7 +162,7 @@ void fragment() {
 	sunny = clamp((dot(wn, sun_dir.xyz) + 0.10) / 1.10, 0.0, 1.0) * mix(1.0, mask.r, 0.4);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = EMISSION * (1.0 - dust) + c * ambient(wn) * open + sky_color(vec3(up_.x, max(up_.y, 0.02), up_.z)) * (0.045 + 0.55 * slant) * open * (1.0 - dust);  // polished: the sky lies on it
+	EMISSION = EMISSION * (1.0 - dust) + c * ambient(wn) * open + mix(sky_color(vec3(up_.x, max(up_.y, 0.02), up_.z)), dust_color.rgb + shard_light.rgb * 0.12, 0.8 * storm.w) * (0.045 + 0.30 * slant) * open * (1.0 - dust);  // polished: the sky lies on it, or the dust it stands in
 	FOG = air(world, CAMERA_POSITION_WORLD);
 }
 

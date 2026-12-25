@@ -54,7 +54,7 @@ func setup() -> void:
 		for l: int in levels:
 			var e := tree(levels[l], here, TREES[l])
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			e.visibility_range_begin = maxf(TREES[l][0] * 0.9 * t.size - 1.0, 0.0)
+			e.visibility_range_begin = maxf(TREES[l][0] * 0.7 * t.size - 1.0, 0.0)  # reach() may bring it nearer
 			e.visibility_range_end = TREES[l][3] * 1.1 * t.size + 1.0 if l < 3 else 0.0
 			e.custom_aabb = AABB(Vector3(-12, -2, -12), Vector3(24, 17, 24))  # the same middle for all levels, and room for the wind
 		var s := tree(levels[1], here, ALWAYS)

@@ -6,7 +6,7 @@
 
 uv run play.py              play. The first time it downloads the engine and builds the land
 uv run play.py setup        only set up
-uv run play.py land         build the land again (land highland: only what lies outside, land red: only the island in the red land)
+uv run play.py land         build the land again: only the parts whose scripts have changed (land all: every part from the beginning)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
@@ -15,7 +15,7 @@ uv run play.py package      builds/Windhalos-Windows.zip: the finished game for 
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 
-import gzip, hashlib, json, os, platform, re, shutil, subprocess, sys, time, urllib.request, zipfile, zlib
+import gzip, hashlib, io, json, os, platform, re, shutil, subprocess, sys, tempfile, time, tokenize, urllib.request, zipfile, zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
@@ -23,11 +23,6 @@ ROOT = Path(__file__).resolve().parent
 COPY = ROOT.parent.name == "worlds" and (ROOT.parent.parent / "play.py").exists()  # this is a copy made by "world"
 HOME = ROOT.parent.parent if COPY else ROOT
 GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", HOME / ".local"  # all copies share one engine
-LANDS = {
-    "highland": "the land",
-    "red": "the island in the red land",
-}  # highland: everything outside, the red plain and its range too; red: the space behind the crack
-ISLAND = ("isle_ground.py", "isle_mesh.py", "isle_places.py", "flora.py", "village.py", "cracks.py")  # scripts that only the island needs
 WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
 URL = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
@@ -102,73 +97,172 @@ def link() -> None:
     part.unlink(missing_ok=True)
 
 
-def fingerprint(land: str = "") -> str:
-    """Changes when a script that builds the land changes, so the land is built again after a git pull. With a name: only what this part depends on."""
+def meaning(path: Path) -> bytes:
+    """A script without its comments and empty lines: only when this changes, the land can change. Every other file as it is."""
+    text = path.read_bytes().replace(b"\r\n", b"\n") if path.suffix in (".py", ".c", ".gd", ".json") else path.read_bytes()
+    if path.suffix == ".c":
+        keep = lambda m: " " if m[0].startswith("/") else m[0]  # noqa: E731
+        plain = re.sub(r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", keep, text.decode(), flags=re.S)
+        return "\n".join(line.rstrip() for line in plain.split("\n") if line.strip()).encode()
+    if path.suffix != ".py":
+        return text
+    lines = text.decode().split("\n")
+    code = set()  # lines that hold more than a comment
+    for t in tokenize.generate_tokens(io.StringIO(text.decode()).readline):
+        if t.type == tokenize.COMMENT:
+            lines[t.start[0] - 1] = lines[t.start[0] - 1][: t.start[1]].rstrip()
+        elif t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER):
+            code.update(range(t.start[0], t.end[0] + 1))
+    return "\n".join(lines[n - 1] for n in sorted(code)).encode()
+
+
+def fingerprint() -> str:
+    """Changes when a script that builds the land changes, so the land is built again after a git pull. Comments do not count."""
     h = hashlib.sha256()
     files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
     for name, f in sorted(files.items()):
-        of = "red" if name.removeprefix("land/red/") in ISLAND else ""  # the island needs almost all scripts, but nothing else needs these
-        if not land or of in ("", land):
-            h.update(name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
+        h.update(name.encode() + b"\0" + meaning(f) + b"\0")
     return h.hexdigest()
 
 
-def old_lands() -> list[str]:
-    """The lands whose scripts have changed since they were built."""
+def land_is_old() -> bool:
+    """Whether the scripts have changed since the land was built."""
     stamp = GAME / "data" / "stamp.txt"
-    built = dict(line.split() for line in stamp.read_text().splitlines() if len(line.split()) == 2) if stamp.exists() else {}
-    return [name for name in LANDS if built.get(name) != fingerprint(name)]
+    return not stamp.exists() or stamp.read_text().strip() != fingerprint()
 
 
-# These two cut rock out of solid stone and take most of the time. What they make is kept in .local/kept/ and used again as long as nothing has changed that they depend on:
-# job: files it makes, scripts it needs
-_ROCK = ("red/sculpt.py", "red/sculpt.c", "red/inside.py", "red/village.py", "noise.py", "noise.c", "compiled.py", "where.py")
-KEPT = {
-    "red/sculpt": (("isle.bin", "isle.npz", "isle_top.f32"), _ROCK),
-    "red/range": (("range.bin", "range.npz"), (*_ROCK, "red/range.py", "red/plain.py", "ground.py", "cliffs.py")),
+# What each part of the land has made is kept in .local/kept/, with a note of every file the script has read (tools/job.py finds that out by itself).
+# As long as all of them are the same, the part is taken from there and not made again. Files are named by their content, all copies of the world share them.
+KEPT = LOCAL / "kept"
+AGAIN = False  # land all: make everything new
+
+
+def tools_used() -> str:
+    """The versions of what the scripts are made with: a part made with others does not count."""
+    return VERSION + " ".join(re.findall(r"# dependencies.*", Path(__file__).read_text(encoding="utf-8"))) + sys.version.split()[0]
+
+
+def content(name: str) -> str:
+    """What stands in a file of the project; "" if it is not there."""
+    path = ROOT / name
+    if not path.is_file():
+        return ""
+    return digest(path) if name.startswith("game/data/") else hashlib.sha256(meaning(path)).hexdigest()
+
+
+def take(job: str) -> bool:
+    """Brings what a part has made before, if nothing it needs has changed since."""
+    for note in sorted(
+        (KEPT / "notes").glob(job.replace("/", "-").replace(" ", "-") + "~*.json"), key=lambda f: f.stat().st_mtime, reverse=True
+    ):
+        try:
+            d = json.loads(note.read_text(encoding="utf-8"))
+            if d["tools"] != tools_used() or any(content(name) != was for name, was in d["reads"].items()):
+                continue
+            for name, sha in d["writes"].items():
+                target = ROOT / name
+                shutil.copyfile(KEPT / "files" / sha, target)
+                if digest(target) != sha:
+                    raise OSError(f"{name} is damaged")
+            os.utime(note)
+            return True
+        except (OSError, ValueError, KeyError):  # another copy has just thrown it away, or it is damaged: make it new
+            continue
+    return False
+
+
+def keep(job: str, reads: list[str], writes: list[str], began: float) -> None:
+    """Puts what a part has made into .local/kept/."""
+    if any((ROOT / name).stat().st_mtime >= began for name in reads if not name.startswith("game/data/")):
+        return  # somebody has changed a script while it ran: nobody knows what this was made from
+    (KEPT / "files").mkdir(parents=True, exist_ok=True)
+    (KEPT / "notes").mkdir(exist_ok=True)
+    made = {}
+    for name in writes:
+        if not (ROOT / name).exists():
+            continue
+        sha = made[name] = digest(ROOT / name)
+        if not (KEPT / "files" / sha).exists():
+            part = KEPT / "files" / f"{sha}.{os.getpid()}.part"
+            shutil.copyfile(ROOT / name, part)
+            part.replace(KEPT / "files" / sha)
+        os.utime(KEPT / "files" / sha)
+    d = {"tools": tools_used(), "reads": {name: content(name) for name in reads}, "writes": made}
+    of = hashlib.sha256(json.dumps([d["tools"], d["reads"]]).encode()).hexdigest()[:16]
+    note = KEPT / "notes" / f"{job.replace('/', '-').replace(' ', '-')}~{of}.json"
+    part = note.with_suffix(f".{os.getpid()}.part")
+    part.write_text(json.dumps(d, indent=1), encoding="utf-8")
+    part.replace(note)
+
+
+def tidy() -> None:
+    """Of each part the last two stay, and the files that belong to them."""
+    notes = {}
+    for f in sorted((KEPT / "notes").glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
+        notes.setdefault(f.name.split("~")[0], []).append(f)
+    for some in notes.values():
+        for f in some[2:]:
+            f.unlink(missing_ok=True)
+    used = {sha for some in notes.values() for f in some[:2] for sha in json.loads(f.read_text(encoding="utf-8"))["writes"].values()}
+    for f in (KEPT / "files").iterdir():
+        if f.name not in used and time.time() - f.stat().st_mtime > 3600:  # a younger one may belong to a copy that builds at this moment
+            f.unlink(missing_ok=True)
+
+
+def make(job: str) -> bool:
+    """Runs one script of land/, for example "ground fine", or of the red land: "red/isle_ground". False: nothing had changed."""
+    if not AGAIN and take(job):
+        return False
+    name, *args = job.split()
+    began = time.time()
+    if name == "engine":
+        return make_meshes(job, args[0], began)
+    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
+    with tempfile.TemporaryDirectory() as folder:
+        notes = Path(folder) / "notes.json"
+        r = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "tools" / "job.py"), str(ROOT), str(notes), str(LAND / f"{name}.py"), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env={
+                **os.environ,
+                "PYTHONUTF8": "1",
+                "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
+                "LAND": land,
+            },
+        )
+        if r.returncode:
+            raise RuntimeError(f"land/{job}\n{r.stdout}{r.stderr}")
+        d = json.loads(notes.read_text(encoding="utf-8"))
+    keep(job, d["reads"], d["writes"], began)
+    return True
+
+
+MESHES = {  # what build.gd makes for the engine: from which files, which files
+    "highland": (("ground.bin", "range.bin"), ("ground.res", "range.res"), ()),
+    "red": (("ground.bin", "isle.bin"), ("ground.res", "isle.res", "buildings.res", "flora.res"), ("wrath", "flora")),
 }
 
 
-def kept(job: str) -> Path:
-    """The folder for what this job makes from exactly these scripts."""
-    h = hashlib.sha256("".join(re.findall(r"# dependencies.*", Path(__file__).read_text(encoding="utf-8"))).encode())
-    for f in [*(LAND / name for name in KEPT[job][1]), *sorted((GAME / "assets" / "wrath").glob("*.json"))]:
-        h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
-    return LOCAL / "kept" / f"{job.split('/')[-1]}-{h.hexdigest()[:16]}"
-
-
-def make(job: str) -> None:
-    """Runs one script of land/, for example "ground fine", or of the red land: "red/ground fine"."""
-    name, *args = job.split()
-    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
-    if job in KEPT and kept(job).exists():
-        shutil.copytree(kept(job), GAME / "data" / land, dirs_exist_ok=True)
-        return
+def make_meshes(job: str, land: str, began: float) -> bool:
+    """The last step: the engine turns the points into meshes with coarser levels."""
+    sources, results, assets = MESHES[land]
+    folder = f"game/data/{land}/"
     r = subprocess.run(
-        [sys.executable, "-B", str(LAND / f"{name}.py"), *args],
+        [engine(), "--headless", "--path", GAME, "--script", "res://build.gd", "--", land],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        env={
-            **os.environ,
-            "PYTHONUTF8": "1",
-            "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
-            "LAND": land,
-        },
     )
-    if r.returncode:
-        raise RuntimeError(f"land/{job}\n{r.stdout}{r.stderr}")
-    if job in KEPT:
-        folder = kept(job)
-        part = folder.with_name(f"{os.getpid()}.part")
-        part.mkdir(parents=True)
-        for file in KEPT[job][0]:
-            shutil.copy2(GAME / "data" / land / file, part)
-        part.rename(folder)
-        older = sorted(folder.parent.glob(job.split("/")[-1] + "-*"), key=lambda f: f.stat().st_mtime)
-        for f in older[:-2]:
-            shutil.rmtree(f)
+    if not all((ROOT / folder / f).exists() for f in results):
+        raise RuntimeError("The engine could not build the land:\n" + r.stdout + r.stderr)
+    reads = ["game/build.gd", *(folder + f for f in sources)]
+    reads += [f.relative_to(ROOT).as_posix() for a in assets for f in sorted((GAME / "assets" / a).glob("*.glb"))]
+    keep(job, reads, [folder + f for f in results], began)
+    return True
 
 
 # What has to be there before a script can begin; the longest ones first. Three at a time
@@ -190,12 +284,15 @@ STEPS = {
     "heather": (),
     "juniper": (),
     "crown": ("places",),
+    "rock": ("ground fine", "red/range"),
+    "engine highland": ("mesh", "red/range", "rock"),
+    "engine red": ("red/sculpt", "red/isle_mesh"),
 }
 
 
 def make_all(jobs: list[str]) -> None:
     """Runs the scripts, each as soon as what it needs is there."""
-    began, done, running = time.time(), set(), {}
+    began, done, running, new = time.time(), set(), {}, 0
     with ThreadPoolExecutor(3) as pool:
         try:
             while len(done) < len(jobs):
@@ -204,62 +301,47 @@ def make_all(jobs: list[str]) -> None:
                     if len(running) < 3 and ready and job not in done and job not in running.values():
                         running[pool.submit(make, job)] = job
                 for f in wait(running, return_when=FIRST_COMPLETED).done:
-                    f.result()
+                    new += f.result()
                     done.add(running.pop(f))
-                    print(f"  {len(done)} of {len(jobs)} parts are ready, {time.time() - began:.0f} seconds", flush=True)
+                    print(f"  {len(done)} of {len(jobs)} parts are ready, {new} of them new, {time.time() - began:.0f} seconds", flush=True)
         except BaseException:
             pool.shutdown(wait=True, cancel_futures=True)
             raise
 
 
-def build_land(which: list[str]) -> None:
-    """Builds these lands; if it is all of them, also what they share."""
+def build_land() -> None:
+    """Builds the land. Parts whose scripts have not changed are taken from .local/kept/."""
     try:
         import numpy, PIL, scipy, ziglang  # noqa: F401
     except ImportError:
         sys.exit("Please start with: uv run play.py")
     data = GAME / "data"
     data.mkdir(exist_ok=True)
-    whole = len(which) == len(LANDS)
-    stamp = data / "stamp.txt"
-    done = (
-        [line for line in stamp.read_text().splitlines(True) if line.split(" ")[0] in LANDS and line.split(" ")[0] not in which]
-        if stamp.exists()
-        else []
-    )
+    state = fingerprint()
     # remove, never write over: another copy of the game may share these files
-    for old in list(data.iterdir()) if whole else [data / name for name in which]:
+    for old in list(data.iterdir()):
         shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)
-    for name in which:
+    for name in MESHES:
         (data / name).mkdir()
     (data / ".gdignore").touch()
-    stamp.write_text("".join(done))  # what is being built counts as missing until it is there
     began = time.time()
-    print(f"Building {' and '.join(LANDS[name] for name in which)}. This takes up to a quarter of an hour, only this once ...", flush=True)
-    make("compiled")  # first, so that no two scripts compile at the same time
-    shared = ["textures", "heather", "juniper", "crown"]
-    make_all(
-        [
-            job
-            for job in STEPS
-            if whole or job not in shared and ("red" if job.startswith("red/") and job != "red/range" else "highland") in which
-        ]
+    print(
+        "Building the land. The first time this takes up to a quarter of an hour, later only what has changed is made again ...", flush=True
     )
     r = subprocess.run(
-        [engine(), "--headless", "--path", GAME, "--script", "res://build.gd", "--", *which],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+        [sys.executable, "-B", str(LAND / "compiled.py")], capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
-    if not all(
-        (data / f).exists() for f in ("highland/ground.res", "red/ground.res", "red/isle.res", "red/flora.res") if f.split("/")[0] in which
-    ):
-        sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
-    for name in which:  # only the build needed them
+    if r.returncode:  # first, so that no two scripts compile at the same time
+        sys.exit(r.stdout + r.stderr)
+    try:
+        make_all(list(STEPS))
+    except RuntimeError as e:
+        sys.exit(str(e))
+    for name in MESHES:  # only the build needed them
         for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
             (data / name / big).unlink(missing_ok=True)
-    (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
+    (data / "stamp.txt").write_text(state + "\n")  # if a script has changed meanwhile, the next start builds again
+    tidy()
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
 
 
@@ -324,7 +406,7 @@ def fetch_land() -> bool:
     for f in [f for f in data.rglob("*") if f.is_file()]:  # what an older land has left behind
         if f.relative_to(data).as_posix() not in (*files, ".gdignore", "stamp.txt", "world.txt"):
             f.unlink()
-    (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
+    (data / "stamp.txt").write_text(fingerprint() + "\n")
     print("The land is ready.", flush=True)
     return True
 
@@ -425,8 +507,8 @@ def setup() -> None:
     engine()
     link()
     guard()
-    if old_lands() and not fetch_land():
-        build_land(old_lands())
+    if land_is_old() and not fetch_land():
+        build_land()
     # who joins another player needs the same land: net/session.gd compares the second line and names the first
     (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
@@ -508,7 +590,9 @@ def main() -> None:
     if word == "world":
         return world(args[0] if args else "")
     if word == "land":
-        return build_land([args[0]] if args and args[0] in LANDS and not set(old_lands()) - {args[0]} else list(LANDS))
+        global AGAIN
+        AGAIN = args == ["all"]
+        return build_land()
     if word == "share":
         return share()
     if word == "package":

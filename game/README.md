@@ -1,0 +1,38 @@
+# The game: the starting place
+Open highland with a far view, made after a picture the director chose on 2026-12-25. Two things make it good, and both are rules: **ground and grass share one color** (one source, `shaders/place.gdshaderinc`), and **no swap of a model can be seen**.
+
+| Command, in the folder above | Does |
+|---|---|
+| `uv run play.py` | walk. Esc: menu. F3: FPS |
+| `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere without a picture, about 20 s. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
+| `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
+| `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
+| `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
+| `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |
+| `CARD=intel uv run play.py ...` | Linux: the chip inside the processor, for tests |
+| `uv run play.py land` | the land again. Happens by itself when a file in `land/` has changed |
+
+| File | Holds |
+|---|---|
+| `look.json` | every color and light value. Change it, start again, done |
+| `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
+| `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
+| `sounds.gd`, `sound/` | wind, steps, birds, grasshoppers, echo. Sources: `CREDITS.md` |
+| `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
+| `../land/cliffs.py` | rock walls in broken blocks, with grass over the rim |
+| `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |
+| `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
+| `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
+| `../land/crown.py` | the crown of the tree for Low and Medium: three small leaves for each large one |
+| `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
+| `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
+| `data/` | made by the scripts in `../land/`, not in Git |
+
+**Wind:** a wide gust (about 75 m, every 10 to 25 s) carries small waves of 3 to 5 m. `front()` and `gust()` in the shaders and `front_at`, `gust_at` in `main.gd` are the same numbers; grass, leaves and sound follow them.
+
+**Which chip, which setting:** on a laptop with two chips `play.py` asks for the NVIDIA card; everywhere else the engine takes the strongest one. A graphics card starts on High, a chip inside the processor on Low; the player can change it. Tested only on one laptop with Linux, not with AMD and not on Windows.
+
+| 1920 x 1080, milliseconds a picture, ten to four places | Low | Medium | High |
+|---|---|---|---|
+| RTX 4050 Laptop (limit 6.9) | 2.7 to 3.6 | 3.1 to 4.1 | 4.1 to 5.3 |
+| Intel chip of this laptop (below the limit, nobody tunes for it) | 46 to 62 | not measured | not measured |

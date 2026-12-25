@@ -1,0 +1,102 @@
+{
+ "air": {
+  "near": "#9dbbdc",
+  "far": "#b4cde2",
+  "distance": 1300,
+  "most": 0.92,
+  "height": 1100,
+  "begin": 0.64
+ },
+ "sky": {
+  "low": "#d2e4f1",
+  "10": "#b8d5eb",
+  "25": "#98c1e5",
+  "45": "#82b2df",
+  "top": "#72a6d8"
+ },
+ "sun": {
+  "color": "#fff1d8",
+  "energy": 1.16
+ },
+ "shade": {
+  "color": "#a9c4df",
+  "energy": 0.33
+ },
+ "bounce": {
+  "color": "#b9a878",
+  "energy": 0.16
+ },
+ "wind": {
+  "x": 0.94,
+  "z": -0.34,
+  "strength": 1.0
+ },
+ "ground": {
+  "gold": "#b8a46a",
+  "green": "#98925f",
+  "under_gold": "#7d6f44",
+  "under_green": "#66623a",
+  "dirt": "#c3a784",
+  "dirt_dark": "#9f8562",
+  "heath": "#7d6a4e",
+  "heath_bud": "#8d7670",
+  "stone": "#aa9f92",
+  "far_green": "#a3a57c"
+ },
+ "cliff": {
+  "pale": "#e8d8c4",
+  "dark": "#b9a898",
+  "rust": "#d2b294",
+  "gold": "#a89a68",
+  "green": "#8b8a5e"
+ },
+ "grass": {
+  "straw_foot": "#5e5230",
+  "straw": "#a38c55",
+  "straw_tip": "#c3a974",
+  "pale": "#d8c696",
+  "leaf_foot": "#494824",
+  "leaf": "#767840",
+  "leaf_tip": "#9d9b5d",
+  "tall": 1.0,
+  "deep_shade": 0.46,
+  "sway": 1.0,
+  "rust": "#a98b5c"
+ },
+ "sky_sheet": {
+  "cloud": "#dfeaf5",
+  "cloud_low": "#d5e4f0"
+ },
+ "stone": {
+  "tint": "#868783",
+  "lichen": "#beb7a4",
+  "soil": "#7a6a4c"
+ },
+ "bark": {
+  "bark": "#b4b8a6",
+  "moss": "#77784c"
+ },
+ "leaves": {
+  "deep": "#46543a",
+  "leaf": "#6b7743",
+  "tip": "#969e60",
+  "under": "#7f8860",
+  "twig": "#6b5d49"
+ },
+ "heather": {
+  "bud": "#969094",
+  "leafy": "#90927a"
+ },
+ "water": {
+  "bed": "#7d7050",
+  "deep": "#3d4d50",
+  "gold": "#b3a472",
+  "green": "#97925f",
+  "cliff": "#b5aca2",
+  "ripple": 1.0
+ },
+ "juniper": {
+  "bud": "#808080",
+  "leafy": "#858578"
+ }
+}

@@ -1,0 +1,170 @@
+extends Node3D
+# The starting place. ./launch opens it to walk; ./launch --pics DIR [--views a,b] [--looks one.json,two.json] takes pictures.
+const Meadow := preload("grass.gd"); const Things := preload("things.gd"); const Walker := preload("walker.gd"); const Quality := preload("quality.gd"); const Menu := preload("menu.gd")
+const VIEWS := {      # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
+	"start": [0, 0, 1.7, 0, 0], "grass": [0, 0, 1.7, -8, -28], "left": [0, 0, 1.7, 62, 0], "right": [0, 0, 1.7, -62, 0], "back": [0, 0, 1.7, 180, 0], "pond": [6, -84, 1.7, -30, -4], "table": [120, -430, 1.7, -40, 6], "near": [-1.4, 1.2, 1.0, 35, -42], "stones": [0.6, -1.6, 1.5, -40, -22], "heath": [2.4, -1.4, 1.2, -38, -25], "tree": [13.8, -10, 1.7, -24, 8], "under": [18.3, -19.5, 1.7, -22, 12], "crag": [-12, -14, 1.7, 38, -2], "shore": [18, -121, 1.7, -25, -8], "bush": [-36.5, -86.2, 1.7, 0, -6], "bush_far": [-36.5, -74.7, 1.7, 0, 0], "sprig": [2.6, -2.7, 1.1, -45, -38], "cliff": [270, -880, 1.7, 20, 14], "knob": [140, -290, 1.7, 0, 8], "slope": [330, -640, 1.7, -10, 10], "rim": [285, -900, 1.7, 200, -17], "brink": [330, -752, 1.7, 235, -14], "leaf": [17.0, -19.0, 1.7, -30, 28], "turf": [-1.2, -1.0, 1.7, 20, -40], "high": [-20, 60, 60, -8, -14]}
+var look := {}; var args := {}; var place := {}; var height := PackedFloat32Array(); var mats := {}; var sun: DirectionalLight3D; var time := 0.0; var picturing := false; var kept := {}; var meadow: Meadow; var things: Things; var walker: Walker; var menu: Menu
+
+func _init() -> void:
+	var a := OS.get_cmdline_user_args()
+	for i in a.size():
+		if a[i].begins_with("--"): args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
+	picturing = args.has("pics") or args.has("measure"); var quiet := picturing or args.has("tour"); if quiet: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	look = read(args.get("look", "res://look.json")); place = read("res://data/place.json")
+	height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
+	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "noise"]: add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/%s.png" % n))
+	add("fine_height", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, ImageTexture.create_from_image(Image.create_from_data(int(place.n), int(place.n), false, Image.FORMAT_RF, height.to_byte_array())))
+	for n in ["fine", "far"]: add(n + "_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(place[n].x, place[n].z, place[n].s, place.n))
+	for n in ["air_near", "air_far", "sky_low", "sky_10", "sky_25", "sky_45", "sky_top", "shade_color", "bounce_color", "air_set", "sun_dir", "wind"]: add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+
+func view(n: String) -> Array: return VIEWS[n] if VIEWS.has(n) else Array(n.split(":")).map(func(k: String) -> float: return float(k))      # a name, or x:z:eye:turn:tilt
+func add(n: String, type: int, v: Variant) -> void: RenderingServer.global_shader_parameter_add(n, type, v); kept[n] = v
+func read(path: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string(path))
+func picture(path: String) -> ImageTexture: var i := Image.load_from_file(ProjectSettings.globalize_path(path)); i.generate_mipmaps(); return ImageTexture.create_from_image(i)
+func ground_at(x: float, z: float) -> float:
+	var g: Dictionary = place.fine; var n := int(place.n); var a := clampf((x - g.x) / g.s, 0, n - 1.001); var b := clampf((z - g.z) / g.s, 0, n - 1.001); var i := int(a); var j := int(b); a -= i; b -= j; i += j * n
+	var p := height[i]; var q := height[i + 1]; var r := height[i + n]; var s := height[i + n + 1]; var most := maxf(maxf(p, q), maxf(r, s)); if most - minf(minf(p, q), minf(r, s)) > 2.5: return most      # at the edge of a rock wall the turf ends level
+	return lerpf(lerpf(p, q, a), lerpf(r, s, a), b)
+func floor_at(x: float, z: float) -> float:      # the lowest ground near a point: nobody falls below it
+	var g: Dictionary = place.fine; var n := int(place.n); var i := int(clampf((x - g.x) / g.s, 0, n - 1.001)) + int(clampf((z - g.z) / g.s, 0, n - 1.001)) * n; return minf(minf(height[i], height[i + 1]), minf(height[i + n], height[i + n + 1]))
+
+# ---- questions other parts may ask (sound, later the game)
+var maps := {}
+func value(n: String, x: float, z: float) -> Color:      # a point of fine_grows (red gold, green path, blue heather, alpha bare stone) or fine_more (red how close the path is, green how tall the meadow, blue flowers, alpha wet shore)
+	if not maps.has(n): maps[n] = Image.load_from_file(ProjectSettings.globalize_path("res://data/%s.png" % n))
+	var g: Dictionary = place.fine; var i: Image = maps[n]; return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
+func depth_at(x: float, z: float) -> float: return maxf(place.pond.level - ground_at(x, z), 0.0)      # metres of water
+func under(x: float, z: float) -> Dictionary:      # what lies under a foot, each 0..1; water in metres
+	var g := value("fine_grows", x, z); var m := value("fine_more", x, z); return {"path": smoothstep(0.36, 0.64, g.g), "turf": m.r, "tall": m.g * (1.0 - m.r), "heather": g.b, "stone": g.a, "wet": m.a, "water": depth_at(x, z)}
+var breeze: Array[PackedByteArray] = []
+func front_at(x: float, z: float) -> float: read_wind(); return smoothstep(0.30, 0.70, _wave(0, 128, (x - look.wind.x * time * 7.0) / 330.0, (z - look.wind.z * time * 7.0) / 330.0, 0))      # the wide slow gust: 0 calm, 1 it blows
+func gust_at(x: float, z: float) -> float:      # the wind in the meadow at this place and moment, about -0.6 (calm) to 1.0: small waves of 3 to 5 m that ride on a gust of about 75 m. The same sum as in shaders/sow.glsl
+	read_wind(); var f := front_at(x, z); return ((_wave(0, 128, (x - look.wind.x * time * 5.5) / 83.0, (z - look.wind.z * time * 5.5) / 83.0) * 0.75 + _wave(1, 256, (x - look.wind.x * time * 3.6) / 31.0, (z - look.wind.z * time * 3.6) / 31.0) * 0.45 - 0.6) * (0.6 + 0.8 * f) + (f - 0.5) * 0.5) * look.wind.strength
+func read_wind() -> void:
+	if breeze.is_empty():
+		for n: int in [128, 256]: var i := Image.load_from_file(ProjectSettings.globalize_path("res://data/noise.png")); i.resize(n, n, Image.INTERPOLATE_BILINEAR); i.convert(Image.FORMAT_RGBA8); breeze.append(i.get_data())
+func _wave(k: int, n: int, u: float, v: float, part := 1) -> float:
+	u = fposmod(u, 1.0) * n - 0.5; v = fposmod(v, 1.0) * n - 0.5; var i := floori(u); var j := floori(v); u -= i; v -= j; var b := breeze[k]; var a := posmod(i, n) * 4 + part; var d := (i + 1) % n * 4 + part; var c := posmod(j, n) * n * 4; var e := (j + 1) % n * n * 4
+	return lerpf(lerpf(b[c + a], b[c + d], u), lerpf(b[e + a], b[e + d], u), v) / 255.0
+
+func _ready() -> void:
+	if not picturing: menu = Menu.new(self); add_child(menu); menu.show_cover(); for i in 3: await RenderingServer.frame_post_draw; if i == 2 and args.has("tour"): get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")      # the loading picture has to be on the screen before the long work begins
+	var t := Time.get_ticks_msec()
+	for n in ["ground", "cliff", "sky", "grass"]: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); mats[n] = m
+	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png")); mats.cliff.set_shader_parameter("close_rock", picture("res://data/cliff_near.png")); mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png")); mats.cliff_small = mats.cliff.duplicate(); mats.cliff_small.set_shader_parameter("size", 17.0); mats.ground.set_shader_parameter("straw", picture("res://data/straw.png")); mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png")); mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png")); mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png")); mats.sky.render_priority = -128
+	var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color.BLACK; env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.environment.ambient_light_color = Color.WHITE; env.environment.ambient_light_energy = 0.0; env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR; add_child(env)
+	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 160; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.06; sun.directional_shadow_split_2 = 0.18; sun.directional_shadow_split_3 = 0.45; sun.directional_shadow_blend_splits = true; sun.shadow_blur = 1.4; sun.shadow_normal_bias = 1.2; add_child(sun); var s := Vector3(place.sun[0], place.sun[1], place.sun[2]); sun.look_at_from_position(s * 10, Vector3.ZERO)
+	var sheet := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(2, 2); sheet.mesh = q; sheet.material_override = mats.sky; sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5); sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(sheet)
+	for m: ArrayMesh in load("res://data/ground.res").get_meta("pieces"): var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mats.ground; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(i)
+	if picturing or args.has("tour"): get_window().unfocusable = true; get_window().mouse_passthrough = true
+	if not args.has("bare"): meadow = Meadow.new(); add_child(meadow); meadow.setup(mats.grass, place, [kept.fine_height, kept.fine_grows, kept.fine_more, kept.fine_light, kept.noise])
+	if not args.has("empty"): things = Things.new(); add_child(things); things.setup(self)
+	cliffs(); apply(look); print("place ready in %d ms" % (Time.get_ticks_msec() - t))
+	if args.has("pics"): pictures()
+	elif args.has("measure"): measure()
+	else:
+		var a := Time.get_ticks_msec(); quality(args.get("quality", menu.level())); things.solids(); walker = Walker.new(); add_child(walker); walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0)); if meadow: meadow.camera = walker.cam
+		if ResourceLoader.exists("res://sounds.gd"): add_child(load("res://sounds.gd").new(self)); menu.loudness(0.0)      # the sound designer's part
+		var b := Time.get_ticks_msec(); await warm(); print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b]); time = 0.0; menu.begin(); walker.begin(); if args.has("tour"): tour()
+func warm() -> void:      # looks round once behind the loading picture: whatever the graphics driver still has to prepare is prepared now and not on the first steps. The menu and the line with the keys too
+	menu.build(); menu.page.visible = true; walker.shown = 3.0; var far := []
+	if menu.first_time():      # on a chip that has never drawn this place: everything once, however far off it is
+		for n: GeometryInstance3D in things.find_children("*", "GeometryInstance3D", true, false):
+			if n.visible and n.visibility_range_begin + n.visibility_range_end > 0.0: far.append([n, n.visibility_range_begin, n.visibility_range_end]); n.visibility_range_begin = 0.0; n.visibility_range_end = 0.0
+	for i in 16:
+		walker.turn = i * TAU / 8.0; walker.tilt = 0.05 if i < 8 else -0.7; await RenderingServer.frame_post_draw
+		if i == 7: for q: Array in far: q[0].visibility_range_begin = q[1]; q[0].visibility_range_end = q[2]
+	menu.page.visible = false; walker.turn = 0.0; walker.tilt = 0.0; for i in 3: await RenderingServer.frame_post_draw
+
+func cliffs() -> void:
+	var f := FileAccess.open("res://data/cliffs.bin", FileAccess.READ)
+	for i in f.get_32():
+		var n := f.get_buffer(8).get_string_from_ascii(); var c := f.get_32(); var a := []; a.resize(Mesh.ARRAY_MAX); var v := f.get_buffer(c * 12).to_vector3_array(); var nr := f.get_buffer(c * 12).to_vector3_array()
+		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nr; a[Mesh.ARRAY_TEX_UV] = f.get_buffer(c * 8).to_vector2_array(); var kind := f.get_buffer(c * 4).to_float32_array(); var col := PackedColorArray(); col.resize(c)
+		for k in c: col[k] = Color(kind[k], 0, 0)
+		a[Mesh.ARRAY_COLOR] = col; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var e := MeshInstance3D.new(); e.name = "cliff_" + n; e.mesh = m; e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n == "knob" else mats.cliff; add_child(e)
+
+func apply(l: Dictionary) -> void:      # hands the values of look.json to the shaders
+	var set := RenderingServer.global_shader_parameter_set; var c := func(h: String, e := 1.0) -> Vector4: var k := Color(h).srgb_to_linear() * e; return Vector4(k.r, k.g, k.b, 1)      # the engine does not convert shared colors
+	set.call("air_near", c.call(l.air.near)); set.call("air_far", c.call(l.air.far)); set.call("air_set", Vector4(1.0 / l.air.distance, l.air.most, l.air.height, l.air.begin))
+	for k in l.sky: set.call("sky_" + k, c.call(l.sky[k]))
+	set.call("shade_color", c.call(l.shade.color, l.shade.energy)); set.call("bounce_color", c.call(l.bounce.color, l.bounce.energy)); set.call("sun_dir", Vector4(place.sun[0], place.sun[1], place.sun[2], 0)); sun.light_color = Color(l.sun.color); sun.light_energy = l.sun.energy
+	for p: String in mats:      # a material takes the section with its own name, or with the part before the "_"
+		var part := "sky_sheet" if p == "sky" else p if l.has(p) else p.get_slice("_", 0)
+		for k: String in l.get(part, {}): var v: Variant = l[part][k]; mats[p].set_shader_parameter(k, Color(v) if v is String else v if not v is Array else Vector2(v[0], v[1]) if v.size() == 2 else Vector3(v[0], v[1], v[2]) if v.size() == 3 else Vector4(v[0], v[1], v[2], v[3]))
+	look = l; if meadow: meadow.apply(l.grass)
+var level := "high"
+func quality(n: String, v: Viewport = get_viewport()) -> void:
+	level = n; var q: Dictionary = Quality.LEVELS[n]
+	if args.has("change"): q = q.duplicate(); for t in (args.change as String).split("&"): q[t.get_slice("=", 0)] = str_to_var(t.get_slice("=", 1).replace(";", ","))      # --change "scale=0.7&bold=1.2": other values for a test
+	Quality.put(self, v, q)
+
+func _process(dt: float) -> void: time += 0.0 if picturing else dt; RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, look.wind.strength, time)); if meadow: meadow.wind = Vector4(look.wind.x, look.wind.z, look.wind.strength, time); if walker: meadow.player = Vector2(walker.cam.position.x, walker.cam.position.z); moved(walker.cam.position)
+
+func stage() -> Array:      # a hidden full-size picture with its own camera
+	var v := SubViewport.new(); var wh := (args.get("size", "1920x1080") as String).split("x"); v.size = Vector2i(int(wh[0]), int(wh[1])); v.msaa_3d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; v.positional_shadow_atlas_size = 0; add_child(v); get_viewport().disable_3d = true
+	var cam := Camera3D.new(); cam.fov = 70; cam.near = 0.08; cam.far = 20000; v.add_child(cam); cam.current = true; time = float(args.get("time", "7.0")); if meadow: meadow.camera = cam
+	quality(args.get("quality", "high"), v)
+	return [v, cam]
+func parts(which: String) -> Array:      # everything that is drawn with one shader: ground, cliff, stone, heather, leaves, water ...
+	return find_children("*", "GeometryInstance3D", true, false).filter(func(n: GeometryInstance3D) -> bool: return n.material_override is ShaderMaterial and n.material_override.shader.resource_path.get_file().get_basename().begins_with(which) or which == "core" and n.material_override is StandardMaterial3D)
+func measure() -> void:      # ./launch --measure 1 [--views a,b] [--frames 40] [--quality low] [--sweep "all,-meadow,low,low&scale=0.7"]: milliseconds on the graphics card at 1920 x 1080. A sweep hides parts (-) or changes values of quality.gd (; instead of a comma in lists)
+	var s := stage(); var v: SubViewport = s[0]; var cam: Camera3D = s[1]; var id := v.get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(id, true); var many := int(args.get("frames", "150"))
+	for test in (args.get("sweep", "all") as String).strip_edges().split(","):
+		var hidden := []; var q: Dictionary = Quality.LEVELS[args.get("quality", "high")].duplicate()
+		for t in test.split("&"):
+			if Quality.LEVELS.has(t): q = Quality.LEVELS[t].duplicate()
+			elif "=" in t: q[t.get_slice("=", 0)] = str_to_var(t.get_slice("=", 1).replace(";", ","))
+		Quality.put(self, v, q)
+		for t in test.split("&"):
+			if t == "-meadow": meadow.visible = false; hidden.append(meadow); for i in meadow.shown: RenderingServer.instance_set_visible(i, false)
+			elif t.begins_with("-"): for n: Node3D in parts(t.substr(1)): if n.visible: n.visible = false; hidden.append(n)
+		for n in (args.views as String).split(",") if args.has("views") else ["start", "grass", "left", "right", "back", "pond"]:
+			var a: Array = view(n); cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1]); cam.rotation_degrees = Vector3(a[4], a[3], 0); moved(cam.position); time += 1.0; for i in mini(30, many): await RenderingServer.frame_post_draw
+			var g := []; var c := 0.0; var began := Time.get_ticks_usec(); for i in many: await RenderingServer.frame_post_draw; g.append(RenderingServer.viewport_get_measured_render_time_gpu(id)); c += RenderingServer.viewport_get_measured_render_time_cpu(id)
+			var real := (Time.get_ticks_usec() - began) / 1000.0 / many; var rd := RenderingServer.get_rendering_device(); var sow := 0.0; var from := 0
+			for i in rd.get_captured_timestamps_count():
+				if rd.get_captured_timestamp_name(i) == "sow a": from = rd.get_captured_timestamp_gpu_time(i)
+				if rd.get_captured_timestamp_name(i) == "sow b": sow = (rd.get_captured_timestamp_gpu_time(i) - from) / 1e6
+			g.sort(); print("%-16s %-7s one every %5.2f ms: card %5.2f (slow tenth %5.2f) + sowing %.2f, processor %.2f ms, %d calls, %.2f million triangles, blades %s" % [test, n, real, g[many / 2], g[many * 9 / 10], sow, c / many, RenderingServer.viewport_get_render_info(id, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_render_info(id, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, meadow.count() if meadow else []])
+		for n: Node3D in hidden: n.visible = true; if n == meadow: for i in meadow.shown: RenderingServer.instance_set_visible(i, true)
+	get_tree().quit()
+func pictures() -> void:
+	var s := stage(); var v: SubViewport = s[0]; var cam: Camera3D = s[1]
+	if args.has("soft"): RenderingServer.directional_soft_shadow_filter_set_quality(int(args.soft) as RenderingServer.ShadowQuality)
+	if args.has("blur"): sun.shadow_blur = float(args.blur)
+	for file in (args.get("looks", "") as String).split(",") if args.has("looks") else [""]:
+		if file != "": apply(read(file))
+		for n in (args.views as String).split(",") if args.has("views") else VIEWS.keys():
+			var a: Array = view(n); cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1]); cam.rotation_degrees = Vector3(a[4], a[3], 0); moved(cam.position)
+			for i in 4: await RenderingServer.frame_post_draw
+			v.get_texture().get_image().save_png("%s/%s%s.png" % [args.pics, "" if file == "" else file.get_file().get_basename() + "-", n.replace(":", "_")]); print("picture %s, wind %.2f, gust %.2f" % [n, gust_at(a[0], a[1]), front_at(a[0], a[1])])
+	get_tree().quit()
+var last := Vector2(1e6, 1e6)
+func moved(eye: Vector3) -> void:      # the meadow leaves room for the stones nearest to the eye
+	var p := Vector2(eye.x, eye.z); if things: things.near_plants(p)
+	if things == null or meadow == null or p.distance_to(last) < 4.0: return
+	last = p; meadow.stones = things.near_places(p); RenderingServer.call_on_render_thread(meadow.tell)
+
+func tour() -> void:      # ./launch --tour DIR: walks by itself, a test of legs, solid things and hitches
+	var press := func(k: Key, on: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; var n := 0
+	press.call(KEY_F3, true); press.call(KEY_F3, false)
+	for part: Array in [[3.0, [KEY_W], 0], [3.0, [KEY_W, KEY_SHIFT], -40], [1.2, [KEY_W, KEY_SPACE], -40], [4.0, [KEY_W, KEY_SHIFT], -48], [3.0, [KEY_W], -90], [4.0, [KEY_W, KEY_SHIFT], 0], [5.0, [KEY_W, KEY_SHIFT], 12]]:
+		walker.turn = deg_to_rad(part[2]); for k: Key in part[1]: press.call(k, true)
+		var t := 0.0; var worst := 0.0; var sum := 0.0; var c := 0; var last_ := Time.get_ticks_usec()
+		while t < part[0]:
+			for k: Key in part[1]: if not Input.is_physical_key_pressed(k): press.call(k, true)      # a window that loses the focus lets go of all keys
+			await get_tree().process_frame; var now := Time.get_ticks_usec(); var d := (now - last_) / 1000.0; last_ = now; t += d / 1000.0; worst = maxf(worst, d); sum += d; c += 1; if d > 40.0: print("   a long picture of %.0f ms after %.2f s (picture %d)" % [d, t, c])
+		var p := walker.position; print("%.1f s: at %.1f %.1f, %.2f m over the ground, on the floor %s, picture %.1f ms, slowest %.1f ms" % [t, p.x, p.z, p.y - ground_at(p.x, p.z), walker.is_on_floor(), sum / c, worst]); get_viewport().get_texture().get_image().save_png("%s/%d.png" % [args.tour, n]); n += 1
+		for k: Key in part[1]: press.call(k, false)
+	for c: Node in get_children():      # the sound tells what it has played
+		if not c.get("log_") is Array: continue
+		var many := {}; for k: String in c.log_: many[k] = int(many.get(k, 0)) + 1
+		print("sounds played, %.1f dB on their bus: %s" % [AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Sounds")), many])
+	var shot := func(name_: String) -> void: get_viewport().get_texture().get_image().save_png("%s/%s.png" % [args.tour, name_])
+	press.call(KEY_ESCAPE, true); await get_tree().create_timer(0.5).timeout; shot.call("menu"); press.call(KEY_ESCAPE, false); var p := walker.position; press.call(KEY_W, true)
+	for l: String in ["low", "medium", "high", args.get("quality", menu.level())]:
+		var a := Time.get_ticks_usec(); menu.choose(l); var worst := 0.0; for i in 30: await get_tree().process_frame; var b := Time.get_ticks_usec(); worst = maxf(worst, (b - a) / 1000.0); a = b
+		print("switched to %s, longest picture %.0f ms, then %d a second" % [l, worst, Engine.get_frames_per_second()]); menu.levels[l].button_pressed = true; await get_tree().process_frame; shot.call("menu-" + l)
+	var still := walker.position.distance_to(p); press.call(KEY_ESCAPE, true); await get_tree().create_timer(0.5).timeout; print("menu closed: %s; walked behind the menu %.2f m, afterwards %.2f m" % [not menu.open, still, walker.position.distance_to(p)]); get_tree().quit()

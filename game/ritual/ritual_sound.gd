@@ -127,6 +127,7 @@ func _plan(holds: int) -> void:  # the moments of this ritual, and when each sha
 
 
 func follow(dt: float, t: float, s: float, holds: int, stone: Vector3, hands: Vector3) -> void:
+	t = maxf(t - 3.6, 0.0)
 	_places.stone = stone
 	_places.hands = hands
 	if planned != mini(holds, 1) and t > 0.0:

@@ -210,9 +210,12 @@ func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and mak
 	var pose := "away"
 	if now.y > 0.0 and now.y < 0.95:
 		pose = "heart" if now.y > 0.5 else "away"
+	elif now.x > 0.0 and now.x < main.ritual.SEALS:
+		pose = "seals" if now.x >= f.get("sealed", 0.0) else "away"  # it runs back: they have let go
 	elif busy:
 		pose = "draw"
-	b.arms.gestures.pose(pose)
+	f.sealed = now.x
+	b.arms.gestures.follow(pose, now.x)
 	# their eyes, only a little lower: held as high as the player sees them, the hands would hide the face
 	var eyes := Transform3D(f.node.global_basis, f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07))
 	b.gesture(eyes, pose != "away", dt)

@@ -18,7 +18,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 105
+const PROTOCOL := 106
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -36,7 +36,7 @@ var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
 # clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite]. flags: 1 microphone on, 2 speaking, 4 in the air.
-# rite: seconds of the ritual, how far the own God Shard is out, how many shards that is made of (ritual.gd)
+# rite: seconds since the hands began (first the seals, then the light), how far the own God Shard is out, how many shards that is made of (ritual.gd)
 var clock: Callable
 var pose: Callable
 signal clocked(time: float, ahead: float)

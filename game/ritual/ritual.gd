@@ -1,10 +1,13 @@
 extends Node3D
 # The ritual at the God Shard. Hold E near the stone: its light comes between the hands and builds a God Shard of one's own; let go, and it sinks in. Later E anywhere: it comes out.
 # Let go too early, and the light goes back. Light, sound and gestures were made and approved in the workshop (effect-ritual-light, sound/ritual).
-# Two numbers say everything: t, seconds of the ritual, and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
+# First the hands make a series of seals (SEALS seconds, figure/gestures.gd), and the stone answers each one. Only then its light comes.
+# Two numbers say everything: t, seconds since the hands began (the light begins at t = SEALS), and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
 # How many shards somebody holds is kept only while the game runs: there are no saved worlds yet.
 const RitualLight := preload("ritual_light.gd")
 const RitualSound := preload("ritual_sound.gd")
+const Gestures := preload("../figure/gestures.gd")
+const SEALS := Gestures.SEALS
 const BACK := 3.2  # let go: it runs back so many times as fast
 const REACH := 8.5  # metres to the middle of the stone
 const WRATH := {
@@ -16,7 +19,7 @@ class Rite:  # the light and the sound of one player
 	extends Node3D
 	var light := RitualLight.new()
 	var sound: RitualSound
-	var t := 0.0
+	var t := 0.0  # seconds of the light
 	var s := 0.0
 	var holds := 0
 
@@ -32,23 +35,26 @@ class Rite:  # the light and the sound of one player
 
 	func follow(dt: float, clock: float, now: Vector3, stone: MeshInstance3D, eye: Vector3, palms: Array[Vector3]) -> void:  # now: t, s, holds
 		var seat := RitualLight.seat_of(palms[0], palms[1])
-		if now.x > 0.0 and t == 0.0:
+		var x := maxf(now.x - SEALS, 0.0)
+		if x > 0.0 and t == 0.0:
 			stone.chest_height = 0.95
 			stone.face_player(eye)
 			light.begin(stone, eye, palms[0], palms[1], int(now.z), now.y)
 		elif now.x == 0.0 and now.y > 0.0 and t == 0.0 and s == 0.0:
 			light.begin_own(eye, seat, int(now.z))
-		if int(now.z) > holds and t > 0.0 and now.x == 0.0:
+		if int(now.z) > holds and t > 0.0 and x == 0.0:
 			light.grow()
-		t = now.x
+		t = x
 		s = now.y
 		holds = int(now.z)
 		if t > 0.0:
 			light.show_at(t, clock, palms[0], palms[1], eye, s)
+		elif now.x > 0.0 and s == 0.0:
+			light.show_seals(Gestures.flare(now.x), palms[0], palms[1])
 		else:
 			light.show_own(s, clock, palms[0], palms[1], eye)
 		if sound:
-			sound.follow(dt, t, s, holds, stone.global_transform * RitualLight.MIDDLE, seat)
+			sound.follow(dt, now.x, s, holds, stone.global_transform * RitualLight.MIDDLE, seat)
 
 	func shine() -> Array:  # for the clothes: place, strength
 		return light.lamp()
@@ -145,11 +151,10 @@ func tick(dt: float) -> void:  # after the walker and the body
 	var hold: bool = w.key(KEY_E) > 0.0
 	if hold and t == 0.0:
 		if can_take():  # also when their own God Shard is still outside
-			t = 1e-5
-			s = maxf(s, RitualLight.WAKES) if holds else 0.0
+			t = 1e-5 if s == 0.0 else SEALS + 1e-5  # their hands are open already: no seals
 		elif holds and s == 0.0:
 			s = RitualLight.WAKES
-	var long := RitualLight.length(holds)
+	var long := SEALS + RitualLight.length(holds)
 	if t > 0.0 and not taker:  # somebody else was quicker by the blink of an eye
 		var other: bool = main.net.gray
 		for id: int in main.friends.all:
@@ -162,17 +167,23 @@ func tick(dt: float) -> void:  # after the walker and the body
 		s = RitualLight.OWN
 		told = 0.0
 	if t > 0.0:
+		var lit := t > SEALS
 		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, 0.0)
+		if lit and t <= SEALS:
+			t = 0.0  # the light is back in the stone
+		if holds and s == 0.0 and hold and t > SEALS:
+			s = RitualLight.WAKES
 		if t == long and not taker:
 			taker = true
 			main.net.take_light()
 	if s > 0.0:
 		if hold:
 			s = minf(s + dt * 1.2, RitualLight.OWN)
-		elif RitualLight.is_closed(t):
+		elif RitualLight.is_closed(t - SEALS):
 			s = maxf(s - dt, 0.0)
 	w.rooted = t > 0.0
 	main.me.pose = _pose(hold)
+	main.me.seals = t
 	var eye: Vector3 = w.cam.global_position
 	mine.follow(dt, main.time, state(), stone, eye, main.me.palms())
 	var l: Array = mine.shine()
@@ -182,16 +193,18 @@ func tick(dt: float) -> void:  # after the walker and the body
 
 
 func _stone_shows() -> void:  # the light it still has: what the one who draws it has left there
-	var now := Vector3(t, 0.0, holds)
+	var now := Vector3(t, 0.0, holds)  # who is farthest, me or a friend
 	for id: int in main.friends.all:
 		var r: Vector3 = main.friends.rite_of(id)
 		if r.x > now.x:
 			now = r
 	var gone: float = 1.0 if main.net.gray and not (taker and t > 0.0) else 0.0
+	var flare := Gestures.flare(now.x)
+	now.x = maxf(now.x - SEALS, 0.0)
 	if now.x > 0.0:
 		gone = maxf(gone, RitualLight.drained(now.x, int(now.z)))
 	stone.set_instance_shader_parameter("drain", gone)
-	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)))
+	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)) * (1.0 + 0.6 * flare))
 	stone.set_instance_shader_parameter("pulse", lerpf(0.35, RitualLight.breath(now.x, int(now.z)), smoothstep(0.0, 0.4, now.x)))
 	var left := 1.0 - gone
 	if absf(left - main.storm.left) > 0.002 or left != main.storm.left and left in [0.0, 1.0]:
@@ -200,9 +213,11 @@ func _stone_shows() -> void:  # the light it still has: what the one who draws i
 
 # What the hands do. They follow the own God Shard to the heart, and there they begin when it comes out
 func _pose(hold: bool) -> String:
+	if t > 0.0 and t < SEALS and s == 0.0:
+		return "seals" if hold else "away"
 	if s == 0.0:  # there is none yet, or it is inside the player
 		return "draw" if t > 0.0 and (hold or taker) else "away"
-	if hold or not RitualLight.is_closed(t):  # they carry it until it has closed
+	if hold or not RitualLight.is_closed(t - SEALS):  # they carry it until it has closed
 		return "heart" if s < 0.95 else "draw"
 	return "draw" if s > 1.90 else ("heart" if s > 0.50 else "away")
 

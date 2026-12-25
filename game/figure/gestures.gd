@@ -4,6 +4,13 @@ extends RefCounted
 const DIG := ["thumb", "index", "middle", "ring", "pinky"]
 const FIRST := [2, 5, 8, 12, 16]  # number of the first bone of each finger in hand_rig.json
 const COUNT := 19
+# The seals before the ritual: second at which each one is closed. Faster and faster; after the last one the hands tear apart and open.
+# The sound hangs on these seconds too (SEALS in ritual/ritual_sound.gd).
+const SEALS := 3.6
+const SERIES := [[0.45, "seal_palms"], [1.10, "seal_shard"], [1.70, "seal_blades"], [2.25, "seal_window"], [2.75, "seal_hook"]]
+const TEARS := 3.05  # here the hands begin to tear apart
+const LEAVES := 0.24  # so long before a seal closes the hands leave the last one,
+const PARTED := 0.12  # and so long of it they go round each other instead of through each other
 static var rig := {}
 static var poses := {}
 static var heads := PackedVector3Array()
@@ -28,11 +35,14 @@ class Hand:  # one hand: goals, and springs that hold a value and its speed
 	var to: Array[Vector4] = []
 	var arm := 90.0
 	var finger := 120.0
+	var shake := 0.0  # millimetres by which it trembles under the strain
+	var calm := 1.55  # 2 would be without any swing beyond the goal
 	var bones: Array[Transform3D] = []  # the result: every bone of hand_rig.json in the space of the eyes
 
 
 var both: Array[Hand] = []  # left, right
 var now := ""
+var _apart := 0.0
 var _time := 0.0
 
 
@@ -53,22 +63,29 @@ static func _load() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
 	for k: String in raw:
 		if raw[k] is Dictionary:
-			var d: Dictionary = raw[k]
-			var f: Array[Vector4] = []
-			for n: String in DIG:
-				f.append(Vector4(d[n][0], d[n][1], d[n][2], d[n][3]))
-			var z := -_v3(d.fing).normalized()
-			var y := _v3(d.back)
-			y = (y - z * y.dot(z)).normalized()
-			poses[k] = {
-				"place": _v3(d.wrist),
-				"elbow": _v3(d.elbow),
-				"turn": Basis(y.cross(z), y, z).get_rotation_quaternion(),
-				"fingers": f,
-				"cup": float(d.cup),
-				"arm": float(d.k_arm),
-				"finger": float(d.k_fing)
-			}
+			var left: Dictionary = raw[k].duplicate()
+			left.merge(raw[k].get("left", {}), true)
+			poses[k] = [_read(left), _read(raw[k])]
+
+
+static func _read(d: Dictionary) -> Dictionary:
+	var f: Array[Vector4] = []
+	for n: String in DIG:
+		f.append(Vector4(d[n][0], d[n][1], d[n][2], d[n][3]))
+	var z := -_v3(d.fing).normalized()
+	var y := _v3(d.back)
+	y = (y - z * y.dot(z)).normalized()
+	return {
+		"place": _v3(d.wrist),
+		"elbow": _v3(d.elbow),
+		"turn": Basis(y.cross(z), y, z).get_rotation_quaternion(),
+		"fingers": f,
+		"cup": float(d.cup),
+		"arm": float(d.k_arm),
+		"finger": float(d.k_fing),
+		"shake": float(d.get("shake", 0.0)),
+		"calm": float(d.get("calm", 1.55))
+	}
 
 
 func _init() -> void:
@@ -90,14 +107,15 @@ func _init() -> void:
 		_write(h)
 
 
-func pose(name_: String) -> void:
-	if name_ == now:
+func pose(name_: String, apart := 0.0) -> void:  # apart: metres by which each hand stays out to its side
+	if name_ == now and apart == _apart:
 		return
 	now = name_
-	var p: Dictionary = poses[name_]
+	_apart = apart
 	for h in both:
+		var p: Dictionary = poses[name_][1 if h.s > 0.0 else 0]
 		var m := Vector3(h.s, 1, 1)
-		h.to_place = p.place * m
+		h.to_place = (p.place + Vector3(apart, 0, 0)) * m
 		h.to_elbow = p.elbow * m
 		var q: Quaternion = p.turn
 		h.to_turn = q if h.s > 0.0 else Quaternion(q.x, -q.y, -q.z, q.w)
@@ -105,12 +123,43 @@ func pose(name_: String) -> void:
 		h.to_cup = p.cup
 		h.arm = p.arm
 		h.finger = p.finger
+		h.calm = p.calm
+		h.shake = p.shake
+
+
+func follow(name_: String, x: float) -> void:  # a pose, or "seals": then x seconds of the series
+	if name_ == "seals":
+		seal(x)
+	else:
+		pose(name_)
+
+
+# How strongly the last seal still glows: up at once when it closes, then it fades. Each one is stronger than the one before
+static func flare(x: float) -> float:
+	var out := 0.0
+	for i in SERIES.size():
+		var since: float = x - SERIES[i][0]
+		if since > -0.05:
+			out = maxf(out, (0.45 + 0.11 * i) * smoothstep(-0.05, 0.03, since) * exp(-maxf(since, 0.0) * 3.4))
+	out = maxf(out, 0.9 * smoothstep(2.85, 3.12, x))  # the hands pull, and tear it open
+	return out * (1.0 - smoothstep(3.12, SEALS, x))
+
+
+func seal(x: float) -> void:  # the series before the ritual, x seconds after it has begun
+	if x >= TEARS:
+		pose("draw")
+		return
+	var i := 0
+	while i + 1 < SERIES.size() and x >= SERIES[i + 1][0] - LEAVES:
+		i += 1
+	var left_at: float = SERIES[i][0] - LEAVES
+	pose(SERIES[i][1], 0.075 if x < left_at + PARTED else 0.0)
 
 
 func step(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_time += dt
-	var n := maxi(1, ceili(dt / 0.012))
+	var n := maxi(1, ceili(dt / 0.006))
 	for h in both:
 		for i in n:
 			_spring(h, dt / n)
@@ -118,8 +167,10 @@ func step(dt: float) -> void:
 
 
 func _spring(h: Hand, dt: float) -> void:
-	var damp := 1.55 * sqrt(h.arm)  # 2 would be without any swing beyond the goal
+	var damp := h.calm * sqrt(h.arm)
 	var goal := h.to_place + Vector3(0, sin(_time * 1.7 + h.s) * 0.0016, 0)
+	if h.shake > 0.0:
+		goal += Vector3(sin(_time * 71.0) * h.s, sin(_time * 83.0 + h.s), 0) * h.shake * 0.001
 	h.speed += ((goal - h.place) * h.arm - h.speed * damp) * dt
 	h.place += h.speed * dt
 	var soft := 1.0 - exp(-9.0 * dt)
@@ -133,7 +184,7 @@ func _spring(h: Hand, dt: float) -> void:
 	if a > 1e-6:
 		h.turn = (Quaternion(h.spin.normalized(), a) * h.turn).normalized()
 	for k in 5:  # the little finger comes last
-		h.rush[k] += ((h.to[k] - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * 1.5 * sqrt(h.finger)) * dt
+		h.rush[k] += ((h.to[k] - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * minf(h.calm, 1.8) * sqrt(h.finger)) * dt
 		h.at[k] += h.rush[k] * dt
 
 

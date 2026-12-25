@@ -1,5 +1,5 @@
 extends RefCounted
-# uv run play.py --rite DIR [--part body|mine|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
+# uv run play.py --rite DIR [--part body|mine|again|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
 const Ritual := preload("ritual.gd")
 var main: Node3D
 var dir := ""
@@ -50,6 +50,8 @@ func run(m: Node3D) -> void:
 		await body()
 	if "mine" in part:
 		await mine()
+	if "again" in part:
+		await again()
 	if "friend" in part:
 		await friend()
 	if "cost" in part:
@@ -104,7 +106,7 @@ func mine() -> void:
 		)
 	)
 	press(KEY_E, true)
-	await wait(5.0)
+	await wait(5.0 + Ritual.SEALS)
 	print("RITE before letting go: t %.2f" % main.ritual.t)
 	press(KEY_E, false)
 	await wait(0.2)
@@ -113,8 +115,13 @@ func mine() -> void:
 	await wait(2.6)
 	print("RITE let go early: t %.2f, stone gray %s, light left %.2f" % [main.ritual.t, main.net.gray, main.storm.left])
 	press(KEY_E, true)
-	for t: float in [1.6, 3.2, 5.6, 7.8, 9.2, 10.8, 11.8, 13.2]:
+	for t: float in [0.3, 0.6, 0.95, 1.2, 1.4, 1.8, 2.3, 2.45, 2.9, 3.1, 3.2, 3.4]:  # the seals
 		while main.ritual.t < t:
+			await main.get_tree().process_frame
+			hold()
+		await shot("mine-00-seal-%04.2f" % t)
+	for t: float in [0.4, 1.6, 3.2, 5.6, 7.8, 9.2, 10.8, 11.8, 13.2]:
+		while main.ritual.t < t + Ritual.SEALS:
 			await wait(0.0)
 			await main.get_tree().process_frame
 			hold()
@@ -143,6 +150,36 @@ func mine() -> void:
 	print("RITE own shard is in again: s %.2f, hands %s" % [main.ritual.s, main.me.hands.visible])
 
 
+func again() -> void:  # a further shard, and whoever lets go in the middle of the seals
+	main.ritual.again()
+	main.ritual.holds = 1
+	var r: Node3D = main.ritual
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(1.0)
+	press(KEY_E, true)
+	while r.t < 2.0:
+		await main.get_tree().process_frame
+		hold()
+	press(KEY_E, false)
+	await wait(1.6)
+	print("RITE let go in the seals: t %.2f, s %.2f, hands %s, light %s" % [r.t, r.s, main.me.hands.visible, r.mine.light.visible])
+	press(KEY_E, true)
+	while r.t < 3.3:
+		await main.get_tree().process_frame
+		hold()
+	print("RITE a further shard, in the seals: s %.2f, must be 0" % r.s)
+	for t: float in [0.7, 2.0, 4.6, 8.0, 11.9]:
+		while r.t < t + Ritual.SEALS:
+			await main.get_tree().process_frame
+			hold()
+		await shot("again-%04.1f" % t)
+	await wait(0.5)
+	press(KEY_E, false)
+	await wait(3.2)
+	print("RITE a further shard: holds %d, t %.2f, s %.2f" % [r.holds, r.t, r.s])
+
+
 func hold() -> void:
 	for k: Key in down:
 		if down[k] and not Input.is_physical_key_pressed(k):
@@ -159,8 +196,8 @@ func friend() -> void:  # a friend who is only made of messages
 	var t := -1.0
 	var s := 0.0
 	var step := 0
-	var marks := [0.1, 3.5, 7.8, 10.0, 12.5]
-	while t < 13.4:
+	var marks := [0.1, 0.8, 1.4, 1.95, 2.45, 2.95, 5.2, 7.1, 11.4, 13.6, 16.1]
+	while t < 17.0:
 		t += main.get_process_delta_time()
 		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
 		await main.get_tree().process_frame
@@ -252,8 +289,8 @@ func cost() -> void:  # milliseconds on the card and of the script, at the stone
 		main.friends.moved(who, Time.get_ticks_msec(), Vector3(900, 0, 900), 0.0, 0.0, 0, Vector3.ZERO)
 	await wait(0.5)
 	press(KEY_E, true)
-	for t: float in [1.6, 5.6, 7.2, 8.6, 10.0, 11.6]:
-		while main.ritual.t < t:
+	for t: float in [-3.0, 1.6, 5.6, 7.2, 8.6, 10.0, 11.6]:
+		while main.ritual.t < t + Ritual.SEALS:
 			await main.get_tree().process_frame
 			hold()
 		await gpu.call("ritual from %.1f s" % main.ritual.t)

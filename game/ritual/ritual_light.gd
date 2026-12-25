@@ -570,6 +570,27 @@ func show_at(t: float, clock: float, left: Vector3, right: Vector3, eye: Vector3
 	_tell(&"answer", t - ARRIVES)
 
 
+## Before the ritual the hands make their seals: a light between them flashes up with each one. power: 0 to 1
+func show_seals(power: float, left: Vector3, right: Vector3) -> void:
+	visible = power > 0.01
+	if _stone:
+		_stone.material_overlay = null
+	if not visible:
+		return
+	for n: Node3D in get_children():
+		n.visible = n in [_glow, _lamp]
+	_zoom = _zoom_now()
+	var seat := (left + right) * 0.5
+	_glow.global_position = seat
+	_shine.set_shader_parameter(&"before", -0.30)  # behind the hands: it is flat, between them one would see where it cuts through the gloves
+	_shine.set_shader_parameter(&"radius", (0.28 + 0.21 * power) * _zoom)
+	_shine.set_shader_parameter(&"strength", 1.1 * power)
+	_shine.set_shader_parameter(&"core", 0.10)
+	_shine.set_shader_parameter(&"star", 0.5 * power * power)
+	_lamp.global_position = _beside_hands(seat)
+	_lamp.light_energy = 0.2 * power  # it is very near to the palms
+
+
 ## The own God Shard alone. s: 0 it is inside the player and nothing is to be seen, up to WITHIN only its light, OWN: it lies between the hands.
 func show_own(s: float, clock: float, left: Vector3, right: Vector3, eye: Vector3) -> void:
 	visible = s > 0.0

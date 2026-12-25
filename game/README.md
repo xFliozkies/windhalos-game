@@ -12,6 +12,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py check --route 1 --many 4 --seconds 800` | walkers follow the whole way from the start to the shard; all must come to its end. About five minutes |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
+| `uv run play.py --meet DIR --as list` | pictures of the list of players with made-up players: alone, by day, at sunset, at night, in the red land, 24 and 70 players; and what the list costs. `--only day,red` takes only these |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --rite DIR --part body,mine,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
@@ -33,7 +34,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/earth.gdshaderinc` | bare red earth, one source for ground and rock: where they meet nobody can say where one ends |
 | `cracked()` in `shaders/ground.gdshader`, `shaders/sparks.gdshader` | cracks round the shard with real depth and no more triangles; sparks as thin curved lines, the way of one spark in 1/22 second. The method and why it looks right: `cracks()` and `strips()` in `storm.gd` |
 | `within()` in `main.gd` | which of the two spaces a place belongs to: the island lies at z below `LINE`. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
-| `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into |
+| `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into. `CARVED` and `cut()`: words cut into a stone, with real depth and no more triangles (view `red_words`) |
+| `assets/kirren/` | the font of Kirren, the language of the ruins, and the words on the gate. Made by `../kirren/build.py`; the language: `../kirren/README.md` |
 | `storm.gd`: `crystal()`, `shaders/god_shard.gdshader`, `assets/shard/` | the God Shard, the same stone as in the forest, with the light of Wrath, and the plates of crust it pushed up. `life`, `drain` and `exit_point` belong to the ritual |
 | `figure/figure.gd`, `shaders/figure.gdshaderinc`, `assets/figure/` | **the figure in the black coat:** friends, and the own body. Read once in a thread, then copied. `move()` blends standing, walk, jog, run, jump; the way of the legs may differ from the way of the chest |
 | `figure/me.gd` | **the own body:** one sees it only when one looks down (from about 60 degrees), its shadow always. Head and hat only throw their shadow |
@@ -47,9 +49,11 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
 | `storm_wind.gd`, `sound/storm_*.wav` | **the sound of the turning storm** over the red land: the whole wheel from afar, the arm of cloud that passes overhead (asked with the formula of the sky, so it is heard where it is seen), the roar that circles in the shaft over the shard. `mix` holds the loudness by distance to the heart. A bus of its own, "Storm", plays into "Sounds"; in the highland nothing of it runs. Files: `../tools/storm_wind.py` |
+| `music.gd`, `sound/menu.ogg` | **the music** of the loading picture and the main menu. It sinks when one walks into the world and comes back in the main menu; its own slider in the settings. The notes and how it is played: `../tools/menu_music.py`; if the form changes, `LOOP` changes too |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
-| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |
+| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; chat and microphone |
+| `net/players.gd`, `shaders/vista.gdshader` | **the list of players** (Tab): a small view of the land one stands in, with the sun or moon of this hour, all a formula; below it voice, name, place, distance and direction, shards of light and connection of each player. Up to 64 in one, two or four columns |
 | `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
 | `../land/cliffs.py` | the table mountains: rock walls in broken blocks, with grass over the rim |

@@ -12,15 +12,15 @@ func setup(m: Node3D, at: Vector3) -> void:
 	cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.fov = 70; cam.near = 0.08; cam.far = 20000; add_child(cam); cam.current = true; cam.position = at + Vector3.UP * EYE; step_y = at.y; reset_physics_interpolation()
 	var layer := CanvasLayer.new(); layer.layer = 40; add_child(layer)
 	for l: Label in [note, rate]: l.add_theme_font_override("font", main.menu.font); l.add_theme_font_size_override("font_size", 21); l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95)); l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45)); layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Hold T  time runs faster      Esc  menu"; note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42); rate.position = Vector2(24, 18); rate.visible = false; note.modulate.a = 0.0; shown = 99.0
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Enter  chat      V  microphone      Tab  players      Esc  menu"; note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42); rate.position = Vector2(24, 18); rate.visible = false; note.modulate.a = 0.0; shown = 99.0
 var held := true      # nobody walks behind the loading picture or behind the menu
-func begin() -> void: held = false; shown = 0.0; if not main.args.has("tour"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func begin() -> void: held = false; shown = 0.0; if not main.menu.testing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _unhandled_input(e: InputEvent) -> void:
 	if held or main.menu.open: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn -= e.relative.x * 0.0021; tilt = clampf(tilt - e.relative.y * 0.0021, -1.54, 1.54)
-	elif e is InputEventMouseButton and e.pressed and not main.args.has("tour"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventMouseButton and e.pressed and not main.menu.testing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3: rate.visible = not rate.visible
-func key(a: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) and not held and not main.menu.open else 0.0
+func key(a: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) and not held and not main.menu.open and not main.menu.typing else 0.0
 func _physics_process(dt: float) -> void:
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn); var under: float = main.ground_at(position.x, position.z); var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0)); var want := way * fast; var now := Vector2(velocity.x, velocity.z).move_toward(want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (1.0 if is_on_floor() else 0.25)); velocity.x = now.x; velocity.z = now.y
@@ -41,5 +41,5 @@ func climb(go: Vector3) -> bool:      # something low in the way (a step, a flat
 func _process(dt: float) -> void:
 	var p := get_global_transform_interpolated().origin; step_y = p.y if absf(p.y - step_y) > 1.0 or not is_on_floor() else lerpf(step_y, p.y, 1.0 - exp(-dt * 22.0)); var v := Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0; var beat := floori(bob / PI); bob += v * dt * (2.6 - 0.17 * v); if floori(bob / PI) != beat: stepped.emit(beat & 1, v)
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
-	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing; cam.rotation = Vector3(tilt, turn, 0); shown += dt; note.modulate.a = clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
+	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing; cam.rotation = Vector3(tilt, turn, 0); shown += dt; note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0; if rate.visible: rate.text = "%d FPS" % Engine.get_frames_per_second()

@@ -5,6 +5,8 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 |---|---|
 | `uv run play.py` | walk. Esc: menu. F3: FPS. T: time runs faster |
 | `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere without a picture, about 20 s. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
+| `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
+| `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
@@ -19,6 +21,10 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
+| `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
+| `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
+| `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign (**the bodies are stand-ins**); player list and chat |
+| `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
 | `../land/cliffs.py` | rock walls in broken blocks, with grass over the rim |
 | `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |

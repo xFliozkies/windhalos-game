@@ -1,15 +1,15 @@
 extends Node3D
 # The starting place. ./launch opens it to walk; ./launch --pics DIR [--views a,b] [--looks one.json,two.json] takes pictures.
-const Meadow := preload("grass.gd"); const Things := preload("things.gd"); const Walker := preload("walker.gd"); const Quality := preload("quality.gd"); const Menu := preload("menu.gd"); const Day := preload("day.gd")
+const Meadow := preload("grass.gd"); const Things := preload("things.gd"); const Walker := preload("walker.gd"); const Quality := preload("quality.gd"); const Menu := preload("menu.gd"); const Day := preload("day.gd"); const Session := preload("net/session.gd"); const Friends := preload("net/friends.gd"); const Panel_ := preload("net/panel.gd"); const Voice := preload("net/voice.gd")
 const VIEWS := {      # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
 	"start": [0, 0, 1.7, 0, 0], "grass": [0, 0, 1.7, -8, -28], "left": [0, 0, 1.7, 62, 0], "right": [0, 0, 1.7, -62, 0], "back": [0, 0, 1.7, 180, 0], "pond": [6, -84, 1.7, -30, -4], "table": [120, -430, 1.7, -40, 6], "near": [-1.4, 1.2, 1.0, 35, -42], "stones": [0.6, -1.6, 1.5, -40, -22], "heath": [2.4, -1.4, 1.2, -38, -25], "tree": [13.8, -10, 1.7, -24, 8], "under": [18.3, -19.5, 1.7, -22, 12], "crag": [-12, -14, 1.7, 38, -2], "shore": [18, -121, 1.7, -25, -8], "bush": [-36.5, -86.2, 1.7, 0, -6], "bush_far": [-36.5, -74.7, 1.7, 0, 0], "sprig": [2.6, -2.7, 1.1, -45, -38], "cliff": [270, -880, 1.7, 20, 14], "knob": [140, -290, 1.7, 0, 8], "slope": [330, -640, 1.7, -10, 10], "rim": [285, -900, 1.7, 200, -17], "brink": [330, -752, 1.7, 235, -14], "leaf": [17.0, -19.0, 1.7, -30, 28], "turf": [-1.2, -1.0, 1.7, 20, -40], "high": [-20, 60, 60, -8, -14]}
-var look := {}; var args := {}; var place := {}; var height := PackedFloat32Array(); var mats := {}; var sun: DirectionalLight3D; var time := 0.0; var picturing := false; var kept := {}; var meadow: Meadow; var things: Things; var walker: Walker; var menu: Menu; var day: Day; var look_light := Color.WHITE
+var look := {}; var args := {}; var place := {}; var height := PackedFloat32Array(); var mats := {}; var sun: DirectionalLight3D; var time := 0.0; var picturing := false; var kept := {}; var meadow: Meadow; var things: Things; var walker: Walker; var menu: Menu; var day: Day; var look_light := Color.WHITE; var net: Session; var friends: Friends; var voice: Voice; var panel: Panel_
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	for i in a.size():
 		if a[i].begins_with("--"): args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
-	picturing = args.has("pics") or args.has("measure"); var quiet := picturing or args.has("tour"); if quiet: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	picturing = args.has("pics") or args.has("measure"); var quiet := picturing or args.has("tour") or args.has("meet"); if quiet: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json")); place = read("res://data/place.json")
 	height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
 	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun", "noise"]: add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/%s.png" % n))
@@ -51,7 +51,7 @@ func _ready() -> void:
 	if not picturing: menu = Menu.new(self); add_child(menu); menu.show_cover(); for i in 3: await RenderingServer.frame_post_draw; if i == 2 and args.has("tour"): get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")      # the loading picture has to be on the screen before the long work begins
 	var t := Time.get_ticks_msec()
 	for n in ["ground", "cliff", "sky", "grass"]: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); mats[n] = m
-	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png")); mats.cliff.set_shader_parameter("close_rock", picture("res://data/cliff_near.png")); mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png")); mats.cliff_small = mats.cliff.duplicate(); mats.cliff_small.set_shader_parameter("size", 17.0); mats.ground.set_shader_parameter("straw", picture("res://data/straw.png")); mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png")); mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png")); mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png")); mats.sky.render_priority = -128
+	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png")); mats.cliff.set_shader_parameter("close_rock", picture("res://data/cliff_near.png")); mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png")); mats.cliff_small = mats.cliff.duplicate(); mats.cliff_small.set_shader_parameter("size", 17.0); mats.ground.set_shader_parameter("straw", picture("res://data/straw.png")); mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png")); mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png")); mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png")); mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp")); mats.sky.render_priority = -128
 	var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color.BLACK; env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.environment.ambient_light_color = Color.WHITE; env.environment.ambient_light_energy = 0.0; env.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR; add_child(env)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 160; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.06; sun.directional_shadow_split_2 = 0.18; sun.directional_shadow_split_3 = 0.45; sun.directional_shadow_blend_splits = true; sun.shadow_blur = 1.4; sun.shadow_normal_bias = 1.2; add_child(sun); var s := Vector3(place.sun[0], place.sun[1], place.sun[2]); sun.look_at_from_position(s * 10, Vector3.ZERO)
 	var sheet := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(2, 2); sheet.mesh = q; sheet.material_override = mats.sky; sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5); sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(sheet)
@@ -65,7 +65,24 @@ func _ready() -> void:
 	else:
 		var a := Time.get_ticks_msec(); quality(args.get("quality", menu.level())); things.solids(); walker = Walker.new(); add_child(walker); walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0)); if meadow: meadow.camera = walker.cam
 		if ResourceLoader.exists("res://sounds.gd"): add_child(load("res://sounds.gd").new(self)); menu.loudness(0.0)      # the sound designer's part
-		var b := Time.get_ticks_msec(); await warm(); print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b]); time = 0.0; menu.begin(); walker.begin(); if args.has("tour"): tour()
+		var b := Time.get_ticks_msec(); await warm(); print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b]); time = 0.0; together(); menu.begin()
+		if args.has("tour"): walker.begin(); tour()
+		elif args.has("meet"): set_meta("test", load("res://net/meet.gd").new()); get_meta("test").run(self)
+		else: menu.show_home()
+func together() -> void:      # everything for playing with others, see net/session.gd
+	net = Session.new(); net.name = "Session"; add_child(net); friends = Friends.new(self, net); add_child(friends); voice = Voice.new(net, friends, func() -> Vector3: return walker.cam.position); add_child(voice); panel = Panel_.new(self, net, friends, voice); add_child(panel)
+	net.clock = func() -> Array: return [time, day.ahead]
+	net.pose = func() -> Array: return [walker.position, walker.turn, Vector2(walker.velocity.x, walker.velocity.z).length(), voice.flags()]
+	net.clocked.connect(func(t: float, a: float) -> void: late = t - time; behind = a - day.ahead; if absf(late) > 1.5: time = t; late = 0.0; day.ahead = a; behind = 0.0)      # everybody has the time of the host: the same sun, the same gusts
+	net.changed.connect(enter); net.ended.connect(func(why: String) -> void: menu.show_home(why))
+var late := 0.0; var behind := 0.0; var was := "alone"
+func enter() -> void:      # we have come into the world of another
+	if net.state == "visiting" and was != "visiting": play(net.me)
+	was = net.state
+func play(id := 1) -> void:      # stands at the starting place, guests round the host
+	var a := id * 2.4; var r := 0.0 if id == 1 else 1.3 + 0.12 * (id % 12); var x := cos(a) * r; var z := sin(a) * r; walker.velocity = Vector3.ZERO; walker.position = Vector3(x, ground_at(x, z) + 0.05, z); walker.step_y = walker.position.y; walker.turn = 0.0; walker.tilt = 0.0; walker.reset_physics_interpolation()
+	if id == 1: time = 0.0; day.ahead = 0.0
+	menu.away(); walker.begin()
 func warm() -> void:      # looks round once behind the loading picture: whatever the graphics driver still has to prepare is prepared now and not on the first steps. The menu and the line with the keys too
 	menu.build(); menu.page.visible = true; walker.shown = 3.0; var far := []
 	if menu.first_time():      # on a chip that has never drawn this place: everything once, however far off it is
@@ -100,7 +117,8 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 	Quality.put(self, v, q)
 
 func _process(dt: float) -> void:
-	time += 0.0 if picturing else dt; if walker and day and walker.key(KEY_T) > 0.0: day.ahead += dt * (float(args.get("fast", "40")) - 1.0)      # T: time runs faster, to see the day go by
+	time += 0.0 if picturing else dt; if walker and day and walker.key(KEY_T) > 0.0 and (net == null or net.state != "visiting"): day.ahead += dt * (float(args.get("fast", "40")) - 1.0)      # T: time runs faster, to see the day go by
+	if late != 0.0 or behind != 0.0: var k := 1.0 - exp(-dt * 4.0); time += late * k; late -= late * k; day.ahead += behind * k; behind -= behind * k
 	if day: day.tell(time)
 	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, look.wind.strength, time)); if meadow: meadow.wind = Vector4(look.wind.x, look.wind.z, look.wind.strength, time); if walker: meadow.player = Vector2(walker.cam.position.x, walker.cam.position.z); moved(walker.cam.position)
 

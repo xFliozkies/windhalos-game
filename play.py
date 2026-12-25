@@ -8,6 +8,7 @@ uv run play.py              play. The first time it downloads the engine and bui
 uv run play.py setup        only set up
 uv run play.py land         build the land again
 uv run play.py check        200 walkers cross the land without a picture; must report 0 stops without a reason and 0 falls through the land
+uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 import hashlib, os, platform, shutil, subprocess, sys, time, urllib.request, zipfile
@@ -49,6 +50,33 @@ def engine() -> Path:
     part.unlink()
     path.chmod(0o755)
     return path
+
+
+# What Godot needs to connect players over the internet (WebRTC), and its SHA-256
+LINK = ("https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip",
+        "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5")
+
+
+def link() -> None:
+    """Downloads the WebRTC extension once into game/addons/. Without it the game runs too, only without invite codes."""
+    folder = GAME / "addons" / "webrtc_native"
+    if (folder / "webrtc_native.gdextension").exists():
+        return
+    print("Downloading the part for playing together over the internet (about 35 MB) ...", flush=True)
+    LOCAL.mkdir(exist_ok=True)
+    part = LOCAL / "webrtc.zip.part"
+    try:
+        with urllib.request.urlopen(LINK[0]) as source, open(part, "wb") as target:
+            shutil.copyfileobj(source, target)
+        if hashlib.sha256(part.read_bytes()).hexdigest() != LINK[1]:
+            raise OSError("the file is damaged")
+        with zipfile.ZipFile(part) as z:  # only what runs here; the description last, it says that all is there
+            names = [n for n in z.namelist() if n.startswith("addons/webrtc_native/LICENSE") or ".x86_64." in n and (".linux." in n or ".windows." in n)]
+            z.extractall(GAME, names)
+            z.extract("addons/webrtc_native/webrtc_native.gdextension", GAME)
+    except OSError as e:
+        print(f"That did not work ({e}). The game starts without invite codes and tries again next time.", flush=True)
+    part.unlink(missing_ok=True)
 
 
 def fingerprint() -> str:
@@ -96,6 +124,7 @@ def build_land() -> None:
 
 def setup() -> None:
     engine()
+    link()
     stamp = GAME / "data" / "stamp.txt"
     if not stamp.exists() or stamp.read_text() != fingerprint():
         build_land()
@@ -126,7 +155,7 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check"):
+    if word not in ("play", "setup", "land", "check", "friends"):
         sys.exit(__doc__)
     if word == "land":
         return build_land()
@@ -136,10 +165,12 @@ def main() -> None:
         return print("Everything is ready. Start with: uv run play.py")
     if word == "check":
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
+    if word == "friends":
+        run(args, ["--headless", "--script", "res://net/check.gd"], game)
     test = ["--position", "40,40", "--disable-vsync", "--audio-driver", "Dummy"]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args:
+    if "--tour" in args or "--meet" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, ["--fullscreen"], game)
 

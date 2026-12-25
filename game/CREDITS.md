@@ -7,6 +7,12 @@ Models, textures and the land were made for this game.
 | Barlow, The Barlow Project Authors | menu | SIL Open Font License, `assets/ui/Barlow-OFL.txt` |
 | Faculty Glyphic, The Faculty Glyphic Project Authors | logo | SIL Open Font License, `assets/ui/logo-OFL.txt` |
 
+## Night sky
+The galaxy is made from **Deep Star Maps 2020**, NASA's Scientific Visualization Studio, visualization by Ernie Wright (USRA), data: Gaia DR2, ESA/Gaia. https://svs.gsfc.nasa.gov/4851 , read on 2026-12-25. NASA pictures are generally free of copyright; NASA does not endorse this game.
+
+## Playing together
+WebRTC Native 1.2.2 by the Godot Engine contributors (MIT) with libdatachannel, libjuice, libsrtp, usrsctp, mbedTLS and plog. `play.py` downloads it with all license texts into `addons/webrtc_native/`. https://github.com/godotengine/webrtc-native
+
 ## Sounds
 Cut, cleaned and evened out from these recordings. All are CC0 (public domain); read on 2026-12-25.
 

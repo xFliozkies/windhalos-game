@@ -228,7 +228,11 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
             env.update(__NV_PRIME_RENDER_OFFLOAD="1", __GLX_VENDOR_LIBRARY_NAME="nvidia", VK_DRIVER_FILES=nvidia)
     command = [str(engine()), "--path", ".", *engine_args, "--", *args]
     if WINDOWS:
-        sys.exit(subprocess.run(command, cwd=game, env=env).returncode)
+        # the engine for Windows only writes into a pipe, never straight into a terminal: pass every line on, or nobody sees the result of a test
+        with subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
+            for line in p.stdout:
+                print(line.decode("utf-8", "replace").rstrip(), flush=True)
+        sys.exit(p.returncode)
     os.chdir(game)
     sys.stdout.flush()
     os.execve(command[0], command, env)

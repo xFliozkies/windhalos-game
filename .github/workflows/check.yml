@@ -25,6 +25,7 @@ jobs:
       - name: a copy of the world is made, starts by itself and leaves the original alone
         shell: bash
         run: |
+          git branch -f main 2>/dev/null || true      # on a branch: copy what is tested here, not the old main
           uv run play.py world trial
           cd worlds/trial
           test "$(git branch --show-current)" = world/trial
@@ -51,6 +52,7 @@ jobs:
           where uv && exit /b 1
           call play.bat setup || exit /b 1
           call play.bat friends || exit /b 1
+          git branch -f main 2>nul
           call play.bat world trial || exit /b 1
           cd worlds\trial
           call play.bat friends || exit /b 1

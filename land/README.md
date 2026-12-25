@@ -6,7 +6,7 @@ The land is not drawn by hand. These scripts compute it and write it to `../game
 | To change | Edit |
 |---|---|
 | the path, the pond | `PATH`, `POND` at the top of `ground.py` |
-| table mountains with rock walls | `MESA`, `BAND`, `LEFT`, `KNOB` and the list `TABLES` in `ground.py`; how the rock looks: `KINDS` in `cliffs.py` (every table needs an entry there) |
+| table mountains with rock walls | `LEFT` and the list `TABLES` in `ground.py`; how the rock looks: `KINDS` in `cliffs.py` (every table needs an entry there) |
 | the far blue mountains | `HILLS` in `ground.py` |
 | the rolling land between | `ground()` in `ground.py` |
 | what grows where, colors of the soil | `colors()` and `more()` in `ground.py` |
@@ -16,7 +16,18 @@ The land is not drawn by hand. These scripts compute it and write it to `../game
 | the grass | `../game/shaders/sow.glsl` (where and how each blade stands), `grass.gdshader` (how it looks) |
 
 ## This world: the red land of Wrath
-`HEART`, `BOWL`, `GULLIES` and `slabs()` in `ground.py`; the slabs are built by `slabs.py`. Cracks, slabs and the combed grass all show the way to the heart. No water, no tree, nothing flowers, nothing sings. Views for pictures: `red_way`, `red_slab`, `red_rim`, `red_heart`, `red_back`, `red_gully`.
+A hollow mountain, split by one crack. Outside a plain; in the crack fog so thick that one sees nothing; inside a wide space with the hill, and on its top, in the cloud, the shard.
+
+| To change | Edit |
+|---|---|
+| shape and size of the mountain, the crack, where the fog lies | `inside.py`: `OUTER`, `INNER`, `CRACK`, `HALF`, `FOG`, `RING` |
+| the hill, how steep its way is, the level places on the way (for fights) | `inside.py`: `HILL`, `HIGH`, `WIDE`, `GRADE`, `GROUNDS` |
+| the great slabs that burst out of the hill | `inside.py`: `great_slabs()`; their form: `great()` in `slabs.py` |
+| the small leaning slabs on the plains | `slabs()` in `ground.py` |
+| how thick the fog is, clouds, lightning | `../game/look.json`: `storm` (`lost`: how far the fog in the crack reaches), `dust` |
+
+No water, no tree, nothing flowers, nothing sings. Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_plain`, `red_climb`, `red_high`, `red_top`, `red_over`.
+Also run `uv run play.py check --route 1 --many 6 --seconds 420`: all must come to the end of the path.
 
 ## One round of work
 1. Change one thing.

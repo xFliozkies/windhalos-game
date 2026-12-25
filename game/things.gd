@@ -531,14 +531,19 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	land.map_width = n
 	land.map_depth = n
 	land.map_data = FileAccess.get_file_as_bytes("res://data/fine_solid.f32").to_float32_array()
-	var one := func(shape: Shape3D, at: Transform3D) -> void:
+	var one := func(shape: Shape3D, at: Transform3D) -> void:  # into the newest body
 		var c := CollisionShape3D.new()
 		c.shape = shape
 		c.transform = at
-		body.add_child(c)
+		get_child(-1).add_child(c)
 	one.call(land, Transform3D(Basis(), Vector3(f.x + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)))
+	# each rock wall is a body of its own: the engine has room for only so many parts in one body, and beyond that it drops all of them, the land too
 	for e: MeshInstance3D in main.find_children("cliff_*", "MeshInstance3D", true, false):
+		body = StaticBody3D.new()
+		add_child(body)
 		one.call(e.mesh.create_trimesh_shape(), Transform3D())
+	body = StaticBody3D.new()
+	add_child(body)
 	var skins := {}
 	for k: String in rocks:
 		skins[k] = (rocks[k][0] as ArrayMesh).create_convex_shape(true, true).points

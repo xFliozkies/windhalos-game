@@ -65,6 +65,7 @@ func apply(l: Dictionary) -> void:
 	var s: Dictionary = l.storm
 	var d: Dictionary = l.dust
 	high = s.high
+	put("lost_at", Vector4(main.place.fog[0], main.place.fog[1], s.lost, main.place.low))
 	put("dust_set", Vector4(d.thick, d.height, d.bank, d.bank_thick))
 	dusty = Color(d.color).srgb_to_linear()
 	takes = d.takes
@@ -87,7 +88,7 @@ func strike(slot: int) -> Dictionary:  # what happens in this slot of time, the 
 	if r.randf() > 0.72:
 		return {}
 	var a := r.randf() * TAU
-	var far := 50.0 + 210.0 * r.randf()
+	var far := 40.0 + 420.0 * r.randf()
 	var x := heart.x + cos(a) * far
 	var z := heart.z + sin(a) * far
 	return {
@@ -171,9 +172,9 @@ func moment(since: float, t: float) -> void:
 	burst_look.set_shader_parameter("age", clampf(since, 0.0, DUST))
 	var foot: Vector3 = struck.get("foot", heart)
 	burst.position = foot
-	var middle := foot + Vector3.UP * high * 0.45
+	var middle := foot + Vector3.UP * (heart.y + high - foot.y) * 0.45
 	put("flash_at", Vector4(middle.x, middle.y, middle.z, land * k))
-	var d := (middle + Vector3.UP * high * 0.3 - eye).normalized()
+	var d := (middle + Vector3.UP * 80.0 - eye).normalized()
 	put("flash_dir", Vector4(d.x, d.y, d.z, 0))
 	put("struck_at", Vector4(foot.x, foot.z, maxf(since, 0.0), k if since >= 0.0 else 0.0))
 	var up := sheet(t) if since < -GATHER or since > LONG else Vector3.ZERO
@@ -247,16 +248,17 @@ func draw(what: Dictionary) -> void:
 				u.append(Vector2(0.5 + 0.5 * sin(k * 0.9 + luck * 30.0) * sin(k * 0.37 + luck * 9.0), 0.0))
 		return p
 	var foot: Vector3 = what.foot
-	var top := foot + Vector3(r.randf_range(-50, 50), high + 25.0, r.randf_range(-50, 50))
+	var tall := heart.y + high + 25.0 - foot.y
+	var top := foot + Vector3(r.randf_range(-50, 50), tall, r.randf_range(-50, 50))
 	var trunk: PackedVector3Array = way.call(top, foot, 7, 0.058, 1.0, 1.0, 0.0, 1.0)
 	for i in 9:
 		var f := pow(r.randf_range(0.02, 0.80), 0.8)
 		var from := trunk[int(f * 128)]
 		var a := r.randf() * TAU
-		var long := (1.0 - f) * high * r.randf_range(0.25, 0.75)
+		var long := (1.0 - f) * tall * r.randf_range(0.25, 0.75)
 		var open_ := r.randf_range(0.35, 0.85)  # they lean away from the trunk, and still go down
 		var to := from + Vector3(cos(a) * sin(open_), -cos(open_), sin(a) * sin(open_)) * long
-		var late := minf(f + long / high * 0.8, 0.99)
+		var late := minf(f + long / tall * 0.8, 0.99)
 		var arm: PackedVector3Array = way.call(from, to, 5, 0.10, 0.42, 0.55, f, late)
 		for j in 5:
 			var g := r.randf_range(0.1, 0.9)

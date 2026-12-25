@@ -7,6 +7,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 from ground import FINE, FAR, OUT, N, POND, TABLES, HEART, SLABS, rim_dist
+from inside import GREAT
 
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
@@ -122,12 +123,7 @@ for c in range(420):  # little groups of stones all over the land, more on bare 
                 lean=[0, 0],
             )
         )
-rx, rz = TABLES["mesa"], TABLES["band"]
-for t, n, s0, s1 in (
-    (TABLES["mesa"], 90, 1.6, 4.2),
-    (TABLES["band"], 60, 1.2, 3.0),
-    (TABLES["knob"], 26, 0.7, 1.9),
-):  # blocks that fell from the cliffs
+for t, n, s0, s1 in ((TABLES["ring"], 190, 1.4, 4.2),):  # blocks that fell from the cliffs
     rim = spline(t["rim"], 1.0, True)
     for k in range(n):
         i = r.integers(len(rim))
@@ -405,7 +401,9 @@ def shape(kind):  # points and edges of a stone
 stones = [
     p
     for p in stones
-    if np.hypot(p["x"] - HEART[0], p["z"] - HEART[1]) > 48 and all(np.hypot(p["x"] - q[0], p["z"] - q[1]) > q[2] * 0.7 for q in SLABS)
+    if np.hypot(p["x"] - HEART[0], p["z"] - HEART[1]) > 30
+    and all(np.hypot(p["x"] - q[0], p["z"] - q[1]) > q[2] * 0.7 for q in SLABS + GREAT)
+    and path.query([p["x"], p["z"]])[0] > 1.0 + 1.3 * p["size"]
 ]  # the bowl is empty, and nothing sticks in a slab
 SHAPES = {k: shape(k) for k in W}
 for p in stones:  # where its surface meets the land: an ellipse, so that the grass grows right up to it

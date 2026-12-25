@@ -8,6 +8,7 @@ from scipy import ndimage, spatial
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
+from inside import RING, HILL, HIGH as TALL, FLOOR, FOG, UP, WAY_IN, WIDE, hill
 
 OUT = Path(__file__).resolve().parent.parent / "game/data"
 N = 2048
@@ -35,55 +36,34 @@ PATH = spline(
         (-20, -134),
         (-24, -166),
         (-14, -206),
-        (6, -262),
-        (18, -330),
-        (26, -372),
+        (4, -262),
+        (0, -320),
+        (8, -372),
     ],
     1.0,
 )
+PATH = np.concatenate([PATH, WAY_IN, spline([WAY_IN[-1], (30, -680), (4, -760), (52, -850), UP[0, :2]], 1.0), UP[:, :2]])
 POND = dict(x=9000.0, z=9000.0, rx=61.0, rz=33.0, level=-90.0)  # the red land is dry: no water anywhere near
-# The heart: a flat bowl of stone with the shard in its middle. Everything in this land points to it or away from it
-HEART = (30.0, -430.0)
-BOWL = dict(floor=5.0, inside=38.0, rim=10.0)
-GULLIES = [
-    (14, 5.5),
-    (52, 4.5),
-    (128, 5.0),
-    (171, 5.5),
-    (216, 5.0),
-    (258, 5.5),
-    (322, 5.0),
-]  # direction in degrees, depth: wide cracks that run out from the bowl
+# The heart: the round place at the top of the hill. Everything in this land points to it or away from it
+HEART = HILL
 
 
 def slabs():  # x, z, width, thickness, height, turn, lean
     r = np.random.default_rng(31)
     out = []
-    for a in (8, 47, 118, 150, 190, 228, 268, 301, 338):  # the ring round the bowl; open where the path comes in
-        a = np.radians(a + r.uniform(-5, 5))
-        d = r.uniform(56, 66)
-        out.append(
-            (
-                HEART[0] + d * np.cos(a),
-                HEART[1] + d * np.sin(a),
-                r.uniform(7, 12),
-                r.uniform(4, 6),
-                r.uniform(11, 20),
-                r.uniform(0.24, 0.42),
-            )
-        )
     for x, z, w, t, h, l in (
         (-58, -118, 8, 4.6, 13, 0.20),
         (76, -150, 9, 5.0, 16, 0.22),
         (-128, -262, 11, 6.0, 21, 0.24),
         (150, -286, 10, 5.5, 18, 0.26),
-        (-92, -372, 9, 5.0, 14, 0.30),
-        (190, -470, 12, 6.5, 22, 0.24),
-        (-170, -480, 10, 5.5, 19, 0.24),
-        (-40, -610, 11, 6.0, 20, 0.24),
-        (150, -640, 9, 5.0, 16, 0.22),
         (-330, -300, 13, 7.0, 25, 0.18),
-        (330, -330, 12, 6.0, 22, 0.18),
+        (300, -300, 12, 6.0, 22, 0.18),
+        (-90, -690, 9, 5.0, 14, 0.30),
+        (150, -720, 12, 6.5, 22, 0.24),
+        (-210, -800, 10, 5.5, 19, 0.24),
+        (270, -880, 11, 6.0, 20, 0.24),
+        (-330, -1010, 9, 5.0, 16, 0.22),
+        (400, -1090, 12, 6.0, 21, 0.24),
         (-21, -24, 3.2, 2.0, 4.6, 0.24),
     ):
         out.append((x, z, w, t, h, l))
@@ -91,51 +71,6 @@ def slabs():  # x, z, width, thickness, height, turn, lean
 
 
 SLABS = slabs()
-MESA = dict(
-    rim=[
-        (212, -968),
-        (232, -938),
-        (300, -912),
-        (390, -905),
-        (480, -925),
-        (570, -918),
-        (660, -940),
-        (735, -985),
-        (760, -1045),
-        (700, -1110),
-        (560, -1150),
-        (400, -1140),
-        (270, -1090),
-        (218, -1030),
-    ],
-    top=[(200, 166), (300, 163), (430, 152), (560, 146), (760, 141)],
-    foot=[(200, 97), (320, 99), (430, 105), (560, 111), (760, 124)],
-    reach=400.0,
-    rag=13.0,
-    rise=17.0,
-    soft=50.0,
-)  # height by x; rag: how uneven the foot is; rise: how far the grassy top swells behind the rim
-BAND = dict(
-    rim=[
-        (277, -757),
-        (302, -739),
-        (372, -729),
-        (462, -739),
-        (562, -732),
-        (662, -767),
-        (712, -817),
-        (672, -867),
-        (512, -872),
-        (342, -847),
-        (282, -802),
-    ],
-    top=[(272, 73), (352, 70), (432, 64), (572, 60), (712, 59)],
-    foot=[(272, 44), (372, 43), (432, 44), (572, 50), (712, 59)],
-    reach=170.0,
-    rag=5.0,
-    rise=6.0,
-    soft=40.0,
-)
 LEFT = dict(
     rim=[
         (-2650, -1900),
@@ -155,16 +90,7 @@ LEFT = dict(
     rise=18.0,
     soft=110.0,
 )
-KNOB = dict(
-    rim=[(124, -322), (128, -312), (140, -307), (156, -309), (170, -316), (176, -326), (168, -336), (150, -341), (132, -336)],
-    top=[(124, 18.4), (140, 18.0), (158, 15.4), (176, 11.6)],
-    foot=[(124, 9.4), (150, 9.8), (165, 10.6), (176, 11.4)],
-    reach=60.0,
-    rag=0.8,
-    rise=2.4,
-    soft=9.0,
-)
-TABLES = dict(mesa=MESA, band=BAND, left=LEFT, knob=KNOB)
+TABLES = dict(ring=RING, left=LEFT)
 STEP = (1.4, 9.5)  # how far behind the rock the land makes its step up to the top of a table mountain: fine grid, far grid
 WALLS = {}  # the rock faces (cliffs.py), made once before the land is computed
 HILLS = [  # middle x, z, half length, half width, height, turn, how flat the top is: the blue layers
@@ -265,12 +191,10 @@ def ground(x, z, fine):
     wide = x + 70 * grad(x / 420, z / 420, 13)
     deep_ = z + 60 * grad(x / 380, z / 380, 14)
     grow = 1 + np.clip(r / 1000, 0, 1.5)
-    clear = 1 - 0.65 * bump(x, z, 430, -640, 330, 190)  # clear: the slope of the table mountain stays in sight
+    clear = 1 - 0.8 * bump(x, z, HILL[0], HILL[1] + 120, 480, 480)  # the inside of the mountain is wide and calm
     a = smooth(-0.12, 0.78, grad(wide / 330, deep_ / 150, 11))
     b = smooth(-0.15, 0.80, grad(wide / 165, deep_ / 80, 12))
     h = h + roll * clear * grow * (11.5 * a + 4.8 * b + 1.1 * ridged(x, z, 60, 17, 2) - 1.6)
-    for cx, cz, u, v, H, t in ((-300, -610, 280, 74, 16.0, -0.10), (-640, -760, 330, 100, 24.0, 0.10), (-160, -850, 330, 90, 24.0, 0.04)):
-        h = h + H * bump(x, z, cx, cz, u, v, t)
     # great hills, eaten by water: folds run down their flanks
     wx = x + 120 * grad(x / 700, z / 700, 21)
     wz = z + 120 * grad(x / 700, z / 700, 22)
@@ -315,26 +239,13 @@ def ground(x, z, fine):
     h = h + (2.6 * grad(x / 74, z / 74, 58) + 1.3 * grad(x / 33, z / 33, 59)) * smooth(60, 130, r) * smooth(
         80, 150, from_heart
     )  # low swells in the plain
-    # the bowl: flat stone, two broken steps up to its rim; and the gullies that run out from it
-    e = from_heart + 2.2 * grad(x / 17, z / 17, 51) + 0.8 * grad(x / 5, z / 5, 52)
-    b = BOWL
-    ring = (
-        b["floor"]
-        + 0.10 * grad(x / 9, z / 9, 53)
-        + 1.7 * smooth(b["inside"], b["inside"] + 1.6, e)
-        + 1.9 * smooth(b["inside"] + 4.5, b["inside"] + 6.5, e)
-    )
-    w = 1 - smooth(b["inside"] + b["rim"], 135, from_heart)
-    h = h * (1 - w) + ring * w
-    turned = np.arctan2(z - HEART[1], x - HEART[0]) + 0.16 * grad(x / 90, z / 90, 54) + 0.05 * grad(x / 27, z / 27, 55)
-    cut = np.zeros_like(h)
-    for a, deep_cut in GULLIES:
-        off = np.abs(np.angle(np.exp(1j * (turned - np.radians(a))))) * from_heart
-        wide_cut = 5.0 + 1.6 * grad(x / 23, z / 23, 56 + a)
-        cut = np.maximum(
-            cut, deep_cut * (1 - smooth(wide_cut * 0.45, wide_cut, off)) * smooth(74, 120, from_heart) * (1 - smooth(230, 380, from_heart))
-        )
-    h = h - cut
+    # the floor of the crack, and the hill
+    m = (np.abs(x - 5) < 60) & (z < -350) & (z > -620)
+    if m.any():
+        d = spatial.cKDTree(WAY_IN).query(np.stack([x[m], z[m]], 1))[0]
+        w = 1 - smooth(9, 30, d)
+        h[m] = h[m] * (1 - w) + (FLOOR + 0.35 * grad(x[m] / 9, z[m] / 9, 53) + 0.05 * d) * w
+    h = hill(x, z, h)
     e = np.full(h.shape, 9.0, np.float32)
     return h.astype(np.float32), roof.astype(np.float32), sd, deep, e
 
@@ -355,7 +266,7 @@ def make(g, fine):
     print("   land %.1f s" % (time.time() - t0))
     path = np.full(low.shape, 99.0, np.float32)
     if fine:  # the path has been walked into the ground
-        m = (np.abs(x) < 260) & (z > -580) & (z < 60)
+        m = (np.abs(x - 40) < 270) & (z > -1440) & (z < 60)
         d, _ = spatial.cKDTree(PATH).query(np.stack([x[m], z[m]], 1), workers=-1)
         path[m] = d
         soft = ndimage.gaussian_filter(low, 3.0)
@@ -502,9 +413,9 @@ def colors(x, z, h, gx, gz, path, shore, curve, sd, fine):
             far_, side = (x - sx) * ox + (z - sz) * oz, (x - sx) * oz - (z - sz) * ox
             isle = isle + 0.55 * np.exp(-((side / (sw * 0.8)) ** 2) - ((far_ - st * 1.6) / (st * 1.9)) ** 2)
             isle = np.where((np.abs(side) < sw * 0.55 + 0.3) & (np.abs(far_) < st * 0.62 + 0.3), -1, isle)
-    isle = isle - 1.2 * (1 - smooth(52, 74, from_heart))
-    dirt = np.maximum(dirt, 1 - smooth(-0.10, 0.13, isle)) * smooth(47, 56, from_heart + 2.0 * grad(x / 11, z / 11, 207))
-    steep = np.maximum(steep, 1.4 * (1 - smooth(47, 56, from_heart + 2.0 * grad(x / 11, z / 11, 207))))
+    isle = isle - 0.45 * (1 - smooth(WIDE * 0.7, WIDE * 1.1, from_heart))
+    dirt = np.maximum(dirt, 1 - smooth(-0.10, 0.13, isle)) * smooth(26, 34, from_heart + 2.0 * grad(x / 11, z / 11, 207))
+    steep = np.maximum(steep, 1.4 * (1 - smooth(26, 34, from_heart + 2.0 * grad(x / 11, z / 11, 207))))
     # the meadow ends at the edge of the rock, sharp to a hand's breadth
     stone = smooth(0.62, 1.05, steep + 0.16 * fbm(x, z, 14 if fine else 90, 87, 2))
     s = 1.0 if fine else 8.0
@@ -553,6 +464,16 @@ if __name__ == "__main__":
         Image.fromarray(u8(np.stack([rise, down], -1)), "LA").save(OUT / f"{name}_sun.png", compress_level=1)
         print(name, "light and colors %.1f s" % (time.time() - t0))
     json.dump(
-        dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, storm=[*HEART, BOWL["floor"]], path=PATH.round(2).tolist()),
+        dict(
+            fine=FINE,
+            far=FAR,
+            n=N,
+            sun=SUN.tolist(),
+            pond=POND,
+            storm=[*HEART, FLOOR + TALL],
+            low=FLOOR,
+            fog=FOG,
+            path=PATH.round(2).tolist(),
+        ),
         open(OUT / "place.json", "w"),
     )

@@ -15,6 +15,15 @@ global uniform vec4 flash_dir;  // from the eye to it
 global uniform vec4 charge_at;  // x z: where light gathers inside the cloud before a strike, z: how much of it; w: the same for a flash that stays up there
 global uniform vec4 struck_at;  // x z: where it hit the ground last, z: seconds since then, w: how hard
 
+global uniform vec4 lost_at;    // the place in the crack where one sees nothing: x, z, how far it reaches; w: height of the plain
+
+// A ball of fog: how much of it one looks through. It thins out fast, with the fourth power of the distance
+float ball(vec3 from, vec3 dir, float d, vec3 at, float wide) {
+    vec3 q = at - from;
+    float b = dot(q, dir), h2 = max(dot(q, q) - b * b, 0.0) + wide * wide, h = sqrt(h2);
+    float t0 = -b, t1 = d - b, s = wide * wide;
+    return s * s * ((t1 / (t1 * t1 + h2) - t0 / (t0 * t0 + h2)) / (2.0 * h2) + (atan(t1 / h) - atan(t0 / h)) / (2.0 * h2 * h));
+}
 // how much light a lamp throws into even dust along the way: the integral of 1 / distance squared
 float lamp(vec3 from, vec3 dir, float d, vec3 at, float soft) {
     vec3 q = at - from;
@@ -28,14 +37,16 @@ vec4 dust(vec3 eye, vec3 dir, float d) {  // light it adds, and how much it hide
     vec2 there = eye.xz + dir.xz * min(d, 700.0) - wind.xy * wind.w * 2.6;
     float drift = textureLod(noise, there / 310.0, 1.0).r * 0.65 + textureLod(noise, there / 97.0 + 0.4, 1.0).g * 0.35;
     drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(-0.012, 0.012, dir.y)));  // only where one looks down on it; upwards it would hang like curtains
-    float h = dust_set.y, up = dir.y * d / h, base = exp(-max(eye.y - storm.z, -h) / h);
+    float h = dust_set.y, up = dir.y * d / h, base = exp(-max(eye.y - lost_at.w, -h) / h);
     float thin = base * (abs(up) > 0.001 ? (1.0 - exp(-clamp(up, -8.0, 40.0))) / up : 1.0);
-    vec3 heart = vec3(storm.x, storm.z + 6.0, storm.y);
-    float bank = lamp(eye, dir, d, heart, dust_set.z) * dust_set.z * dust_set.z;  // metres of the bank one looks through
-    float a = 1.0 - exp(-(d * thin * dust_set.x * drift + bank * thin * dust_set.w));
-    float red = lamp(eye, dir, d, heart - vec3(0.0, 2.0, 0.0), 3.0), white = lamp(eye, dir, d, flash_at.xyz, 16.0);
-    vec3 c = dust_color.rgb * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
-    c += shard_light.rgb * red * dust_color.w + flash_color.rgb * white * flash_at.w * 3.6;
+    vec3 heart = vec3(storm.x, storm.z + 8.0, storm.y);
+    float cap = ball(eye, dir, d, heart, dust_set.z) * dust_set.w;  // the cloud that hides the top of the hill
+    float lost = lost_at.z > 0.0 ? ball(eye, dir, d, vec3(lost_at.x, lost_at.w + 3.0, lost_at.y), lost_at.z) * 0.62 : 0.0;
+    float a = 1.0 - exp(-(d * thin * dust_set.x * drift + cap + lost));
+    float away = distance(eye, heart), soft = clamp(away * 0.10, 3.0, 60.0);  // from afar no point of light, only a glow in the cloud
+    float red = lamp(eye, dir, d, heart - vec3(0.0, 4.0, 0.0), soft) * (1.0 + soft * 0.09), white = lamp(eye, dir, d, flash_at.xyz, 16.0);
+    vec3 c = mix(dust_color.rgb, dust_color.rgb * vec3(0.72, 0.80, 0.95), clamp(cap, 0.0, 1.0)) * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
+    c += (shard_light.rgb * red * dust_color.w + flash_color.rgb * white * flash_at.w * 3.6) * exp(-lost);  // nothing shines through the fog in the crack
     return vec4(c, a);
 }
 vec3 near_shard(vec3 world, vec3 n) {  // its light on stone and earth round about

@@ -38,12 +38,15 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"leaf": [17.0, -19.0, 1.7, -30, 28],
 	"turf": [-1.2, -1.0, 1.7, 20, -40],
 	"high": [-20, 60, 60, -8, -14],
-	"red_way": [-14, -150, 1.7, -8, 0],
-	"red_slab": [66, -128, 1.7, -28, 10],
-	"red_rim": [24, -368, 1.7, -5, 4],
-	"red_heart": [38, -408, 1.7, 22, 6],
-	"red_back": [-60, -520, 1.7, 215, 2],
-	"red_gully": [-34, -300, 1.7, -30, -4]
+	"red_way": [-14, -150, 1.7, -8, 4],
+	"red_gate": [4, -330, 1.7, -2, 14],
+	"red_fog": [0, -452, 1.7, -22, 4],
+	"red_reveal": [22, -640, 1.7, -2, 6],
+	"red_plain": [10, -800, 1.7, -5, 10],
+	"red_climb": [91, -958, 1.7, -56, 12],
+	"red_top": [52, -1150, 1.7, 20, 4],
+	"red_high": [-2, -1111, 1.7, 180, -8],
+	"red_over": [-330, -760, 90, -40, -4]
 }
 var look := {}
 var args := {}
@@ -114,7 +117,8 @@ func _init() -> void:
 		"flash_color",
 		"flash_dir",
 		"charge_at",
-		"struck_at"
+		"struck_at",
+		"lost_at"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
@@ -472,7 +476,7 @@ func cliffs() -> void:
 		var e := MeshInstance3D.new()
 		e.name = "cliff_" + n
 		e.mesh = m
-		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n == "knob" or n.begins_with("slab") else mats.cliff
+		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n.begins_with("slab") else mats.cliff
 		add_child(e)
 
 

@@ -1,6 +1,7 @@
 extends SceneTree
 # A test without a picture: many walkers (walker.gd itself) run over the land in all directions, and whoever stops without a reason is reported.
 # uv run play.py check [--many 200] [--seconds 30] [--seed 1] [--at x,z]
+# uv run play.py check --route 1 [--many 8] [--seconds 420]: they follow the path from the start to its end, and the test says how far each of them came
 const Main := preload("res://main.gd")
 const Walker := preload("res://walker.gd")
 const Menu := preload("res://menu.gd")
@@ -17,6 +18,7 @@ var stones := 0
 var lost := 0
 var falls := 0
 var deep := 0.0
+var route: Array = []
 
 
 func _initialize() -> void:
@@ -47,6 +49,14 @@ func _initialize() -> void:
 		w.held = false
 		w.collision_layer = 0
 		crowd.append({"w": w, "from": w.position, "since": 0, "told": false, "y": w.position.y, "top": w.position.y})
+	if args.has("route"):
+		route = main.place.path
+		for i in crowd.size():
+			crowd[i].next = 24
+			crowd[i].w.position = Vector3(0.3 * i - 1.0, main.ground_at(0.3 * i - 1.0, 0) + 0.05, 0)
+			crowd[i].from = crowd[i].w.position
+			crowd[i].y = crowd[i].w.position.y
+			crowd[i].top = crowd[i].y
 	for k: Key in [KEY_W, KEY_SHIFT]:
 		var e := InputEventKey.new()
 		e.physical_keycode = k
@@ -89,14 +99,59 @@ func steep(p: Vector3, d: Vector3) -> float:
 	)
 
 
+func follow() -> void:
+	var there := 0
+	for c in crowd:
+		var p := Vector2(c.w.position.x, c.w.position.z)
+		while c.next < route.size() - 1 and p.distance_to(Vector2(route[c.next][0], route[c.next][1])) < 2.5:
+			c.next += 1
+		var to := Vector2(route[c.next][0], route[c.next][1]) - p
+		c.w.turn = atan2(-to.x, -to.y)
+		if c.next == route.size() - 1:
+			there += 1
+	if there == crowd.size() or ticks >= most - 1:
+		for c in crowd:
+			print(
+				(
+					"point %d of %d on the path, at %.0f, %.0f, height %.0f m"
+					% [c.next + 1, route.size(), c.w.position.x, c.w.position.z, c.w.position.y]
+				)
+			)
+		print("%d of %d walkers came to the end of the path, %.0f seconds at a run" % [there, crowd.size(), ticks / 120.0])
+		most = ticks
+
+
+func shut_in(p: Vector3) -> bool:  # chance has put this one inside a rock, where nobody can get to: there is rock above it, but no underside to be seen
+	var space := root.get_world_3d().direct_space_state
+	var up := PhysicsRayQueryParameters3D.create(p + Vector3.UP, p + Vector3.UP * 500.0)
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 500.0, p + Vector3.UP * 2.5)
+	up.collision_mask = 1
+	down.collision_mask = 1
+	return space.intersect_ray(up).is_empty() and not space.intersect_ray(down).is_empty()
+
+
 func tick() -> void:
 	ticks += 1
+	if ticks == 12:
+		var all := crowd.size()
+		for c in crowd.filter(func(c: Dictionary) -> bool: return shut_in(c.w.position)):
+			crowd.erase(c)
+			c.w.queue_free()
+		if crowd.size() < all:
+			print("%d began inside a rock and were taken out" % (all - crowd.size()))
+	if not route.is_empty():
+		follow()
 	for c in crowd:  # walker.gd puts back whoever falls through the land: that must never be needed
 		var y: float = c.w.position.y
 		if y - c.y > 1.0:
 			lost += 1
 			if places.size() < 14:
-				places.append("fell through the land near %.1f, %.1f" % [c.w.position.x, c.w.position.z])
+				places.append(
+					(
+						"fell through the land after %.1f s near %.1f, %.1f, from %.1f to %.1f m"
+						% [ticks / 120.0, c.w.position.x, c.w.position.z, c.y, y]
+					)
+				)
 		if c.w.is_on_floor():
 			if c.top - y > 5.0:
 				falls += 1
@@ -116,7 +171,10 @@ func tick() -> void:
 			if ticks > 60 and gone < 0.4 and not edge and steep(p, ahead) < 42.0:
 				# in front of a wall or a high stone one may stop, one sees it
 				var over := w.global_transform.translated(Vector3.UP * 0.45)
-				if not c.told and w.test_move(over, ahead * 0.35):
+				var rock := func(i: int) -> bool:  # rock before one's feet that is steeper than one can climb
+					var n: Vector3 = w.get_slide_collision(i).get_normal()
+					return n.y < 0.70 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12
+				if not c.told and (w.test_move(over, ahead * 0.35) or range(w.get_slide_collision_count()).any(rock)):
 					stones += 1
 					c.told = true
 				if not c.told:

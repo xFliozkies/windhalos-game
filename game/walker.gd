@@ -131,9 +131,25 @@ func _physics_process(dt: float) -> void:
 	var far: float = f.s * main.place.n
 	position.x = clampf(position.x, f.x + 40, f.x + far - 40)
 	position.z = clampf(position.z, f.z + 40, f.z + far - 40)
+	# The safety net. Under an overhang the map knows only the land above, so it is no proof to be lower than that:
+	# either there is nothing at all below, or one is shut in behind the rock and gets nowhere
 	if position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
-		position.y = under + 0.1
-		velocity.y = 0
+		var gets := Vector2(position.x - from.x, position.z - from.z).length()
+		shut_in = shut_in + dt if is_on_floor() and way != Vector2.ZERO and gets < go.length() * 0.2 else 0.0
+		if shut_in > 2.0 or not is_on_floor() and nothing_below():
+			shut_in = 0.0
+			position.y = under + 0.1
+			velocity.y = 0
+
+
+var shut_in := 0.0
+
+
+func nothing_below() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(position + Vector3.UP * 0.5, position + Vector3.DOWN * 600.0)
+	q.exclude = [get_rid()]
+	q.hit_back_faces = true
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 var climbs := 0

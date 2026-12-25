@@ -12,6 +12,7 @@ uv run play.py friends      a host and 5 guests play together without a picture 
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
+
 import hashlib, os, platform, shutil, subprocess, sys, time, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,10 +23,16 @@ WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
 URL = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
 ENGINES = {  # system: archive, program, SHA-512 of the archive from Godot's own SHA512-SUMS.txt
-    "Linux": (f"Godot_v{VERSION}-stable_linux.x86_64.zip", f"Godot_v{VERSION}-stable_linux.x86_64",
-              "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b"),
-    "Windows": (f"Godot_v{VERSION}-stable_win64.exe.zip", f"Godot_v{VERSION}-stable_win64.exe",
-                "77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a"),
+    "Linux": (
+        f"Godot_v{VERSION}-stable_linux.x86_64.zip",
+        f"Godot_v{VERSION}-stable_linux.x86_64",
+        "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b",
+    ),
+    "Windows": (
+        f"Godot_v{VERSION}-stable_win64.exe.zip",
+        f"Godot_v{VERSION}-stable_win64.exe",
+        "77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a",
+    ),
 }
 
 
@@ -54,8 +61,10 @@ def engine(system: str = platform.system()) -> Path:
 
 
 # What Godot needs to connect players over the internet (WebRTC), and its SHA-256
-LINK = ("https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip",
-        "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5")
+LINK = (
+    "https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip",
+    "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5",
+)
 
 
 def link() -> None:
@@ -72,7 +81,11 @@ def link() -> None:
         if hashlib.sha256(part.read_bytes()).hexdigest() != LINK[1]:
             raise OSError("the file is damaged")
         with zipfile.ZipFile(part) as z:  # only what runs here; the description last, it says that all is there
-            names = [n for n in z.namelist() if n.startswith("addons/webrtc_native/LICENSE") or ".x86_64." in n and (".linux." in n or ".windows." in n)]
+            names = [
+                n
+                for n in z.namelist()
+                if n.startswith("addons/webrtc_native/LICENSE") or ".x86_64." in n and (".linux." in n or ".windows." in n)
+            ]
             z.extractall(GAME, names)
             z.extract("addons/webrtc_native/webrtc_native.gdextension", GAME)
     except OSError as e:
@@ -91,8 +104,14 @@ def fingerprint() -> str:
 def make(job: str) -> None:
     """Runs one script of land/, for example "ground fine"."""
     name, *args = job.split()
-    r = subprocess.run([sys.executable, "-B", str(LAND / f"{name}.py"), *args], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+    r = subprocess.run(
+        [sys.executable, "-B", str(LAND / f"{name}.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "PYTHONUTF8": "1"},
+    )
     if r.returncode:
         raise RuntimeError(f"land/{job}\n{r.stdout}{r.stderr}")
 
@@ -115,7 +134,13 @@ def build_land() -> None:
         with ThreadPoolExecutor(3) as pool:
             list(pool.map(make, step))
         print(f"  step {n} of {len(steps) + 1} done", flush=True)
-    r = subprocess.run([engine(), "--headless", "--path", GAME, "--script", "res://build.gd"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(
+        [engine(), "--headless", "--path", GAME, "--script", "res://build.gd"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if not (data / "ground.res").exists():
         sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
     (data / "ground.bin").unlink(missing_ok=True)  # 400 MB that only build.gd needed
@@ -163,7 +188,14 @@ def package() -> None:
         z.writestr(top + "READ ME FIRST.txt", READ_ME.replace("\n", "\r\n"))
         for f in sorted(GAME.rglob("*")):
             name = f.relative_to(GAME).as_posix()
-            if f.is_dir() or name.startswith(".godot/") or name == "launch" or f.suffix in (".npz", ".uid") or f.name in ("ground.bin", "stamp.txt") or ".linux." in name:
+            if (
+                f.is_dir()
+                or name.startswith(".godot/")
+                or name == "launch"
+                or f.suffix in (".npz", ".uid")
+                or f.name in ("ground.bin", "stamp.txt")
+                or ".linux." in name
+            ):
                 continue
             z.write(f, top + name)
     part.replace(out)
@@ -205,7 +237,13 @@ def main() -> None:
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
-    test = ["--position", "40,40", "--disable-vsync", "--audio-driver", "Dummy"]  # tests: a small silent window that takes neither mouse nor focus
+    test = [
+        "--position",
+        "40,40",
+        "--disable-vsync",
+        "--audio-driver",
+        "Dummy",
+    ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
     if "--tour" in args or "--meet" in args:

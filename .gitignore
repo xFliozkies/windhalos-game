@@ -1,6 +1,12 @@
-/artifacts/
+# Made by play.py: the engine, compiled parts, the land
 /.local/
-/builds/
+/game/data/
+
+# Made by Godot and Python
 .godot/
 __pycache__/
 *.pyc
+/builds/
+
+# The workshop: trials, reports and sources of all assets, several GB, saved in its own git
+/artifacts/

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Linux only, for work on the game: starts the copy this file lies in, without uv. Everything else: see play.py
+here=$(cd "$(dirname "$0")" && pwd); root=$(readlink -f "$here"); while [[ ! -f $root/play.py ]]; do root=$(dirname "$root"); [[ $root != / ]] || { echo "play.py not found" >&2; exit 1; }; done
+limit=(); [[ " $* " != *" --pics "* && " $* " != *" --measure "* && " $* " != *" --tour "* ]] || limit=(timeout 100)
+exec "${limit[@]}" python3 "$root/play.py" --game "$here" "$@"

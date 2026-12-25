@@ -1,0 +1,7 @@
+# The same line endings on Linux and Windows
+* text=auto eol=lf
+*.bin binary
+*.glb binary
+*.png binary
+*.wav binary
+*.ttf binary

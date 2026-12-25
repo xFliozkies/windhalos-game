@@ -1,5 +1,75 @@
 # Windhalos
-The new game, at the asset and look stage. Agents start with [AGENTS.md](AGENTS.md), then `artifacts/asset-lab/README.md`.
+A game about exploring endless highlands shaped by the shards of a broken God. So far there is one place to walk in: open highland with a far view.
 
-- Play the forest: `artifacts/asset-lab/play forest`
-- Walk the highland path: `artifacts/asset-lab/play path`
+## Set up and play
+You need a 64-bit computer with an Intel or AMD processor, a graphics chip with Vulkan, about 3 GB of free disk space, and the internet for the first start.
+
+The first start downloads the engine (Godot 4.8) and builds the land. This takes a few minutes. After that the game starts in a few seconds.
+
+### Linux (Mint, Ubuntu, Debian)
+1. Open a terminal (Ctrl+Alt+T).
+2. Install Git and uv. uv brings everything else the setup needs:
+   ```bash
+   sudo apt install git curl
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+3. Close the terminal and open a new one, so that it finds uv.
+4. Get the game, go into its folder and play:
+   ```bash
+   git clone REPOSITORY_ADDRESS windhalos
+   cd windhalos
+   uv run play.py
+   ```
+
+### Windows 10 and 11
+1. Open PowerShell: press the Windows key, type `powershell`, press Enter.
+2. Install Git and uv. uv brings everything else the setup needs:
+   ```powershell
+   winget install --id Git.Git -e
+   winget install --id astral-sh.uv -e
+   ```
+3. Close PowerShell and open it again, so that it finds both.
+4. Get the game, go into its folder and play:
+   ```powershell
+   git clone REPOSITORY_ADDRESS windhalos
+   cd windhalos
+   uv run play.py
+   ```
+
+### Next time
+In the `windhalos` folder:
+
+| Command | Does |
+|---|---|
+| `uv run play.py` | play |
+| `git pull`, then `uv run play.py` | get the newest version and play. If the land has changed, it is built again |
+| `uv run play.py setup` | set everything up without starting the game |
+
+## Keys
+| Key | Does |
+|---|---|
+| W A S D, mouse | walk, look |
+| Shift, Space | run, jump |
+| Esc | menu: graphics, sound, leave the game |
+| F3 | FPS |
+
+At launch the game takes the strongest graphics chip and keeps it until you close it. Low, Medium and High only change how much is drawn.
+
+## If something goes wrong
+| What you see | What helps |
+|---|---|
+| `uv` or `git` is not found | close the terminal and open a new one |
+| The download of the engine is damaged | start again |
+| The game does not open, or says something about Vulkan | install the newest driver of your graphics card |
+| Something is broken in the land | `uv run play.py land` builds it again |
+
+## For work on the game
+| Path | Holds |
+|---|---|
+| `play.py` | setup and start, for both systems |
+| `game/` | the game, a Godot project. `game/README.md` explains the files and tests |
+| `land/` | scripts that build the land into `game/data/` (not in Git) |
+| `AGENTS.md` | rules for AI agents |
+
+`main` always works. Every change is made on a branch, checked with `uv run play.py check`, and then merged.
+Sources of fonts and sounds: `game/CREDITS.md`.

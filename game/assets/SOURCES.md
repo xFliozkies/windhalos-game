@@ -1,0 +1,1 @@
+Copies of our own finished assets, taken over on 2026-12-25: `rocks/` from `scene-highland-path/rocks` (03, 04, 05) and `rock-boulder` (big), `tree/` from `tree-background` and `tree-leaves`, `soil_*` from `ground-path-soil`. Change them there, not here.

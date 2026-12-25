@@ -29,3 +29,13 @@ jobs:
           cd $env:RUNNER_TEMP/friend/Windhalos
           cmd /c "Windhalos.exe --headless --script res://net/check.gd > friends.txt 2>&1"
           $code = $LASTEXITCODE; Get-Content friends.txt; if ($code) { exit $code }
+  double-click:      # a new player on a Windows without uv: play.bat brings everything itself
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: |
+          where uv && exit /b 1
+          call play.bat setup || exit /b 1
+          call play.bat friends || exit /b 1

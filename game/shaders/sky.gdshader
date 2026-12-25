@@ -12,6 +12,7 @@ global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable
 global uniform vec4 sky_halo;
 global uniform vec4 sky_stars;  // stars: how many show, how far the heaven has turned
 varying vec3 dir;
+varying flat vec3 eye_;
 vec4 rnd(vec3 c) {
     uvec3 v = uvec3(ivec3(c) + 4096);
     v = v * 1664525u + 1013904223u;
@@ -54,6 +55,7 @@ vec3 milky(vec3 h, float px) {
 void vertex() {
     POSITION = vec4(VERTEX.xy, 0.0, 1.0);
     vec4 v = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 0.5, 1.0);
+    eye_ = CAMERA_POSITION_WORLD;
     dir = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 0.0)).xyz;
 }
 float layer(vec3 d, float scale, vec2 off, float turn) {
@@ -61,6 +63,31 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
     float c = cos(turn), s = sin(turn);
     q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale;
     return texture(feathers, q).r;
+}
+uniform vec4 storm_dark : source_color;
+uniform vec4 storm_pale : source_color;
+uniform float storm_high = 230.0;
+float cloud_at(vec2 q, float r) {  // a wheel of cloud: the farther out, the farther it lags behind
+    float a = 1.25 * log(r / 110.0 + 1.0) - wind.w * 0.013, c = cos(a), s = sin(a);
+    vec2 k = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+    return texture(noise, k / 2900.0, 1.0).r * 0.58 + texture(noise, k / 1250.0 + 0.3, 1.0).r * 0.30 + texture(noise, k / 430.0 + 0.7, 1.0).r * 0.12;
+}
+vec4 swirl(vec3 d) {
+    if (d.y < 0.004)
+        return vec4(0.0);
+    vec2 q = eye_.xz + d.xz * (storm.z + storm_high - eye_.y) / d.y - storm.xy;
+    float r = length(q);
+    if (r > 2600.0)
+        return vec4(0.0);
+    float n = cloud_at(q, r), lit = n - cloud_at(q + sky_sun.xz * 55.0, length(q + sky_sun.xz * 55.0));
+    float body = 1.0 - smoothstep(420.0, 2100.0, r), hole = exp(-r * r / 3600.0);
+    float a = smoothstep(0.70 - 0.62 * body, 0.92 - 0.62 * body, n) * smoothstep(0.004, 0.05, d.y) * (1.0 - 0.55 * hole);
+    vec3 c = mix(storm_dark.rgb, storm_pale.rgb, clamp(0.40 + (0.56 - n) * 2.0 + lit * 3.2, 0.0, 1.0) * (1.0 - 0.25 * body) + 0.55 * hole) *
+             mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.25);  // at night gray, only a little blue
+    float far = length(q - flash_at.xz);
+    c += flash_color.rgb * flash_at.w * (0.75 * exp(-far / 90.0) + 0.30 * exp(-far / 420.0)) * (0.25 + 1.5 * n * n);
+    c += shard_light.rgb * 0.10 * exp(-r / 150.0);
+    return vec4(c, a);
 }
 void fragment() {
     vec3 d = normalize(dir);
@@ -98,6 +125,12 @@ void fragment() {
         vec3 face = mix(vec3(0.90, 0.89, 0.83), vec3(0.58, 0.61, 0.67), sea) * (1.0 - 0.18 * r * r);
         c += vec3(0.40, 0.52, 0.80) * (pow(m, 260.0) * 0.10 + pow(m, 2600.0) * 0.16) * shown;
         c = mix(c, face, disc * shown * (1.0 - veil * 0.45));
+    }
+    if (storm.w > 0.0) {
+        vec4 s = swirl(d);
+        c = mix(c, s.rgb, s.a);
+        vec4 fog = dust(CAMERA_POSITION_WORLD, d, 5000.0);
+        c = c * (1.0 - fog.a) + fog.rgb;
     }
     ALBEDO = c;
 }

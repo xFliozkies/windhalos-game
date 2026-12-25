@@ -45,3 +45,5 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | Corvus corax | siznax | https://www.inaturalist.org/observations/15337150 |
 | Night forest, from "Sound effects pack" | OwlishMedia | https://opengameart.org/content/sound-effects-pack |
 | Vent al Valle del Ollo | Albert Murillo | https://archive.org/details/VentAlValleDelOllo |
+
+**Thunder** (`sound/thunder_*.wav`): made for this game by `tools/thunder.py`, no recording.

@@ -18,6 +18,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 |---|---|
 | `look.json` | every color and light value of the afternoon, the approved look. Change it, start again, done |
 | `day.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
+| `storm.gd`, `shaders/storm.gdshaderinc` | **the red land (Wrath):** dust, the light of the shard in it, storm cloud, lightning, thunder. All in closed formulas along the line of sight, no volume and no real lights. Every strike follows from the time, so all players see the same one. `--strike 3` holds a strike for pictures. **The crystal is a stand-in** |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |

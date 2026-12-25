@@ -32,17 +32,65 @@ PATH = spline(
         (3, -74),
         (9, -90),
         (-3, -110),
-        (-24, -134),
-        (-36, -166),
-        (-30, -206),
-        (4, -262),
-        (52, -340),
-        (104, -430),
-        (190, -520),
+        (-20, -134),
+        (-24, -166),
+        (-14, -206),
+        (6, -262),
+        (18, -330),
+        (26, -372),
     ],
     1.0,
 )
-POND = dict(x=40.0, z=-163.0, rx=61.0, rz=33.0, level=0.2)
+POND = dict(x=9000.0, z=9000.0, rx=61.0, rz=33.0, level=-90.0)  # the red land is dry: no water anywhere near
+# The heart: a flat bowl of stone with the shard in its middle. Everything in this land points to it or away from it
+HEART = (30.0, -430.0)
+BOWL = dict(floor=5.0, inside=38.0, rim=10.0)
+GULLIES = [
+    (14, 5.5),
+    (52, 4.5),
+    (128, 5.0),
+    (171, 5.5),
+    (216, 5.0),
+    (258, 5.5),
+    (322, 5.0),
+]  # direction in degrees, depth: wide cracks that run out from the bowl
+
+
+def slabs():  # x, z, width, thickness, height, turn, lean
+    r = np.random.default_rng(31)
+    out = []
+    for a in (8, 47, 118, 150, 190, 228, 268, 301, 338):  # the ring round the bowl; open where the path comes in
+        a = np.radians(a + r.uniform(-5, 5))
+        d = r.uniform(56, 66)
+        out.append(
+            (
+                HEART[0] + d * np.cos(a),
+                HEART[1] + d * np.sin(a),
+                r.uniform(7, 12),
+                r.uniform(4, 6),
+                r.uniform(11, 20),
+                r.uniform(0.24, 0.42),
+            )
+        )
+    for x, z, w, t, h, l in (
+        (-58, -118, 8, 4.6, 13, 0.20),
+        (76, -150, 9, 5.0, 16, 0.22),
+        (-128, -262, 11, 6.0, 21, 0.24),
+        (150, -286, 10, 5.5, 18, 0.26),
+        (-92, -372, 9, 5.0, 14, 0.30),
+        (190, -470, 12, 6.5, 22, 0.24),
+        (-170, -480, 10, 5.5, 19, 0.24),
+        (-40, -610, 11, 6.0, 20, 0.24),
+        (150, -640, 9, 5.0, 16, 0.22),
+        (-330, -300, 13, 7.0, 25, 0.18),
+        (330, -330, 12, 6.0, 22, 0.18),
+        (-21, -24, 3.2, 2.0, 4.6, 0.24),
+    ):
+        out.append((x, z, w, t, h, l))
+    return [(x, z, w, t, h, float(np.arctan2(x - HEART[0], z - HEART[1])), l) for x, z, w, t, h, l in out]
+
+
+SLABS = slabs()
 MESA = dict(
     rim=[
         (212, -968),
@@ -212,7 +260,8 @@ def ground(x, z, fine):
     h = h + 1.15 * bump(x, z, 1.6, 1.2, 6.5, 5.5)  # the player stands on a small rise, so that the path stays in sight
     h = h + 0.5 * grad(x / 31, z / 31, 5) + 0.22 * grad(x / 13, z / 13, 6) + (0.07 * grad(x / 4.7, z / 4.7, 7) if fine else 0)
     # the open land beyond the pond: rounded hills one behind the other across the view, higher with the distance, so that each lets the next one show over its back
-    roll = smooth(170, 420, r)
+    from_heart = np.hypot(x - HEART[0], z - HEART[1])
+    roll = smooth(170, 420, r) * (0.12 + 0.88 * smooth(170, 420, from_heart))
     wide = x + 70 * grad(x / 420, z / 420, 13)
     deep_ = z + 60 * grad(x / 380, z / 380, 14)
     grow = 1 + np.clip(r / 1000, 0, 1.5)
@@ -220,17 +269,7 @@ def ground(x, z, fine):
     a = smooth(-0.12, 0.78, grad(wide / 330, deep_ / 150, 11))
     b = smooth(-0.15, 0.80, grad(wide / 165, deep_ / 80, 12))
     h = h + roll * clear * grow * (11.5 * a + 4.8 * b + 1.1 * ridged(x, z, 60, 17, 2) - 1.6)
-    for cx, cz, u, v, H, t in (
-        (-95, -262, 120, 34, 8.0, -0.10),
-        (118, -262, 115, 32, 6.0, 0.10),
-        (172, -352, 120, 50, 5.5, 0.1),
-        (-280, -400, 210, 62, 12.0, 0.12),
-        (20, -392, 170, 44, 9.0, -0.06),
-        (40, -560, 250, 62, 13.0, 0.05),
-        (-300, -610, 280, 74, 16.0, -0.10),
-        (-640, -760, 330, 100, 24.0, 0.10),
-        (-160, -850, 330, 90, 24.0, 0.04),
-    ):
+    for cx, cz, u, v, H, t in ((-300, -610, 280, 74, 16.0, -0.10), (-640, -760, 330, 100, 24.0, 0.10), (-160, -850, 330, 90, 24.0, 0.04)):
         h = h + H * bump(x, z, cx, cz, u, v, t)
     # great hills, eaten by water: folds run down their flanks
     wx = x + 120 * grad(x / 700, z / 700, 21)
@@ -273,14 +312,30 @@ def ground(x, z, fine):
         roof = np.where(up, dome, roof)
         sd = np.where(up, e, sd)
         deep = np.where(up, b, deep)  # the turf bends down to the edge of the rock, which is higher here and lower there
-    # the pond and its shore
-    p = POND
-    e = np.sqrt(((x - p["x"]) / p["rx"]) ** 2 + ((z - p["z"]) / p["rz"]) ** 2) * (
-        1 + 0.10 * grad(x / 26, z / 26, 51) + 0.04 * grad(x / 8, z / 8, 52)
+    h = h + (2.6 * grad(x / 74, z / 74, 58) + 1.3 * grad(x / 33, z / 33, 59)) * smooth(60, 130, r) * smooth(
+        80, 150, from_heart
+    )  # low swells in the plain
+    # the bowl: flat stone, two broken steps up to its rim; and the gullies that run out from it
+    e = from_heart + 2.2 * grad(x / 17, z / 17, 51) + 0.8 * grad(x / 5, z / 5, 52)
+    b = BOWL
+    ring = (
+        b["floor"]
+        + 0.10 * grad(x / 9, z / 9, 53)
+        + 1.7 * smooth(b["inside"], b["inside"] + 1.6, e)
+        + 1.9 * smooth(b["inside"] + 4.5, b["inside"] + 6.5, e)
     )
-    bed = p["level"] - 1.6 + 1.75 * smooth(0.45, 1.02, e) + 1.6 * smooth(1.0, 2.1, e)
-    w = 1 - smooth(1.05, 2.3, e)
-    h = h * (1 - w) + np.minimum(h, bed) * w
+    w = 1 - smooth(b["inside"] + b["rim"], 135, from_heart)
+    h = h * (1 - w) + ring * w
+    turned = np.arctan2(z - HEART[1], x - HEART[0]) + 0.16 * grad(x / 90, z / 90, 54) + 0.05 * grad(x / 27, z / 27, 55)
+    cut = np.zeros_like(h)
+    for a, deep_cut in GULLIES:
+        off = np.abs(np.angle(np.exp(1j * (turned - np.radians(a))))) * from_heart
+        wide_cut = 5.0 + 1.6 * grad(x / 23, z / 23, 56 + a)
+        cut = np.maximum(
+            cut, deep_cut * (1 - smooth(wide_cut * 0.45, wide_cut, off)) * smooth(74, 120, from_heart) * (1 - smooth(230, 380, from_heart))
+        )
+    h = h - cut
+    e = np.full(h.shape, 9.0, np.float32)
     return h.astype(np.float32), roof.astype(np.float32), sd, deep, e
 
 
@@ -436,6 +491,20 @@ def colors(x, z, h, gx, gz, path, shore, curve, sd, fine):
         else smooth(0.3, 0.6, fbm(x * 0.6, z, 210, 85, 3)) * 0.5
     )
     heath = heath * smooth(1.3, 3.5, path) * smooth(1.15, 1.6, shore) * (1 - smooth(0.35, 0.6, steep))
+    heath = heath * 0
+    # grass only in large calm islands, and in the shelter behind the slabs; bare red earth between them, bare stone in the bowl
+    from_heart = np.hypot(x - HEART[0], z - HEART[1])
+    isle = fbm(x, z, 62 if fine else 210, 201, 3) + 0.35 * fbm(x, z, 230, 204, 2) + (0.16 * grad(x / 7, z / 7, 206) if fine else 0)
+    if fine:
+        isle = isle + 0.30 * bump(x, z, 2, -4, 16, 13)
+        for sx, sz, sw, st, sh, turn, lean in SLABS:
+            ox, oz = np.sin(turn), np.cos(turn)
+            far_, side = (x - sx) * ox + (z - sz) * oz, (x - sx) * oz - (z - sz) * ox
+            isle = isle + 0.55 * np.exp(-((side / (sw * 0.8)) ** 2) - ((far_ - st * 1.6) / (st * 1.9)) ** 2)
+            isle = np.where((np.abs(side) < sw * 0.55 + 0.3) & (np.abs(far_) < st * 0.62 + 0.3), -1, isle)
+    isle = isle - 1.2 * (1 - smooth(52, 74, from_heart))
+    dirt = np.maximum(dirt, 1 - smooth(-0.10, 0.13, isle)) * smooth(47, 56, from_heart + 2.0 * grad(x / 11, z / 11, 207))
+    steep = np.maximum(steep, 1.4 * (1 - smooth(47, 56, from_heart + 2.0 * grad(x / 11, z / 11, 207))))
     # the meadow ends at the edge of the rock, sharp to a hand's breadth
     stone = smooth(0.62, 1.05, steep + 0.16 * fbm(x, z, 14 if fine else 90, 87, 2))
     s = 1.0 if fine else 8.0
@@ -447,7 +516,7 @@ def more(x, z, h, path, shore):
     """what the meadow needs besides: red how close the path is, green how tall it grows, blue flowers, alpha wet ground"""
     near = 1 - smooth(0.8, 4.4, path + 0.7 * grad(x / 3.1, z / 3.1, 91))
     tall = 0.56 + 0.42 * fbm(x, z, 33, 92, 3) + 0.22 * fbm(x, z, 140, 93, 2)
-    fl = smooth(0.18, 0.62, fbm(x, z, 17, 94, 3) + 0.15 * near)
+    fl = np.zeros_like(near)  # nothing flowers here
     wet = 1 - smooth(0.985, 1.10, shore)
     return np.stack([near, np.clip(tall, 0, 1), fl, wet], -1)
 
@@ -483,4 +552,7 @@ if __name__ == "__main__":
         )
         Image.fromarray(u8(np.stack([rise, down], -1)), "LA").save(OUT / f"{name}_sun.png", compress_level=1)
         print(name, "light and colors %.1f s" % (time.time() - t0))
-    json.dump(dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, path=PATH.round(2).tolist()), open(OUT / "place.json", "w"))
+    json.dump(
+        dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, storm=[*HEART, BOWL["floor"]], path=PATH.round(2).tolist()),
+        open(OUT / "place.json", "w"),
+    )

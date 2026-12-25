@@ -128,6 +128,9 @@ func prepare(textures: Array) -> void:  # on the render thread
 	tell()
 
 
+var combed := Vector3.ZERO  # x, z of a place from which the blades lean away, and how strongly
+
+
 func tell() -> void:  # hands over everything that does not change from picture to picture
 	var f := (
 		PackedFloat32Array(
@@ -168,6 +171,9 @@ func tell() -> void:  # hands over everything that does not change from picture 
 	for l in rings.size():
 		r[l * 4] = rings[l].x
 		r[l * 4 + 1] = rings[l].y
+	r[28] = combed.x
+	r[29] = combed.y
+	r[30] = combed.z
 	f.append_array(r.to_byte_array())
 	if look_buffer.is_valid():
 		rd.buffer_update(look_buffer, 0, f.size(), f)

@@ -15,6 +15,9 @@ The land is not drawn by hand. These scripts compute it and write it to `../game
 | day and night | `../game/day.json` |
 | the grass | `../game/shaders/sow.glsl` (where and how each blade stands), `grass.gdshader` (how it looks) |
 
+## This world: the red land of Wrath
+`HEART`, `BOWL`, `GULLIES` and `slabs()` in `ground.py`; the slabs are built by `slabs.py`. Cracks, slabs and the combed grass all show the way to the heart. No water, no tree, nothing flowers, nothing sings. Views for pictures: `red_way`, `red_slab`, `red_rim`, `red_heart`, `red_back`, `red_gully`.
+
 ## One round of work
 1. Change one thing.
 2. `uv run play.py land` builds the land again, one to five minutes. `play`, `check` and `--pics` also do it by themselves when a script here has changed.

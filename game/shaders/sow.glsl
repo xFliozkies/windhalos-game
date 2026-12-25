@@ -264,6 +264,8 @@ void main() {
     // where it leans: with the wind, turned a little by its lock, and away from the middle of its tuft
     float turn = (big - 0.5) * 1.5 + (small - 0.5) * 1.3;
     vec2 w = vec2(now.wind.x * cos(turn) - now.wind.y * sin(turn), now.wind.x * sin(turn) + now.wind.y * cos(turn));
+    vec2 blown = q - look.rings[7].xy;  // the red land: every blade is combed away from the shard
+    w = normalize(mix(w, blown / max(length(blown), 1.0), look.rings[7].z) + 1e-4);
     vec2 off = q - middle;
     off = off / max(length(off), 0.001) * clamp(length(off) / 0.05, 0.3, 1.2);
     float an = r.w * 6.2832;
@@ -283,6 +285,7 @@ void main() {
     float tilt = (straw ? 0.10 + 0.34 * r.y : 0.12 + 0.50 * r.y) * min(ll, 1.3) + gust * 0.16 + press * 0.7,
           bend = (straw ? 0.70 + 0.75 * r2.y : 0.55 + 0.95 * r2.y) * mix(0.75, 1.1, min(ll, 1.2)) + gust * 0.55 +
                  sin(now.wind.w * (4.0 + 3.0 * r.z) + an + dot(q, vec2(1.7, 1.1))) * 0.07 * now.wind.z * look.set_.w;
+    tilt += look.rings[7].z * (straw ? 0.42 : 0.30);
     if (low)
         bend *= 0.6;
     bend *= 1.0 - 0.45 * reed;

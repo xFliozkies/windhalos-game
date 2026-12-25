@@ -6,7 +6,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
-from ground import FINE, FAR, OUT, N, POND, TABLES, rim_dist
+from ground import FINE, FAR, OUT, N, POND, TABLES, HEART, SLABS, rim_dist
 
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
@@ -89,7 +89,13 @@ STONES = [
     ("05", 11, -122, 1.1, 1.2, 0.3, 0, 0),
     ("03", 8.6, -123.4, 2.4, 0.9, 0.2, 0, 0),
 ]
-TREE = dict(x=20.2, z=-24.0, turn=1.0, size=0.53, tall=1.5)
+TREE = dict(
+    x=-690.0,
+    z=150.0,  # no tree in the red land: it stands far behind, out of sight
+    turn=1.0,
+    size=0.53,
+    tall=1.5,
+)
 stones = [dict(kind=k, x=x, z=z, y=float(at(H, x, z)), turn=t, size=s, sink=d, lean=[a, b]) for k, x, z, t, s, d, a, b in STONES]
 pd = np.array([[p["x"], p["z"]] for p in stones])
 for c in range(420):  # little groups of stones all over the land, more on bare and steep ground
@@ -277,7 +283,8 @@ x = r.uniform(-1700, 2100, 700)
 z = r.uniform(-2300, 900, 700)
 s = r.uniform(0.7, 2.0, 700)
 J.append(np.stack([x, z, s, s * r.uniform(0.8, 1.2, 700)], 1))
-J = np.concatenate(J)
+J = np.concatenate(J)[::6]  # few bushes, far apart
+J = J[np.hypot(J[:, 0] - HEART[0], J[:, 1] - HEART[1]) > 110]
 e = 3.0
 slope = np.hypot(high(J[:, 0] + e, J[:, 1]) - high(J[:, 0] - e, J[:, 1]), high(J[:, 0], J[:, 1] + e) - high(J[:, 0], J[:, 1] - e)) / (2 * e)
 J = J[(high(J[:, 0], J[:, 1]) > 1.2) & (slope < 0.75) & (path.query(J[:, :2])[0] > J[:, 2] * 1.1 + 2.0) & (np.hypot(J[:, 0], J[:, 1]) > 95)]
@@ -395,6 +402,11 @@ def shape(kind):  # points and edges of a stone
     )
 
 
+stones = [
+    p
+    for p in stones
+    if np.hypot(p["x"] - HEART[0], p["z"] - HEART[1]) > 48 and all(np.hypot(p["x"] - q[0], p["z"] - q[1]) > q[2] * 0.7 for q in SLABS)
+]  # the bowl is empty, and nothing sticks in a slab
 SHAPES = {k: shape(k) for k in W}
 for p in stones:  # where its surface meets the land: an ellipse, so that the grass grows right up to it
     v, e = SHAPES[p["kind"]]

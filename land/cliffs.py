@@ -323,6 +323,14 @@ if __name__ == "__main__":
         q = np.concatenate([f + (np.roll(f, -1, 0) - f) * k for k in np.linspace(0, 1, 9)])
         over = q[:, 1] - pick(a["low"], a, q[:, 0], q[:, 2])
         print("   foot under the land by %.2f m or more%s" % (-over.max(), "" if over.max() < -0.2 else "   <-- GAP"))
+    from slabs import slab
+    from ground import SLABS, FINE, N
+
+    a = dict(h=np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N), **FINE)
+    for k, q in enumerate(SLABS):
+        m = slab(k, q, a)
+        parts.append(("slab%02d" % k, *m, np.zeros(len(m[0]))))
+    print(len(SLABS), "slabs,", len(m[0]) // 3, "triangles each")
     with open(OUT / "cliffs.bin", "wb") as f:
         np.array([len(parts)], np.int32).tofile(f)
         for n, *q in parts:

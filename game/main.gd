@@ -4,6 +4,8 @@ const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
 const Quality := preload("quality.gd")
+const Storm := preload("storm.gd")
+var storm: Storm
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Session := preload("net/session.gd")
@@ -35,7 +37,13 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"brink": [330, -752, 1.7, 235, -14],
 	"leaf": [17.0, -19.0, 1.7, -30, 28],
 	"turf": [-1.2, -1.0, 1.7, 20, -40],
-	"high": [-20, 60, 60, -8, -14]
+	"high": [-20, 60, 60, -8, -14],
+	"red_way": [-14, -150, 1.7, -8, 0],
+	"red_slab": [66, -128, 1.7, -28, 10],
+	"red_rim": [24, -368, 1.7, -5, 4],
+	"red_heart": [38, -408, 1.7, 22, 6],
+	"red_back": [-60, -520, 1.7, 215, 2],
+	"red_gully": [-34, -300, 1.7, -30, -4]
 }
 var look := {}
 var args := {}
@@ -97,7 +105,14 @@ func _init() -> void:
 		"sky_sun",
 		"sky_halo",
 		"sky_stars",
-		"day_tint"
+		"day_tint",
+		"storm",
+		"dust_set",
+		"dust_color",
+		"shard_light",
+		"flash_at",
+		"flash_color",
+		"flash_dir"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
@@ -255,6 +270,7 @@ func _ready() -> void:
 	mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
 	mats.cliff_small = mats.cliff.duplicate()
 	mats.cliff_small.set_shader_parameter("size", 17.0)
+	mats.ground.set_shader_parameter("rock", mats.cliff.get_shader_parameter("close_rock"))
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
@@ -310,6 +326,9 @@ func _ready() -> void:
 		add_child(things)
 		things.setup(self)
 	cliffs()
+	if place.has("storm"):
+		storm = Storm.new(self)
+		add_child(storm)
 	apply(look)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
@@ -451,7 +470,7 @@ func cliffs() -> void:
 		var e := MeshInstance3D.new()
 		e.name = "cliff_" + n
 		e.mesh = m
-		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n == "knob" else mats.cliff
+		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n == "knob" or n.begins_with("slab") else mats.cliff
 		add_child(e)
 
 
@@ -485,6 +504,8 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 					)
 				)
 			)
+	if storm:
+		storm.apply(l)
 	if meadow:
 		meadow.apply(l.grass)
 	day = Day.new(self)
@@ -667,6 +688,8 @@ func pictures() -> void:
 			var a: Array = view(n)
 			cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1])
 			cam.rotation_degrees = Vector3(a[4], a[3], 0)
+			if storm:
+				storm.look(cam.position)
 			moved(cam.position)
 			for i in 4:
 				await RenderingServer.frame_post_draw

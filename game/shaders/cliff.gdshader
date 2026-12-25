@@ -65,7 +65,7 @@ void fragment() {
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
     seen = 1.0;
-    EMISSION = c * ambient(r) * mix(0.55, 1.0, open);
+    EMISSION = c * (ambient(r) * mix(0.55, 1.0, open) + near_shard(world, r));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

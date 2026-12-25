@@ -46,7 +46,7 @@ void fragment() {
     ALBEDO = c;
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = c * ambient(w) * open * mix(0.55, 1.0, smoothstep(-0.05, 0.35, over));
+    EMISSION = c * ambient(w) * open * mix(0.55, 1.0, smoothstep(-0.05, 0.35, over)) + c * near_shard(world, w);
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

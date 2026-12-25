@@ -18,10 +18,47 @@ uniform float bush_from = 40.0;
 uniform float bush_to = 110.0;  // here the blades of grass thin out and the ground takes over their color
 uniform sampler2D straw : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pebbles : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock : filter_linear_mipmap_anisotropic, repeat_enable;  // the broken planes of the cliffs, for bare stone
 uniform sampler2D soil : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 world;
 varying float seen;
 varying float wrap;
+uniform vec4 crack : source_color = vec4(0.05, 0.02, 0.02, 1.0);
+
+float some(float k) {
+    return fract(sin(k * 12.9898) * 43758.547);
+}
+float bent(float r, float size, float k) {  // a way of straight pieces, each "size" metres long: that is how stone breaks
+    float a = r / size + some(k) * 7.0, i = floor(a);
+    return mix(some(i + k * 57.0), some(i + 1.0 + k * 57.0), a - i) - 0.5;
+}
+// long cracks that all run to the heart. x: how much of this pixel is crack, y z: which way its edge leans, w: how near the heart
+vec4 cracks(vec2 p, float d) {
+    vec2 q = p - storm.xy;
+    float r = length(q);
+    if (r > 760.0 || storm.w <= 0.0)
+        return vec4(0.0);
+    vec2 out_ = q / max(r, 0.01), side = vec2(-out_.y, out_.x);
+    float turn = atan(q.y, q.x) / TAU, px = d * 0.0011, open_ = smoothstep(1.5, 30.0, r);
+    vec4 best = vec4(0.0);
+    for (int k = 0; k < 3; k++) {  // each next set begins farther out, between the lines of the one before
+        float n = k == 0 ? 9.0 : k == 1 ? 18.0 : 36.0, from = k == 0 ? 0.0 : k == 1 ? 14.0 : 90.0;
+        float a = turn * n + (k == 0 ? 0.0 : 0.5), mid = floor(a + 0.5);
+        for (int j = -1; j <= 1; j++) {
+            float id = mid + float(j), own = mod(id, n) + 17.0 * float(k), luck = some(own + 3.0);
+            if (k > 0 && luck < 0.25)
+                continue;
+            float wander = (bent(r, 41.0, own) * 15.0 + bent(r, 11.0, own + 0.3) * 5.0) * open_ + bent(r, 2.7, own + 0.6) * 1.1 * min(r / 8.0, 1.0);
+            float way = (a - id) / n * TAU * r - wander;
+            float w = mix(0.30, 0.09, smoothstep(20.0, 620.0, r)) * (0.6 + 0.8 * luck) * smoothstep(from, from * 1.6 + 0.1, r) *
+                      (1.0 - smoothstep(440.0 + 300.0 * luck, 480.0 + 300.0 * luck, r)) * (0.8 + 0.7 * bent(r, 1.3, own + 0.8));
+            best.x = max(best.x, clamp((w + px - abs(way)) / (2.0 * px + 0.02), 0.0, 1.0) * min(1.0, w * 1.6 / px));
+            best.yz += side * sign(way) * (1.0 - smoothstep(w, w + 0.20, abs(way))) * step(0.01, w) * 0.7;
+        }
+    }
+    best.w = 1.0 - smoothstep(4.0, 40.0, r);
+    return best;
+}
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -76,7 +113,14 @@ void fragment() {
     c = mix(c, mix(heath.rgb, heath_bud.rgb, smoothstep(0.55, 0.9, lock.b)) * (0.75 + 0.5 * lock.g),
             bush * smoothstep(bush_from, bush_to, d));
     float bare = g.a * smoothstep(0.35, 0.65, g.a * 0.8 + n2.g * 0.35);
-    c = mix(c, stone.rgb * (0.72 + 0.5 * lock.r), bare);
+    vec3 slab = stone.rgb * (0.72 + 0.5 * lock.r);
+    if (bare > 0.01 && d < 160.0) {
+        float near = 1.0 - smoothstep(60.0, 160.0, d);
+        vec4 b1 = texture(rock, p / 13.0), b2 = texture(rock, p.yx / 3.1 + 0.3);
+        slab *= mix(1.0, (0.10 + 1.15 * b1.b + 0.75 * b2.b) * mix(0.62, 1.0, b1.a) * mix(0.75, 1.0, b2.a), near);
+        n.xz += ((b1.rg - 0.5) * vec2(1.0, -1.0) * 0.9 + (b2.gr - 0.5) * 0.45) * near * bare;
+    }
+    c = mix(c, slab, bare);
     vec4 q1 = vec4(0.5);
     if (g.g > 0.01) {
         q1 = texture(noise, p / 2.1);
@@ -95,13 +139,16 @@ void fragment() {
         c = mix(c, way, worn);
     }
     c = mix(c, mix(green.rgb * 0.62, dirt_dark.rgb * 0.60, worn), m.a * 0.65);  // wet at the water
+    vec4 split = cracks(p, d);
+    n.xz -= split.yz * (1.0 - smoothstep(20.0, 60.0, d));
+    c = mix(c, crack.rgb, split.x * 0.92);
     NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
     ALBEDO = c;
     seen = open_;
     wrap = 0.42 * (1.0 - max(worn, bare));  // grass catches the light on slopes that turn away from the sun as well
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn));
+    EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * near_shard(world, normalize(n)) + shard_light.rgb * split.x * split.w * split.w * 0.8;
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

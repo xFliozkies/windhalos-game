@@ -53,6 +53,8 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
 
+**Kirren**, its font and the carved words (`assets/kirren/`): drawn for this game by `kirren/build.py`, nothing downloaded.
+
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
 
 ## The figure in the black coat, and the hands

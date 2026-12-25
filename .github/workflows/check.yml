@@ -3,6 +3,8 @@ name: check
 on:
   push:
     branches: [main]
+  pull_request:      # only Linux, to save minutes; main is checked on both
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -20,6 +22,16 @@ jobs:
       - run: uv run play.py setup
       - run: uv run play.py check
       - run: uv run play.py friends
+      - name: a copy of the world is made, starts by itself and leaves the original alone
+        shell: bash
+        run: |
+          git branch -f main 2>/dev/null || true      # on a branch: copy what is tested here, not the old main
+          uv run play.py world trial
+          cd worlds/trial
+          test "$(git branch --show-current)" = world/trial
+          uv run play.py friends
+          cd ../..
+          test -z "$(git status --porcelain)"
       - name: the finished game for friends starts by itself and five guests meet in it
         if: runner.os == 'Windows'
         shell: pwsh
@@ -30,6 +42,7 @@ jobs:
           cmd /c "Windhalos.exe --headless --script res://net/check.gd > friends.txt 2>&1"
           $code = $LASTEXITCODE; Get-Content friends.txt; if ($code) { exit $code }
   double-click:      # a new player on a Windows without uv: play.bat brings everything itself
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -39,3 +52,8 @@ jobs:
           where uv && exit /b 1
           call play.bat setup || exit /b 1
           call play.bat friends || exit /b 1
+          git branch -f main 2>nul
+          call play.bat world trial || exit /b 1
+          cd worlds\trial
+          call play.bat friends || exit /b 1
+          if exist .local\uv exit /b 1

@@ -2,46 +2,157 @@ extends SceneTree
 # Playing together without a picture: a host and many guests in one program, each with its own connection.
 # uv run play.py friends [--guests 5] [--seconds 12] [--code 1]   --code 1: through the invite service and WebRTC instead of the own network
 const Session := preload("res://net/session.gd")
-var args := {}; var host: Node; var guests: Array[Node] = []; var seen := {}; var began := 0; var far := 0.0; var fails := 0; var closed := 0; var clocks := 0; var step := 0; var many := 0; var named := ""; var out := 0; var chats := []; var voices := {}
+var args := {}
+var host: Node
+var guests: Array[Node] = []
+var seen := {}
+var began := 0
+var far := 0.0
+var fails := 0
+var closed := 0
+var clocks := 0
+var step := 0
+var many := 0
+var named := ""
+var out := 0
+var chats := []
+var voices := {}
+var stranger: Node  # has another land and must not come in
+var refused := ""
+
+
 func _initialize() -> void:
-	var a := OS.get_cmdline_user_args(); for i in range(0, a.size() - 1, 2): args[a[i].trim_prefix("--")] = a[i + 1]
-	many = int(args.get("guests", "5")); began = Time.get_ticks_msec(); host = one("Mara"); await process_frame; host.host(args.has("code"), 24890)
-	if not args.has("code"): for i in many: enter("127.0.0.1")
+	var a := OS.get_cmdline_user_args()
+	for i in range(0, a.size() - 1, 2):
+		args[a[i].trim_prefix("--")] = a[i + 1]
+	many = int(args.get("guests", "5"))
+	began = Time.get_ticks_msec()
+	host = one("Mara")
+	await process_frame
+	host.host(args.has("code"), 24890)
+	if not args.has("code"):
+		for i in many:
+			enter("127.0.0.1")
+
+
 func one(n: String) -> Node:
-	var s := Session.new(); s.my_name = n; root.add_child(s); var k := guests.size() + 1
+	var s := Session.new()
+	s.my_name = n
+	root.add_child(s)
+	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
 	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4]
-	s.problem.connect(func(t: String) -> void: print("problem: ", t)); return s
-func place(k: int) -> Vector3: return Vector3(500.0 if k == many else k * 2.0,      # the last one stands far away
-		 5.0, sin(Time.get_ticks_msec() / 1000.0 + k) * 4.0)
+	s.problem.connect(func(t: String) -> void: print("problem: ", t))
+	return s
+
+
+func place(k: int) -> Vector3:
+	return Vector3(500.0 if k == many else k * 2.0, 5.0, sin(Time.get_ticks_msec() / 1000.0 + k) * 4.0)  # the last one stands far away
+
+
 func enter(to: String) -> void:
-	var s := one("Mara"); guests.append(s)      # all want the same name
-	s.moved.connect(func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int) -> void: seen[[s.get_instance_id(), id]] = at; out += 1)
-	s.clocked.connect(func(t: float, _a: float) -> void: if t > 1234.0: clocks += 1)
-	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text])); s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
-	s.ended.connect(func(why: String) -> void: closed += 1; if step != 3: fails += 1; print("a guest was put out: ", why))
+	# all want the same name
+	var s := one("Mara")
+	guests.append(s)
+	s.moved.connect(
+		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int) -> void:
+			seen[[s.get_instance_id(), id]] = at
+			out += 1
+	)
+	s.clocked.connect(
+		func(t: float, _a: float) -> void:
+			if t > 1234.0:
+				clocks += 1
+	)
+	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
+	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
+	s.ended.connect(
+		func(why: String) -> void:
+			closed += 1
+			if step != 3:
+				fails += 1
+				print("a guest was put out: ", why)
+	)
 	s.join(to, 24890)
-func ok(what: String, good: bool) -> void: fails += 0 if good else 1; print("%s  %s" % ["pass" if good else "FAIL", what])
+
+
+func ok(what: String, good: bool) -> void:
+	fails += 0 if good else 1
+	print("%s  %s" % ["pass" if good else "FAIL", what])
+
+
 func _process(_dt: float) -> bool:
-	var t := (Time.get_ticks_msec() - began) / 1000.0; var inside := guests.filter(func(g: Node) -> bool: return g.state == "visiting").size()
+	var t := (Time.get_ticks_msec() - began) / 1000.0
+	var inside := guests.filter(func(g: Node) -> bool: return g.state == "visiting").size()
 	if step == 0:
-		if args.has("code") and guests.is_empty() and host.code != "": print("invite code after %.1f s" % t); for i in many: enter(host.code)
-		elif args.has("code") and guests.is_empty() and t > 20.0: ok("the invite service answers (%s)" % host.code_state, false); return finish()
-		if inside == many or t > 60.0: ok("%d of %d guests are in after %.1f s" % [inside, many, t], inside == many); step = 1; began = Time.get_ticks_msec(); seen.clear(); out = 0
+		if args.has("code") and guests.is_empty() and host.code != "":
+			print("invite code after %.1f s" % t)
+			for i in many:
+				enter(host.code)
+		elif args.has("code") and guests.is_empty() and t > 20.0:
+			ok("the invite service answers (%s)" % host.code_state, false)
+			return finish()
+		if inside == many or t > 60.0:
+			ok("%d of %d guests are in after %.1f s" % [inside, many, t], inside == many)
+			step = 1
+			began = Time.get_ticks_msec()
+			seen.clear()
+			out = 0
 	elif step == 1 and t > float(args.get("seconds", "6")):
-		var ids := {}; for g in guests: ids[g.me] = g
-		var good := 0; for g in guests: for id: int in g.players: if id != g.me and seen.has([g.get_instance_id(), id]): good += 1
+		var ids := {}
+		for g in guests:
+			ids[g.me] = g
+		var good := 0
+		for g in guests:
+			for id: int in g.players:
+				if id != g.me and seen.has([g.get_instance_id(), id]):
+					good += 1
 		ok("everybody sees everybody: %d of %d, %d messages about places a second" % [good, many * many, out / t], good == many * many)
-		var names := {}; for id: int in host.players: names[host.players[id].name] = true
+		var names := {}
+		for id: int in host.players:
+			names[host.players[id].name] = true
 		ok("%d players, all names differ, for example %s" % [names.size(), names.keys().slice(0, 3)], names.size() == many + 1)
-		var pings: Array = host.players.values().map(func(p: Dictionary) -> int: return p.ping); ok("ping known everywhere, the slowest %d ms" % pings.max(), pings.min() >= 0 and guests[0].players.values().all(func(p: Dictionary) -> bool: return p.ping >= 0)); ok("the clock of the host arrives", clocks >= many)
-		chats.clear(); voices.clear(); guests[0].say("  Hello\nthere  "); var v := PackedByteArray(); v.resize(163); guests[0].speak(v); step = 9; began = Time.get_ticks_msec()
-	elif step == 9 and t > 1.0:
+		var pings: Array = host.players.values().map(func(p: Dictionary) -> int: return p.ping)
+		ok(
+			"ping known everywhere, the slowest %d ms" % pings.max(),
+			pings.min() >= 0 and guests[0].players.values().all(func(p: Dictionary) -> bool: return p.ping >= 0)
+		)
+		ok("the clock of the host arrives", clocks >= many)
+		chats.clear()
+		voices.clear()
+		guests[0].say("  Hello\nthere  ")
+		var v := PackedByteArray()
+		v.resize(163)
+		guests[0].speak(v)
+		stranger = one("Stranger")
+		stranger.land = PackedStringArray(["other-world", "another fingerprint"])
+		stranger.ended.connect(func(why: String) -> void: refused = why)
+		stranger.join(host.code if args.has("code") else "127.0.0.1", 24890)
+		step = 9
+		began = Time.get_ticks_msec()
+	elif step == 9 and t > 1.0 and (refused != "" or t > 20.0):
+		ok("a player with another land stays out: %s" % refused, refused.contains("other-world") and host.players.size() == many + 1)
 		ok("chat reaches all: %s" % [chats.slice(0, 1)], chats.size() == many and chats[0][1] == "Hello there")
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
-		guests[0].stop(); step = 2; began = Time.get_ticks_msec()
+		guests[0].stop()
+		step = 2
+		began = Time.get_ticks_msec()
 	elif step == 2 and t > 1.5:
-		ok("one leaves: the host counts %d, another guest %d" % [host.players.size(), guests[1].players.size()], host.players.size() == many and guests[1].players.size() == many); step = 3; closed = 0; host.stop(); began = Time.get_ticks_msec()
-	elif step == 3 and t > 2.0: ok("the host closes the world: %d of %d guests know it" % [closed, many - 1], closed == many - 1); return finish()
+		ok(
+			"one leaves: the host counts %d, another guest %d" % [host.players.size(), guests[1].players.size()],
+			host.players.size() == many and guests[1].players.size() == many
+		)
+		step = 3
+		closed = 0
+		host.stop()
+		began = Time.get_ticks_msec()
+	elif step == 3 and t > 2.0:
+		ok("the host closes the world: %d of %d guests know it" % [closed, many - 1], closed == many - 1)
+		return finish()
 	return false
-func finish() -> bool: print("All good." if fails == 0 else "%d faults." % fails); quit(0 if fails == 0 else 1); return true
+
+
+func finish() -> bool:
+	print("All good." if fails == 0 else "%d faults." % fails)
+	quit(0 if fails == 0 else 1)
+	return true

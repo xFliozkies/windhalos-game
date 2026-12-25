@@ -9,5 +9,8 @@ __pycache__/
 *.pyc
 /builds/
 
+# Copies of the world, made by: play.py world NAME. Each is saved on its own branch
+/worlds/
+
 # The workshop: trials, reports and sources of all assets, several GB, saved in its own git
 /artifacts/

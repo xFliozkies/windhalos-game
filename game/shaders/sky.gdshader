@@ -1,41 +1,103 @@
-shader_type spatial;      // a sheet over the whole picture, drawn where nothing else stands
+shader_type spatial;  // a sheet over the whole picture, drawn where nothing else stands
 render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 #include "air.gdshaderinc"
-uniform sampler2D galaxy : filter_linear_mipmap, repeat_enable; uniform float galaxy_light = 0.20;      // NASA's map of the Milky Way, see CREDITS.md
+uniform sampler2D galaxy : filter_linear_mipmap, repeat_enable;
+uniform float galaxy_light = 0.20;  // NASA's map of the Milky Way, see CREDITS.md
 uniform sampler2D feathers : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 cloud : source_color; uniform vec4 cloud_low : source_color; uniform float amount = 1.0; uniform vec4 lay = vec4(0.30, 0.0, 0.0, 0.0);
-global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable; global uniform vec4 sky_halo; global uniform vec4 sky_stars;      // stars: how many show, how far the heaven has turned
+uniform vec4 cloud : source_color;
+uniform vec4 cloud_low : source_color;
+uniform float amount = 1.0;
+uniform vec4 lay = vec4(0.30, 0.0, 0.0, 0.0);
+global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform vec4 sky_halo;
+global uniform vec4 sky_stars;  // stars: how many show, how far the heaven has turned
 varying vec3 dir;
-vec4 rnd(vec3 c) { uvec3 v = uvec3(ivec3(c) + 4096); v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec4(vec3(v >> 8u) / 16777216.0, float((v.x ^ v.y) >> 8u) / 16777216.0); }
-float stars(vec3 d, float n, float some, float px) {      // one star at most in each cell of a grid through which the heaven cuts; never smaller than a pixel, so that none flickers
-	vec3 p = d * n, c = floor(p); vec4 r = rnd(c); vec3 s = normalize(c + 0.25 + r.xyz * 0.5) * n; if (r.w > some || abs(length(c + 0.25 + r.xyz * 0.5) - n) > 0.45) return 0.0; float size = max(px * n * 0.62, 0.0008 * n); float bright = pow(r.x * 0.98 + 0.02, 3.5) * 1.6 + 0.12; return bright * (1.0 - smoothstep(size * 0.35, size * 1.3, distance(p, s)));
+vec4 rnd(vec3 c) {
+    uvec3 v = uvec3(ivec3(c) + 4096);
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return vec4(vec3(v >> 8u) / 16777216.0, float((v.x ^ v.y) >> 8u) / 16777216.0);
 }
-vec3 turned(vec3 d) { vec3 e = vec3(0.0, 0.0, 1.0); float c = cos(sky_stars.y), s = sin(sky_stars.y); vec3 k = normalize(vec3(0.0, 0.35, -1.0)); return d * c + cross(k, d) * s + k * dot(k, d) * (1.0 - c); }
-const vec3 CORE = vec3(0.0101, 0.2672, -0.9636), SIDE = vec3(-0.7292, -0.6574, -0.1899), POLE = vec3(-0.6842, 0.7045, 0.1882);      // how the galaxy lies in the heaven: around midnight it rises from behind the table mountain
+float stars(
+    vec3 d, float n, float some,
+    float px) {  // one star at most in each cell of a grid through which the heaven cuts; never smaller than a pixel, so that none flickers
+    vec3 p = d * n, c = floor(p);
+    vec4 r = rnd(c);
+    vec3 s = normalize(c + 0.25 + r.xyz * 0.5) * n;
+    if (r.w > some || abs(length(c + 0.25 + r.xyz * 0.5) - n) > 0.45)
+        return 0.0;
+    float size = max(px * n * 0.62, 0.0008 * n);
+    float bright = pow(r.x * 0.98 + 0.02, 3.5) * 1.6 + 0.12;
+    return bright * (1.0 - smoothstep(size * 0.35, size * 1.3, distance(p, s)));
+}
+vec3 turned(vec3 d) {
+    vec3 e = vec3(0.0, 0.0, 1.0);
+    float c = cos(sky_stars.y), s = sin(sky_stars.y);
+    vec3 k = normalize(vec3(0.0, 0.35, -1.0));
+    return d * c + cross(k, d) * s + k * dot(k, d) * (1.0 - c);
+}
+const vec3 CORE = vec3(0.0101, 0.2672, -0.9636), SIDE = vec3(-0.7292, -0.6574, -0.1899),
+           POLE =
+               vec3(-0.6842, 0.7045, 0.1882);  // how the galaxy lies in the heaven: around midnight it rises from behind the table mountain
 vec3 milky(vec3 h, float px) {
-	vec3 g = vec3(dot(h, CORE), dot(h, SIDE), dot(h, POLE)); vec2 u = vec2(0.5 - atan(g.y, g.x) / TAU, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI); vec3 c = textureLod(galaxy, u, max(log2(px * 4096.0 / TAU), 0.0)).rgb; return c * c;
+    vec3 g = vec3(dot(h, CORE), dot(h, SIDE), dot(h, POLE));
+    vec2 u = vec2(0.5 - atan(g.y, g.x) / TAU, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI);
+    vec3 c = textureLod(galaxy, u, max(log2(px * 4096.0 / TAU), 0.0)).rgb;
+    return c * c;
 }
-void vertex() { POSITION = vec4(VERTEX.xy, 0.0, 1.0); vec4 v = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 0.5, 1.0); dir = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 0.0)).xyz; }
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 0.0, 1.0);
+    vec4 v = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 0.5, 1.0);
+    dir = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 0.0)).xyz;
+}
 float layer(vec3 d, float scale, vec2 off, float turn) {
-	vec2 q = d.xz / (d.y + 0.16) * scale; float c = cos(turn), s = sin(turn); q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale; return texture(feathers, q).r;
+    vec2 q = d.xz / (d.y + 0.16) * scale;
+    float c = cos(turn), s = sin(turn);
+    q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale;
+    return texture(feathers, q).r;
 }
 void fragment() {
-	vec3 d = normalize(dir); vec3 c = sky_color(d) + glow(d);
-	vec3 moon = -sky_sun.xyz; float m = dot(d, moon), up = smoothstep(0.0, 0.12, d.y), px = length(fwidth(d));
-	if (sky_stars.x > 0.0) {
-		vec3 h = turned(d); float here = smoothstep(0.35, 1.0, sky_stars.x) * smoothstep(-0.01, 0.16, d.y), clear = here * (1.0 - 0.80 * smoothstep(0.93, 0.999, m)); vec3 way = milky(h, px); float full = dot(way, vec3(0.3, 0.5, 0.2));
-		float a1 = stars(h, 46.0, 0.12, px), a2 = stars(h.zxy, 120.0, 0.05 + 0.75 * sqrt(full), px), a3 = stars(h.yzx, 19.0, 0.07, px * 1.5); float hue = fract(dot(floor(h * 23.0), vec3(0.37, 0.71, 0.13)));
-		c += (a1 * 0.9 + a3 * 1.5) * mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.66), smoothstep(0.55, 0.95, hue)) * clear + a2 * vec3(0.42, 0.48, 0.62) * clear; c += way * galaxy_light * mix(vec3(0.72, 0.90, 1.45), vec3(1.08, 0.95, 1.05), smoothstep(0.15, 0.8, full)) * clear;
-		c += vec3(0.010, 0.020, 0.014) * here * exp(-pow((d.y - 0.16) * 6.0, 2.0));      // the faint green of the air itself, seen only where no lamp burns
-	}
-	float a = layer(d, lay.x, lay.yz, lay.w), b = layer(d, lay.x * 0.62, vec2(0.41, 0.13) - lay.yz, lay.w + 0.5); float veil = 1.0 - (1.0 - a * 0.85) * (1.0 - b * 0.55);
-	veil *= smoothstep(0.015, 0.20, d.y) * amount * (1.0 - 0.55 * smoothstep(0.35, 1.0, sky_stars.x)); c = mix(c, mix(cloud_low.rgb, cloud.rgb, smoothstep(0.05, 0.5, d.y)), veil);
-	float s = max(dot(d, sky_sun.xyz), 0.0); c += sky_halo.rgb * (pow(s, 6.0) * 0.05 + pow(s, 60.0) * 0.12 + smoothstep(0.99985, 0.99992, s) * 1.5);
-	float shown = smoothstep(-0.03, 0.05, moon.y) * (0.35 + 0.65 * sky_stars.x);      // the full moon, with its dark seas
-	if (shown > 0.0 && m > 0.9) {
-		vec3 a = normalize(cross(moon, vec3(0.0, 0.0, 1.0))), b = cross(moon, a); vec2 q = vec2(dot(d, a), dot(d, b)) / 0.021; float r = length(q), edge = fwidth(r); float disc = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
-		float sea = smoothstep(0.38, 0.62, texture(noise, q * 0.11 + 0.31).r * 0.7 + texture(noise, q * 0.31 + 0.12).g * 0.3); vec3 face = mix(vec3(0.90, 0.89, 0.83), vec3(0.58, 0.61, 0.67), sea) * (1.0 - 0.18 * r * r);
-		c += vec3(0.40, 0.52, 0.80) * (pow(m, 260.0) * 0.10 + pow(m, 2600.0) * 0.16) * shown; c = mix(c, face, disc * shown * (1.0 - veil * 0.45));
-	}
-	ALBEDO = c;
+    vec3 d = normalize(dir);
+    vec3 c = sky_color(d) + glow(d);
+    vec3 moon = -sky_sun.xyz;
+    float m = dot(d, moon), up = smoothstep(0.0, 0.12, d.y), px = length(fwidth(d));
+    if (sky_stars.x > 0.0) {
+        vec3 h = turned(d);
+        float here = smoothstep(0.35, 1.0, sky_stars.x) * smoothstep(-0.01, 0.16, d.y),
+              clear = here * (1.0 - 0.80 * smoothstep(0.93, 0.999, m));
+        vec3 way = milky(h, px);
+        float full = dot(way, vec3(0.3, 0.5, 0.2));
+        float a1 = stars(h, 46.0, 0.12, px), a2 = stars(h.zxy, 120.0, 0.05 + 0.75 * sqrt(full), px),
+              a3 = stars(h.yzx, 19.0, 0.07, px * 1.5);
+        float hue = fract(dot(floor(h * 23.0), vec3(0.37, 0.71, 0.13)));
+        c += (a1 * 0.9 + a3 * 1.5) * mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.66), smoothstep(0.55, 0.95, hue)) * clear +
+             a2 * vec3(0.42, 0.48, 0.62) * clear;
+        c += way * galaxy_light * mix(vec3(0.72, 0.90, 1.45), vec3(1.08, 0.95, 1.05), smoothstep(0.15, 0.8, full)) * clear;
+        c += vec3(0.010, 0.020, 0.014) * here *
+             exp(-pow((d.y - 0.16) * 6.0, 2.0));  // the faint green of the air itself, seen only where no lamp burns
+    }
+    float a = layer(d, lay.x, lay.yz, lay.w), b = layer(d, lay.x * 0.62, vec2(0.41, 0.13) - lay.yz, lay.w + 0.5);
+    float veil = 1.0 - (1.0 - a * 0.85) * (1.0 - b * 0.55);
+    veil *= smoothstep(0.015, 0.20, d.y) * amount * (1.0 - 0.55 * smoothstep(0.35, 1.0, sky_stars.x));
+    c = mix(c, mix(cloud_low.rgb, cloud.rgb, smoothstep(0.05, 0.5, d.y)), veil);
+    float s = max(dot(d, sky_sun.xyz), 0.0);
+    c += sky_halo.rgb * (pow(s, 6.0) * 0.05 + pow(s, 60.0) * 0.12 + smoothstep(0.99985, 0.99992, s) * 1.5);
+    float shown = smoothstep(-0.03, 0.05, moon.y) * (0.35 + 0.65 * sky_stars.x);  // the full moon, with its dark seas
+    if (shown > 0.0 && m > 0.9) {
+        vec3 a = normalize(cross(moon, vec3(0.0, 0.0, 1.0))), b = cross(moon, a);
+        vec2 q = vec2(dot(d, a), dot(d, b)) / 0.021;
+        float r = length(q), edge = fwidth(r);
+        float disc = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
+        float sea = smoothstep(0.38, 0.62, texture(noise, q * 0.11 + 0.31).r * 0.7 + texture(noise, q * 0.31 + 0.12).g * 0.3);
+        vec3 face = mix(vec3(0.90, 0.89, 0.83), vec3(0.58, 0.61, 0.67), sea) * (1.0 - 0.18 * r * r);
+        c += vec3(0.40, 0.52, 0.80) * (pow(m, 260.0) * 0.10 + pow(m, 2600.0) * 0.16) * shown;
+        c = mix(c, face, disc * shown * (1.0 - veil * 0.45));
+    }
+    ALBEDO = c;
 }

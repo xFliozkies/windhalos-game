@@ -3,246 +3,752 @@ extends Node
 # Two ways in at the same time: the same network (ENet, UDP port 24877) and an invite code over the internet (WebRTC, invite.gd).
 # There is no limit of players in the game. What ends it is the host's connection: every guest hears of every player, so 10 players need about 0.4 Mbit/s up, 50 about 10.
 # Nothing here draws or asks the land. net/check.gd runs a host and many guests without a picture.
-signal changed()      # who is here, or the state
-signal ended(why: String)      # this world is over for us
-signal joined(id: int); signal left(id: int); signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int)
-signal said(id: int, text: String); signal voiced(id: int, sound: PackedByteArray)      # chat; 20 ms of voice (voice.gd)
-signal found(list: Array, note: String)      # public worlds: {code, name, players}
-signal problem(text: String)      # something did not work, the world goes on
+signal changed  # who is here, or the state
+signal ended(why: String)  # this world is over for us
+signal joined(id: int)
+signal left(id: int)
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int)
+# chat; 20 ms of voice (voice.gd)
+signal said(id: int, text: String)
+signal voiced(id: int, sound: PackedByteArray)
+signal found(list: Array, note: String)  # public worlds: {code, name, players}
+signal problem(text: String)  # something did not work, the world goes on
 const Invite := preload("invite.gd")
-const PORT := 24877; const CALL := 24878; const PROTOCOL := 101      # raise PROTOCOL with every change of the messages
-enum {HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE}
-const NEAR := 160.0; const EARSHOT := 40.0; const SOUND := 163; const LONGEST := 160; const TICK := 0.05; const QUIET := 15000; const ROW := 25      # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
-var state := "alone"      # alone, joining, hosting, visiting
-var me := 1; var my_name := "Traveler"; var players := {}      # id: {name, ping}; the host is 1
-var clock: Callable; var pose: Callable      # clock() -> [time, ahead]; pose() -> [place, turn, speed, flags]: 1 microphone on, 2 speaking
+# raise PROTOCOL with every change of the messages
+const PORT := 24877
+const CALL := 24878
+const PROTOCOL := 102
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE }
+# metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
+const NEAR := 160.0
+const EARSHOT := 40.0
+const SOUND := 163
+const LONGEST := 160
+const TICK := 0.05
+const QUIET := 15000
+const ROW := 25
+var state := "alone"  # alone, joining, hosting, visiting
+# id: {name, ping}; the host is 1
+var me := 1
+var my_name := "Traveler"
+var players := {}
+# the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
+var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags]: 1 microphone on, 2 speaking
+var clock: Callable
+var pose: Callable
 signal clocked(time: float, ahead: float)
-var code := ""; var code_state := ""      # the invite code, and what to tell while there is none
-var lan: ENetMultiplayerPeer; var web: MultiplayerPeer; var invite: Node; var links := {}      # links, host only: "l5", "w2": the player's id, 0 while nobody has said hello
-var next_id := 2; var tick := 0.0; var beat := 0; var heard := {}; var since := 0; var until := 0; var ahead := 0.0; var turn := 0
-var shout: PacketPeerUDP; var ear: PacketPeerUDP; var worlds := {}; var next_shout := 0; var public := false; var next_notice := 0; var post: HTTPRequest; var seek: HTTPRequest; var burst := {}; var broken := {}; var old: Array[Dictionary] = []
+# the invite code, and what to tell while there is none
+var code := ""
+var code_state := ""
+# links, host only: "l5", "w2": the player's id, 0 while nobody has said hello
+var lan: ENetMultiplayerPeer
+var web: MultiplayerPeer
+var invite: Node
+var links := {}
+var next_id := 2
+var tick := 0.0
+var beat := 0
+var heard := {}
+var since := 0
+var until := 0
+var ahead := 0.0
+var turn := 0
+var shout: PacketPeerUDP
+var ear: PacketPeerUDP
+var worlds := {}
+var next_shout := 0
+var public := false
+var next_notice := 0
+var post: HTTPRequest
+var seek: HTTPRequest
+var burst := {}
+var broken := {}
+var old: Array[Dictionary] = []
 
-static func clean(n: String) -> String:      # a name: no control signs, no line breaks, at most 20 letters
-	var out := ""; for c in n.left(200): var u := c.unicode_at(0); out += c if u >= 32 and u != 127 and not (u >= 0x80 and u < 0xA0) and not (u >= 0x200B and u <= 0x200F) and not (u >= 0x2028 and u <= 0x202E) and not (u >= 0x2066 and u <= 0x2069) and u != 0xFEFF else ""
-	out = out.strip_edges().left(20).strip_edges(); return out if out != "" else "Traveler"
-func free_name(n: String) -> String:      # two of the same name get a number
-	var used := {}; for id: int in players: used[players[id].name.to_lower()] = true
-	var k := 2; var out := n; while used.has(out.to_lower()): out = "%s %d" % [n.left(16), k]; k += 1
+
+static func clean(n: String) -> String:  # a name: no control signs, no line breaks, at most 20 letters
+	var out := ""
+	for c in n.left(200):
+		var u := c.unicode_at(0)
+		out += (
+			c
+			if (
+				u >= 32
+				and u != 127
+				and not (u >= 0x80 and u < 0xA0)
+				and not (u >= 0x200B and u <= 0x200F)
+				and not (u >= 0x2028 and u <= 0x202E)
+				and not (u >= 0x2066 and u <= 0x2069)
+				and u != 0xFEFF
+			)
+			else ""
+		)
+	out = out.strip_edges().left(20).strip_edges()
+	return out if out != "" else "Traveler"
+
+
+func free_name(n: String) -> String:  # two of the same name get a number
+	var used := {}
+	for id: int in players:
+		used[players[id].name.to_lower()] = true
+	var k := 2
+	var out := n
+	while used.has(out.to_lower()):
+		out = "%s %d" % [n.left(16), k]
+		k += 1
 	return out
-func together() -> bool: return state in ["hosting", "visiting"]
+
+
+func together() -> bool:
+	return state in ["hosting", "visiting"]
+
 
 # ---- begin and end
 func host(with_code := true, port := PORT, for_all := false) -> bool:
-	stop(); public = for_all; next_notice = 0; clear_old(1 << 60); lan = ENetMultiplayerPeer.new(); var e := lan.create_server(port, 4095)
-	if e != OK: lan = null; problem.emit("Friends on your network cannot join: another world is already open on this computer.")
-	else: wire(lan, "l"); shout = PacketPeerUDP.new(); shout.set_broadcast_enabled(true)
-	state = "hosting"; me = 1; my_name = clean(my_name); players = {1: {"name": my_name, "ping": 0}}; code = ""; code_state = ""
+	stop()
+	public = for_all
+	next_notice = 0
+	clear_old(1 << 60)
+	lan = ENetMultiplayerPeer.new()
+	var e := lan.create_server(port, 4095)
+	if e != OK:
+		lan = null
+		problem.emit("Friends on your network cannot join: another world is already open on this computer.")
+	else:
+		wire(lan, "l")
+		shout = PacketPeerUDP.new()
+		shout.set_broadcast_enabled(true)
+	state = "hosting"
+	me = 1
+	my_name = clean(my_name)
+	players = {1: {"name": my_name, "ping": 0}}
+	code = ""
+	code_state = ""
 	if with_code:
-		if Invite.available(): code_state = "Asking for an invite code ..."; call_service("")
-		else: code_state = "No invite code: a part of the game is missing. Close it and run: uv run play.py setup"
-	changed.emit(); return lan != null or with_code
-func join(to: String, port := PORT) -> void:      # an invite code or an address
-	stop(); to = to.strip_edges(); var c := to.replace("-", "").replace(" ", "").to_upper(); state = "joining"; my_name = clean(my_name); until = Time.get_ticks_msec() + 45000
+		if Invite.available():
+			code_state = "Asking for an invite code ..."
+			call_service("")
+		else:
+			code_state = "No invite code: a part of the game is missing. Close it and run: uv run play.py setup"
+	changed.emit()
+	return lan != null or with_code
+
+
+func join(to: String, port := PORT) -> void:  # an invite code or an address
+	stop()
+	to = to.strip_edges()
+	var c := to.replace("-", "").replace(" ", "").to_upper()
+	state = "joining"
+	my_name = clean(my_name)
+	until = Time.get_ticks_msec() + 45000
 	if Invite.is_code(c):
-		if not Invite.available(): end("A part of the game is missing. Close it and run: uv run play.py setup"); return
+		if not Invite.available():
+			end("A part of the game is missing. Close it and run: uv run play.py setup")
+			return
 		call_service(c)
 	elif to.is_valid_ip_address():
-		lan = ENetMultiplayerPeer.new(); until = Time.get_ticks_msec() + 10000
-		if lan.create_client(to, port) != OK: end("The connection could not be opened."); return
+		lan = ENetMultiplayerPeer.new()
+		until = Time.get_ticks_msec() + 10000
+		if lan.create_client(to, port) != OK:
+			end("The connection could not be opened.")
+			return
 		wire(lan, "l")
-	else: end("That is neither an invite code (12 letters and digits) nor an address."); return
+	else:
+		end("That is neither an invite code (12 letters and digits) nor an address.")
+		return
 	changed.emit()
+
+
 func call_service(c: String) -> void:
-	invite = Invite.new(); add_child(invite); invite.peer_ready.connect(_web_ready); invite.failed.connect(_web_failed); invite.start(Invite.service_url(), c, PROTOCOL)
-func _web_ready(p: MultiplayerPeer) -> void: web = p; wire(p, "w"); if state == "hosting": code = invite.code; code_state = ""; changed.emit()
+	invite = Invite.new()
+	add_child(invite)
+	invite.peer_ready.connect(_web_ready)
+	invite.failed.connect(_web_failed)
+	invite.start(Invite.service_url(), c, PROTOCOL)
+
+
+func _web_ready(p: MultiplayerPeer) -> void:
+	web = p
+	wire(p, "w")
+	if state == "hosting":
+		code = invite.code
+		code_state = ""
+		changed.emit()
+
+
 func _web_failed(text: String) -> void:
-	if state == "hosting":      # the world stays open for the own network
-		code = ""; code_state = "No invite code: " + text + "."; drop_web.call_deferred(); changed.emit()
-	elif state == "joining" or state == "visiting": end.call_deferred(text + ".")
+	if state == "hosting":  # the world stays open for the own network
+		code = ""
+		code_state = "No invite code: " + text + "."
+		drop_web.call_deferred()
+		changed.emit()
+	elif state == "joining" or state == "visiting":
+		end.call_deferred(text + ".")
+
+
 func drop_web() -> void:
-	if invite: invite.stop(); invite.queue_free(); invite = null
-	if web: for k: String in links.keys(): if k[0] == "w": gone("w", int(k.substr(1)))
-	if web: web.close(); web = null
+	if invite:
+		invite.stop()
+		invite.queue_free()
+		invite = null
+	if web:
+		for k: String in links.keys():
+			if k[0] == "w":
+				gone("w", int(k.substr(1)))
+	if web:
+		web.close()
+		web = null
+
+
 func wire(p: MultiplayerPeer, way: String) -> void:
-	p.peer_connected.connect(func(id: int) -> void: if p == lan or p == web: arrived(way, id)); p.peer_disconnected.connect(func(id: int) -> void: if p == lan or p == web: broken[way + str(id)] = true; gone.call_deferred(way, id))
-func stop() -> void:      # quietly: the others are told, nothing is reported here
-	if state == "hosting" and public and code != "": announce(false)
+	p.peer_connected.connect(
+		func(id: int) -> void:
+			if p == lan or p == web:
+				arrived(way, id)
+	)
+	p.peer_disconnected.connect(
+		func(id: int) -> void:
+			if p == lan or p == web:
+				broken[way + str(id)] = true
+				gone.call_deferred(way, id)
+	)
+
+
+func stop() -> void:  # quietly: the others are told, nothing is reported here
+	if state == "hosting" and public and code != "":
+		announce(false)
 	public = false
-	if state == "hosting": for k: String in links: send(k, bytes(BYE, null))
-	elif state == "visiting": send(way_out(), bytes(BYE, null))
-	if lan or web or invite: old.append({"lan": lan, "web": web, "invite": invite, "until": Time.get_ticks_msec() + (400 if together() else 0)}); lan = null; web = null; invite = null      # so that the farewell arrives before the line is cut
-	if shout: shout.close(); shout = null
-	var were := players.keys(); state = "alone"; links.clear(); broken.clear(); burst.clear(); heard.clear(); code = ""; code_state = ""; next_id = 2; ahead = 0.0
-	for id: int in were: if id != me: left.emit(id)
-	players = {}; me = 1; changed.emit()
+	if state == "hosting":
+		for k: String in links:
+			send(k, bytes(BYE, null))
+	elif state == "visiting":
+		send(way_out(), bytes(BYE, null))
+	# so that the farewell arrives before the line is cut
+	if lan or web or invite:
+		old.append({"lan": lan, "web": web, "invite": invite, "until": Time.get_ticks_msec() + (400 if together() else 0)})
+		lan = null
+		web = null
+		invite = null
+	if shout:
+		shout.close()
+		shout = null
+	var were := players.keys()
+	state = "alone"
+	links.clear()
+	broken.clear()
+	burst.clear()
+	heard.clear()
+	code = ""
+	code_state = ""
+	next_id = 2
+	ahead = 0.0
+	for id: int in were:
+		if id != me:
+			left.emit(id)
+	players = {}
+	me = 1
+	changed.emit()
+
+
 func clear_old(now: int) -> void:
 	for o: Dictionary in old.duplicate():
-		for p: MultiplayerPeer in [o.lan, o.web]: if p and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED: p.poll()
-		if now < o.until: continue
-		old.erase(o); if o.lan: o.lan.close()
-		if o.web: o.web.close()
-		if o.invite: o.invite.stop(); o.invite.queue_free()
-func end(why: String) -> void: stop(); ended.emit(why)
+		for p: MultiplayerPeer in [o.lan, o.web]:
+			if p and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+				p.poll()
+		if now < o.until:
+			continue
+		old.erase(o)
+		if o.lan:
+			o.lan.close()
+		if o.web:
+			o.web.close()
+		if o.invite:
+			o.invite.stop()
+			o.invite.queue_free()
+
+
+func end(why: String) -> void:
+	stop()
+	ended.emit(why)
+
 
 # ---- messages: one byte that says what it is, then a value or plain numbers
 static func bytes(kind: int, v: Variant) -> PackedByteArray:
-	var b := PackedByteArray([kind]); if v != null: b.append_array(var_to_bytes(v))
+	var b := PackedByteArray([kind])
+	if v != null:
+		b.append_array(var_to_bytes(v))
 	return b
-static func read(b: PackedByteArray) -> Variant: return bytes_to_var(b.slice(1)) if b.size() >= 5 else null      # never makes objects
-func way_out() -> String: return "l1" if lan else "w1"
+
+
+# never makes objects
+static func read(b: PackedByteArray) -> Variant:
+	return bytes_to_var(b.slice(1)) if b.size() >= 5 else null
+
+
+func way_out() -> String:
+	return "l1" if lan else "w1"
+
+
 func send(to: String, b: PackedByteArray, sure := true) -> void:
-	var p: MultiplayerPeer = lan if to[0] == "l" else web; var id := int(to.substr(1))
-	if broken.has(to) or p == null or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED: return
-	if to[0] == "w" and not (p.has_peer(id) and open(p.get_peer(id))): return
-	p.set_target_peer(id); p.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if sure else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE; p.put_packet(b)
+	var p: MultiplayerPeer = lan if to[0] == "l" else web
+	var id := int(to.substr(1))
+	if broken.has(to) or p == null or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	if to[0] == "w" and not (p.has_peer(id) and open(p.get_peer(id))):
+		return
+	p.set_target_peer(id)
+	p.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if sure else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+	p.put_packet(b)
+
+
 static func open(peer: Dictionary) -> bool:
-	for c: WebRTCDataChannel in peer.channels: if c.get_ready_state() != WebRTCDataChannel.STATE_OPEN: return false
+	for c: WebRTCDataChannel in peer.channels:
+		if c.get_ready_state() != WebRTCDataChannel.STATE_OPEN:
+			return false
 	return true
-func everybody(b: PackedByteArray, sure := true) -> void: for k: String in links: if links[k] > 0: send(k, b, sure)
+
+
+func everybody(b: PackedByteArray, sure := true) -> void:
+	for k: String in links:
+		if links[k] > 0:
+			send(k, b, sure)
+
 
 func arrived(way: String, id: int) -> void:
-	if not state in ["hosting", "joining"]: return
-	if way == "w" and invite: invite.connected(id)
-	if state == "hosting": links[way + str(id)] = 0; heard[way + str(id)] = Time.get_ticks_msec()
-	elif state == "joining" and id == 1: since = Time.get_ticks_msec(); send(way + "1", bytes(HELLO, [PROTOCOL, my_name]))
-func gone(way: String, id: int, cut := false) -> void:      # cut: the line may still stand
+	if not state in ["hosting", "joining"]:
+		return
+	if way == "w" and invite:
+		invite.connected(id)
+	if state == "hosting":
+		links[way + str(id)] = 0
+		heard[way + str(id)] = Time.get_ticks_msec()
+	elif state == "joining" and id == 1:
+		since = Time.get_ticks_msec()
+		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))
+
+
+func gone(way: String, id: int, cut := false) -> void:  # cut: the line may still stand
 	var k := way + str(id)
 	if state == "hosting":
-		if not links.has(k): return
-		var who: int = links[k]; links.erase(k); heard.erase(k); broken.erase(k); if way == "w" and invite: invite.remove_link(id)
-		if way == "l" and lan and cut: lan.disconnect_peer(id)
-		if who > 0 and players.erase(who): left.emit(who); tell(); changed.emit()
-	elif id == 1 and state in ["joining", "visiting"]: end("The host could not be reached." if state == "joining" else "The connection to the host is lost.")
+		if not links.has(k):
+			return
+		var who: int = links[k]
+		links.erase(k)
+		heard.erase(k)
+		broken.erase(k)
+		if way == "w" and invite:
+			invite.remove_link(id)
+		if way == "l" and lan and cut:
+			lan.disconnect_peer(id)
+		if who > 0 and players.erase(who):
+			left.emit(who)
+			tell()
+			changed.emit()
+	elif id == 1 and state in ["joining", "visiting"]:
+		end("The host could not be reached." if state == "joining" else "The connection to the host is lost.")
+
+
+static func other_land(ours: String, theirs: String) -> String:
+	if ours == theirs:
+		return "The land of the host is older or newer than yours. Both need the newest one."
+	return "The host plays the world \"%s\" and you have \"%s\". Both need the same one." % [ours, theirs]
+
+
 func tell() -> void:
-	var n := {}; for id: int in players: n[id] = players[id].name
+	var n := {}
+	for id: int in players:
+		n[id] = players[id].name
 	everybody(bytes(PLAYERS, n))
 
+
 func take(from: String, b: PackedByteArray) -> void:
-	if b.is_empty(): return
-	var kind := b[0]; var now := Time.get_ticks_msec()
+	if b.is_empty():
+		return
+	var kind := b[0]
+	var now := Time.get_ticks_msec()
 	if state == "hosting":
-		if not links.has(from) or b.size() > 2048: return
-		var who: int = links[from]; heard[from] = now
+		if not links.has(from) or b.size() > 2048:
+			return
+		var who: int = links[from]
+		heard[from] = now
 		if who == 0:
-			if kind != HELLO: return
-			var v: Variant = read(b); if not (v is Array and v.size() == 2 and v[0] is int and v[1] is String): return
-			if v[0] != PROTOCOL: send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one: git pull")); return
-			who = next_id; next_id += 1; links[from] = who; players[who] = {"name": free_name(clean(v[1])), "ping": -1}; send(from, bytes(WELCOME, [who] + clock.call())); tell(); joined.emit(who); changed.emit(); return
+			if kind != HELLO:
+				return
+			var v: Variant = read(b)
+			if not (v is Array and v.size() >= 2 and v[0] is int and v[1] is String):
+				return
+			if v[0] != PROTOCOL:
+				send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one."))
+				return
+			if v.size() != 3 or not v[2] is String:
+				return
+			var theirs: PackedStringArray = v[2].split("\n")
+			if theirs[-1] != land[-1]:
+				send(from, bytes(REFUSED, other_land(clean(land[0]), clean(theirs[0]))))
+				return
+			who = next_id
+			next_id += 1
+			links[from] = who
+			players[who] = {"name": free_name(clean(v[1])), "ping": -1}
+			send(from, bytes(WELCOME, [who] + clock.call()))
+			tell()
+			joined.emit(who)
+			changed.emit()
+			return
 		match kind:
 			MOVE:
-				if b.size() != 1 + ROW - 4: return
-				var row := PackedByteArray(); row.resize(4); row.encode_u32(0, who); row.append_array(b.slice(1)); var at := Vector3(row.decode_float(8), row.decode_float(12), row.decode_float(16)); if not at.is_finite() or absf(at.x) + absf(at.y) + absf(at.z) > 1e6: return
-				players[who].row = row; players[who].at = at; show_row(row, 0)
-			CHAT: var v: Variant = read(b); if v is String and often(who, "chat", 5): var t := tidy(v); if t != "": everybody(bytes(CHAT, [who, t])); said.emit(who, t)
-			VOICE: if b.size() == 1 + SOUND and often(who, "voice", 70): spread(who, b.slice(1))
-			PONG: var v: Variant = read(b); if v is int and v <= now and now - v < 10000: players[who].ping = now - v
-			BYE: gone(from[0], int(from.substr(1)), true)
+				if b.size() != 1 + ROW - 4:
+					return
+				var row := PackedByteArray()
+				row.resize(4)
+				row.encode_u32(0, who)
+				row.append_array(b.slice(1))
+				var at := Vector3(row.decode_float(8), row.decode_float(12), row.decode_float(16))
+				if not at.is_finite() or absf(at.x) + absf(at.y) + absf(at.z) > 1e6:
+					return
+				players[who].row = row
+				players[who].at = at
+				show_row(row, 0)
+			CHAT:
+				var v: Variant = read(b)
+				if v is String and often(who, "chat", 5):
+					var t := tidy(v)
+					if t != "":
+						everybody(bytes(CHAT, [who, t]))
+						said.emit(who, t)
+			VOICE:
+				if b.size() == 1 + SOUND and often(who, "voice", 70):
+					spread(who, b.slice(1))
+			PONG:
+				var v: Variant = read(b)
+				if v is int and v <= now and now - v < 10000:
+					players[who].ping = now - v
+			BYE:
+				gone(from[0], int(from.substr(1)), true)
 		return
 	since = now
 	match kind:
-		WELCOME: var v: Variant = read(b); if state == "joining" and v is Array and v.size() == 3: state = "visiting"; me = int(v[0]); players = {me: {"name": my_name, "ping": -1}}; clocked.emit(float(v[1]), float(v[2])); changed.emit()
-		REFUSED: end(str(read(b)))
+		WELCOME:
+			var v: Variant = read(b)
+			if state == "joining" and v is Array and v.size() == 3:
+				state = "visiting"
+				me = int(v[0])
+				players = {me: {"name": my_name, "ping": -1}}
+				clocked.emit(float(v[1]), float(v[2]))
+				changed.emit()
+		REFUSED:
+			end(str(read(b)))
 		PLAYERS:
-			var v: Variant = read(b); if state != "visiting" or not v is Dictionary: return
+			var v: Variant = read(b)
+			if state != "visiting" or not v is Dictionary:
+				return
 			var fresh := []
 			for id: Variant in v:
-				if not id is int: continue
-				if not players.has(id): players[id] = {"name": "", "ping": 0 if id == 1 else -1}; fresh.append(id)
+				if not id is int:
+					continue
+				if not players.has(id):
+					players[id] = {"name": "", "ping": 0 if id == 1 else -1}
+					fresh.append(id)
 				players[id].name = clean(str(v[id]))
-			for id: int in players.keys(): if not v.has(id): players.erase(id); left.emit(id)
-			for id: int in fresh: joined.emit(id)
+			for id: int in players.keys():
+				if not v.has(id):
+					players.erase(id)
+					left.emit(id)
+			for id: int in fresh:
+				joined.emit(id)
 			changed.emit()
-		PINGS: for i in range(1, b.size() - 5, 6): var id := b.decode_u32(i); if players.has(id): players[id].ping = b.decode_s16(i + 4)
-		POSES: for i in range(1, b.size() - ROW + 1, ROW): show_row(b, i)
-		PING: b[0] = PONG; send(from, b, false)
-		CLOCK: var v: Variant = read(b); if state == "visiting" and players.has(me) and v is Array and v.size() == 2: clocked.emit(float(v[0]) + maxf(players[me].ping, 0) / 2000.0, float(v[1]))
-		CHAT: var v: Variant = read(b); if v is Array and v.size() == 2 and v[0] is int and players.has(v[0]): said.emit(v[0], tidy(str(v[1])))
-		VOICE: if b.size() == 5 + SOUND and players.has(b.decode_u32(1)): voiced.emit(b.decode_u32(1), b.slice(5))
-		BYE: end("The host has closed this world.")
-static func tidy(t: String) -> String: return t.left(LONGEST * 2).replace("\n", " ").replace("\t", " ").strip_escapes().replace("\u2028", " ").replace("\u2029", " ").replace("\u202e", "").strip_edges().left(LONGEST)
-func often(who: int, what: String, most: int) -> bool:      # at most so many a second from one player
-	var k := [who, what, Time.get_ticks_msec() / 1000]; if burst.size() > 500: burst.clear()
-	burst[k] = int(burst.get(k, 0)) + 1; return burst[k] <= most
+		PINGS:
+			for i in range(1, b.size() - 5, 6):
+				var id := b.decode_u32(i)
+				if players.has(id):
+					players[id].ping = b.decode_s16(i + 4)
+		POSES:
+			for i in range(1, b.size() - ROW + 1, ROW):
+				show_row(b, i)
+		PING:
+			b[0] = PONG
+			send(from, b, false)
+		CLOCK:
+			var v: Variant = read(b)
+			if state == "visiting" and players.has(me) and v is Array and v.size() == 2:
+				clocked.emit(float(v[0]) + maxf(players[me].ping, 0) / 2000.0, float(v[1]))
+		CHAT:
+			var v: Variant = read(b)
+			if v is Array and v.size() == 2 and v[0] is int and players.has(v[0]):
+				said.emit(v[0], tidy(str(v[1])))
+		VOICE:
+			if b.size() == 5 + SOUND and players.has(b.decode_u32(1)):
+				voiced.emit(b.decode_u32(1), b.slice(5))
+		BYE:
+			end("The host has closed this world.")
+
+
+static func tidy(t: String) -> String:
+	return (
+		t
+		. left(LONGEST * 2)
+		. replace("\n", " ")
+		. replace("\t", " ")
+		. strip_escapes()
+		. replace("\u2028", " ")
+		. replace("\u2029", " ")
+		. replace("\u202e", "")
+		. strip_edges()
+		. left(LONGEST)
+	)
+
+
+func often(who: int, what: String, most: int) -> bool:  # at most so many a second from one player
+	var k := [who, what, Time.get_ticks_msec() / 1000]
+	if burst.size() > 500:
+		burst.clear()
+	burst[k] = int(burst.get(k, 0)) + 1
+	return burst[k] <= most
+
+
 func say(text: String) -> void:
-	text = tidy(text); if text == "" or not together(): return
-	if state == "visiting": send(way_out(), bytes(CHAT, text))
-	else: everybody(bytes(CHAT, [1, text])); said.emit(1, text)
+	text = tidy(text)
+	if text == "" or not together():
+		return
+	if state == "visiting":
+		send(way_out(), bytes(CHAT, text))
+	else:
+		everybody(bytes(CHAT, [1, text]))
+		said.emit(1, text)
+
+
 func speak(sound: PackedByteArray) -> void:
-	if state == "visiting": var b := PackedByteArray([VOICE]); b.append_array(sound); send(way_out(), b, false)
-	elif state == "hosting": spread(1, sound)
-func spread(who: int, sound: PackedByteArray) -> void:      # a voice goes only to those within earshot; nobody else gets the data
-	var from: Variant = pose.call()[0] if who == 1 else players[who].get("at"); if from == null: return
-	if who != 1 and from.distance_to(pose.call()[0]) < EARSHOT: voiced.emit(who, sound)
-	var b := PackedByteArray([VOICE, 0, 0, 0, 0]); b.encode_u32(1, who); b.append_array(sound)
-	for k: String in links: var id: int = links[k]; if id > 0 and id != who and players[id].has("at") and from.distance_to(players[id].at) < EARSHOT: send(k, b, false)
-func show_row(b: PackedByteArray, i: int) -> void: var id := b.decode_u32(i); if id != me and players.has(id): moved.emit(id, b.decode_u32(i + 4), Vector3(b.decode_float(i + 8), b.decode_float(i + 12), b.decode_float(i + 16)), b.decode_u16(i + 20) / 65536.0 * TAU, b.decode_u16(i + 22) / 100.0, b[i + 24])
+	if state == "visiting":
+		var b := PackedByteArray([VOICE])
+		b.append_array(sound)
+		send(way_out(), b, false)
+	elif state == "hosting":
+		spread(1, sound)
+
+
+func spread(who: int, sound: PackedByteArray) -> void:  # a voice goes only to those within earshot; nobody else gets the data
+	var from: Variant = pose.call()[0] if who == 1 else players[who].get("at")
+	if from == null:
+		return
+	if who != 1 and from.distance_to(pose.call()[0]) < EARSHOT:
+		voiced.emit(who, sound)
+	var b := PackedByteArray([VOICE, 0, 0, 0, 0])
+	b.encode_u32(1, who)
+	b.append_array(sound)
+	for k: String in links:
+		var id: int = links[k]
+		if id > 0 and id != who and players[id].has("at") and from.distance_to(players[id].at) < EARSHOT:
+			send(k, b, false)
+
+
+func show_row(b: PackedByteArray, i: int) -> void:
+	var id := b.decode_u32(i)
+	if id != me and players.has(id):
+		moved.emit(
+			id,
+			b.decode_u32(i + 4),
+			Vector3(b.decode_float(i + 8), b.decode_float(i + 12), b.decode_float(i + 16)),
+			b.decode_u16(i + 20) / 65536.0 * TAU,
+			b.decode_u16(i + 22) / 100.0,
+			b[i + 24]
+		)
+
+
 func my_row() -> PackedByteArray:
-	var p: Array = pose.call(); var b := PackedByteArray(); b.resize(ROW - 4); b.encode_u32(0, Time.get_ticks_msec()); b.encode_float(4, p[0].x); b.encode_float(8, p[0].y); b.encode_float(12, p[0].z); b.encode_u16(16, int(fposmod(p[1], TAU) / TAU * 65536.0) & 65535); b.encode_u16(18, clampi(int(p[2] * 100.0), 0, 65535)); b[20] = int(p[3]); return b
+	var p: Array = pose.call()
+	var b := PackedByteArray()
+	b.resize(ROW - 4)
+	b.encode_u32(0, Time.get_ticks_msec())
+	b.encode_float(4, p[0].x)
+	b.encode_float(8, p[0].y)
+	b.encode_float(12, p[0].z)
+	b.encode_u16(16, int(fposmod(p[1], TAU) / TAU * 65536.0) & 65535)
+	b.encode_u16(18, clampi(int(p[2] * 100.0), 0, 65535))
+	b[20] = int(p[3])
+	return b
+
 
 func _process(dt: float) -> void:
-	if not old.is_empty(): clear_old(Time.get_ticks_msec())
+	if not old.is_empty():
+		clear_old(Time.get_ticks_msec())
 	for way: String in ["l", "w"]:
-		var p: MultiplayerPeer = lan if way == "l" else web; if p == null: continue
+		var p: MultiplayerPeer = lan if way == "l" else web
+		if p == null:
+			continue
 		p.poll()
-		while p != null and p == (lan if way == "l" else web) and p.get_available_packet_count() > 0: var from := p.get_packet_peer(); take(way + str(from), p.get_packet())
-		if way == "l" and p == lan and state == "joining" and p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED: end("Nobody answers at this address.")
-	var now := Time.get_ticks_msec(); if ear: listen()
-	if state == "joining" and now > until: end("The host could not be reached. Is the world still open?")
-	if not together(): return
-	if state == "visiting" and now - since > QUIET: end("The connection to the host is lost."); return
-	tick -= dt; if tick > 0.0: return
-	tick = maxf(tick + TICK, 0.0); beat += 1
-	if state == "visiting": var m := PackedByteArray([MOVE]); m.append_array(my_row()); send(way_out(), m, false); return
-	for k: String in links.keys(): if now - heard[k] > QUIET: gone(k[0], int(k.substr(1)), true)
-	if not links.is_empty(): pass_on()
+		while p != null and p == (lan if way == "l" else web) and p.get_available_packet_count() > 0:
+			var from := p.get_packet_peer()
+			take(way + str(from), p.get_packet())
+		if way == "l" and p == lan and state == "joining" and p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			end("Nobody answers at this address.")
+	var now := Time.get_ticks_msec()
+	if ear:
+		listen()
+	if state == "joining" and now > until:
+		end("The host could not be reached. Is the world still open?")
+	if not together():
+		return
+	if state == "visiting" and now - since > QUIET:
+		end("The connection to the host is lost.")
+		return
+	tick -= dt
+	if tick > 0.0:
+		return
+	tick = maxf(tick + TICK, 0.0)
+	beat += 1
+	if state == "visiting":
+		var m := PackedByteArray([MOVE])
+		m.append_array(my_row())
+		send(way_out(), m, false)
+		return
+	for k: String in links.keys():
+		if now - heard[k] > QUIET:
+			gone(k[0], int(k.substr(1)), true)
+	if not links.is_empty():
+		pass_on()
 	var c: Array = clock.call()
-	if beat % 40 == 0 or c[1] != ahead and beat % 2 == 0: ahead = c[1]; everybody(bytes(CLOCK, c), false)
+	if beat % 40 == 0 or c[1] != ahead and beat % 2 == 0:
+		ahead = c[1]
+		everybody(bytes(CLOCK, c), false)
 	if beat % 20 == 0:
-		for k: String in links: if links[k] > 0: send(k, bytes(PING, now), false)
-		var b := PackedByteArray([PINGS]); for id: int in players: var i := b.size(); b.resize(i + 6); b.encode_u32(i, id); b.encode_s16(i + 4, players[id].ping)
-		everybody(b); changed.emit()
-	if public and code != "" and now > next_notice: next_notice = now + 30000; announce(true)
-	if shout and now > next_shout:      # tells the own network that a world is open
-		next_shout = now + 1500; var b := JSON.stringify({"windhalos": PROTOCOL, "name": my_name, "players": players.size()}).to_utf8_buffer()
-		for a: String in ["255.255.255.255", "127.0.0.1"]: shout.set_dest_address(a, CALL); shout.put_packet(b)
-func pass_on() -> void:      # those near a player 20 times a second, those far away twice
-	var id_ := PackedByteArray(); id_.resize(4); id_.encode_u32(0, 1); var mine := my_row(); id_.append_array(mine); players[1].row = id_; players[1].at = pose.call()[0]
-	for k: String in links:
-		var who: int = links[k]; if who == 0: continue
-		var here: Vector3 = players[who].get("at", Vector3.ZERO); var b := PackedByteArray([POSES])
+		for k: String in links:
+			if links[k] > 0:
+				send(k, bytes(PING, now), false)
+		var b := PackedByteArray([PINGS])
 		for id: int in players:
-			var q: Dictionary = players[id]; if id == who or not q.has("row") or (id + beat) % 10 != 0 and here.distance_squared_to(q.at) > NEAR * NEAR: continue
-			b.append_array(q.row); if b.size() > 1100: send(k, b, false); b = PackedByteArray([POSES])
-		if b.size() > 1: send(k, b, false)
+			var i := b.size()
+			b.resize(i + 6)
+			b.encode_u32(i, id)
+			b.encode_s16(i + 4, players[id].ping)
+		everybody(b)
+		changed.emit()
+	if public and code != "" and now > next_notice:
+		next_notice = now + 30000
+		announce(true)
+	if shout and now > next_shout:  # tells the own network that a world is open
+		next_shout = now + 1500
+		var b := JSON.stringify({"windhalos": PROTOCOL, "name": my_name, "players": players.size()}).to_utf8_buffer()
+		for a: String in ["255.255.255.255", "127.0.0.1"]:
+			shout.set_dest_address(a, CALL)
+			shout.put_packet(b)
+
+
+func pass_on() -> void:  # those near a player 20 times a second, those far away twice
+	var id_ := PackedByteArray()
+	id_.resize(4)
+	id_.encode_u32(0, 1)
+	var mine := my_row()
+	id_.append_array(mine)
+	players[1].row = id_
+	players[1].at = pose.call()[0]
+	for k: String in links:
+		var who: int = links[k]
+		if who == 0:
+			continue
+		var here: Vector3 = players[who].get("at", Vector3.ZERO)
+		var b := PackedByteArray([POSES])
+		for id: int in players:
+			var q: Dictionary = players[id]
+			if id == who or not q.has("row") or (id + beat) % 10 != 0 and here.distance_squared_to(q.at) > NEAR * NEAR:
+				continue
+			b.append_array(q.row)
+			if b.size() > 1100:
+				send(k, b, false)
+				b = PackedByteArray([POSES])
+		if b.size() > 1:
+			send(k, b, false)
+
 
 # ---- public worlds: a list in the invite service. Only what stands here is sent: code, the host's player name, number of players
-func ask(node: HTTPRequest, what: String, body: Dictionary) -> void: node.request(Invite.service_url() + "/v2/worlds/" + what, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body))
+func ask(node: HTTPRequest, what: String, body: Dictionary) -> void:
+	node.request(
+		Invite.service_url() + "/v2/worlds/" + what, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body)
+	)
+
+
 func announce(there: bool) -> void:
-	if post == null: post = HTTPRequest.new(); post.timeout = 8.0; add_child(post); post.request_completed.connect(_announced)
-	post.cancel_request(); ask(post, "announce" if there else "withdraw", {"code": code, "token": invite.token if invite else "", "name": my_name, "players": players.size(), "protocol": PROTOCOL})
+	if post == null:
+		post = HTTPRequest.new()
+		post.timeout = 8.0
+		add_child(post)
+		post.request_completed.connect(_announced)
+	post.cancel_request()
+	ask(
+		post,
+		"announce" if there else "withdraw",
+		{"code": code, "token": invite.token if invite else "", "name": my_name, "players": players.size(), "protocol": PROTOCOL}
+	)
+
+
 func _announced(_r: int, status: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
-	if state != "hosting" or not public: return
-	var was := code_state; code_state = "" if status == 200 else "The public list does not answer, so nobody can find this world there. The code works."; if was != code_state: changed.emit()
+	if state != "hosting" or not public:
+		return
+	var was := code_state
+	code_state = "" if status == 200 else "The public list does not answer, so nobody can find this world there. The code works."
+	if was != code_state:
+		changed.emit()
+
+
 func browse() -> void:
-	if seek == null: seek = HTTPRequest.new(); seek.timeout = 8.0; seek.body_size_limit = 65536; add_child(seek); seek.request_completed.connect(_found)
-	if seek.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED: ask(seek, "list", {"protocol": PROTOCOL})
+	if seek == null:
+		seek = HTTPRequest.new()
+		seek.timeout = 8.0
+		seek.body_size_limit = 65536
+		add_child(seek)
+		seek.request_completed.connect(_found)
+	if seek.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+		ask(seek, "list", {"protocol": PROTOCOL})
+
+
 func _found(_r: int, status: int, _h: PackedStringArray, b: PackedByteArray) -> void:
-	var v: Variant = JSON.parse_string(b.get_string_from_utf8()); var out := []
-	if status != 200 or not v is Dictionary or not v.get("worlds") is Array: found.emit([], "The public list does not answer."); return
-	for w: Variant in v.worlds: if w is Dictionary and Invite.is_code(str(w.get("code", ""))): out.append({"code": str(w.code), "name": clean(str(w.get("name", ""))), "players": clampi(int(w.get("players", 1)), 1, 9999)})
+	var v: Variant = JSON.parse_string(b.get_string_from_utf8())
+	var out := []
+	if status != 200 or not v is Dictionary or not v.get("worlds") is Array:
+		found.emit([], "The public list does not answer.")
+		return
+	for w: Variant in v.worlds:
+		if w is Dictionary and Invite.is_code(str(w.get("code", ""))):
+			out.append({"code": str(w.code), "name": clean(str(w.get("name", ""))), "players": clampi(int(w.get("players", 1)), 1, 9999)})
 	found.emit(out, "" if not out.is_empty() else "Nobody has a public world open right now.")
+
 
 # ---- worlds on the own network
 func look_for_worlds(on: bool) -> void:
-	worlds.clear(); if ear: ear.close(); ear = null
-	if on: ear = PacketPeerUDP.new(); if ear.bind(CALL) != OK: ear = null
+	worlds.clear()
+	if ear:
+		ear.close()
+		ear = null
+	if on:
+		ear = PacketPeerUDP.new()
+		if ear.bind(CALL) != OK:
+			ear = null
+
+
 func listen() -> void:
-	var now := Time.get_ticks_msec(); var news := false
+	var now := Time.get_ticks_msec()
+	var news := false
 	while ear and ear.get_available_packet_count() > 0:
-		var b := ear.get_packet(); var a := ear.get_packet_ip(); if b.size() > 512: continue
-		var v: Variant = JSON.parse_string(b.get_string_from_utf8()); if not v is Dictionary or int(v.get("windhalos", 0)) != PROTOCOL: continue
-		if a == "127.0.0.1" and worlds.values().any(func(w: Dictionary) -> bool: return w.name == clean(str(v.get("name", "")))): continue
-		news = news or not worlds.has(a) or worlds[a].players != int(v.get("players", 1)); worlds[a] = {"name": clean(str(v.get("name", ""))), "players": int(v.get("players", 1)), "at": now}
-	for a: String in worlds.keys(): if now - worlds[a].at > 5000: worlds.erase(a); news = true
-	if news: changed.emit()
-func _exit_tree() -> void: stop(); clear_old(1 << 60); look_for_worlds(false)
+		var b := ear.get_packet()
+		var a := ear.get_packet_ip()
+		if b.size() > 512:
+			continue
+		var v: Variant = JSON.parse_string(b.get_string_from_utf8())
+		if not v is Dictionary or int(v.get("windhalos", 0)) != PROTOCOL:
+			continue
+		if a == "127.0.0.1" and worlds.values().any(func(w: Dictionary) -> bool: return w.name == clean(str(v.get("name", "")))):
+			continue
+		news = news or not worlds.has(a) or worlds[a].players != int(v.get("players", 1))
+		worlds[a] = {"name": clean(str(v.get("name", ""))), "players": int(v.get("players", 1)), "at": now}
+	for a: String in worlds.keys():
+		if now - worlds[a].at > 5000:
+			worlds.erase(a)
+			news = true
+	if news:
+		changed.emit()
+
+
+func _exit_tree() -> void:
+	stop()
+	clear_old(1 << 60)
+	look_for_worlds(false)

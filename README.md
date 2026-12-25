@@ -3,7 +3,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. S
 
 ## Just play, on Windows
 Nothing has to be installed.
-1. Download **Windhalos-Windows.zip** from the [newest release](https://github.com/xFliozkies/windhalos-game/releases/latest) (about 500 MB).
+1. Download **Windhalos-Windows.zip** from the [newest release](https://github.com/xFliozkies/windhalos-game/releases/latest) (about 1 GB).
 2. Right-click the zip, **Extract All**.
 3. Double-click **Windhalos.exe**. If Windows says it protected your PC: **More info**, then **Run anyway**, because the game is not signed.
 

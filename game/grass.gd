@@ -26,15 +26,15 @@ var map: Dictionary
 var sun: Vector3
 var tall := 1.0
 var joints := [4.5, 13.0, 34.0]
-var water := 0.0
+var pond: Dictionary
 var sway := 1.0
 var arc := 90.0
 
 
-func setup(m: ShaderMaterial, place: Dictionary, textures: Array) -> void:  # textures: height, grows, more, light, noise, sun
+func setup(m: ShaderMaterial, place: Dictionary, noise: Texture2D, sheets: Array) -> void:  # sheets: main.sheets, the maps of the land outside and of the island
 	material = m
 	map = place.fine
-	water = place.pond.level
+	pond = place.pond
 	sun = Vector3(place.sun[0], place.sun[1], place.sun[2])
 	rd = RenderingServer.get_rendering_device()
 	for k in 4:
@@ -67,11 +67,23 @@ func setup(m: ShaderMaterial, place: Dictionary, textures: Array) -> void:  # te
 		RenderingServer.instance_geometry_set_cast_shadows_setting(i, RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		RenderingServer.instance_set_custom_aabb(i, AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5))
 		shown.append(i)
+	var textures := sheets.map(
+		func(d: Dictionary) -> Array: return [d.fine_height, d.fine_grows, d.fine_more, d.fine_light, noise, d.fine_sun]
+	)
 	RenderingServer.call_on_render_thread(prepare.bind(textures))
 	RenderingServer.frame_pre_draw.connect(sow)
 
 
-func prepare(textures: Array) -> void:  # on the render thread
+var side := 0  # 0: sows the land outside, 1: the island
+
+
+func enter(to: int, fine: Dictionary) -> void:
+	side = to
+	map = fine
+	changed()
+
+
+func prepare(both: Array) -> void:  # on the render thread
 	for part: String in ["#define FIND\n", ""]:  # the first program finds the tiles in view, the second sows them
 		var src := RDShaderSource.new()
 		src.source_compute = "#version 450\n" + part + FileAccess.get_file_as_string("res://shaders/sow.glsl")
@@ -82,13 +94,13 @@ func prepare(textures: Array) -> void:  # on the render thread
 		shaders.append(rd.shader_create_from_spirv(code))
 		pipes.append(rd.compute_pipeline_create(shaders[-1]))
 	var u: Array[RDUniform] = []
-	var one := func(b: int, type: int, ids: Array) -> void:
+	var one := func(b: int, type: int, ids: Array, into: Array[RDUniform] = u) -> void:
 		var x := RDUniform.new()
 		x.binding = b
 		x.uniform_type = type
 		for id: RID in ids:
 			x.add_id(id)
-			u.append(x)
+		into.append(x)
 	var clamped := RDSamplerState.new()
 	clamped.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
 	clamped.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
@@ -97,17 +109,6 @@ func prepare(textures: Array) -> void:  # on the render thread
 	clamped.repeat_u = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT
 	clamped.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT
 	var rs := rd.sampler_create(clamped)
-	for i in 5:
-		one.call(
-			i,
-			RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE,
-			[rs if i == 4 else cs, RenderingServer.texture_get_rd_texture((textures[i] as Texture2D).get_rid())]
-		)
-	one.call(
-		16,
-		RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE,
-		[cs, RenderingServer.texture_get_rd_texture((textures[5] as Texture2D).get_rid())]
-	)
 	for i in 4:
 		one.call(5 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_buffer_rd_rid(multi[i])])
 		one.call(9 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_command_buffer_rd_rid(multi[i])])
@@ -117,14 +118,20 @@ func prepare(textures: Array) -> void:  # on the render thread
 	go = rd.storage_buffer_create(16, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
 	one.call(14, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [tiles])
 	one.call(15, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [go])
-	sets = [
-		rd.uniform_set_create(
-			u.filter(func(x: RDUniform) -> bool: return x.binding == 0 or x.binding >= 9 and x.binding < 16), shaders[0], 0
-		),
-		rd.uniform_set_create(u.filter(func(x: RDUniform) -> bool: return x.binding != 15), shaders[1], 0)
-	]
+	sets.clear()
+	for textures: Array in both:  # everything but the maps is the same for both
+		var v: Array[RDUniform] = u.duplicate()
+		for i in 6:
+			var sheet := RenderingServer.texture_get_rd_texture((textures[i] as Texture2D).get_rid())
+			one.call(16 if i == 5 else i, RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, [rs if i == 4 else cs, sheet], v)
+		sets.append(
+			rd.uniform_set_create(
+				v.filter(func(x: RDUniform) -> bool: return x.binding == 0 or x.binding >= 9 and x.binding < 16), shaders[0], 0
+			)
+		)
+		sets.append(rd.uniform_set_create(v.filter(func(x: RDUniform) -> bool: return x.binding != 15), shaders[1], 0))
 	owned = [cs, rs, look_buffer, tiles, go]
-	ready_ = sets[0].is_valid() and sets[1].is_valid()
+	ready_ = sets.all(func(x: RID) -> bool: return x.is_valid())
 	tell()
 
 
@@ -138,11 +145,11 @@ func tell() -> void:  # hands over everything that does not change from picture 
 				map.x,
 				map.z,
 				map.s,
-				2048.0,
+				map.nx,
 				sun.x,
 				sun.y,
 				sun.z,
-				water,
+				pond.level,
 				dense.x,
 				dense.y,
 				dense.z,
@@ -154,7 +161,7 @@ func tell() -> void:  # hands over everything that does not change from picture 
 				joints[0],
 				joints[1],
 				joints[2],
-				0
+				map.nz
 			]
 		)
 		. to_byte_array()
@@ -171,6 +178,10 @@ func tell() -> void:  # hands over everything that does not change from picture 
 	for l in rings.size():
 		r[l * 4] = rings[l].x
 		r[l * 4 + 1] = rings[l].y
+	r[2] = pond.x
+	r[3] = pond.z
+	r[6] = pond.rx * 1.3
+	r[7] = pond.rz * 1.3
 	r[28] = combed.x
 	r[29] = combed.y
 	r[30] = combed.z
@@ -180,13 +191,6 @@ func tell() -> void:  # hands over everything that does not change from picture 
 
 
 func changed() -> void:
-	if ready_:
-		RenderingServer.call_on_render_thread(tell)
-
-
-func apply(l: Dictionary) -> void:
-	tall = l.get("tall", 1.0)
-	sway = l.get("sway", 1.0)
 	if ready_:
 		RenderingServer.call_on_render_thread(tell)
 
@@ -238,11 +242,10 @@ func sow() -> void:  # just before a picture is drawn, when the camera stands wh
 		var tile := 8.0 * pow(2.0, l) / 30.0
 		var a := Vector2i((box.position / tile).floor()) - Vector2i.ONE
 		jobs.append([a, l, Vector2i((box.end / tile).ceil()) + Vector2i.ONE - a])
-	RenderingServer.call_on_render_thread(dispatch.bind(base, jobs, player, arc))
+	RenderingServer.call_on_render_thread(dispatch.bind(base, jobs, player, arc, side * 2))
 
 
 var wind := Vector4(1, 0, 1, 0)
-var space := 0.0  # see now.player.w in sow.glsl
 
 
 # the part of the ground that can be in view within r metres: a wedge as wide as the widest ray on the edge of the picture
@@ -268,18 +271,18 @@ func reach(eye: Vector3, r: float) -> Rect2:
 	return box.grow(1.5).intersection(all)
 
 
-func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float) -> void:
+func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float, which: int) -> void:
 	if not ready_:
 		return
 	rd.capture_timestamp("sow a")
 	var tell_ := func(list: int, at: Array) -> void:
 		var b := base.to_byte_array()
 		b.append_array(PackedInt32Array(at).to_byte_array())
-		b.append_array(PackedFloat32Array([p.x, p.y, turned, space]).to_byte_array())
+		b.append_array(PackedFloat32Array([p.x, p.y, turned, 0.0]).to_byte_array())
 		rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[0])
-	rd.compute_list_bind_uniform_set(list, sets[0], 0)
+	rd.compute_list_bind_uniform_set(list, sets[which], 0)
 	tell_.call(list, [0, 0, 0, 1])
 	rd.compute_list_dispatch(list, 1, 1, 1)
 	rd.compute_list_add_barrier(list)
@@ -290,7 +293,7 @@ func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float) 
 	rd.compute_list_end()
 	list = rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[1])
-	rd.compute_list_bind_uniform_set(list, sets[1], 0)
+	rd.compute_list_bind_uniform_set(list, sets[which + 1], 0)
 	tell_.call(list, [0, 0, 0, 0])
 	rd.compute_list_dispatch_indirect(list, go, 0)
 	rd.compute_list_add_barrier(list)

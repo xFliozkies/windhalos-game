@@ -1,5 +1,5 @@
-"""Heights, colors and baked light of the starting place. uv run play.py land
-x goes right (east), z towards us (south); one looks to -z. Fine grid: 1 m, 2 x 2 km. Far grid: 8 m, 16 x 16 km."""
+"""Heights, colors and baked light of the whole world outside: the highland, and 2 km east of the start the red land (red/plain.py). uv run play.py land
+x goes right (east), z towards us (south); one looks to -z. Fine grid: 1 m, 4 x 2 km. Far grid: 8 m, 16 x 16 km."""
 
 import numpy as np, json, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -7,13 +7,15 @@ from pathlib import Path
 from scipy import ndimage, spatial
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.append(str(Path(__file__).parent / "red"))
 from noise import *
+import plain
 
 from where import OUT
 
-N = 2048
-FINE = dict(x=-768.0, z=-1792.0, s=1.0)
-FAR = dict(x=-8192.0, z=-8192.0, s=8.0)
+FINE = dict(x=-768.0, z=-1792.0, s=1.0, nx=4096, nz=2048)  # the first point, metres from point to point, how many points
+FAR = dict(x=-8192.0, z=-8192.0, s=8.0, nx=2048, nz=2048)
+START = 2048  # so many columns of the fine grid belong to the highland round the start. places.py strews it as if there were nothing else
 SUN = np.array([-0.80, 0.60, 0.12])
 SUN = SUN / np.linalg.norm(SUN)  # towards the sun: from the left, a little behind us, 36 degrees high
 
@@ -281,8 +283,10 @@ def ground(x, z, fine):
     )
     bed = p["level"] - 1.6 + 1.75 * smooth(0.45, 1.02, e) + 1.6 * smooth(1.0, 2.1, e)
     w = 1 - smooth(1.05, 2.3, e)
-    h = h * (1 - w) + np.minimum(h, bed) * w
-    return h.astype(np.float32), roof.astype(np.float32), sd, deep, e
+    h = (h * (1 - w) + np.minimum(h, bed) * w).astype(np.float32)
+    red, eye = plain.weight(x, z)
+    both = h * (1 - red) + plain.height(x, z, fine) * red if red.any() else h
+    return h, both.astype(np.float32), roof.astype(np.float32), sd, deep, e, red, eye
 
 
 def bands(f, *a, n=32):  # any function of single points, in small strips on four threads: two grids are made at the same time
@@ -292,34 +296,26 @@ def bands(f, *a, n=32):  # any function of single points, in small strips on fou
     return tuple(np.concatenate(k) for k in zip(*r)) if isinstance(r[0], tuple) else np.concatenate(r)
 
 
-def make(g, fine):
-    t0 = time.time()
-    a = g["x"] + np.arange(N) * g["s"]
-    b = g["z"] + np.arange(N) * g["s"]
-    x, z = np.meshgrid(a, b)
-    low, roof, sd, deep, shore = bands(lambda x, z: ground(x, z, fine), x, z)
-    print("   land %.1f s" % (time.time() - t0))
-    path = np.full(low.shape, 99.0, np.float32)
-    if fine:  # the path has been walked into the ground
-        m = (np.abs(x) < 260) & (z > -580) & (z < 60)
-        d, _ = spatial.cKDTree(PATH).query(np.stack([x[m], z[m]], 1), workers=-1)
-        path[m] = d
-        soft = ndimage.gaussian_filter(low, 3.0)
-        w = 1 - smooth(1.0, 5.0, path)
-        low = (low * (1 - w) + soft * w - 0.18 * (1 - smooth(0.7, 1.9, path))).astype(np.float32)
+def walked(low, path):  # the path has been walked into the ground
+    soft = ndimage.gaussian_filter(low, 3.0)
+    w = 1 - smooth(1.0, 5.0, path)
+    return (low * (1 - w) + soft * w - 0.18 * (1 - smooth(0.7, 1.9, path))).astype(np.float32)
+
+
+def stepped(low, roof, sd, deep, g):  # the land with its table mountains
     top = np.where(roof > -900, np.maximum(roof, low), low)
     stand = np.where(sd > 0, top, low)
-    solid = np.where(deep > STEP[not fine], top, low)
+    solid = np.where(deep > STEP[g is FAR], top, low)
     up = sd > -1.7 * g["s"]
     sd = np.where(
         (sd > -31) & (top < low + 0.35), np.where(sd > 0, 900.0, -900.0), sd
     )  # where the slope is higher than the rock there is no edge. stand: what a foot, a blade or a stone stands on. solid: what is drawn
     gx, gz = [np.where(up, np.gradient(top, g["s"], axis=k), np.gradient(low, g["s"], axis=k)).astype(np.float32) for k in (1, 0)]
-    print(
-        "heights %.1f s, %.1f to %.1f m, at the start %.2f"
-        % (time.time() - t0, stand.min(), stand.max(), stand[int((0 - g["z"]) / g["s"]), int((0 - g["x"]) / g["s"])])
-    )
-    return x, z, low, stand, solid, top, sd, gx, gz, path, shore
+    return stand, solid, top, sd, gx, gz
+
+
+def curves(low, sd, fine):  # hollows and backs
+    return np.where(sd > -20, 0, ndimage.gaussian_filter(low, 6 if fine else 1.2) - ndimage.gaussian_filter(low, 22 if fine else 4))
 
 
 def windows(g):  # table mountain -> its part of the grid
@@ -327,7 +323,7 @@ def windows(g):  # table mountain -> its part of the grid
         if (name == "left") == (g is FAR):
             i = [int((k - g["x"]) / g["s"]) for k in (w.lo[0] - 24, w.hi[0] + 24)]
             j = [int((k - g["z"]) / g["s"]) for k in (w.lo[1] - 24, w.hi[1] + 24)]
-            yield name, slice(max(j[0], 0), min(j[1] + 2, N)), slice(max(i[0], 0), min(i[1] + 2, N))
+            yield name, slice(max(j[0], 0), min(j[1] + 2, g["nz"])), slice(max(i[0], 0), min(i[1] + 2, g["nx"]))
 
 
 def edges(maps, g, sd):  # a map has no room for a step: close to the edge it takes over what lies a little farther in
@@ -341,19 +337,19 @@ def edges(maps, g, sd):  # a map has no room for a step: close to the edge it ta
             [m[j, i].__setitem__(need, m[j, i][k[0][need], k[1][need]]) for m in maps]
 
 
-def light(h, s, reach):  # how much of the sun and of the sky each point sees; at half the resolution
-    q = h[::2, ::2]
+def light(
+    h, over, s, reach
+):  # over: the land with the rock that stands on it; how much of the sun and of the sky each point sees; at half the resolution
+    q, over = h[::2, ::2], over[::2, ::2]
     s = s * 2
-    n = q.shape[0]
-    jj, ii = np.mgrid[0:n, 0:n].astype(np.float32)
-    per = []
+    jj, ii = np.mgrid[0 : q.shape[0], 0 : q.shape[1]].astype(np.float32)
     steps = np.unique(np.round(np.geomspace(1, reach / s, 26), 1))
     hd = SUN[[0, 2]] / np.hypot(SUN[0], SUN[2])
     rise = SUN[1] / np.hypot(SUN[0], SUN[2])
     lit = np.ones_like(q)
 
     def sun(k):
-        v = ndimage.map_coordinates(q, [jj + hd[1] * k, ii + hd[0] * k], order=1, mode="nearest")
+        v = ndimage.map_coordinates(over, [jj + hd[1] * k, ii + hd[0] * k], order=1, mode="nearest")
         return 1 - np.clip((v - q - rise * k * s) / (k * s * 0.06 + 0.4) + 0.5, 0, 1)
 
     with ThreadPoolExecutor(6) as e:
@@ -364,7 +360,7 @@ def light(h, s, reach):  # how much of the sun and of the sky each point sees; a
         c, sn = np.cos(a * 2 * np.pi / D), np.sin(a * 2 * np.pi / D)
         t = np.zeros_like(q)
         for k in steps[::2]:
-            v = ndimage.map_coordinates(q, [jj + sn * k, ii + c * k], order=1, mode="nearest")
+            v = ndimage.map_coordinates(over, [jj + sn * k, ii + c * k], order=1, mode="nearest")
             t = np.maximum(t, (v - q) / (k * s))
         return 1 - t / np.sqrt(1 + t * t)
 
@@ -380,12 +376,11 @@ HIGH = np.array([0.0, SUN[1], SUN[2]]) / np.hypot(SUN[1], SUN[2])
 
 
 def rising(
-    h, s, reach
+    h, over, s, reach
 ):  # for each point the angle at which the sun comes over the land in the morning, and how long before 180 it goes behind it in the evening; so the shadows of the hills can move with the sun
-    q = h[::2, ::2]
+    q, over = h[::2, ::2], over[::2, ::2]
     s = s * 2
-    n = q.shape[0]
-    jj, ii = np.mgrid[0:n, 0:n].astype(np.float32)
+    jj, ii = np.mgrid[0 : q.shape[0], 0 : q.shape[1]].astype(np.float32)
     steps = np.unique(np.round(np.geomspace(1, reach / s, 24), 1))
     angles = np.array([0, 2.5, 5, 8, 12, 17, 23, 30, 38, 48, 60, 90.0])
     out = []
@@ -397,7 +392,7 @@ def rising(
         edge = np.full_like(q, -1.0)
         for k in steps:
             edge = np.maximum(
-                edge, (ndimage.map_coordinates(q, [jj + d[2] / flat * k, ii + d[0] / flat * k], order=1, mode="nearest") - q) / (k * s)
+                edge, (ndimage.map_coordinates(over, [jj + d[2] / flat * k, ii + d[0] / flat * k], order=1, mode="nearest") - q) / (k * s)
             )
         return (np.degrees(np.arctan2(d[1], flat)) - np.degrees(np.arctan(edge))).astype(np.float32)
 
@@ -453,35 +448,103 @@ def more(x, z, h, path, shore):
     return np.stack([near, np.clip(tall, 0, 1), fl, wet], -1)
 
 
-if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
+def under_rock(
+    maps, h, over
+):  # under the range there is no light. Its foot takes over what lies before it, so that no dark line shows there
+    buried = ndimage.binary_dilation(over > h + 1.0, iterations=3)
+    i = np.flatnonzero(buried.any(0))
+    if i.size:
+        w = slice(max(i[0] - 8, 0), i[-1] + 9)
+        k = ndimage.distance_transform_edt(buried[:, w], return_distances=False, return_indices=True)
+        for m in maps:
+            m[:, w] = m[:, w][k[0], k[1]]
+
+
+def picture(a, name):
     from PIL import Image
 
-    for name, g, reach in [q for q in (("fine", FINE, 900), ("far", FAR, 5000)) if len(sys.argv) < 2 or sys.argv[1] == q[0]]:
-        if not WALLS:
-            from cliffs import Wall, KINDS
+    a = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
+    Image.fromarray(a, {2: "LA", 4: "RGBA"}[a.shape[-1]]).save(OUT / name, compress_level=1)
 
-            WALLS.update({k: Wall(k) for k in KINDS})
-        fine = name == "fine"
-        x, z, low, h, solid, top, sd, gx, gz, path, shore = make(g, fine)
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    from cliffs import Wall
+
+    WALLS.update({k: Wall(k) for k in TABLES})
+    for name, g, reach in [q for q in (("fine", FINE, 900), ("far", FAR, 5000)) if len(sys.argv) < 2 or sys.argv[1] == q[0]]:
         t0 = time.time()
-        lit, sky = light(h, g["s"], reach)
-        rise, down = rising(h, g["s"], reach)
-        edges([lit, sky, rise, down], g, sd)
-        cu = np.where(sd > -20, 0, ndimage.gaussian_filter(low, 6 if fine else 1.2) - ndimage.gaussian_filter(low, 22 if fine else 4))
+        fine = name == "fine"
+        x, z = np.meshgrid(g["x"] + np.arange(g["nx"]) * g["s"], g["z"] + np.arange(g["nz"]) * g["s"])
+        alone, low, roof, edge, deep, shore, red, eye = bands(lambda x, z: ground(x, z, fine), x, z)
+        path = np.full(low.shape, 99.0, np.float32)
+        if fine:
+            m = (np.abs(x) < 260) & (z > -580) & (z < 60)
+            path[m] = spatial.cKDTree(PATH).query(np.stack([x[m], z[m]], 1), workers=-1)[0]
+            # the highland round the start as it would be without the red land and the way to it
+            b = np.s_[:, :START]
+            alone = walked(alone, path)[b]
+            h, _, _, sd, gx, gz = stepped(alone, roof[b], edge[b], deep[b], g)
+            here = [q[b] for q in (x, z)]
+            np.savez(
+                OUT / "before.npz",
+                height=h,
+                grows=bands(lambda *q: colors(*q, True), *here, h, gx, gz, path[b], shore[b], curves(alone, sd, True), sd).astype(
+                    np.float32
+                ),
+                more=bands(more, *here, h, path[b], shore[b]).astype(np.float32),
+            )
+            m = (z > -560) & (z < 60)
+            d = spatial.cKDTree(plain.WAY).query(np.stack([x[m], z[m]], 1), distance_upper_bound=30, workers=-1)[0]
+            path[m] = np.minimum(path[m], d)
+            low = walked(low, path)
+        else:
+            alone.tofile(OUT / "far_before.f32")
+            picture(np.stack([red, eye], -1), "realm.png")
+        h, solid, top, sd, gx, gz = stepped(low, roof, edge, deep, g)
+        over = top
+        if fine:  # the range throws its shadow, but the land under it stays low: its rock is cut whole
+            r = np.load(OUT / "range.npz")
+            j, i = int(r["z"] - g["z"]), int(r["x"] + plain.AT[0] - g["x"])
+            rock = r["top"][:, : g["nx"] - i]
+            over = top.copy()
+            k = np.s_[j : j + rock.shape[0], i : i + rock.shape[1]]
+            over[k] = np.maximum(over[k], rock)
+        print("%s heights %.1f s, %.1f to %.1f m" % (name, time.time() - t0, h.min(), h.max()))
+        maps = [*light(top, over, g["s"], reach), *rising(top, over, g["s"], reach)]
+        edges(maps, g, sd)
+        under_rock(maps, top, over)
+        lit, sky, rise, down = maps
+        cu = curves(low, sd, fine)
         c = bands(lambda *q: colors(*q, fine), x, z, h, gx, gz, path, shore, cu, sd)
-        h.tofile(OUT / f"{name}_height.f32")
-        solid.tofile(OUT / f"{name}_solid.f32")
-        for k, j, i in windows(g):
-            np.savez(OUT / f"table_{k}.npz", low=low[j, i], roof=top[j, i], x=x[0, i.start], z=z[j.start, 0], s=g["s"])
-        u8 = lambda a: np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
-        if name == "fine":
-            Image.fromarray(u8(bands(more, x, z, h, path, shore)), "RGBA").save(OUT / "fine_more.png", compress_level=1)
-        Image.fromarray(u8(c), "RGBA").save(OUT / f"{name}_grows.png", compress_level=1)
+        i = np.flatnonzero(red.any(0))[0]  # from this column on there is red land
+        k = np.s_[:, i:]
+        w = red[k][..., None]
+        ruddy = bands(lambda *q: plain.colors(*q, fine), x[k] - plain.AT[0], z[k] - plain.AT[1], gx[k], gz[k], path[k], cu[k])
+        c[k] = c[k] * (1 - w) + ruddy * w
+        h.astype(np.float32).tofile(OUT / f"{name}_height.f32")
+        solid.astype(np.float32).tofile(OUT / f"{name}_solid.f32")
+        for t, j, i in windows(g):
+            np.savez(OUT / f"table_{t}.npz", low=low[j, i], roof=top[j, i], x=x[0, i.start], z=z[j.start, 0], s=g["s"])
+        if fine:
+            m = bands(more, x, z, h, path, shore)
+            m[..., 2] *= 1 - red  # nothing flowers in the red land
+            picture(m, "fine_more.png")
+        picture(c, f"{name}_grows.png")
         k = 1 / np.sqrt(1 + gx * gx + gz * gz)
-        Image.fromarray(u8(np.stack([0.5 - 0.5 * gx * k, 0.5 - 0.5 * gz * k, lit, sky], -1)), "RGBA").save(
-            OUT / f"{name}_light.png", compress_level=1
+        picture(np.stack([0.5 - 0.5 * gx * k, 0.5 - 0.5 * gz * k, lit, sky], -1), f"{name}_light.png")
+        picture(np.stack([rise, down], -1), f"{name}_sun.png")
+        print(name, "done after %.1f s" % (time.time() - t0))
+    if len(sys.argv) < 2 or sys.argv[1] == "fine":
+        json.dump(
+            dict(
+                fine=FINE,
+                far=FAR,
+                sun=SUN.tolist(),
+                pond=POND,
+                path=PATH.round(2).tolist(),
+                way=plain.WAY.round(2).tolist(),
+                red=plain.AT,  # where the middle of the red land lies
+            ),
+            open(OUT / "place.json", "w"),
         )
-        Image.fromarray(u8(np.stack([rise, down], -1)), "LA").save(OUT / f"{name}_sun.png", compress_level=1)
-        print(name, "light and colors %.1f s" % (time.time() - t0))
-    json.dump(dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, path=PATH.round(2).tolist()), open(OUT / "place.json", "w"))

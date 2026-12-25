@@ -48,7 +48,7 @@ layout(set = 0, binding = 13, std140) uniform Look {
     vec4 sun;
     vec4 dense;
     vec4 set_;
-    vec4 joints;
+    vec4 joints;  // the last one: how many points the map has along z; map.w along x
     uvec4 room;
     vec4 keep_out[32];
     vec4 rings[8];
@@ -68,10 +68,14 @@ layout(push_constant, std430) uniform Now {
     ivec4 at;
     vec4 player;
 }
-now;  // player: x z, then how far the sun is on its way, then where the island's space begins: above 0 the eye is in it, below 0 outside; at: first tile x z, level, what to do
+now;  // player: x z, then how far the sun is on its way; at: first tile x z, level, what to do
 const float CELL = 1.0 / 30.0, TUFT = 7.0 / 30.0;
 const uint ROOM = 60000u;
+#define SIZE vec2(look.map.w, look.joints.w)
 
+float water(vec2 q) {  // the lake; elsewhere a hollow may lie lower than it and is still dry
+    return all(lessThan(abs(q - look.rings[0].zw), look.rings[1].zw)) ? look.sun.w - 0.16 : -1e6;
+}
 uvec4 pcg(uvec4 v) {
     v = v * 1664525u + 1013904223u;
     v.x += v.y * v.w;
@@ -119,16 +123,16 @@ void find() {  // is anything of this tile in view and in the ring of its level?
             return;
     float low = 1e6, top = -1e6;
     vec2 u0 = (a - look.map.xy) / look.map.z, u1 = (b - look.map.xy) / look.map.z;
-    if (any(lessThan(u1, vec2(0.0))) || any(greaterThan(u0, vec2(look.map.w))))
+    if (any(lessThan(u1, vec2(0.0))) || any(greaterThan(u0, SIZE)))
         return;
     ivec2 n = ivec2(ceil((u1 - u0) * 0.5)) + 1;
     for (int j = 0; j < n.y; j++)
         for (int i = 0; i < n.x; i++) {
-            vec4 h = textureGather(height_map, (min(u0 + vec2(i, j) * 2.0, u1) + 0.5) / look.map.w);
+            vec4 h = textureGather(height_map, (min(u0 + vec2(i, j) * 2.0, u1) + 0.5) / SIZE);
             low = min(low, min(min(h.x, h.y), min(h.z, h.w)));
             top = max(top, max(max(h.x, h.y), max(h.z, h.w)));
         }
-    if (top < look.sun.w - 0.16)
+    if (top < water(mid))
         return;
     top += 1.2;
     vec3 half3 = vec3(half_.x, (top - low) * 0.5, half_.y), c = vec3(mid.x, (top + low) * 0.5, mid.y) - now.eye.xyz,
@@ -202,13 +206,11 @@ void main() {
     for (int i = 0; i < 2; i++)
         if (abs(now.plane[i].y) < 0.05 && dot(now.plane[i].xyz, rough) > 1.3)
             return;  // left and right edge of the picture, before anything is looked up
-    vec2 uf = ((q - look.map.xy) / look.map.z + 0.5) / look.map.w;
+    vec2 uf = ((q - look.map.xy) / look.map.z + 0.5) / SIZE;
     if (any(lessThan(uf, vec2(0.0005))) || any(greaterThan(uf, vec2(0.9995))))
         return;
-    if (now.player.w > 0.0 && q.y > -now.player.w || now.player.w < 0.0 && q.y < now.player.w)
-        return;  // grows in the other space
-    vec2 hf = fract(uf * look.map.w - 0.5 + 0.002);
-    vec4 h4 = textureGather(height_map, uf + 0.002 / look.map.w);
+    vec2 hf = fract(uf * SIZE - 0.5 + 0.002);
+    vec4 h4 = textureGather(height_map, uf + 0.002 / SIZE);
     float top = max(max(h4.x, h4.y), max(h4.z, h4.w)), foot = min(min(h4.x, h4.y), min(h4.z, h4.w)),
           high = top - foot > 2.5
                      ? top
@@ -219,7 +221,7 @@ void main() {
         return;  // where a wall runs out low, the land behind the rock is a steep ramp: blades there would stick through the stone
     vec3 root = vec3(q.x, high, q.y), way = root - eye;
     float d = length(way);
-    if (root.y < look.sun.w - 0.16)
+    if (root.y < water(q))
         return;  // not in deep water
     if (d < ring.x || d >= ring.y)
         return;

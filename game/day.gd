@@ -3,7 +3,8 @@ extends RefCounted
 # The sun and the moon take the same way (land/ground.py, EAST and HIGH), one half a round behind the other; only one of them lights the land, and they change over while both give no light.
 var main: Node3D
 var day: Dictionary
-var rows: Array[Dictionary] = []
+var rows := [[], []]  # the moments of the highland and of the red land; main.share says how much of which
+var plain: Array[Color] = []  # the light of the approved afternoon in both
 var angle := 0.0
 var ahead := 0.0
 var light := 1.0
@@ -16,28 +17,31 @@ var high := Vector3.UP
 func _init(m: Node3D) -> void:
 	# begins in the approved light
 	main = m
-	day = main.read(main.Lands.about("day"))
+	day = main.read("res://day.json")
 	var s := Vector3(main.place.sun[0], main.place.sun[1], main.place.sun[2])
 	high = Vector3(0, s.y, s.z).normalized()
 	day.start = rad_to_deg(atan2(Vector2(s.y, s.z).length(), s.x))
 	if main.args.has("sun"):
 		fixed = float(main.args.sun)
-	read()
+	read(0, day, main.look)
+	read(1, main.read("res://day_red.json"), main.look_red)
 
 
-func read() -> void:  # the rows in linear light, each complete
-	rows.clear()
-	for m: Dictionary in day.moments:
+func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in linear light, each complete
+	plain.append(bright(look.sun) + bright(look.shade))
+	for m: Dictionary in from.moments:
 		var row := {"at": float(m.at), "stars": float(m.stars), "glow": bright(m.get("glow", {"color": "#ffc890", "energy": 0.0}))}
 		for part: String in ["air", "sky", "sky_sheet"]:
-			var d: Dictionary = main.look[part].duplicate()
+			var d: Dictionary = look[part].duplicate()
 			d.merge(m.get(part, {}), true)
 			for k: String in d:
 				if d[k] is String:
 					row[part + "_" + k] = Color(d[k]).srgb_to_linear()
 		for part: String in ["sun", "shade", "bounce"]:
-			row[part] = bright(m.get(part, main.look[part]))
-		rows.append(row)
+			row[part] = bright(m.get(part, look[part]))
+		var a: Dictionary = look.air
+		row.air_set = Vector4(1.0 / a.distance, a.most, a.height, a.begin)
+		rows[land].append(row)
 
 
 func bright(d: Dictionary) -> Color:
@@ -68,12 +72,13 @@ func clock() -> String:
 	return "%d:%02d" % [m / 60, m % 60]
 
 
-func at(a: float) -> Dictionary:
-	var i := rows.size() - 1
-	while i >= 0 and rows[i].at > a:
+func at(a: float, land: int) -> Dictionary:
+	var all: Array = rows[land]
+	var i := all.size() - 1
+	while i >= 0 and all[i].at > a:
 		i -= 1
-	var p: Dictionary = rows[i]
-	var q: Dictionary = rows[(i + 1) % rows.size()]
+	var p: Dictionary = all[i]
+	var q: Dictionary = all[(i + 1) % all.size()]
 	var to: float = q.at if q.at > p.at else q.at + 360.0
 	var k := smoothstep(0.0, 1.0, (a - p.at) / (to - p.at))
 	var r := {}
@@ -84,7 +89,12 @@ func at(a: float) -> Dictionary:
 
 func tell(seconds: float) -> void:
 	angle = angle_at(seconds)
-	var s := at(angle)
+	var share: float = main.share
+	var s := at(angle, 0 if share < 1.0 else 1)
+	if share > 0.0 and share < 1.0:
+		var t := at(angle, 1)
+		for n: String in s:
+			s[n] = lerp(s[n], t[n], share)
 	var by_sun := angle < 180.0
 	var a := angle if by_sun else angle - 180.0
 	var d := way(a)
@@ -93,6 +103,7 @@ func tell(seconds: float) -> void:
 	var over := smoothstep(0.0, 5.0, minf(a, 180.0 - a))
 	var beam: Color = s.sun * over
 	light = clampf((s.sun.g * over * 0.9 + s.shade.g) / 1.1, 0.0, 1.0)
+	set.call("air_set", s.air_set)
 	set.call("air_near", v.call(s.air_near))
 	set.call("air_far", v.call(s.air_far))
 	for k: String in ["low", "10", "25", "45", "top"]:
@@ -106,7 +117,7 @@ func tell(seconds: float) -> void:
 	set.call("sky_glow", v.call(s.glow))
 	set.call("sky_stars", Vector4(s.stars, deg_to_rad(angle), 0, 0))
 	set.call("sky_halo", v.call(halo(angle)))
-	var l: Color = main.look_light
+	var l := plain[0].lerp(plain[1], share)
 	set.call("day_tint", Vector4((beam.r + s.shade.r) / l.r, (beam.g + s.shade.g) / l.g, (beam.b + s.shade.b) / l.b, 1.0))
 	var sheet: ShaderMaterial = main.mats.sky
 	sheet.set_shader_parameter("cloud", s.sky_sheet_cloud.linear_to_srgb())

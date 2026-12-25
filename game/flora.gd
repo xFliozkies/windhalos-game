@@ -21,8 +21,8 @@ var how := 1.0
 
 func _init(m: Node3D) -> void:
 	main = m
-	pieces = load(main.Lands.file("flora.res")).get_meta("pieces")
-	trees = main.read(main.Lands.file("flora.json")).trees
+	pieces = load(main.ISLAND + "flora.res").get_meta("pieces")
+	trees = main.read(main.ISLAND + "flora.json").trees
 
 
 func look(what: String, fade: Array, own := "") -> ShaderMaterial:  # what: leaf, magic, bark or dead
@@ -66,7 +66,7 @@ func setup() -> void:
 		var s := tree(levels[1], here, ALWAYS)
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		s.visibility_range_end = 190.0
-	var f := FileAccess.open(main.Lands.file("flora.bin"), FileAccess.READ)
+	var f := FileAccess.open(main.ISLAND + "flora.bin", FileAccess.READ)
 	for i in f.get_32():
 		var piece := f.get_buffer(16).get_string_from_ascii()
 		var n := f.get_32()
@@ -169,7 +169,7 @@ func reach(share: float) -> void:  # on the lower settings each level hands over
 	at = Vector2i(1 << 30, 0)
 
 
-func near(p: Vector2) -> void:  # the small plants round the player
+func near(p: Vector2) -> void:  # p: from the middle of the island. The small plants round the player
 	var c := Vector2i((p / CELL).floor())
 	if c == at:
 		return
@@ -201,7 +201,6 @@ func near(p: Vector2) -> void:  # the small plants round the player
 
 func solids() -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.collision_layer = main.INSIDE
 	var shapes := {}
 	for t: Dictionary in trees:
 		if not shapes.has(t.piece):

@@ -513,11 +513,10 @@ func land(fell: float) -> void:  # by the ground and by how fast one fell: 4.6 m
 
 # 4. the birds
 func bird(dt: float) -> void:
-	if main.storm:  # nothing sings in the red land
-		return
+	var red: bool = main.share > .4  # nothing sings in the red land
 	var lift := 3. * near
 	if lark.playing:  # it hangs in the sky and drifts slowly against the wind; before it falls silent it sinks away
-		lark_left -= dt
+		lark_left = minf(lark_left, 6.) - dt if red else lark_left - dt
 		lark_at += (Vector3(sin(clock * .11), .25 * sin(clock * .23), cos(clock * .09)) * 1.6 - wind * .4) * dt
 		lark_db = ease_(lark_db, 0. if lark_left > 6. else -45., 2.5, dt)
 		var d := lark_at.distance_to(ear)
@@ -530,7 +529,7 @@ func bird(dt: float) -> void:
 	else:
 		lark_wait -= dt
 		# it sings from first light until sunset
-		if lark_wait <= 0. and hours(346., 176.) <= 0.:
+		if lark_wait <= 0. and (red or hours(346., 176.) <= 0.):
 			lark_wait = rng.randf_range(4., 20.)
 		if lark_wait <= 0.:
 			var a := rng.randf() * TAU
@@ -546,7 +545,7 @@ func bird(dt: float) -> void:
 		if call_wait[k] > 0. or call.playing:
 			continue
 		# asleep
-		if hours(355., 183.) <= 0.:
+		if red or hours(355., 183.) <= 0.:
 			call_wait[k] = rng.randf_range(5., 25.)
 			continue
 		var a := rng.randf() * TAU
@@ -580,6 +579,8 @@ func patch(c: Vector2i) -> Vector3:
 		return Vector3.INF
 	var x := (c.x + .15 + .7 * ((h >> 8) & 255) / 255.) * 14.
 	var z := (c.y + .15 + .7 * ((h >> 16) & 255) / 255.) * 14.
+	if main.share_at(x, z) > .4:  # nor there
+		return Vector3.INF
 	var u: Dictionary = main.under(x, z)
 	return Vector3(x, main.ground_at(x, z) + .3, z) if u.tall > .4 and u.path < .2 and u.wet < .2 and u.water <= 0. else Vector3.INF
 
@@ -589,8 +590,6 @@ var look_cell := 0
 
 
 func hop(h: Dictionary, dt: float) -> void:
-	if main.storm:  # nothing sings in the red land
-		return
 	if h == hoppers[0] and (frame / 3) % 2 == 0:  # one square a time
 		var c := Vector2i(floori(ear.x / 14.), floori(ear.z / 14.)) + Vector2i(look_cell % 5 - 2, look_cell / 5 - 2)
 		look_cell = (look_cell + 1) % 25

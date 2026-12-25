@@ -36,6 +36,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 	floor_max_angle = deg_to_rad(50)
 	floor_constant_speed = true
 	safe_margin = 0.02
+	collision_mask = 1 | main.ROCK
 	cam.top_level = true
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cam.fov = 70
@@ -95,16 +96,17 @@ func key(a: Key) -> float:
 
 
 func _physics_process(dt: float) -> void:
-	var island: bool = main.within(position)
-	collision_mask = 1 | (main.INSIDE if island else main.OUTSIDE)
-	if island != on_island:
-		on_island = island
+	var there: Vector3 = main.through(position)
+	if there != position:  # into the other space
+		cam.position += there - position
+		position = there
 		make_room()
+		reset_physics_interpolation()
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	if rooted:
 		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
-	var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
+	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.place.pond.level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
 	var want := way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(
@@ -140,16 +142,14 @@ func _physics_process(dt: float) -> void:
 	)
 	air = 0.0 if is_on_floor() else air + dt
 	on_rock = is_on_floor() and position.y > under + 0.16
-	var f: Dictionary = main.place.fine
-	var far: float = f.s * main.place.n
-	position.x = clampf(position.x, f.x + 40, f.x + far - 40)
-	position.z = clampf(position.z, f.z + 40, f.z + far - 40)
+	var f: Dictionary = main.grid(position.z)
+	position.x = clampf(position.x, f.x + 40, f.x + f.s * f.nx - 40)
+	position.z = clampf(position.z, f.z + 40, f.z + f.s * f.nz - 40)
 	over_the_edge(dt)
 	# The safety net. Under an overhang the map knows only the land above, so it is no proof to be lower than that:
 	# either there is nothing at all below, or one is shut in behind the rock and gets nowhere
-	# (beside the crack the map shows the land outside, also to whoever falls there from the edge of the island)
-	# and whoever fell off and drifts in under the rim sinks on into the clouds: over_the_edge() brings them back
-	var beside: bool = main.within(position) and (position.z > -460.0 or position.y < under - 12.0)
+	# and whoever fell off the island and drifts in under the rim sinks on into the clouds: over_the_edge() brings them back
+	var beside: bool = main.within(position) and position.y < under - 12.0
 	if not beside and position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
 		var gets := Vector2(position.x - from.x, position.z - from.z).length()
 		shut_in = shut_in + dt if is_on_floor() and way != Vector2.ZERO and gets < go.length() * 0.2 else 0.0
@@ -161,13 +161,10 @@ func _physics_process(dt: float) -> void:
 
 # The change from one space to the other happens in the thickest fog, but the rock beside the way is not the same in both.
 # Whoever would come out in the middle of a stone is moved towards the middle of the way, where it is free
-var on_island := false
-
-
 func make_room() -> void:
-	if not is_inside_tree() or position.z > -440.0 or position.z < -510.0 or position.y < main.place.low - 3.0:
+	if not is_inside_tree():
 		return
-	var middle: float = main.crack_at(position.z)
+	var middle: float = main.middle_at(position)
 	for k in 24:
 		var p := Vector3(move_toward(position.x, middle, k * 1.0), position.y, position.z)
 		if k:
@@ -175,7 +172,6 @@ func make_room() -> void:
 		if fits(p):
 			if k:
 				position = p
-				reset_physics_interpolation()
 			return
 
 
@@ -223,7 +219,7 @@ func over_the_edge(dt: float) -> void:
 			if good:
 				firm = position
 	elif position.y < -48.0:
-		var p := firm if firm != Vector3.INF else Vector3(main.place.fog[0], main.place.low + 0.3, main.place.fog[1] - 6.0)
+		var p := firm if firm != Vector3.INF else Vector3(main.red.fog[0], main.red.low + 0.3, main.red.fog[1] - 6.0)
 		position = p + Vector3.UP * 0.1
 		velocity = Vector3.ZERO
 		fetched += 1

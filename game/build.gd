@@ -9,9 +9,10 @@ func _init() -> void:
 	for land in which if not which.is_empty() else PackedStringArray(["highland", "red"]):
 		at = "res://data/%s/" % land
 		ground()
-		if land == "red":
-			stone("isle")
+		if land == "highland":
 			stone("range")
+		else:
+			stone("isle")
 			buildings()
 			flora()
 	quit()
@@ -22,12 +23,10 @@ func ground() -> void:
 	var t := Time.get_ticks_msec()
 	var f := FileAccess.open(at + "ground.bin", FileAccess.READ)
 	var list: Array[ArrayMesh] = []
-	var spaces := PackedInt32Array()
-	for k in 2:
+	while f.get_position() < f.get_length():
 		var n := f.get_32()
 		var points := (n + 1) * (n + 1) + 4 * n
 		for i in f.get_32():
-			spaces.append(f.get_32())
 			var full := f.get_buffer(f.get_32() * 4).to_int32_array()
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
@@ -43,7 +42,6 @@ func ground() -> void:
 			list.append(m)
 	var res := Resource.new()
 	res.set_meta("pieces", list)
-	res.set_meta("spaces", spaces)
 	ResourceSaver.save(res, at + "ground.res", ResourceSaver.FLAG_COMPRESS)
 	print("ground: %d pieces, %.1f s" % [list.size(), (Time.get_ticks_msec() - t) / 1000.0])
 

@@ -89,7 +89,7 @@ def trodden(x, z):  # 1: where people have walked and built, no grass grows ther
 
 
 def main():
-    from ground import FINE, N, OUT
+    from isle_ground import FINE, N, OUT
 
     high = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 

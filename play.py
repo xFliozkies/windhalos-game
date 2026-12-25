@@ -6,8 +6,8 @@
 
 uv run play.py              play. The first time it downloads the engine and builds the land
 uv run play.py setup        only set up
-uv run play.py land         build the lands again (land highland, land red: only this one)
-uv run play.py check        200 walkers cross each land without a picture; must report 0 stops without a reason and 0 falls through the land (--land red: only this one)
+uv run play.py land         build the land again (land highland: only what lies outside, land red: only the island in the red land)
+uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
@@ -15,15 +15,18 @@ uv run play.py --pics DIR   anything that begins with -- goes to the game (see g
 """
 
 import hashlib, os, platform, re, shutil, subprocess, sys, time, urllib.request, zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 COPY = ROOT.parent.name == "worlds" and (ROOT.parent.parent / "play.py").exists()  # this is a copy made by "world"
 HOME = ROOT.parent.parent if COPY else ROOT
 GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", HOME / ".local"  # all copies share one engine
-LANDS = {"highland": "the highland", "red": "the red land"}  # game/lands.gd says what each one is called and looks like
-OWN = tuple(f"land/{n}.py" for n in ("cliffs", "ground", "mesh", "places"))  # only the highland; the rest of land/ is for all
+LANDS = {
+    "highland": "the land",
+    "red": "the island in the red land",
+}  # highland: everything outside, the red plain and its range too; red: the space behind the crack
+ISLAND = ("isle_ground.py", "isle_mesh.py", "isle_places.py", "flora.py", "village.py", "cracks.py")  # scripts that only the island needs
 WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
 URL = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
@@ -99,11 +102,11 @@ def link() -> None:
 
 
 def fingerprint(land: str = "") -> str:
-    """Changes when a script that builds the land changes, so the land is built again after a git pull. With a name: only what this one land depends on."""
+    """Changes when a script that builds the land changes, so the land is built again after a git pull. With a name: only what this part depends on."""
     h = hashlib.sha256()
     files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
     for name, f in sorted(files.items()):
-        of = "red" if name.startswith("land/red/") else "highland" if name in OWN else ""
+        of = "red" if name.removeprefix("land/red/") in ISLAND else ""  # the island needs almost all scripts, but nothing else needs these
         if not land or of in ("", land):
             h.update(name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
@@ -116,19 +119,96 @@ def old_lands() -> list[str]:
     return [name for name in LANDS if built.get(name) != fingerprint(name)]
 
 
+# These two cut rock out of solid stone and take most of the time. What they make is kept in .local/kept/ and used again as long as nothing has changed that they depend on:
+# job: files it makes, scripts it needs
+_ROCK = ("red/sculpt.py", "red/sculpt.c", "red/inside.py", "red/village.py", "noise.py", "noise.c", "compiled.py", "where.py")
+KEPT = {
+    "red/sculpt": (("isle.bin", "isle.npz", "isle_top.f32"), _ROCK),
+    "red/range": (("range.bin", "range.npz"), (*_ROCK, "red/range.py", "red/plain.py", "ground.py", "cliffs.py")),
+}
+
+
+def kept(job: str) -> Path:
+    """The folder for what this job makes from exactly these scripts."""
+    h = hashlib.sha256("".join(re.findall(r"# dependencies.*", Path(__file__).read_text(encoding="utf-8"))).encode())
+    for f in [*(LAND / name for name in KEPT[job][1]), *sorted((GAME / "assets" / "wrath").glob("*.json"))]:
+        h.update(f.name.encode() + f.read_bytes().replace(b"\r\n", b"\n"))
+    return LOCAL / "kept" / f"{job.split('/')[-1]}-{h.hexdigest()[:16]}"
+
+
 def make(job: str) -> None:
     """Runs one script of land/, for example "ground fine", or of the red land: "red/ground fine"."""
     name, *args = job.split()
+    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
+    if job in KEPT and kept(job).exists():
+        shutil.copytree(kept(job), GAME / "data" / land, dirs_exist_ok=True)
+        return
     r = subprocess.run(
         [sys.executable, "-B", str(LAND / f"{name}.py"), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        env={**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(LAND), "LAND": "red" if name.startswith("red/") else "highland"},
+        env={
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
+            "LAND": land,
+        },
     )
     if r.returncode:
         raise RuntimeError(f"land/{job}\n{r.stdout}{r.stderr}")
+    if job in KEPT:
+        folder = kept(job)
+        part = folder.with_name(f"{os.getpid()}.part")
+        part.mkdir(parents=True)
+        for file in KEPT[job][0]:
+            shutil.copy2(GAME / "data" / land / file, part)
+        part.rename(folder)
+        older = sorted(folder.parent.glob(job.split("/")[-1] + "-*"), key=lambda f: f.stat().st_mtime)
+        for f in older[:-2]:
+            shutil.rmtree(f)
+
+
+# What has to be there before a script can begin; the longest ones first. Three at a time
+STEPS = {
+    "red/sculpt": (),
+    "red/range": (),
+    "ground far": (),
+    "ground fine": ("ground far", "red/range"),
+    "red/isle_ground": ("red/sculpt",),
+    "places": ("ground fine",),
+    "mesh": ("ground fine",),
+    "cliffs": ("ground fine",),
+    "red/isle_mesh": ("red/isle_ground",),
+    "red/isle_places": ("red/isle_ground",),
+    "red/village": ("red/isle_ground",),
+    "red/flora": ("red/isle_ground",),
+    "red/cracks": (),
+    "textures": (),
+    "heather": (),
+    "juniper": (),
+    "crown": ("places",),
+}
+
+
+def make_all(jobs: list[str]) -> None:
+    """Runs the scripts, each as soon as what it needs is there."""
+    began, done, running = time.time(), set(), {}
+    with ThreadPoolExecutor(3) as pool:
+        try:
+            while len(done) < len(jobs):
+                for job in jobs:
+                    ready = all(need in done or need not in jobs for need in STEPS[job])
+                    if len(running) < 3 and ready and job not in done and job not in running.values():
+                        running[pool.submit(make, job)] = job
+                for f in wait(running, return_when=FIRST_COMPLETED).done:
+                    f.result()
+                    done.add(running.pop(f))
+                    print(f"  {len(done)} of {len(jobs)} parts are ready, {time.time() - began:.0f} seconds", flush=True)
+        except BaseException:
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
 
 
 def build_land(which: list[str]) -> None:
@@ -154,20 +234,16 @@ def build_land(which: list[str]) -> None:
     (data / ".gdignore").touch()
     stamp.write_text("".join(done))  # what is being built counts as missing until it is there
     began = time.time()
-    print(f"Building {' and '.join(LANDS[name] for name in which)}. This takes a few minutes, only this once ...", flush=True)
+    print(f"Building {' and '.join(LANDS[name] for name in which)}. This takes up to a quarter of an hour, only this once ...", flush=True)
     make("compiled")  # first, so that no two scripts compile at the same time
-    shared = ["textures", "heather", "juniper"]
-    steps = [  # three scripts at a time; the longest one first
-        ["red/sculpt", "red/range", "red/cracks", "ground fine", "ground far", "red/ground far", *shared],
-        ["red/ground fine", "cliffs", "mesh", "places"],
-        ["red/cliffs", "red/mesh", "red/places", "red/village", "red/flora", "crown"],
-    ]
-    wanted = lambda job: whole or job not in shared and ("red" if job.startswith("red/") else "highland") in which  # noqa: E731
-    steps = [[job for job in step if wanted(job)] for step in steps]
-    for n, step in enumerate(steps, 1):
-        with ThreadPoolExecutor(3) as pool:
-            list(pool.map(make, step))
-        print(f"  step {n} of {len(steps) + 1} done", flush=True)
+    shared = ["textures", "heather", "juniper", "crown"]
+    make_all(
+        [
+            job
+            for job in STEPS
+            if whole or job not in shared and ("red" if job.startswith("red/") and job != "red/range" else "highland") in which
+        ]
+    )
     r = subprocess.run(
         [engine(), "--headless", "--path", GAME, "--script", "res://build.gd", "--", *which],
         capture_output=True,
@@ -180,7 +256,7 @@ def build_land(which: list[str]) -> None:
     ):
         sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
     for name in which:  # only the build needed them
-        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "fine_inside.f32", "fine_outside.f32"):
+        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
             (data / name / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text("".join(f"{name} {fingerprint(name)}\n" for name in LANDS))
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
@@ -250,8 +326,8 @@ def setup() -> None:
     (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
 
-def run(args: list[str], engine_args: list[str], game: Path, stay: bool = False) -> int:
-    """Starts the game and becomes it. With stay it waits for the end and returns the exit code."""
+def run(args: list[str], engine_args: list[str], game: Path) -> None:
+    """Starts the game and becomes it."""
     env = dict(os.environ)
     if not WINDOWS:
         # On a laptop with two graphics chips Linux gives a program the weak one, so the NVIDIA card has to be asked for.
@@ -267,10 +343,8 @@ def run(args: list[str], engine_args: list[str], game: Path, stay: bool = False)
         with subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
             for line in p.stdout:
                 print(line.decode("utf-8", "replace").rstrip(), flush=True)
-        return p.returncode if stay else sys.exit(p.returncode)
+        sys.exit(p.returncode)
     sys.stdout.flush()
-    if stay:
-        return subprocess.run(command, cwd=game, env=env).returncode
     os.chdir(game)
     os.execve(command[0], command, env)
 
@@ -337,17 +411,7 @@ def main() -> None:
     if word == "setup":
         return print("Everything is ready. Start with: uv run play.py")
     if word == "check":
-        worst = 0
-        if not args or args[0] == "--land" and len(args) == 2:
-            args = ["--many", "200", "--seconds", "20", *args]
-        for land in [None] if "--land" in args else LANDS:
-            if land:
-                print(f"--- {land}", flush=True)
-            more = ["--land", land] if land else []
-            worst = max(
-                worst, abs(run([*args, *more], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game, stay=True))
-            )
-        sys.exit(worst)
+        run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
     test = [
@@ -359,7 +423,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--travel" in args:
+    if "--tour" in args or "--meet" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, ["--fullscreen"], game)
 

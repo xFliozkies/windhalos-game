@@ -10,7 +10,7 @@ varying float rank;
 varying float bead;
 
 void vertex() {  // color: which side, how thick, when the way gets here, 1 for the trunk and less for branches and twigs
-    vec3 to = CAMERA_POSITION_WORLD - VERTEX;
+    vec3 to = CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     vec3 s = normalize(cross(NORMAL, to));
     side = COLOR.r * 2.0 - 1.0;
     far = COLOR.b;

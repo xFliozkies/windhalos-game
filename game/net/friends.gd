@@ -158,12 +158,15 @@ func _process(dt: float) -> void:
 		var b: Array = rows[mini(1, rows.size() - 1)]
 		var k := clampf((t - a[0]) / maxf(b[0] - a[0], 1.0), 0.0, 1.0)
 		var n: Node3D = f.node
-		n.position = a[1].lerp(b[1], k)
+		var jump: bool = a[1].distance_to(b[1]) > 100.0  # through the crack into the other space
+		n.position = b[1] if jump else a[1].lerp(b[1], k)
 		n.rotation.y = lerp_angle(a[2], b[2], k)
 		var x: Vector3 = a[4]
 		var y: Vector3 = b[4]
 		f.now = Vector3(lerpf(x.x, y.x, k) if absf(x.x - y.x) < 1.0 else y.x, lerpf(x.y, y.y, k) if absf(x.y - y.y) < 1.0 else y.y, y.z)
-		var way: Vector3 = (b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 else Vector3.ZERO
+		var way: Vector3 = (
+			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
+		)
 		f.way = (f.get("way", Vector3.ZERO) as Vector3).lerp(way, 1.0 - exp(-dt * 12.0))
 		n.visible = main.within(n.position) == main.within(cam.global_position)
 		acts(f, b[3] & 4 != 0, dt)

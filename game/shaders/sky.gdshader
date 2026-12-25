@@ -170,7 +170,7 @@ void fragment() {
     }
     if (storm.w > 0.0) {
         vec4 s = swirl(d);
-        c = mix(c, s.rgb, s.a);
+        c = mix(c, s.rgb, s.a * storm.w);
         if (isle_set.w > 0.5 && d.y < 0.012)
             c = mix(c, sea(d), smoothstep(0.012, -0.004, d.y));
         vec4 fog = dust_seen(CAMERA_POSITION_WORLD, d, isle_set.w > 0.5 ? min(leaves_isle(d), d.y < 0.0 ? max((eye_.y + 20.0) / -d.y, 1.0) : 5000.0) : 5000.0, 1.0 - isle_set.w);

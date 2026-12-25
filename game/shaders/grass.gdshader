@@ -3,16 +3,25 @@
 shader_type spatial;
 render_mode skip_vertex_transform, specular_disabled, ambient_light_disabled, cull_disabled;
 #include "air.gdshaderinc"
+#include "place.gdshaderinc"
 uniform float pixel = 0.0014;
 uniform float bold = 1.0;  // width of one pixel at 1 m; bold: broader blades where there are fewer
 uniform vec4 straw_foot : source_color;
+uniform vec4 red_straw_foot : source_color;
 uniform vec4 straw : source_color;
+uniform vec4 red_straw : source_color;
 uniform vec4 straw_tip : source_color;
+uniform vec4 red_straw_tip : source_color;
 uniform vec4 pale : source_color;
+uniform vec4 red_pale : source_color;
 uniform vec4 rust : source_color;
+uniform vec4 red_rust : source_color;
 uniform vec4 leaf_foot : source_color;
+uniform vec4 red_leaf_foot : source_color;
 uniform vec4 leaf : source_color;
+uniform vec4 red_leaf : source_color;
 uniform vec4 leaf_tip : source_color;
+uniform vec4 red_leaf_tip : source_color;
 uniform float deep_shade = 0.30;
 varying vec3 across;
 varying vec3 facing;
@@ -59,23 +68,25 @@ void vertex() {
     ground_n.y = sqrt(max(1.0 - dot(ground_n.xz, ground_n.xz), 0.02));
     // color: dark foot, light tip; every lock and every blade a little different; from afar the differences melt together
     float far = smoothstep(12.0, 70.0, d), high = t * e.x * 2.0, mood = a.y - 0.5 + (a.z - 0.5) * mix(0.32, 0.14, far);
-    vec3 mid = is_straw ? straw.rgb : leaf.rgb, foot = mix(is_straw ? straw_foot.rgb : leaf_foot.rgb, mid, 0.55 * near_path),
-         tip = is_straw ? straw_tip.rgb : leaf_tip.rgb;
-    mid = mix(mix(leaf.rgb, mid, 0.35), mid, old);
-    tip = mix(mix(leaf_tip.rgb, tip, 0.45), tip, old);
+    float red = red_at(root.xz);
+    vec3 straw_foot_ = mix(straw_foot.rgb, red_straw_foot.rgb, red), straw_ = mix(straw.rgb, red_straw.rgb, red), straw_tip_ = mix(straw_tip.rgb, red_straw_tip.rgb, red), pale_ = mix(pale.rgb, red_pale.rgb, red), rust_ = mix(rust.rgb, red_rust.rgb, red), leaf_foot_ = mix(leaf_foot.rgb, red_leaf_foot.rgb, red), leaf_ = mix(leaf.rgb, red_leaf.rgb, red), leaf_tip_ = mix(leaf_tip.rgb, red_leaf_tip.rgb, red);
+    vec3 mid = is_straw ? straw_ : leaf_, foot = mix(is_straw ? straw_foot_ : leaf_foot_, mid, 0.55 * near_path),
+         tip = is_straw ? straw_tip_ : leaf_tip_;
+    mid = mix(mix(leaf_, mid, 0.35), mid, old);
+    tip = mix(mix(leaf_tip_, tip, 0.45), tip, old);
     if (bleached) {
-        mid = mix(mid, pale.rgb, 0.45 * old);
-        tip = mix(tip, pale.rgb, 0.8 * old);
+        mid = mix(mid, pale_, 0.45 * old);
+        tip = mix(tip, pale_, 0.8 * old);
     }
     if (is_straw) {
         float rusty = smoothstep(0.60, 1.0, old + (a.y - 0.5) * 0.6) * 0.65;
-        mid = mix(mid, rust.rgb * 0.82, rusty);
-        tip = mix(tip, rust.rgb * 1.12, rusty * 0.8);
+        mid = mix(mid, rust_ * 0.82, rusty);
+        tip = mix(tip, rust_ * 1.12, rusty * 0.8);
     }  // the ripe crests turn to rust
     tint = mix(foot, mid, smoothstep(0.0, 0.42, t));
     tint = mix(tint, tip, smoothstep(0.40, 1.0, t));
     tint *= 1.0 + mood;
-    vec3 mean = mix(leaf.rgb, straw.rgb, old) * (1.0 + (small - 0.5) * 0.3);
+    vec3 mean = mix(leaf_, straw_, old) * (1.0 + (small - 0.5) * 0.3);
     tint = mix(tint, mean, far * 0.45);
     float open = mix(deep_shade, 1.0, smoothstep(0.02, 0.62, high + (small - 0.5) * 0.35 + 0.10)) * mix(1.0, 0.76, e.y * (1.0 - far * 0.6));
     open = mix(open, 0.95, max(far * 0.6, near_path * 0.5));

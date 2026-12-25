@@ -20,8 +20,6 @@ var rites := 0  # the ritual of another player arrives as it was sent
 var voices := {}
 var stranger: Node  # has another land and must not come in
 var refused := ""
-var lost: Node  # is in another land of the same world and must hear where the host is
-var sent := []
 
 
 func _initialize() -> void:
@@ -41,7 +39,6 @@ func _initialize() -> void:
 func one(n: String) -> Node:
 	var s := Session.new()
 	s.my_name = n
-	s.region = "highland"
 	root.add_child(s)
 	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
@@ -136,18 +133,10 @@ func _process(_dt: float) -> bool:
 		stranger.land = PackedStringArray(["other-world", "another fingerprint"])
 		stranger.ended.connect(func(why: String) -> void: refused = why)
 		stranger.join(host.code if args.has("code") else "127.0.0.1", 24890)
-		lost = one("Lost")
-		lost.region = "highland" if host.region == "red" else "red"
-		lost.elsewhere.connect(func(where: String, to: String, port: int) -> void: sent = [where, to, port])
-		lost.join(host.code if args.has("code") else "127.0.0.1", 24890)
 		step = 9
 		began = Time.get_ticks_msec()
-	elif step == 9 and t > 1.0 and (refused != "" and not sent.is_empty() or t > 20.0):
+	elif step == 9 and t > 1.0 and (refused != "" or t > 20.0):
 		ok("a player with another land stays out: %s" % refused, refused.contains("other-world") and host.players.size() == many + 1)
-		ok(
-			"a player from another land hears where to go: %s" % [sent],
-			sent.size() == 3 and sent[0] == host.region and sent[2] == 24890 and lost.state == "alone" and host.players.size() == many + 1
-		)
 		ok("chat reaches all: %s" % [chats.slice(0, 1)], chats.size() == many and chats[0][1] == "Hello there")
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
 		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))

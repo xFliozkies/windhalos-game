@@ -23,8 +23,7 @@ func setup(m: Node3D) -> void:
 	main = m
 	add_child(outer)
 	add_child(inner)
-	list = main.read(main.Lands.file("things.json"))
-	stones = list.stones
+	read()
 	for s: Dictionary in stones:
 		spots.append(Vector2(s.x, s.z))
 	var t := Time.get_ticks_msec()
@@ -38,6 +37,17 @@ func setup(m: Node3D) -> void:
 	water()
 	flowers()
 	print("stones %d ms, tree %d ms, heather %d ms" % [a - t, b - a, c - b])
+
+
+func read() -> void:
+	list = main.read(main.LAND + "things.json")
+	stones = list.stones
+	for s: Dictionary in main.read(main.ISLAND + "things.json").stones:
+		s.x += main.IN.x
+		s.z += main.IN.z
+		s.foot[0] += main.IN.x
+		s.foot[1] += main.IN.z
+		stones.append(s)
 
 
 func mat(n: String, shader: String, textures: Dictionary, values := {}) -> ShaderMaterial:
@@ -86,7 +96,7 @@ func rock() -> void:
 		var b := Basis(Vector3(1, 0, 0), s.lean[0]) * Basis(Vector3(0, 0, 1), s.lean[1]) * Basis(Vector3.UP, s.turn)
 		var n := MeshInstance3D.new()
 		n.mesh = rocks[s.kind][0]
-		into = main.within(Vector3(s.x, 500, s.z))  # not 0: that would be under the land, and so in the other space
+		into = s.z < main.LINE
 		put(
 			n,
 			rocks[s.kind][1],
@@ -279,7 +289,7 @@ func bushes(what: String, sheet: String, levels: int, dark_to: float) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var raw := FileAccess.get_file_as_bytes(main.Lands.file(what + "_places.bin"))
+	var raw := FileAccess.get_file_as_bytes(main.LAND + what + "_places.bin")
 	var plant := {
 		"looks": looks,
 		"raw": raw,
@@ -311,7 +321,6 @@ func bushes(what: String, sheet: String, levels: int, dark_to: float) -> void:
 			Vector3(q[0] * side - q[5], q[3] - 0.3, q[1] * side - q[5]), Vector3(side + 2 * q[5], q[4] - q[3] + 0.6, side + 2 * q[5])
 		)
 		var r: float = side * 0.72 + q[5]
-		into = main.within(Vector3(0, 500, (q[1] + 0.5) * side + 30.0)) and (q[0] + 0.5) * side < 800.0
 		var from := int(q[2])
 		var all := 0
 		for k in kinds:
@@ -341,7 +350,6 @@ func bushes(what: String, sheet: String, levels: int, dark_to: float) -> void:
 		e.custom_aabb = box
 		put(e, dark, Transform3D(), 3)
 		plant.dark.append([e, r])
-	into = false
 
 
 # to: metres at which one level hands over to the next, the last one where the bushes end. Two equal numbers: that level is left out
@@ -487,7 +495,7 @@ func flowers() -> void:  # a stem and eight petals round a yellow middle
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	var look := mat("flower", "flower", {})
-	var d := FileAccess.get_file_as_bytes(main.Lands.file("flower_places.bin")).to_float32_array()
+	var d := FileAccess.get_file_as_bytes(main.LAND + "flower_places.bin").to_float32_array()
 	for q: Array in list.flower:
 		var o := Vector3((q[0] + 0.5) * 32, d[int(q[2]) * 7 + 1], (q[1] + 0.5) * 32)
 		var b := PackedFloat32Array()
@@ -537,41 +545,46 @@ func near_places(eye: Vector2) -> Array[Vector4]:
 func solids() -> void:  # what one cannot walk through: land, cliffs, stones, the tree
 	var body := StaticBody3D.new()
 	add_child(body)
-	var f: Dictionary = main.place.fine
-	var n := int(main.place.n)
-	var land := HeightMapShape3D.new()
-	land.map_width = n
-	land.map_depth = n
-	var high := FileAccess.get_file_as_bytes(main.Lands.file("fine_solid.f32")).to_float32_array()
-	for i in high.size():  # nothing at all in the void: there one falls
-		if high[i] < -300.0:
-			high[i] = NAN
-	land.map_data = high
 	var one := func(shape: Shape3D, at: Transform3D) -> void:  # into the newest body
 		var c := CollisionShape3D.new()
 		c.shape = shape
 		c.transform = at
 		get_child(-1).add_child(c)
-	one.call(land, Transform3D(Basis(), Vector3(f.x + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)))
+	for from: String in [main.LAND, main.ISLAND]:
+		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine
+		var high := FileAccess.get_file_as_bytes(from + "fine_solid.f32").to_float32_array()
+		if from == main.ISLAND:
+			for i in high.size():  # nothing at all in the void: there one falls
+				if high[i] < -300.0:
+					high[i] = NAN
+		var n := int(f.nz)  # the engine wants squares: the land outside is two of them, with one column in common
+		for part in roundi(f.nx / f.nz):
+			var left: int = part * (n - 1)
+			var land := HeightMapShape3D.new()
+			land.map_width = n
+			land.map_depth = n
+			land.map_data = high if f.nx == f.nz else square(high, int(f.nx), left, n)
+			one.call(land, Transform3D(Basis(), Vector3(f.x + left + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)))
 	# each rock wall is a body of its own: the engine has room for only so many parts in one body, and beyond that it drops all of them, the land too
 	for e: MeshInstance3D in main.find_children("cliff_*", "MeshInstance3D", true, false):
 		body = StaticBody3D.new()
-		body.collision_layer = main.INSIDE if main.inner.is_ancestor_of(e) else main.OUTSIDE
+		body.collision_layer = main.ROCK
 		add_child(body)
 		one.call(e.mesh.create_trimesh_shape(), Transform3D())
 	for e: MeshInstance3D in main.find_children("crag_*", "MeshInstance3D", true, false):
 		if not e.has_meta("solid") or e.get_meta("solid").is_empty():
 			continue
 		body = StaticBody3D.new()
-		body.collision_layer = main.INSIDE if main.inner.is_ancestor_of(e) else main.OUTSIDE
+		body.collision_layer = main.ROCK
+		body.position = e.get_parent().position  # where the island or the range lies
 		add_child(body)
 		var c := ConcavePolygonShape3D.new()
 		c.set_faces(e.get_meta("solid"))
 		one.call(c, Transform3D())
-	if main.village:
-		for b in main.village.solids():
-			add_child(b)
-		add_child(main.flora.solids())
+	for b: StaticBody3D in main.village.solids() + [main.flora.solids()]:
+		b.collision_layer = main.ROCK
+		b.position = main.IN
+		add_child(b)
 	body = StaticBody3D.new()
 	add_child(body)
 	var skins := {}
@@ -594,3 +607,10 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	var wood := ConcavePolygonShape3D.new()
 	wood.set_faces(faces)
 	one.call(wood, Transform3D())
+
+
+func square(from: PackedFloat32Array, wide: int, left: int, n: int) -> PackedFloat32Array:  # n x n numbers out of a wider map
+	var out := PackedFloat32Array()
+	for z in n:
+		out.append_array(from.slice(z * wide + left, z * wide + left + n))
+	return out

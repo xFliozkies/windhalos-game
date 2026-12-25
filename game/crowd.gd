@@ -1,7 +1,7 @@
 extends SceneTree
 # A test without a picture: many walkers (walker.gd itself) run over the land in all directions, and whoever stops without a reason is reported.
 # uv run play.py check [--many 200] [--seconds 30] [--seed 1] [--at x,z]
-# uv run play.py check --route 1 [--many 8] [--seconds 420]: they follow the path from the start to its end, and the test says how far each of them came
+# uv run play.py check --route 1 [--many 8] [--seconds 420]: they follow the whole way from the start to the God Shard, and the test says how far each of them came
 const Main := preload("res://main.gd")
 const Walker := preload("res://walker.gd")
 const Menu := preload("res://menu.gd")
@@ -20,6 +20,7 @@ var lost := 0
 var falls := 0
 var deep := 0.0
 var off := 0
+var through := 0  # from one space to the other
 var route: Array = []
 
 
@@ -28,8 +29,7 @@ func _initialize() -> void:
 	for i in range(0, a.size() - 1, 2):
 		args[a[i].trim_prefix("--")] = a[i + 1]
 	main = Main.new()
-	main.place = JSON.parse_string(FileAccess.get_file_as_string(main.Lands.file("place.json")))
-	main.height = FileAccess.get_file_as_bytes(main.Lands.file("fine_height.f32")).to_float32_array()
+	main.read_places()
 	main.args = {"tour": ""}
 	main.menu = Menu.new(main)
 	land()
@@ -39,25 +39,20 @@ func _initialize() -> void:
 	for i in int(args.get("many", "200")):
 		var w := Walker.new()
 		root.add_child(w)
-		var x := r.randf_range(-650, 1150)
-		var z := r.randf_range(-1650, 130)
-		while main.place.has("isle") and (main.floor_at(x, z) < -100.0 or (z < -494.0 and x > 735.0) or (z > -494.0 and z < -395.0)):  # not into the void, and not behind the range or inside it
-			x = r.randf_range(-650, 1150)
-			z = r.randf_range(-1650, 130)
+		var p := somewhere(r, i % 3 == 0)
 		if args.has("at"):
-			var p: PackedStringArray = args.at.split(",")
-			x = float(p[0]) + r.randf_range(-3, 3)
-			z = float(p[1]) + r.randf_range(-3, 3)
-		w.setup(main, Vector3(x, main.ground_at(x, z) + 0.05, z))
+			var q: PackedStringArray = args.at.split(",")
+			p = Vector2(float(q[0]) + r.randf_range(-3, 3), float(q[1]) + r.randf_range(-3, 3))
+		w.setup(main, Vector3(p.x, main.ground_at(p.x, p.y) + 0.05, p.y))
 		w.set_process(false)
 		w.turn = r.randf() * TAU if not args.has("turn") else deg_to_rad(float(args.turn) + r.randf_range(-2, 2))
 		w.held = false
 		w.collision_layer = 0
 		crowd.append({"w": w, "from": w.position, "since": -1000, "told": false, "y": w.position.y, "top": w.position.y})
 	if args.has("route"):
-		route = main.place.path
+		route = main.journey()
 		for i in crowd.size():
-			crowd[i].next = 24
+			crowd[i].next = 3
 			crowd[i].w.position = Vector3(0.3 * i - 1.0, main.ground_at(0.3 * i - 1.0, 0) + 0.05, 0)
 			crowd[i].from = crowd[i].w.position
 			crowd[i].y = crowd[i].w.position.y
@@ -70,22 +65,32 @@ func _initialize() -> void:
 	physics_frame.connect(tick)
 
 
+func somewhere(r: RandomNumberGenerator, island: bool) -> Vector2:  # one in three begins on the island. Not in the void, and not behind the range or inside it
+	while true:
+		if island:
+			var p := Vector2(r.randf_range(-650, 1150), r.randf_range(-1650, -520)) + Vector2(main.IN.x, main.IN.z)
+			if main.floor_at(p.x, p.y) > -100.0:
+				return p
+		else:
+			var p := Vector2(r.randf_range(-650, 3200), r.randf_range(-1650, 130))
+			if p.x < main.OUT.x - 1100.0 or p.y > -395.0:
+				return p
+	return Vector2.ZERO
+
+
 func land() -> void:  # the same solid things as in the game: land, rock walls, stones, tree
 	for n in ["cliff", "cliff_small", "crag", "crag_wall", "ground"]:
 		main.mats[n] = ShaderMaterial.new()
+	main.place_spaces()
 	main.cliffs()
-	if main.place.has("isle"):
-		main.isle()
-		main.village = Village.new(main)
-		main.flora = Main.Flora.new(main)
-	main.add_child(main.outer)
-	main.add_child(main.inner)
+	main.stones()
+	main.village = Village.new(main)
+	main.flora = Main.Flora.new(main)
 	var t := Things.new()
 	main.things = t
 	main.add_child(t)
 	t.main = main
-	t.list = main.read(main.Lands.file("things.json"))
-	t.stones = t.list.stones
+	t.read()
 	t.rock()
 	t.lone_tree()
 	t.solids()
@@ -186,10 +191,13 @@ func tick() -> void:
 			var w: CharacterBody3D = c.w
 			var p := w.position
 			var gone := Vector2(p.x - c.from.x, p.z - c.from.z).length()
-			way += gone
+			way += gone if gone < 100.0 else 0.0  # through the crack
+			if gone > 100.0:
+				through += 1
 			c.from = p
 			var ahead := Vector3(-sin(w.turn), 0, -cos(w.turn))
-			var edge: bool = p.x < -720 or p.x > 1230 or p.z < -1745 or p.z > 205
+			var g: Dictionary = main.grid(p.z)
+			var edge: bool = p.x < g.x + 48 or p.x > g.x + g.nx - 48 or p.z < g.z + 48 or p.z > g.z + g.nz - 48
 			if (
 				ticks > 60
 				and ticks - int(c.since) > 60
@@ -243,8 +251,8 @@ func tick() -> void:
 	if ticks >= most:
 		print(
 			(
-				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, off the island and back %d, through the land %d times"
-				% [crowd.size(), way / 1000.0, stones, stuck, falls, deep, off, lost]
+				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, off the island and back %d, through the crack %d, through the land %d times"
+				% [crowd.size(), way / 1000.0, stones, stuck, falls, deep, off, through, lost]
 			)
 		)
 		for s in places:

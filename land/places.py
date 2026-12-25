@@ -6,23 +6,35 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
-from where import GAME
-from ground import FINE, FAR, OUT, N, POND, TABLES, rim_dist
+from scipy import ndimage, spatial
+import plain
+from ground import FINE, FAR, OUT, START, POND, TABLES, rim_dist
+from stones import between, foot, one, sink
 
-H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
-G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
-M = np.asarray(Image.open(OUT / "fine_more.png")).astype(np.float32) / 255
+# First everything is strewn as if there were only the highland: the maps from before the red land and the way to it. So the place where one begins stays what it was, whatever is built elsewhere.
+# At the end of this file (settle) whatever stands on the way or in the red land is taken out, the rest gets its real height, and the red land gets its own stones and bushes
+N = START
+BEFORE = np.load(OUT / "before.npz")
+H = BEFORE["height"]
+G = np.clip(BEFORE["grows"] * 255 + 0.5, 0, 255).astype(np.uint8).astype(np.float32) / 255
+M = np.clip(BEFORE["more"] * 255 + 0.5, 0, 255).astype(np.uint8).astype(np.float32) / 255
+REAL = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(FINE["nz"], FINE["nx"])
+REALFAR = np.fromfile(OUT / "far_height.f32", np.float32).reshape(FAR["nz"], FAR["nx"])
+GROWS = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
+way = spatial.cKDTree(plain.WAY)
 
 
 def at(a, x, z):
-    i = np.clip((np.asarray(x) - FINE["x"]), 0, N - 2)
-    j = np.clip((np.asarray(z) - FINE["z"]), 0, N - 2)
-    p = i.astype(int)
-    q = j.astype(int)
-    u = i - p
-    v = j - q
-    u, v = (u[..., None], v[..., None]) if a.ndim == 3 else (u, v)
-    return (a[q, p] * (1 - u) + a[q, p + 1] * u) * (1 - v) + (a[q + 1, p] * (1 - u) + a[q + 1, p + 1] * u) * v
+    return between(a, FINE, x, z)
+
+
+def stays(x, z, wide):  # of the highland: neither on the new way nor in the red land
+    return (plain.weight(x, z)[0] < 0.35) & (way.query(np.stack([x, z], -1))[0] > 1.0 + 1.2 * wide)
+
+
+def real(x, z):  # height of the land as it is now, near and far
+    near = (x > FINE["x"] + 4) & (x < FINE["x"] + FINE["nx"] - 6) & (z > FINE["z"] + 4) & (z < FINE["z"] + FINE["nz"] - 6)
+    return np.where(near, at(REAL, x, z), between(REALFAR, FAR, x, z))
 
 
 def even(x, z):
@@ -30,9 +42,6 @@ def even(x, z):
     j = np.clip((np.asarray(z) - FINE["z"]).astype(int), 0, N - 2)
     c = np.stack([H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]])
     return np.ptp(c, axis=0) < 1.6  # no step under it
-
-
-from scipy import ndimage, spatial
 
 
 def walls(h, s, most):
@@ -211,7 +220,7 @@ f = (
 )
 h = h[(f > 0.55) & (np.hypot(h[:, 0] - TREE["x"], h[:, 1] - TREE["z"]) > 3.2)]
 # juniper: groups on the slopes and in the hollows, single ones between them
-FH = np.fromfile(OUT / "far_height.f32", np.float32).reshape(N, N)
+FH = np.fromfile(OUT / "far_before.f32", np.float32).reshape(FAR["nz"], FAR["nx"])
 
 
 def high(x, z):
@@ -293,24 +302,30 @@ def far_free(x, z, wide):
     return np.where(inside, free(x, z, wide), FARCLIFF[j, i] > wide + 12)
 
 
-def squares(h, y, sq, file):
+def squares(h, sq, file):
+    turn, luck = r.uniform(0, 6.283, len(h)), r.random(len(h))
+    stay = stays(h[:, 0], h[:, 1], 0.0)
     k = (np.floor(h[:, 1] / sq) * 10000 + np.floor(h[:, 0] / sq)).astype(int)
     o = np.argsort(k, kind="stable")
-    h, y, k = h[o], y[o], k[o]
+    turn[o], luck[o] = turn.copy(), luck.copy()
+    o = o[stay[o]]
+    h, y, k = h[o], real(h[o, 0], h[o, 1]), k[o]
     _, first, n = np.unique(k, return_index=True, return_counts=True)
-    np.stack([h[:, 0], y, h[:, 1], r.uniform(0, 6.283, len(h)), h[:, 2], h[:, 3], r.random(len(h))], 1).astype(np.float32).tofile(
-        OUT / file
-    )
+    np.stack([h[:, 0], y, h[:, 1], turn[o], h[:, 2], h[:, 3], luck[o]], 1).astype(np.float32).tofile(OUT / file)
     return [[int(np.floor(h[a, 0] / sq)), int(np.floor(h[a, 1] / sq)), int(a), int(b)] for a, b in zip(first, n)]
 
 
 def pack(
-    name, h, y, sizes, kinds, keep
-):  # h: x z width height. Ready matrices, twice: sorted into large squares (for the distance) and into small ones (what stands beside the player); in each square one kind after the other
+    name, h, sizes, kinds, keep, others, deep=0.0
+):  # h: x z width height, others: the same for the rest of the world. Ready matrices, twice: sorted into large squares (for the distance) and into small ones (what stands beside the player); in each square one kind after the other
     a = r.uniform(0, 6.283, len(h))
     kind = r.integers(0, kinds, len(h))
     print(int((~keep).sum()), name, "taken away from rock walls")
-    h, y, a, kind = h[keep], y[keep], a[keep], kind[keep]
+    keep &= stays(h[:, 0], h[:, 1], h[:, 2])
+    h = np.concatenate([h[keep], others])
+    a = np.r_[a[keep], new.uniform(0, 6.283, len(others))]
+    kind = np.r_[kind[keep], new.integers(0, kinds, len(others))]
+    y = real(h[:, 0], h[:, 1]) - deep * h[:, 3]
     c, s = np.cos(a) * h[:, 2], np.sin(a) * h[:, 2]
     o = 0 * c
     m = np.stack([c, o, s, h[:, 0], o, h[:, 3], o, y, -s, o, c, h[:, 1]], 1).astype(np.float32)
@@ -341,7 +356,45 @@ def pack(
     return dict(sizes=sizes, kinds=kinds, large=lists[0], small=lists[1])
 
 
-juniper = pack("juniper", J, high(J[:, 0], J[:, 1]) - 0.12 * J[:, 3], (256, 16), 2, far_free(J[:, 0], J[:, 1], J[:, 2] * 1.2))
+# ---- the rest of the world, with luck of its own
+new = np.random.default_rng(91)
+ROCK = np.zeros(REAL.shape, bool)  # the range of the red land
+q = np.load(OUT / "range.npz")
+j, i = int(q["z"] - FINE["z"]), int(q["x"] + plain.AT[0] - FINE["x"])
+q = q["top"][:, : FINE["nx"] - i]
+ROCK[j : j + q.shape[0], i : i + q.shape[1]] = q > REAL[j : j + q.shape[0], i : i + q.shape[1]] + 1.0
+ROCK = ndimage.distance_transform_edt(~ROCK).astype(np.float32)  # metres to it
+STEEP = np.hypot(*np.gradient(ndimage.gaussian_filter(REAL, 1.5)))
+
+
+def look(a, x, z):
+    i = np.clip((x - FINE["x"]).astype(int), 0, FINE["nx"] - 1)
+    j = np.clip((z - FINE["z"]).astype(int), 0, FINE["nz"] - 1)
+    return a[j, i]
+
+
+east = FINE["x"] + START  # up to here goes the highland round the start
+c = 1.12  # heather
+jx, jz = np.meshgrid(np.arange(int(2040 / c)), np.arange(int(2040 / c)))
+x = (east + 1 + (jx + new.uniform(0.12, 0.88, jx.shape)) * c).ravel()
+z = (FINE["z"] + 4 + (jz + new.uniform(0.12, 0.88, jz.shape)) * c).ravel()
+g = look(GROWS, x, z)
+keep = (g[:, 2] * (1 + 0.9 * grad(x / 3.4, z / 3.4, 55)) > 0.40) & (g[:, 1] < 0.1) & (g[:, 3] < 0.3) & (look(ROCK, x, z) > 3)
+keep[keep] = stays(x[keep], z[keep], 1.0)
+s = new.uniform(0.56, 0.86, len(x)) * (0.72 + 0.4 * g[:, 2])
+heather_ = np.stack([x, z, s, s * new.uniform(0.66, 0.84, len(x))], 1)[keep]
+B = []  # juniper in the red land: few bushes, far apart
+for c in range(70):
+    n = new.integers(1, 6)
+    x, z = new.uniform(850, 3300), new.uniform(-1100, 230)
+    s = new.uniform(1.2, 2.2) * new.lognormal(0, 0.3, n).clip(0.45, 1.7)
+    B.append(np.stack([x + new.normal(0, 9, n), z + new.normal(0, 6, n), s, s * new.uniform(0.85, 1.3, n)], 1))
+B = np.concatenate(B)
+B = B[(plain.weight(B[:, 0], B[:, 1])[0] > 0.35) & (B[:, 0] < 3320) & (B[:, 1] < 245)]
+near_slab = np.min([np.hypot(B[:, 0] - q[0] - plain.AT[0], B[:, 1] - q[1] - plain.AT[1]) - q[2] for q in plain.SLABS], 0)
+B = B[(look(ROCK, B[:, 0], B[:, 1]) > B[:, 2] * 1.2 + 2) & (look(STEEP, B[:, 0], B[:, 1]) < 0.7) & (near_slab > 1)]
+B = B[way.query(B[:, :2])[0] > B[:, 2] * 1.1 + 2.0]
+juniper = pack("juniper", J, (256, 16), 2, far_free(J[:, 0], J[:, 1], J[:, 2] * 1.2), B, 0.12)
 # small white flowers in groups, where the grass is short: beside the path and in low places
 c = 0.34
 nx = int(520 / c)
@@ -360,71 +413,43 @@ keep = (
 x, z, m = x[keep], z[keep], m[keep]
 F = np.stack([x, z, r.uniform(0.8, 1.25, len(x)), (0.15 + 0.20 * (1 - m[:, 0]) * (0.5 + m[:, 1])) * r.uniform(0.8, 1.3, len(x))], 1)
 F = F[free(F[:, 0], F[:, 1], 0.1)]
-flowers = squares(F, at(H, x, z), 32, "flower_places.bin")
+flowers = squares(F, 32, "flower_places.bin")
 print(len(F), "flowers in", len(flowers), "squares")
-heather = pack("heather", h, at(H, h[:, 0], h[:, 1]), (64, 8), 3, free(h[:, 0], h[:, 1], h[:, 2] * 0.6))
-W = {"03": 0.6, "04": 0.8, "05": 0.95, "big": 0.85}
+heather = pack("heather", h, (64, 8), 3, free(h[:, 0], h[:, 1], h[:, 2] * 0.6), heather_)
+stones = [p for p in stones if stays(np.array(p["x"]), np.array(p["z"]), p["size"])]
+for c in range(330):  # little groups of stones in the rest of the world
+    x, z = new.uniform(east, 3300), new.uniform(-1720, 230)
+    big = new.random() < 0.30
+    for k in range(new.integers(1, 6)):
+        q = np.array([x, z]) + new.normal(0, 2.6 if k else 0, 2)
+        s = (new.uniform(1.1, 1.9) if big else new.uniform(0.6, 1.1)) if k == 0 else new.uniform(0.25, 0.7)
+        stones.append(one(("big" if big and new.random() < 0.5 else "05") if k == 0 else "03", *q, 0, new.uniform(0, 6.28), s, 0.2 * s))
+for t in plain.RANGE.values():  # blocks that fell from the range, on both sides
+    rim = spline(t["rim"], 1.0, True)
+    for k in new.integers(0, len(rim), 200):
+        b = rim[(k + 3) % len(rim)] - rim[k - 3]
+        o = np.array([b[1], -b[0]]) / np.hypot(*b) * new.choice([-1, 1])
+        q = rim[k] + plain.AT + o * (16 + new.exponential(22))
+        stones.append(one(new.choice(["05", "big", "03", "04"]), *q, 0, new.uniform(0, 6.28), new.uniform(1.4, 4.2), 0.5))
+
+
+def stands(p):
+    x, z = np.array(p["x"]), np.array(p["z"])
+    return (
+        x < 3320
+        and look(ROCK, x, z) > 0.9 * p["size"] + 1.5
+        and look(STEEP, x, z) < 0.8
+        and way.query([p["x"], p["z"]])[0] > 1.5 + 1.3 * p["size"]
+        and (p["z"] < -560 or p["z"] > -400 or abs(p["x"] - 2056) > 40)  # the crack stays free
+        and all(np.hypot(p["x"] - q[0] - plain.AT[0], p["z"] - q[1] - plain.AT[1]) > q[2] * 0.7 for q in plain.SLABS)
+    )
+
+
+stones = [p for p in stones if p["x"] < east and plain.weight(np.array(p["x"]), np.array(p["z"]))[0] == 0 or stands(p)]
 for p in stones:
-    e = np.array(
-        [
-            float(at(H, p["x"] + W[p["kind"]] * p["size"] * np.cos(k), p["z"] + W[p["kind"]] * p["size"] * np.sin(k)))
-            for k in np.arange(8) * np.pi / 4
-        ]
-    )
-    p["sink"] = round(float(p["sink"] + 0.75 * max(p["y"] - e.min(), 0)), 3)
-
-
-def shape(kind):  # points and edges of a stone
-    import struct
-
-    b = (GAME / f"assets/rocks/{kind}/low.glb").read_bytes()
-    n = struct.unpack("<I", b[12:16])[0]
-    j = json.loads(b[20 : 20 + n])
-    d = b[28 + n :]
-    q = j["meshes"][0]["primitives"][0]
-
-    def get(i, t, w):
-        a = j["accessors"][i]
-        v = j["bufferViews"][a["bufferView"]]
-        return np.frombuffer(
-            d, t, a["count"] * (1 if a["type"] == "SCALAR" else w), v.get("byteOffset", 0) + a.get("byteOffset", 0)
-        ).reshape(-1, w)
-
-    f = get(q["indices"], np.uint16, 3)
-    return get(q["attributes"]["POSITION"], np.float32, 3).astype(float), np.unique(
-        np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]).astype(int), 1), axis=0
-    )
-
-
-SHAPES = {k: shape(k) for k in W}
-for p in stones:  # where its surface meets the land: an ellipse, so that the grass grows right up to it
-    v, e = SHAPES[p["kind"]]
-    c, s = np.cos(p["turn"]), np.sin(p["turn"])
-    q = np.stack([v[:, 0] * c + v[:, 2] * s, v[:, 1], -v[:, 0] * s + v[:, 2] * c], 1)
-    a, b = p["lean"]
-    q = np.stack([q[:, 0] * np.cos(b) - q[:, 1] * np.sin(b), q[:, 0] * np.sin(b) + q[:, 1] * np.cos(b), q[:, 2]], 1)
-    q = np.stack([q[:, 0], q[:, 1] * np.cos(a) - q[:, 2] * np.sin(a), q[:, 1] * np.sin(a) + q[:, 2] * np.cos(a)], 1) * p["size"] + [
-        p["x"],
-        p["y"] - p["sink"],
-        p["z"],
-    ]
-    f = q[:, 1] - at(H, q[:, 0], q[:, 2])
-    cut = f[e[:, 0]] * f[e[:, 1]] < 0
-    i, j = e[cut].T
-    if len(i) < 6:
-        p["foot"] = [0, 0, 0, 0, 0]
-        continue
-    t = (f[i] / (f[i] - f[j]))[:, None]
-    o = (q[i] + (q[j] - q[i]) * t)[:, [0, 2]]
-    best = None
-    for k in np.linspace(0, np.pi / 2, 19)[:-1]:  # the tightest box
-        u = o @ np.array([[np.cos(k), -np.sin(k)], [np.sin(k), np.cos(k)]])
-        lo, hi = u.min(0), u.max(0)
-        size = np.prod(hi - lo)
-        if best is None or size < best[0]:
-            m = (lo + hi) / 2
-            best = (size, m[0] * np.cos(k) - m[1] * np.sin(k), m[0] * np.sin(k) + m[1] * np.cos(k), *(hi - lo) / 2, k)
-    p["foot"] = [round(float(k), 3) for k in best[1:]]
+    p["y"] = float(at(REAL, p["x"], p["z"]))
+    sink(p, lambda x, z: at(REAL, x, z))
+    foot(p, lambda x, z: at(REAL, x, z))
 TREE["y"] = float(at(H, TREE["x"], TREE["z"]))
 json.dump(dict(stones=stones, tree=TREE, juniper=juniper, flower=flowers, heather=heather), open(OUT / "things.json", "w"))
 print(len(stones), "stones")

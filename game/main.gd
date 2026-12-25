@@ -614,7 +614,7 @@ func warm() -> void:
 	walker.turn = 0.0
 	me.pose = "draw"
 	for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
-		ritual.t = x
+		ritual.t = x + ritual.LIGHT if x > 0.0 else 0.0
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	walker.position = home

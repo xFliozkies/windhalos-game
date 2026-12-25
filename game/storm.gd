@@ -490,12 +490,12 @@ func sound(at: Vector3, seed_: int) -> void:
 	var p := ears[ear]
 	take = (take + 1 + seed_ % (TAKES - 1)) % TAKES  # never the same one twice in a row
 	var d := at.distance_to(eye)
-	if AudioServer.get_bus_index("Sounds") >= 0:
+	if AudioServer.get_bus_index("World") >= 0:
 		if AudioServer.get_bus_index("Thunder") < 0:  # claps that fall together must not overload the mix; a single one is left as it is
 			var n := AudioServer.bus_count
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(n, "Thunder")
-			AudioServer.set_bus_send(n, "Sounds")
+			AudioServer.set_bus_send(n, "World")
 			var most := AudioEffectHardLimiter.new()
 			most.ceiling_db = -3.0
 			AudioServer.add_bus_effect(n, most)
@@ -515,6 +515,7 @@ func crystal() -> void:  # the God Shard, the same stone as in the forest; here 
 		shard_look.set_shader_parameter(k + "_map", main.picture("res://assets/shard/shard_%s.png" % k))
 	for k: String in STONE:
 		shard_look.set_shader_parameter(k, STONE[k])
+	shard_look.set_shader_parameter("word_map", main.picture("res://assets/kirren/spoken.png"))
 	shard.name = "crag_shard"  # solid, like the rock
 	shard.mesh = model("god_shard")
 	shard.material_override = shard_look

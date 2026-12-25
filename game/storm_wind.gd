@@ -30,7 +30,6 @@ var rim: Array[AudioStreamPlayer3D] = []
 var over := [0.0, 0.0, 0.0, 0.0]  # how thick the arm is in each direction, 0 to 1; the last one: straight overhead
 var part := 0.0  # how much of all this there is: 0 in the highland
 var rock := 0.0  # 1: in the crack
-var calm := 0.0  # 1: a ritual is going on
 var turn := 0
 var level := {"bed": -80.0, "arm": -80.0, "shaft": -80.0, "all": -80.0}  # what plays now, dB, for the tests
 
@@ -45,7 +44,7 @@ func _ready() -> void:
 	bus = AudioServer.bus_count
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(bus, "Storm")
-	AudioServer.set_bus_send(bus, "Sounds")
+	AudioServer.set_bus_send(bus, "World")  # the ritual turns that one down
 	dull.db = AudioEffectFilter.FILTER_12DB
 	AudioServer.add_bus_effect(bus, dull)
 	AudioServer.set_bus_volume_db(bus, -80.0)
@@ -161,11 +160,10 @@ func follow(dt: float, ease_: float) -> void:
 		rim[i].position = cam.basis.inverse() * at.normalized() * 40.0
 		loop(rim[i], db, 0.5 * i)
 	level.shaft = linear_to_db(sqrt(sum))
-	# all of it: brighter while the arm is overhead, muffled between the walls of the crack, and it leaves room for the ritual
+	# all of it: brighter while the arm is overhead, muffled between the walls of the crack
 	rock = lerpf(rock, between(ear), ease_)
-	calm = lerpf(calm, 1.0 if main.ritual and main.ritual.t > 0.0 else 0.0, ease_)
 	dull.cutoff_hz = by(clear, d) * lerpf(0.75, 1.2, over[SKY]) * lerpf(1.0, 0.4, rock)
-	level.all = linear_to_db(maxf(part * part, 0.0001)) - 5.0 * rock - 6.0 * calm
+	level.all = linear_to_db(maxf(part * part, 0.0001)) - 5.0 * rock
 	AudioServer.set_bus_volume_db(bus, level.all)
 
 

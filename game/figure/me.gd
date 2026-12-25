@@ -9,6 +9,8 @@ var walker: CharacterBody3D
 var figure: Figure
 var hands: Hands
 var pose := "away"
+var seals := 0.0  # seconds since the hands began, for the poses "seals" and "draw"
+var holds := 0  # how many shards their own God Shard is made of
 var head := Vector3.ZERO
 
 
@@ -37,10 +39,10 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 	head = h if head == Vector3.ZERO else head.lerp(h, 1.0 - exp(-dt * 9.0))
 	var off := figure.basis * (head + Vector3(0, 0, BACK))
 	figure.position = Vector3(cam.position.x - off.x, walker.step_y, cam.position.z - off.z)
-	hands.gestures.pose(pose)
+	hands.gestures.follow(pose, seals, holds)
 	hands.gestures.step(dt)
 	hands.show_now()
-	figure.arms.gestures.pose(pose)
+	figure.arms.gestures.follow(pose, seals, holds)
 	figure.gesture(cam.global_transform, pose != "away", dt)
 	var bare := 1.0 if hands.visible else 0.0
 	for i in figure.parts():

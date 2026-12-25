@@ -8,6 +8,7 @@ uv run kirren/build.py
 
 game/assets/kirren/Kirren.ttf   the font. Type Kirren in Latin letters, "rag mulu": the font itself puts every word together into one glyph
 game/assets/kirren/gate.png     the words on the gate of the red land: how far each point lies inside a stroke (128 = its edge)
+game/assets/kirren/spoken.png   the word that the hands push into a God Shard, alone and whole, made the same way
 kirren/signs.svg                the table of signs for README.md
 It also checks that every word in README.md can be spoken, stands there only once, and becomes exactly one glyph in the font.
 """
@@ -232,6 +233,28 @@ def gate():
     Image.fromarray(np.clip(128 + far / DEEP * 127, 0, 255).round().astype(np.uint8)).save(OUT / "gate.png", optimize=True)
 
 
+# The word of the ritual. The gate says that Wrath does not sleep, and the hands answer: sleep!
+SPOKEN = "mul"
+AROUND = (
+    20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
+)
+REACH = 16  # units from the edge of a stroke that the picture can tell
+
+
+def spoken():
+    dots, fine = 2, 4
+    wide, high = (100 + 2 * AROUND) * dots, (200 + 2 * AROUND) * dots
+    img = Image.new("L", (wide * fine, high * fine))
+    draw = ImageDraw.Draw(img)
+    for stroke in word(SPOKEN):
+        for ring, hole in rings(outline([stroke])):
+            draw.polygon([((x + AROUND) * dots * fine, (y + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255)
+    inside = np.asarray(img) > 127
+    far = distance_transform_edt(inside) - distance_transform_edt(~inside)
+    far = far.reshape(high, fine, wide, fine).mean((1, 3)) / (dots * fine)
+    Image.fromarray(np.clip(128 + far / REACH * 127, 0, 255).round().astype(np.uint8)).save(OUT / "spoken.png", optimize=True)
+
+
 def rings(path):  # every closed line as points, and whether it is a hole
     out = []
     for contour in path.contours:
@@ -336,5 +359,6 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     font()
     gate()
+    spoken()
     signs()
     sys.exit(0 if check() else 1)

@@ -45,6 +45,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | Kirren | Word for word | Means |
 |---|---|---|
 | `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island** |
+| `mul` | sleep | Sleep! A command. **The hands push it into the shard of Wrath** at the end of their seals (`SPOKEN` in `build.py`), and it stays cut into the stone |
 | `* taka. hale mal.` | (silence) break-done. wind-many remember | God broke. The winds remember. |
 | `gulo los rini` | dusk-of ring wake-to-come | The ring of dusk will wake. |
 | `ta lir halo ren` | you hear wind-of voice | You hear the voice of the wind. |

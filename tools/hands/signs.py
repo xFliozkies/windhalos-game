@@ -1,0 +1,176 @@
+"""The poses of the ritual. What is wanted stands here; solve() finds the nearest pose in which nothing goes through anything and every joint stays in what a human hand can do.
+Written for a right hand (the left is its mirror): wrist, elbow in metres before the eyes; fing: where the fingers point; back: where the back of the hand looks.
+Fingers: [bend of the root, to the side (+ toward the little finger), middle joint, end joint]; thumb: [away from the fingers (-), forward out of the palm, middle, end].
+touch: these fingers meet those of the other hand."""
+
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from collide import Body, between, own, through
+from model import GAME, FINGERS, Glb, turn, unit
+from scipy.optimize import least_squares
+
+HERE = Path(__file__).parent
+LOW = np.array([[-30, -45, -5, -10], [-12, -14, 0, 0], [-12, -10, 0, 0], [-12, -10, 0, 0], [-12, -14, 0, 0]], float)
+HIGH = np.array([[32, 45, 55, 75], [92, 12, 105, 70], [92, 10, 108, 70], [92, 12, 108, 70], [92, 20, 105, 70]], float)
+FLAT, CURL = [2, 0, 5, 3], [80, 0, 92, 45]
+
+
+def F(thumb, index, middle, ring, pinky):
+    return [thumb, index, middle, ring, pinky]
+
+
+def basis(fing, back):
+    z = -unit(np.array(fing, float))
+    y = np.array(back, float)
+    y = unit(y - z * float(y @ z))
+    return np.stack([np.cross(y, z), y, z], 1)
+
+
+def before(light, fing, back):  # the wrist of a hand whose hollow lies at this place (hollow() in gestures.gd): there the light is
+    return (np.array(light) - basis(fing, back) @ [0, -0.046, -0.064]).tolist()
+
+
+CLAW = F([-16, 16, 22, 36], [6, -9, 46, 32], [3, -2, 42, 30], [8, 5, 46, 32], [15, 13, 48, 32])
+
+
+WANT = {
+    # after the seals: claws toward the stone, they pull at something heavy
+    "grasp": dict(
+        wrist=before([0.165, -0.065, -0.50], [-0.22, 0.90, -0.25], [0.34, 0.24, 0.90]), elbow=[0.36, -0.40, -0.26], fing=[-0.22, 0.90, -0.25], back=[0.34, 0.24, 0.90],
+        at=CLAW, cup=7,
+        left=dict(wrist=before([0.165, -0.095, -0.50], [-0.14, 0.90, -0.32], [0.38, 0.28, 0.88]), fing=[-0.14, 0.90, -0.32], back=[0.38, 0.28, 0.88])),
+    # one hand from above, one from below: they force together what lies between them
+    "press": dict(
+        wrist=before([0.128, -0.045, -0.495], [-0.30, 0.78, -0.55], [0.82, 0.48, 0.30]), elbow=[0.40, -0.34, -0.24], fing=[-0.30, 0.78, -0.55], back=[0.82, 0.48, 0.30],
+        at=CLAW, cup=8,
+        left=dict(wrist=before([0.128, -0.115, -0.495], [0.10, 0.70, -0.70], [0.90, -0.28, 0.32]), elbow=[0.36, -0.43, -0.22], fing=[0.10, 0.70, -0.70], back=[0.90, -0.28, 0.32])),
+    # the word leaves: one palm thrust at the stone, the other hand braces behind it
+    "push": dict(
+        wrist=before([0.092, -0.045, -0.605], [-0.12, 0.97, 0.10], [0.10, -0.12, 0.98]), elbow=[0.25, -0.33, -0.30], fing=[-0.12, 0.97, 0.10], back=[0.10, -0.12, 0.98],
+        at=F([-18, -4, 6, 6], [-4, -9, 12, 6], [-5, -2, 9, 5], [-3, 5, 12, 6], [0, 13, 16, 9]), cup=2,
+        left=dict(wrist=before([0.135, -0.125, -0.50], [-0.30, 0.86, -0.30], [0.42, 0.22, 0.88]), elbow=[0.34, -0.42, -0.22], fing=[-0.30, 0.86, -0.30], back=[0.42, 0.22, 0.88], at=CLAW)),
+    "palms": dict(
+        wrist=[0.035, -0.165, -0.40], elbow=[0.31, -0.34, -0.30], fing=[-0.05, 0.96, -0.25], back=[0.98, 0.05, 0],
+        at=F([12, -30, 5, 5], FLAT, FLAT, FLAT, FLAT), cup=2, touch=["thumb", "index", "middle", "ring", "pinky"], mirror=True),
+    "shard": dict(
+        wrist=[0.085, -0.15, -0.39], elbow=[0.27, -0.35, -0.24], fing=[-0.36, 0.90, -0.25], back=[0.92, 0.36, 0.1],
+        at=F([0, -12, 5, 5], [2, 2, 8, 4], [2, 0, 8, 4], [80, 0, 92, 45], [80, 0, 92, 45]), cup=4, touch=["thumb", "index", "middle"], mirror=True),
+    "blades": dict(
+        wrist=[-0.030, -0.125, -0.455], elbow=[0.20, -0.32, -0.29], fing=[-0.35, 0.93, -0.1], back=[0.25, 0, 0.97],
+        at=F([10, 32, 25, 35], [0, 3, 3, 2], [0, -3, 3, 2], [80, 0, 92, 45], [80, 0, 92, 45]), cup=6,
+        left=dict(wrist=[-0.030, -0.135, -0.350], elbow=[0.21, -0.32, -0.20])),
+    "window": dict(
+        wrist=[0.125, -0.10, -0.41], elbow=[0.28, -0.32, -0.2], fing=[-0.45, 0.86, -0.22], back=[0.1, 0.25, 0.96],
+        at=F([-14, -10, 5, 5], [2, -12, 6, 3], [3, -3, 8, 4], [5, 4, 9, 5], [8, 10, 10, 6]), cup=0, touch=["thumb", "index"], mirror=True),
+    "hook": dict(
+        wrist=[0.128, -0.085, -0.435], elbow=[0.33, -0.30, -0.27], fing=[-0.98, 0.1, 0.0], back=[0, 0.1, -1],
+        at=F([-5, -5, 10, 10], [15, 0, 68, 42], [15, 0, 68, 42], [15, 0, 68, 42], [15, 0, 68, 42]), cup=4,
+        left=dict(wrist=[0.128, -0.075, -0.360], elbow=[0.36, -0.20, -0.24], back=[0, 0.1, 1]), near=True),
+    "heart": dict(
+        wrist=[0.085, -0.19, -0.385], elbow=[0.30, -0.38, -0.25], fing=[-0.86, 0.46, -0.20], back=[0.12, -0.1, -0.98],
+        at=F([-5, -5, 8, 8], [10, 0, 14, 8], [11, 0, 14, 8], [12, 0, 15, 9], [13, 0, 16, 10]), cup=8,
+        left=dict(wrist=[0.10, -0.205, -0.315], elbow=[0.31, -0.40, -0.19])),
+    "away": dict(
+        wrist=[0.23, -0.50, -0.30], elbow=[0.34, -0.72, -0.05], fing=[-0.12, 0.24, -0.96], back=[0.55, 0.8, 0.1],
+        at=F([5, 0, 10, 10], [18, -2, 24, 14], [22, 0, 28, 16], [26, 3, 30, 17], [30, 6, 30, 17]), cup=6),
+}  # fmt: skip
+
+
+BODY = None
+
+
+def bodies():
+    global BODY
+    if BODY is None:
+        g = Glb(GAME / "assets/figure/character.glb")
+        BODY = [Body(g, "Left"), Body(g, "Right")]
+    return BODY
+
+
+def start(want, i):  # one hand as wanted: place, turn, elbow, angles
+    d = dict(want, **(want.get("left", {}) if i == 0 else {}))
+    return np.array(d["wrist"], float), basis(d["fing"], d["back"]), np.array(d["elbow"], float), np.array(d["at"], float), d["cup"]
+
+
+STEP = np.concatenate([[0.012] * 3, [7.0] * 3, [0.03] * 3, np.tile([9.0, 6.0, 9.0, 9.0], 5)])
+
+
+def moved(first, x):  # x: how far from what is wanted, in units of what one gives up gladly
+    x = x * STEP
+    a = np.linalg.norm(x[3:6])
+    r = turn(x[3:6], a) if a > 1e-9 else np.eye(3)
+    return first[0] + x[:3], r @ first[1], first[2] + x[6:9], first[3] + x[9:].reshape(5, 4), first[4]
+
+
+GAP = 0.0006  # metres that stay free between skins
+
+
+def solve(name, quiet=False):
+    want, both = WANT[name], bodies()
+    mirror = "left" not in want
+    use = [1] if mirror else [0, 1]
+    first = {i: start(want, i) for i in use}
+    scale = STEP[9:].reshape(5, 4)
+    lo = np.concatenate([np.concatenate([[-4.0] * 9, ((LOW - first[i][3]) / scale).ravel()]) for i in use])
+    hi = np.concatenate([np.concatenate([[4.0] * 9, ((HIGH - first[i][3]) / scale).ravel()]) for i in use])
+    n = len(STEP)
+
+    def cost(x):
+        q = [moved(first[i], x[k * n : k * n + n]) for k, i in enumerate(use)]
+        h = [both[i].pose(*q[k]) for k, i in enumerate(use)]
+        out = [x * 0.5]
+        for k, a in enumerate(h):
+            out.append(np.maximum(own(a) + GAP * 0.3, 0) * 2500)
+            e = q[k][3]
+            out.append((e[1:, 3] - 0.6 * e[1:, 2]) / 25)  # the end joint of a finger follows its middle joint
+        if want.get("mirror"):  # the other hand is a picture in a mirror: nothing may reach beyond it
+            a = h[0]
+            v = a.world[:, 0]
+            out.append(np.maximum(GAP / 2 - v, 0) * 2500)
+            s = (a.b.sleeve.v @ a.r[0].T + a.p[1])[:, 0]
+            out.append(np.maximum(0.001 - s, 0) * 400)
+            out.append([(v[a.b.of == FINGERS.index(f)].min() - GAP / 2) * 600 for f in want["touch"]])
+        elif not mirror:
+            for d in between(*h):
+                out.append(np.maximum(d + GAP, 0) * 1500)
+        return np.concatenate([np.atleast_1d(o) for o in out])
+
+    x = np.clip(np.zeros(n * len(use)), lo + 1e-3, hi - 1e-3)
+    r = least_squares(cost, x, bounds=(lo, hi), diff_step=2e-2, max_nfev=16, method="trf", x_scale=1.0)
+    out = [moved(first[i], r.x[k * n : k * n + n]) for k, i in enumerate(use)]
+    if mirror:
+        out = [out[0], out[0]]
+    return name, out
+
+
+def judge(q):
+    both = bodies()
+    h = [both[i].pose(*q[i]) for i in (0, 1)]
+    d = between(*h)
+    return h, dict(
+        hands=max(d[0].max(), d[1].max()) * 1e3, sleeves=d[2].max() * 1e3, own=max(own(a).max() for a in h) * 1e3, cuts=through(*h)
+    )
+
+
+def pack(q):
+    return [[p.tolist(), t.tolist(), e.tolist(), at.tolist(), float(c)] for p, t, e, at, c in q]
+
+
+def unpack(q):
+    return [(np.array(p), np.array(t), np.array(e), np.array(at), c) for p, t, e, at, c in q]
+
+
+if __name__ == "__main__":
+    names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(WANT)
+    path = HERE / "solved.json"
+    done = json.loads(path.read_text()) if path.exists() else {}
+    with ProcessPoolExecutor(6) as pool:
+        for name, q in pool.map(solve, names):
+            done[name] = pack(q)
+            _, j = judge(q)
+            print(f"{name:8s} " + "  ".join(f"{k} {v:.2f}" for k, v in j.items()), flush=True)
+    path.write_text(json.dumps(done))

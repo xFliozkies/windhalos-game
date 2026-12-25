@@ -41,6 +41,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
 | `../land/crown.py` | the crown of the tree for Low and Medium: three small leaves for each large one |
 | `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
+| `shaders/beat.gdshaderinc` | one clock for cracks and sparks: a crack glows up before sparks leave it |
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
 | `data/` | made by the scripts in `../land/`, not in Git |
 

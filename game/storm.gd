@@ -346,6 +346,7 @@ func cracks() -> void:  # the crust has burst round the shard (land/cracks.py), 
 	var look_ := ShaderMaterial.new()
 	look_.shader = load("res://shaders/sparks.gdshader")
 	look_.set_shader_parameter("vents", vents)
+	main.mats.ground.set_shader_parameter("vents", vents)  # there it glows before the sparks come
 	sparks.mesh = strips(2400, 6, vents.size())
 	sparks.material_override = look_
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

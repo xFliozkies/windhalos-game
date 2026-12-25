@@ -4,6 +4,7 @@ render_mode specular_disabled, ambient_light_disabled, cull_back;
 #include "place.gdshaderinc"
 #include "earth.gdshaderinc"
 #include "lamps.gdshaderinc"
+#include "beat.gdshaderinc"
 uniform vec4 gold : source_color;
 uniform vec4 green : source_color;
 uniform vec4 under_gold : source_color;
@@ -72,6 +73,7 @@ Split cracked(vec2 p, vec3 v, vec2 dx, vec2 dy) {
     vec2 low = -sun_dir.xz / max(sun_dir.y, 0.12);
     o.shade = 1.0 - smoothstep(-0.015, 0.015, (side > 0.0 ? up_l - up_r : up_r - up_l) * dot(low, m) * side - right - left - o.over) * step(0.0, dot(low, m) * side);
     o.warm = exp(-r / 5.0) * smoothstep(0.25, 0.6, textureLod(noise, mid / 9.0, 2.0).r + 0.5 * exp(-r / 2.6)) * storm.w * (0.85 + 0.15 * sin(wind.w * 1.7 - r * 0.5)) * min(w / 0.05, 1.0);
+    o.warm += 2.6 * swell(mid) * min(w / 0.05, 1.0);
     if (o.open_ > 0.0) {
         float down_r = a + right / far_, down_l = left / far_ - a, h_r = down_r > 0.0 ? (right - s) / down_r : 99.0, h_l = down_l > 0.0 ? (left + s) / down_l : 99.0;
         float h = min(h_r, h_l), wall = h_r < h_l ? 1.0 : -1.0;

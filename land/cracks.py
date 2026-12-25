@@ -11,24 +11,30 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "game/data"
 SPAN, M = 40.0, 1536  # metres across, points across
 BIG = 1.75  # how much larger than life
-luck = np.random.default_rng(7)
-lines = []
+luck = np.random.default_rng(
+    2
+)  # the layout that looked best in the workshop (vfx-study, bake.py), which drew these numbers for something else first
+for _ in range(4):
+    luck.standard_normal((512, 512))
+lines, mains = [], []  # mains: the points of the large cracks
 
 
 def crack(p, way, length, wide, level):
     points, half, done, bent = [p], [wide * (0.55 if level == 0 else 1.0)], 0.0, 0.0
     while done < length:
         step = luck.uniform(0.18, 0.75) * (1.0 if level == 0 else 0.7) * BIG  # rock breaks in straight pieces with sudden bends
-        bent = 0.35 * bent + luck.normal(0.0, 0.42)
+        bent = float(np.clip(0.30 * bent + luck.normal(0.0, 0.40), -0.75, 0.75))
         a = way + bent
         p = p + step * np.array([math.cos(a), math.sin(a)])
         done += step
         left = max(1.0 - done / length, 0.0)
         w = wide * left**0.75 * luck.uniform(0.72, 1.15) * min(1.0, 0.55 + done * 0.35 / BIG)
         points.append(p)
+        if level == 0:
+            mains.append((p, w))
         half.append(max(w, 0.0025 if left > 0.0 else 0.0))
         if level < 3 and left > 0.15 and luck.random() < (0.30 if level == 0 else 0.22):  # a fork: thinner, shorter, at a sharp angle
-            side = luck.choice([-1.0, 1.0])
+            side = -1.0 if bent > 0.0 else 1.0  # away from the bend, so that the two do not run beside each other
             crack(
                 p,
                 a + side * math.radians(luck.uniform(32.0, 68.0)),
@@ -76,12 +82,18 @@ def main():
             block[win] = (d - w)[win]
             into[win] = np.stack([s, d, m[0] * w, m[1] * w], -1)[win]
     out.astype("<f2").tofile(OUT / "cracks.bin")
-    vents = []
-    for k, (points, half, _) in enumerate([q for q in lines if q[2] == 0]):
-        for share, power in ((0.12, 1.0), (0.34, 0.5)):
-            i = max(1, int(len(points) * share))
-            vents.append([round(float(points[i][0]), 3), round(float(points[i][1]), 3), round(power * float(luck.uniform(0.35, 1.0)), 2)])
-    (OUT / "cracks.json").write_text(json.dumps(dict(span=SPAN, size=M, vents=vents[:12])))
+    vents = []  # twelve places on the large cracks, not too close to each other
+    for i in luck.permutation(len(mains)):
+        p, w = mains[i]
+        if (
+            len(vents) < 12
+            and 0.8 < math.hypot(*p) / BIG < 5.0
+            and w > 0.03 * BIG
+            and all(math.hypot(*(p - v)) > 0.9 * BIG for v, _ in vents)
+        ):
+            vents.append((p, luck.uniform(0.25, 1.0)))
+    vents = [[round(float(p[0]), 3), round(float(p[1]), 3), round(q, 2)] for p, q in vents]
+    (OUT / "cracks.json").write_text(json.dumps(dict(span=SPAN, size=M, vents=vents)))
     print(len(lines), "cracks, widest", round(max(h.max() for _, h, _ in lines) * 200), "cm")
 
 

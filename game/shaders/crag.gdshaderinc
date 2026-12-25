@@ -3,6 +3,7 @@
 #include "air.gdshaderinc"
 #include "place.gdshaderinc"
 #include "earth.gdshaderinc"
+#include "lamps.gdshaderinc"
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 pale : source_color;
 uniform vec4 dark : source_color;
@@ -113,7 +114,7 @@ void fragment() {
     SPECULAR = 0.0;
     float arc = sun_arc.x;  // softer than on the ground: the light changes from point to point here
     seen = mix(1.0, smoothstep(-7.0, 7.0, arc - lay.b * 90.0) * smoothstep(-7.0, 7.0, 180.0 - lay.a * 90.0 - arc), baked);
-    EMISSION = c * (ambient(r) * mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)) + near_shard(world, r) * mix(0.4, 1.0, lay.r));
+    EMISSION = c * (ambient(r) * mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

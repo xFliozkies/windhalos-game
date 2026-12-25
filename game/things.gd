@@ -568,6 +568,9 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		var c := ConcavePolygonShape3D.new()
 		c.set_faces(e.get_meta("solid"))
 		one.call(c, Transform3D())
+	if main.village:
+		for b in main.village.solids():
+			add_child(b)
 	body = StaticBody3D.new()
 	add_child(body)
 	var skins := {}

@@ -6,6 +6,7 @@ func _init() -> void:
 	ground()
 	stone("isle")
 	stone("range")
+	buildings()
 	quit()
 
 
@@ -103,3 +104,33 @@ func piece(job: Dictionary) -> void:
 				faces.append(v[index[i + 1]])
 				faces.append(v[index[i + 2]])
 	job.solid = faces
+
+
+# The pieces of the villages and ruins: four levels each, and the closed bodies one bumps into.
+func buildings() -> void:
+	var t := Time.get_ticks_msec()
+	var all := {}
+	for file in DirAccess.get_files_at("res://assets/wrath"):
+		if not file.ends_with(".glb"):
+			continue
+		var doc := GLTFDocument.new()
+		var st := GLTFState.new()
+		doc.append_from_file(ProjectSettings.globalize_path("res://assets/wrath/" + file), st)
+		var levels := {}
+		var solid := []
+		for n: GLTFNode in st.get_nodes():
+			if n.mesh < 0:
+				continue
+			var m: ArrayMesh = (st.get_meshes()[n.mesh].mesh as ImporterMesh).get_mesh()
+			var kind := n.original_name.get_slice("_", n.original_name.count("_"))
+			if kind.begins_with("solid"):
+				solid.append((m.create_convex_shape(true, false) as ConvexPolygonShape3D).points)
+			else:
+				for i in m.get_surface_count():
+					m.surface_set_material(i, null)
+				levels[int(kind.trim_prefix("L"))] = m
+		all[file.get_basename()] = {"levels": levels, "solid": solid}
+	var res := Resource.new()
+	res.set_meta("pieces", all)
+	ResourceSaver.save(res, "res://data/buildings.res", ResourceSaver.FLAG_COMPRESS)
+	print("buildings: %d pieces, %.1f s" % [all.size(), (Time.get_ticks_msec() - t) / 1000.0])

@@ -5,6 +5,7 @@ extends SceneTree
 const Main := preload("res://main.gd")
 const Walker := preload("res://walker.gd")
 const Menu := preload("res://menu.gd")
+const Village := preload("res://village.gd")
 const Things := preload("res://things.gd")
 var main: Node3D
 var crowd: Array[Dictionary] = []
@@ -74,6 +75,7 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 		main.mats[n] = ShaderMaterial.new()
 	main.cliffs()
 	main.isle()
+	main.village = Village.new(main)
 	main.add_child(main.outer)
 	main.add_child(main.inner)
 	var t := Things.new()
@@ -204,7 +206,7 @@ func tick() -> void:
 				and (w.is_on_floor() or w.velocity.y > -6.0)
 			):
 				# in front of a wall or a high stone one may stop, one sees it
-				var over := w.global_transform.translated(Vector3.UP * 0.45)
+				var over := w.global_transform.translated(Vector3.UP * 0.42)
 				var rock := func(i: int) -> bool:  # rock before one's feet that is steeper than one can climb
 					var n: Vector3 = w.get_slide_collision(i).get_normal()
 					return n.y < 0.80 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12

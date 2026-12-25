@@ -47,3 +47,5 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | Vent al Valle del Ollo | Albert Murillo | https://archive.org/details/VentAlValleDelOllo |
 
 **Thunder** (`sound/thunder_*.wav`): made for this game by `tools/thunder.py`, no recording.
+
+**Villages, ruins, trees and plants of the red land** (`assets/wrath/`, `assets/flora/`): made for this game by script, nothing downloaded.

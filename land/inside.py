@@ -122,6 +122,44 @@ UP, _at = way_up()
 PLACES = [tuple(float(v) for v in UP[int(m)][:3]) + (wide,) for m, (_, wide) in zip(_at, GROUNDS)]
 _up = spatial.cKDTree(UP[:, :2])
 
+
+def village(
+    n, back
+):  # the frame of a village on the n-th of the PLACES: its middle, how it is turned, its height. x along the way, z out to the drop
+    x, z, y, _ = PLACES[n]
+    along = UP[np.hypot(UP[:, 0] - x, UP[:, 1] - z) < 30.0]
+    mid = along[:, :2].mean(0)
+    dx, dz = along[-1, :2] - along[0, :2]
+    nx, nz = np.array([-dz, dx]) / np.hypot(dx, dz)
+    if nx * (x - MOUNT[0]) + nz * (z - MOUNT[1]) < 0:
+        nx, nz = -nx, -nz
+    return float(mid[0] - nx * back), float(mid[1] - nz * back), float(np.arctan2(nx, nz)), y
+
+
+VILLAGES = [  # frame, and the yards the mountain leaves free for the houses: x from, to, z from, to
+    (village(1, 0.8), [(-32.0, 32.0, -30.5, 8.0)]),
+    (village(2, 0.8), [(-20.5, 20.5, -20.5, 8.0), (-31.0, 31.0, -14.0, 8.0)]),
+]
+
+
+def local(frame, x, z):  # from the land into the frame of a village
+    c, s = np.cos(frame[2]), np.sin(frame[2])
+    dx, dz = x - frame[0], z - frame[1]
+    return dx * c - dz * s, dx * s + dz * c
+
+
+def yard(x, z):  # metres to the nearest yard, less than 0: in it; and how high it lies
+    d, y = np.full(x.shape, 1e3), np.zeros(x.shape)
+    for frame, boxes in VILLAGES:
+        u, v = local(frame, x, z)
+        for x0, x1, z0, z1 in boxes:
+            p, q = np.maximum(x0 - u, u - x1), np.maximum(z0 - v, v - z1)
+            e = np.hypot(np.maximum(p, 0), np.maximum(q, 0)) + np.minimum(np.maximum(p, q), 0)
+            y = np.where(e < d, frame[3], y)
+            d = np.minimum(d, e)
+    return d, y
+
+
 RIDGES = [  # direction, distance and height where it begins and ends, half its width: shoulders and buttresses that give the mountain its form
     (-30, -34, 300, 268, 30, 92, 12),
     (18, 14, 176, 140, 128, 206, 10),
@@ -183,6 +221,9 @@ def maps():
     d, near = _up.query(np.stack([x.ravel(), z.ravel()], 1), workers=-1)
     way = (d - UP[near, 3]).reshape(x.shape).astype(np.float32)  # metres to the edge of the way, less than 0: on it
     way_y = UP[near, 2].reshape(x.shape).astype(np.float32)
+    d, y = yard(x, z)
+    way_y = np.where(d < way, y, way_y).astype(np.float32)
+    way = np.minimum(way, d).astype(np.float32)
     # The mountain is a skin stretched over what is fixed: the plain at its foot, the way, the top, and some ridges and hollows. On every fourth metre
     q = (slice(None, None, 4), slice(None, None, 4))
     X, Z = x[q], z[q]

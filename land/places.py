@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 from ground import FINE, FAR, OUT, N, POND, TABLES, HEART, SLABS, rim_dist
 import inside as I
+import village
 
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
@@ -55,6 +56,7 @@ def free(x, z, wide, room=1.9):
 
 ISLE = dict(np.load(OUT / "isle.npz"))
 ISLE["bare"] = np.maximum(ISLE["rocky"], ISLE["roof"] > ISLE["earth"] + 0.15)
+ISLE["bare"] = np.maximum(ISLE["bare"], village.trodden(*np.meshgrid(I.X0 + np.arange(I.NX), I.Z0 + np.arange(I.NZ))) > 0.35)
 CLEAR = ndimage.distance_transform_edt((ISLE["bare"] < 0.5) & (ISLE["rim"] > 7)).astype(
     np.float32
 )  # metres to the nearest rock or to the edge

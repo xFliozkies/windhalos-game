@@ -9,6 +9,7 @@ from scipy import ndimage, spatial
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 import inside as I
+import village
 from inside import SUN, EAST, HIGH, FLOOR, FOG, UP, WAY_IN
 
 OUT = Path(__file__).resolve().parent.parent / "game/data"
@@ -395,6 +396,7 @@ def colors(x, z, h, gx, gz, path, shore, curve, sd, fine):
     isle = fbm(x, z, 62 if fine else 210, 201, 3) + 0.35 * fbm(x, z, 230, 204, 2) + (0.16 * grad(x / 7, z / 7, 206) if fine else 0)
     if fine:
         isle = np.where(ISLAND["here"](x, z), isle - 0.22 * (1 - smooth(240, 420, from_heart)) - 0.8 * ISLAND["at"]("bare", x, z), isle)
+        isle = isle - 1.6 * village.trodden(x, z)
         isle = isle + 0.30 * bump(x, z, 2, -4, 16, 13)
         for sx, sz, sw, st, sh, turn, lean in SLABS:
             ox, oz = np.sin(turn), np.cos(turn)

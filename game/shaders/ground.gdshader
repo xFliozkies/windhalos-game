@@ -3,6 +3,7 @@ render_mode specular_disabled, ambient_light_disabled, cull_back;
 #include "air.gdshaderinc"
 #include "place.gdshaderinc"
 #include "earth.gdshaderinc"
+#include "lamps.gdshaderinc"
 uniform vec4 gold : source_color;
 uniform vec4 green : source_color;
 uniform vec4 under_gold : source_color;
@@ -187,7 +188,7 @@ void fragment() {
     vec2 mark = veins(p);
     c = mix(c, crack.rgb, mark.y * 0.75);
     n = normalize(n);
-    vec3 shine = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * near_shard(world, n);
+    vec3 shine = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * (near_shard(world, n) + lamp_light(world, n));
     // light out of a crack reaches the worn edge, the wall across and the dust above. The flat ground beside it stays dark: a rim of light there looks painted
     shine += c * shard_light.rgb * 5.0 * split.warm * (0.75 * split.edge * split.edge + 0.10 * exp(-split.over / 0.4));
     seen = open_ * split.shade;

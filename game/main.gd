@@ -6,6 +6,8 @@ const Walker := preload("walker.gd")
 const Quality := preload("quality.gd")
 const Storm := preload("storm.gd")
 var storm: Storm
+const Village := preload("village.gd")
+var village: Village
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Session := preload("net/session.gd")
@@ -52,6 +54,10 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"red_edge": [330, -640, 1.7, -60, -8],
 	"red_foot": [-30, -835, 1.7, -20, 16],
 	"red_over": [-330, -700, 150, -38, -4],
+	"red_ruin": [58, -699, 1.7, 46, 4],
+	"red_hall": [-50, -776, 1.7, 65, 4],
+	"red_village": [-98, -1026, 1.7, 30, 6],
+	"red_old": [-52, -1322, 1.7, -72, 4],
 	"red_far": [-900, -900, 520, -72, -6]
 }
 var look := {}
@@ -125,7 +131,8 @@ func _init() -> void:
 		"charge_at",
 		"struck_at",
 		"lost_at",
-		"isle_set"
+		"isle_set",
+		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
@@ -347,6 +354,9 @@ func _ready() -> void:
 	if place.has("storm"):
 		storm = Storm.new(self)
 		add_child(storm)
+		village = Village.new(self)
+		inner.add_child(village)
+		village.setup()
 	apply(look)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
@@ -601,8 +611,8 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 					)
 				)
 			)
-	for p: String in ["crag", "crag_wall"]:  # the same earth on rock and ground
-		for k: String in ["dirt", "dirt_dark"]:
+	for p: String in ["crag", "crag_wall", "building"]:  # the same earth on rock, walls and ground
+		for k: String in ["dirt", "dirt_dark"] if mats.has(p) else []:
 			mats[p].set_shader_parameter(k, Color(l.ground[k]))
 	if storm:
 		storm.apply(l)
@@ -806,6 +816,8 @@ var last := Vector2(1e6, 1e6)
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye
 	var p := Vector2(eye.x, eye.z)
 	enter_space(eye, last.x > 9e5)
+	if village:
+		village.look(eye)
 	if things:
 		things.near_plants(p)
 	if things == null or meadow == null or p.distance_to(last) < 4.0:

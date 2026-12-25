@@ -135,7 +135,7 @@ def build_land() -> None:
     steps = [
         ["sculpt", "range", "textures", "cracks", "heather", "juniper", "ground far"],
         ["ground fine"],
-        ["cliffs", "mesh", "places"],
+        ["cliffs", "mesh", "places", "village"],
         ["crown"],
     ]
     for n, step in enumerate(steps, 1):

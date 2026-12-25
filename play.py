@@ -9,16 +9,19 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again
 uv run play.py check        200 walkers cross the land without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
+uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 
-import hashlib, os, platform, shutil, subprocess, sys, time, urllib.request, zipfile
+import hashlib, os, platform, re, shutil, subprocess, sys, time, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", ROOT / ".local"
+COPY = ROOT.parent.name == "worlds" and (ROOT.parent.parent / "play.py").exists()  # this is a copy made by "world"
+HOME = ROOT.parent.parent if COPY else ROOT
+GAME, LAND, LOCAL = ROOT / "game", ROOT / "land", HOME / ".local"  # all copies share one engine
 WINDOWS = platform.system() == "Windows"
 VERSION = "4.8"
 URL = f"https://github.com/godotengine/godot/releases/download/{VERSION}-stable/"
@@ -148,12 +151,66 @@ def build_land() -> None:
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
 
 
+def git(*args: str, folder: Path = ROOT) -> subprocess.CompletedProcess:
+    """Runs git. GitHub Desktop on Windows brings its own, which no terminal finds by itself."""
+    program = shutil.which("git")
+    if not program and WINDOWS:
+        desktop = Path(os.environ.get("LOCALAPPDATA", "")) / "GitHubDesktop"
+        found = sorted(desktop.glob("app-*/resources/app/git/cmd/git.exe"), key=lambda f: f.stat().st_mtime)
+        program = str(found[-1]) if found else None
+    if not program:
+        return subprocess.CompletedProcess(args, 127, "", "Git is not installed.")
+    return subprocess.run([program, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def guard() -> None:
+    """Switches on tools/hooks: nobody commits to main by accident. Only in this folder's own git, and only if it has no hooks of its own."""
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode == 0 and Path(top.stdout.strip()).resolve() == ROOT and not git("config", "core.hooksPath").stdout.strip():
+        git("config", "core.hooksPath", "tools/hooks")
+
+
+def world(name: str) -> None:
+    """A copy of the world in worlds/NAME on the branch world/NAME. If that branch is already on GitHub, somebody else's world."""
+    if COPY:
+        sys.exit(f"This folder is already a copy. Make the next one in {HOME}")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
+        sys.exit("Give the world a name of small letters, digits and -, for example: uv run play.py world red-canyon")
+    folder, branch = ROOT / "worlds" / name, f"world/{name}"
+    if folder.exists():
+        sys.exit(f"This world is already here: {folder}")
+    if git("rev-parse", "--git-dir").returncode:
+        sys.exit("A copy needs Git and a cloned project, not a downloaded ZIP. Get it with GitHub Desktop: File, Clone repository.")
+    if git("fetch", "origin").returncode:
+        print("GitHub does not answer, so the copy is made from what is on this computer.", flush=True)
+    if git("show-ref", "--verify", f"refs/heads/{branch}").returncode == 0:
+        made = git("worktree", "add", str(folder), branch)
+    elif git("show-ref", "--verify", f"refs/remotes/origin/{branch}").returncode == 0:
+        made = git("worktree", "add", "--track", "-b", branch, str(folder), f"origin/{branch}")
+    else:
+        newest = "origin/main" if git("merge-base", "--is-ancestor", "main", "origin/main").returncode == 0 else "main"
+        made = git("worktree", "add", "--no-track", "-b", branch, str(folder), newest)
+    if made.returncode:
+        sys.exit("Git could not make the copy:\n" + made.stderr)
+    guard()
+    for part in ("data", "addons"):  # what is already built and downloaded; real copies, so that nothing in the copy can reach the original
+        if (GAME / part).exists():
+            shutil.copytree(GAME / part, folder / "game" / part, dirs_exist_ok=True)
+    print(f"""The world "{name}" is ready.
+  folder  {folder}
+  branch  {branch}
+Work only in that folder. Play it there with: uv run play.py   (Windows: double-click play.bat there)""")
+
+
 def setup() -> None:
     engine()
     link()
+    guard()
     stamp = GAME / "data" / "stamp.txt"
     if not stamp.exists() or stamp.read_text() != fingerprint():
         build_land()
+    # who joins another player needs the same land: net/session.gd compares the second line and names the first
+    (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
 
 def run(args: list[str], engine_args: list[str], game: Path) -> None:
@@ -223,8 +280,10 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "world"):
         sys.exit(__doc__)
+    if word == "world":
+        return world(args[0] if args else "")
     if word == "land":
         return build_land()
     if word == "package":

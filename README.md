@@ -80,13 +80,29 @@ The first time, Windows asks whether the game may use the network: allow it, or 
 | The game does not open, or says something about Vulkan | install the newest driver of your graphics card |
 | Something is broken in the land | `uv run play.py land` builds it again |
 
+## Change the world
+Nobody changes the real world directly. Make a copy, with a name of small letters:
+
+```bash
+uv run play.py world red-canyon
+```
+(Windows: `play.bat world red-canyon`.) This makes the folder `worlds/red-canyon` with the whole game in it, on its own branch `world/red-canyon`. Play it there with `uv run play.py` or a double-click on its `play.bat`. The real world stays as it is and can be played at any time. This needs a cloned project (GitHub Desktop), not a downloaded ZIP.
+
+- **With Claude Code:** open it in the project folder and say what you want to change. `AGENTS.md` tells it to make the copy and the branch by itself. What can be changed where: `land/README.md`.
+- **To show it to somebody:** push the branch. They run `git fetch` and `uv run play.py world red-canyon` with the same name and get your world.
+- **To play together in it:** everybody needs the same world. The game says so if somebody has another one.
+- **When it is good:** open a pull request on GitHub. It is looked at, checked and then merged into `main`.
+- **To remove a copy:** save it first (commit and push), then `git worktree remove worlds/red-canyon`. The branch stays.
+
 ## For work on the game
 | Path | Holds |
 |---|---|
 | `play.py` | setup and start, for both systems. `play.bat` starts it on Windows |
 | `game/` | the game, a Godot project. `game/README.md` explains the files and tests |
-| `land/` | scripts that build the land into `game/data/` (not in Git) |
-| `AGENTS.md` | rules for AI agents |
+| `land/` | scripts that build the land into `game/data/` (not in Git). `land/README.md`: how to change the world |
+| `worlds/` | copies of the world, one folder and one branch each (not in Git of `main`) |
+| `AGENTS.md` | rules for AI agents; `CLAUDE.md` leads Claude to them |
+| `tools/hooks/` | stop commits and pushes that go straight to `main`. `play.py` switches them on |
 
 `main` always works. Every change is made on a branch, checked with `uv run play.py check`, and then merged.
 Sources of fonts and sounds: `game/CREDITS.md`.

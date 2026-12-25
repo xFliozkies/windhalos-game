@@ -1,31 +1,61 @@
 # Windhalos
 
-A new game about exploring endless highlands shaped by the shards of a broken God. It is being built from the asset work in this folder. The old game is irrelevant and was deleted from this computer on 2026-12-25; its commits are on GitHub (repo `Windhalos`, branch `multiplayer/setup`). Do not read, copy or cite it. Two exceptions by the director: the hosting and voice chat code (`artifacts/asset-lab/net-hosting/REUSE.md`) and the song, which is already in `artifacts/asset-lab/music/`.
+A game about exploring endless highlands shaped by the shards of a broken God. Godot 4.8, GDScript; Python builds the land. Several people work here, each with their own AI agents.
+
+## Before you change anything
+`main` is the real world. It always works, and nobody edits it directly. Look first where you are: `git branch --show-current` and the folder.
+
+| You are | Do |
+|---|---|
+| asked to change **the world** (land, plants, stones, light, colors, weather) | `uv run play.py world NAME` (Windows: `play.bat world NAME`; NAME in small letters, for example `red-canyon`). It makes a full copy in `worlds/NAME` on the branch `world/NAME`. **From then on edit, run and commit only in that folder** |
+| already in a folder `worlds/NAME` | go on there. One copy for one idea |
+| asked to change **something else** (menu, network, sound, tools) | also a copy, or a branch: `git switch -c NAME` |
+| in a cloud session (claude.ai/code), where the whole checkout is yours alone | the checkout is the copy. Only make sure that you are not on `main` |
+
+- If the user asks for a change and you stand on `main`, make the copy yourself and say so. Do not ask them to do it.
+- Several agents at once: each gets its own copy. Never two in one folder.
+- Never switch off or go around `tools/hooks`, never force-push, never delete a copy or branch that you did not make in this task.
+- The way back: commit, push your branch, open a pull request to `main`. Merge only when the owner of the repository says so.
 
 ## Where things are
-**Start with `artifacts/asset-lab/README.md`:** the map of all work, the state of every asset, which guide to read for which job.
-
-| Folder | Holds | Saved in |
+| Path | Holds | Read first |
 |---|---|---|
-| `game/`, `land/`, `play.py` | **the game**, the scripts that build its land, setup and start for Linux and Windows | this git |
-| `artifacts/asset-lab/` | all asset work | its own git: `./save` in that folder |
-| `artifacts/upland-walk-v6/`, `-v7/`, `sky-cycle/` | earlier walk tests; v7 has the only working Ringed Dusk | branch `older-walks` of the asset-lab git |
-| `.local/` | Godot 4.8 and other local tools | not saved, can be installed again |
+| `land/` | scripts that build the land | **`land/README.md`: what to change where** |
+| `game/` | the Godot project | `game/README.md`: every file and every test |
+| `game/data/` | the built land; never edit by hand, not in Git | |
+| `play.py`, `play.bat` | setup, start, tests, copies | the top of `play.py` |
+| `services/signaling/` | the online service for invite codes. **Live:** changes only with the owner's yes | its `README.md` |
 
-This project's own git holds the game; it leaves out `artifacts/` on purpose, because the asset-lab git is several GB. `artifacts/asset-lab/start/scene` and `start/make` are only links to `game/` and `land/`.
-**Git here:** `main` always works. Make a branch for every change, run `uv run play.py check`, then merge. No paths of one computer in `game/`, `land/` or `play.py`: everything must also run on Windows (`README.md`).
+## Checks
+| After a change of | Run | Must say |
+|---|---|---|
+| land, stones, walker | `uv run play.py check` | 0 without a reason, 0 falls through the land |
+| `game/net/` | `uv run play.py friends` | All good. |
+| anything one can see | `uv run play.py --pics DIR --views start,pond,high`, then look at the pictures | |
+
+Without a graphics chip (cloud) there are no pictures. Say then that nobody has seen the change yet.
+Report faults first. Say what you did not test.
 
 ## Rules
-- One worker, one asset, one step. Stop after the step and show the result, faults first.
-- **Role memory, for every agent:** before any work read `artifacts/asset-lab/guides/roles/memory/everyone.md` and the page of your role in that folder. End every report with "Lessons", at most three lines: what happened, what to do next time, proof. Only the lead writes these pages.
-- **If the director writes in your chat:** do what they ask, and send their exact words to the lead at once: `orca-ide orchestration send --type handoff --subject 'The director wrote to me' --body-file FILE`. The lead cannot see your chat.
+- One step at a time: something one can walk through, shown early.
+- Everything must run on Linux and Windows. No paths of one computer.
+- The same land on every computer: random numbers only from a fixed seed. Raise `PROTOCOL` in `game/net/session.gd` when the network messages change.
+- Ground and what grows on it share one color; no swap of a model can be seen. Nothing ugly from 5 m.
+- The lowest graphics setting must still look good: a weak chip gets fewer FPS, never an ugly picture. Goal: 144 FPS at 1920 x 1080 on an RTX 4050 Laptop.
+- Open land, not crowded with plants. No forest until the director starts it again. The world will be endless and made from a seed.
+- Nothing generated may block the main thread.
+- One statement on each line, so that two people can change the same file. Layout: `uvx ruff format --line-length 140 land play.py tools` for Python, `uvx --from gdtoolkit gdformat -l 140 FILE` for GDScript.
+- Record source and license of everything downloaded in `game/CREDITS.md`. No personal data in requests to outside services.
+
+## Only on the director's computer
+Skip this part if there is no folder `artifacts/`. It is the workshop with all asset work, in its own git (`./save` there); start with `artifacts/asset-lab/README.md`.
+- The old game is irrelevant: do not read, copy or cite it. Exceptions by the director: the hosting and voice chat code (`artifacts/asset-lab/net-hosting/REUSE.md`) and the song in `artifacts/asset-lab/music/`.
+- One worker, one asset, one step. Before any work read `artifacts/asset-lab/guides/roles/memory/everyone.md` and the page of your role. End every report with "Lessons", at most three lines. Only the lead writes these pages.
+- If the director writes in your chat: do what they ask, and send their exact words to the lead at once: `orca-ide orchestration send --type handoff --subject 'The director wrote to me' --body-file FILE`.
 - Use only tools and methods that passed a small test for the same use, twice.
 - An asset passes only from 1, 2, 5 and 15 m on four sides, in sun and shade, and in its scene. Mark stand-ins as stand-ins.
 - Pictures made by Gemini or ChatGPT are references for mood, large shapes and colors. Do not copy them thing by thing (director, 2026-12-25).
-- One biome at a time: Vitality. The world is endless and made by rules from a seed; nothing may depend on one fixed place.
-- Nothing generated may block the main thread. Level switches crossfade.
-- Ground and what grows on it share one color; no swap of a model can be seen. The lowest graphics setting must still look good: a weak chip gets fewer pictures a second, never an ugly picture (director, 2026-12-25).
-- Everything that keeps the processor busy (checkers, picture sheets, renders, compilers): `artifacts/asset-lab/cpu <command>`. Everything on the graphics card: `artifacts/asset-lab/gpu pic|time <command>`. The director works on this computer at the same time.
-- Write only in your own folder. Workers do not commit; the lead runs `./save "what changed"` after every report and before every merge. Push only when the director asks.
+- One biome at a time: Vitality. Level switches crossfade.
+- Everything that keeps the processor busy: `artifacts/asset-lab/cpu <command>`. Everything on the graphics card: `artifacts/asset-lab/gpu pic|time <command>`.
+- Write only in your own folder. Workers do not commit; the lead saves after every report. Push only when the director asks.
 - Never put a final file in a folder named `work`, `cache`, `raw`, `cells`, `frames` or `views`: those are not saved.
-- No personal data in requests to outside services. Record the source and license of anything downloaded.

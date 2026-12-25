@@ -1,0 +1,8 @@
+#!/bin/sh
+# main always works, so nobody commits to it directly. play.py switches this on.
+[ "$(git symbolic-ref --short -q HEAD)" = main ] || exit 0
+[ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
+echo 'Stopped: this is the branch "main". Nothing is lost.' >&2
+echo 'To change the world, make a copy: uv run play.py world NAME, then work in worlds/NAME.' >&2
+echo 'For anything else, make a branch: git switch -c NAME' >&2
+exit 1

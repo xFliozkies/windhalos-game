@@ -17,7 +17,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 101
+const PROTOCOL := 102
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -32,6 +32,8 @@ var state := "alone"  # alone, joining, hosting, visiting
 var me := 1
 var my_name := "Traveler"
 var players := {}
+# the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
+var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
 # clock() -> [time, ahead]; pose() -> [place, turn, speed, flags]: 1 microphone on, 2 speaking
 var clock: Callable
 var pose: Callable
@@ -323,7 +325,7 @@ func arrived(way: String, id: int) -> void:
 		heard[way + str(id)] = Time.get_ticks_msec()
 	elif state == "joining" and id == 1:
 		since = Time.get_ticks_msec()
-		send(way + "1", bytes(HELLO, [PROTOCOL, my_name]))
+		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))
 
 
 func gone(way: String, id: int, cut := false) -> void:  # cut: the line may still stand
@@ -347,6 +349,12 @@ func gone(way: String, id: int, cut := false) -> void:  # cut: the line may stil
 		end("The host could not be reached." if state == "joining" else "The connection to the host is lost.")
 
 
+static func other_land(ours: String, theirs: String) -> String:
+	if ours == theirs:
+		return "The land of the host is older or newer than yours. Both need the newest one."
+	return "The host plays the world \"%s\" and you have \"%s\". Both need the same one." % [ours, theirs]
+
+
 func tell() -> void:
 	var n := {}
 	for id: int in players:
@@ -368,10 +376,16 @@ func take(from: String, b: PackedByteArray) -> void:
 			if kind != HELLO:
 				return
 			var v: Variant = read(b)
-			if not (v is Array and v.size() == 2 and v[0] is int and v[1] is String):
+			if not (v is Array and v.size() >= 2 and v[0] is int and v[1] is String):
 				return
 			if v[0] != PROTOCOL:
-				send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one: git pull"))
+				send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one."))
+				return
+			if v.size() != 3 or not v[2] is String:
+				return
+			var theirs: PackedStringArray = v[2].split("\n")
+			if theirs[-1] != land[-1]:
+				send(from, bytes(REFUSED, other_land(clean(land[0]), clean(theirs[0]))))
 				return
 			who = next_id
 			next_id += 1

@@ -17,6 +17,8 @@ var named := ""
 var out := 0
 var chats := []
 var voices := {}
+var stranger: Node  # has another land and must not come in
+var refused := ""
 
 
 func _initialize() -> void:
@@ -122,9 +124,14 @@ func _process(_dt: float) -> bool:
 		var v := PackedByteArray()
 		v.resize(163)
 		guests[0].speak(v)
+		stranger = one("Stranger")
+		stranger.land = PackedStringArray(["other-world", "another fingerprint"])
+		stranger.ended.connect(func(why: String) -> void: refused = why)
+		stranger.join(host.code if args.has("code") else "127.0.0.1", 24890)
 		step = 9
 		began = Time.get_ticks_msec()
-	elif step == 9 and t > 1.0:
+	elif step == 9 and t > 1.0 and (refused != "" or t > 20.0):
+		ok("a player with another land stays out: %s" % refused, refused.contains("other-world") and host.players.size() == many + 1)
 		ok("chat reaches all: %s" % [chats.slice(0, 1)], chats.size() == many and chats[0][1] == "Hello there")
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
 		guests[0].stop()

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Changes come into main through a pull request. The person who looks after main has set: git config windhalos.lead true
+[ "$(git config windhalos.lead)" = true ] && exit 0
+while read -r _ _ target _; do
+  if [ "$target" = refs/heads/main ]; then
+    echo 'Stopped: "main" is not pushed directly. Push your own branch and open a pull request on GitHub.' >&2
+    exit 1
+  fi
+done
+exit 0

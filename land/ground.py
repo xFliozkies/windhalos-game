@@ -1,4 +1,4 @@
-"""Heights, colors and baked light of the starting place. ./make/run.sh ground
+"""Heights, colors and baked light of the starting place. uv run play.py land
 x goes right (east), z towards us (south); one looks to -z. Fine grid: 1 m, 2 x 2 km. Far grid: 8 m, 16 x 16 km."""
 
 import numpy as np, json, sys, time

@@ -14,7 +14,7 @@ You need a 64-bit computer with an Intel or AMD processor, a graphics chip with 
 
 The first start downloads the engine (Godot 4.8) and builds the land. This takes a few minutes. After that the game starts in a few seconds.
 
-The repository is private: whoever wants to download it needs a GitHub account that was invited (Settings, Collaborators). On Windows a window for the login opens by itself. On Linux install `gh` (`sudo apt install gh`) and run `gh auth login` once before step 4.
+The repository is private: whoever wants to download it needs a GitHub account that was invited (Settings, Collaborators). On Linux install `gh` (`sudo apt install gh`) and run `gh auth login` once before step 4.
 
 ### Linux (Mint, Ubuntu, Debian)
 1. Open a terminal (Ctrl+Alt+T).
@@ -32,26 +32,17 @@ The repository is private: whoever wants to download it needs a GitHub account t
    ```
 
 ### Windows 10 and 11
-1. Open PowerShell: press the Windows key, type `powershell`, press Enter.
-2. Install Git and uv. uv brings everything else the setup needs:
-   ```powershell
-   winget install --id Git.Git -e
-   winget install --id astral-sh.uv -e
-   ```
-3. Close PowerShell and open it again, so that it finds both.
-4. Get the game, go into its folder and play:
-   ```powershell
-   git clone https://github.com/xFliozkies/windhalos-game.git windhalos
-   cd windhalos
-   uv run play.py
-   ```
+1. Get the project: with [GitHub Desktop](https://desktop.github.com) (**File, Clone repository**; best if you want to work on the game), or on its GitHub page with **Code, Download ZIP** (then right-click the zip, **Extract All**).
+2. Open the folder and double-click **play.bat**. It brings everything else itself, into this folder. If Windows warns: **More info**, then **Run anyway**.
+
+In a terminal, `play.bat` stands for `uv run play.py`, for example `play.bat check`.
 
 ### Next time
 In the `windhalos` folder:
 
 | Command | Does |
 |---|---|
-| `uv run play.py` | play |
+| `uv run play.py` (Windows: double-click `play.bat`) | play |
 | `git pull`, then `uv run play.py` | get the newest version and play. If the land has changed, it is built again |
 | `uv run play.py setup` | set everything up without starting the game |
 
@@ -92,7 +83,7 @@ The first time, Windows asks whether the game may use the network: allow it, or 
 ## For work on the game
 | Path | Holds |
 |---|---|
-| `play.py` | setup and start, for both systems |
+| `play.py` | setup and start, for both systems. `play.bat` starts it on Windows |
 | `game/` | the game, a Godot project. `game/README.md` explains the files and tests |
 | `land/` | scripts that build the land into `game/data/` (not in Git) |
 | `AGENTS.md` | rules for AI agents |

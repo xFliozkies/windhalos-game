@@ -491,7 +491,15 @@ func sound(at: Vector3, seed_: int) -> void:
 	take = (take + 1 + seed_ % (TAKES - 1)) % TAKES  # never the same one twice in a row
 	var d := at.distance_to(eye)
 	if AudioServer.get_bus_index("Sounds") >= 0:
-		p.bus = "Sounds"
+		if AudioServer.get_bus_index("Thunder") < 0:  # claps that fall together must not overload the mix; a single one is left as it is
+			var n := AudioServer.bus_count
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(n, "Thunder")
+			AudioServer.set_bus_send(n, "Sounds")
+			var most := AudioEffectHardLimiter.new()
+			most.ceiling_db = -3.0
+			AudioServer.add_bus_effect(n, most)
+		p.bus = "Thunder"
 	p.stream = thunder[take]
 	p.position = shift + eye + (at - eye).normalized() * 40.0
 	p.unit_size = 40.0

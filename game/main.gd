@@ -565,7 +565,7 @@ func within(p: Vector3) -> bool:
 	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
 		return place.has("isle") and p.z < -400.0 and p.y < maxf(place.low - 4.0, ground_at(p.x, p.z) - 1.0)  # fallen past the edge of the island: under the land outside
 	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
-	return p.z < place.fog[1] or absf(p.x - crack_at(p.z)) > 15.0
+	return p.z < place.fog[1] or absf(p.x - crack_at(p.z)) > 11.0  # no wider than the crack is free to walk: on both sides of this line there is room in both spaces
 
 
 var crack := PackedVector2Array()

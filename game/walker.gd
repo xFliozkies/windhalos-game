@@ -130,7 +130,7 @@ func _physics_process(dt: float) -> void:
 			(was or climbs > 0)
 			and is_on_wall()
 			and way != Vector2.ZERO
-			and Vector2(position.x - from.x, position.z - from.z).length() < go.length() * 0.5
+			and (position - from).dot(go.normalized()) < go.length() * 0.5  # sliding back is no way forward
 			and climb(go)
 		)
 		else maxi(climbs - 1, 0)
@@ -188,13 +188,15 @@ func fits(p: Vector3) -> bool:  # room for a body, and not shut in behind the sk
 	body.exclude = [get_rid()]
 	if not space.intersect_shape(body, 1).is_empty():
 		return false
-	for d: Vector3 in [Vector3.UP, Vector3(0.6, 0.8, 0), Vector3(-0.6, 0.8, 0)]:
-		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP, p + Vector3.UP + d * 300.0, collision_mask & ~1)
-		q.hit_back_faces = true
-		var hit := space.intersect_ray(q)
-		if not hit.is_empty() and hit.normal.dot(d) > 0.0:  # seen from behind
-			return false
-	return true
+	return not under_stone(p)
+
+
+func under_stone(p: Vector3) -> bool:  # rock is above, but it has no underside to be seen: one is in the middle of it. The engine never tells of a face seen from behind
+	var space := get_world_3d().direct_space_state
+	var rock := collision_mask & ~1
+	var up := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.UP * 500.0, rock)
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 500.0, p + Vector3.UP * 0.3, rock)
+	return space.intersect_ray(up).is_empty() and not space.intersect_ray(down).is_empty()
 
 
 # Whoever falls off the island sinks into the clouds and finds themself where they last stood well

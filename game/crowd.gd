@@ -139,15 +139,6 @@ func follow() -> void:
 		most = ticks
 
 
-func shut_in(p: Vector3) -> bool:  # chance has put this one inside a rock, where nobody can get to: there is rock above it, but no underside to be seen
-	var space := root.get_world_3d().direct_space_state
-	var up := PhysicsRayQueryParameters3D.create(p + Vector3.UP, p + Vector3.UP * 500.0)
-	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 500.0, p + Vector3.UP * 2.5)
-	up.collision_mask = 7
-	down.collision_mask = 7
-	return space.intersect_ray(up).is_empty() and not space.intersect_ray(down).is_empty()
-
-
 func too_steep(w: CharacterBody3D, ahead: Vector3) -> bool:  # one step on and up, as in walker.gd: does the foot come down on something that nobody can stand on?
 	var up := Vector3.UP * 0.42
 	var hit := KinematicCollision3D.new()
@@ -156,9 +147,9 @@ func too_steep(w: CharacterBody3D, ahead: Vector3) -> bool:  # one step on and u
 
 func tick() -> void:
 	ticks += 1
-	if ticks == 12:
+	if ticks == 12:  # chance has put some inside a rock, where nobody can get to
 		var all := crowd.size()
-		for c in crowd.filter(func(c: Dictionary) -> bool: return shut_in(c.w.position)):
+		for c in crowd.filter(func(c: Dictionary) -> bool: return c.w.under_stone(c.w.position)):
 			crowd.erase(c)
 			c.w.queue_free()
 		if crowd.size() < all:
@@ -209,8 +200,12 @@ func tick() -> void:
 				# in front of a wall or a high stone one may stop, one sees it
 				var over := w.global_transform.translated(Vector3.UP * 0.42)
 				var rock := func(i: int) -> bool:  # rock before one's feet that is steeper than one can climb
-					var n: Vector3 = w.get_slide_collision(i).get_normal()
-					return n.y < 0.80 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12
+					var hit := w.get_slide_collision(i)
+					for j in hit.get_collision_count():  # one touches it at several points: the ground first, the steep rock perhaps second
+						var n := hit.get_normal(j)
+						if n.y < 0.80 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12:
+							return true
+					return false
 				if (
 					not c.told
 					and (w.test_move(over, ahead * 0.35) or range(w.get_slide_collision_count()).any(rock) or too_steep(w, ahead))

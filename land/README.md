@@ -28,7 +28,7 @@ Outside a plain and a mountain range, split by one crack. In the crack the fog g
 | how the rock is cut: blocks, layers, caves | `sculpt.c`: `faced()` and `whole()`; the small faces one sees standing before it: `f()` |
 | how near one must be for the finer rock | `sculpt.py`: `NEAR` (37 cm instead of 1.5 m; more of it costs FPS and building time) |
 | where villages and ruins stand | `village.py`: `RUINS`; `inside.py`: `VILLAGES` (the yards the mountain leaves free). What stands where in a village: `../game/assets/wrath/*.json` |
-| trees and plants of the island: how many, how far apart, where not | `flora.py`: `trees()`, `plants()`. **Every plant has a reason for its place**, written there: stonebearers light the open side of the way, heartcups grow at the foot of rock, line the tunnels and ring struck trees, swords hold the edges, cushions sit against rock |
+| trees and plants of the island: how many, how far apart, where not | `flora.py`: `trees()`, `plants()`. The two that carry light lead up the mountain **without anybody noticing that they were placed**: loose groups of unequal size with gaps, no rows, no pairs, no equal steps; more of them near the way and in the dark under the rock (director, 2026-12-25). Nothing grows through a root (`rooted()`). `glow()` writes how much light they throw on the rock. Swords hold the edges, cushions sit against rock |
 | the look of the rock from near | `hewn()` in `textures.py`, `../game/shaders/crag.gdshaderinc` |
 | the cracks round the shard and where sparks fly | `cracks.py` |
 | how thick the fog is, clouds, lightning | `../game/look.json`: `storm` (`lost`: how far the fog in the crack reaches), `dust` |

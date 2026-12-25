@@ -4,6 +4,8 @@
 #include "place.gdshaderinc"
 #include "earth.gdshaderinc"
 #include "lamps.gdshaderinc"
+#include "magic.gdshaderinc"
+global uniform sampler2D plant_glow : filter_linear, repeat_disable;  // how much light the magical plants throw there (land/flora.py)
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 pale : source_color;
 uniform vec4 dark : source_color;
@@ -155,6 +157,11 @@ void fragment() {
     ALBEDO = c;
     vec3 sky_light = mix(ambient(r), mix(bounce_color.rgb, shade_color.rgb, 0.75), 0.45 * (1.0 - lay.r) * (1.0 - low));  // deep in a hollow the light has gone round many corners
     EMISSION = c * (sky_light * mix(mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)), mix(0.45, 1.0, light_.a), low) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
+    if (d < 160.0 && over > -3.0 && over < 14.0) {  // the light of the plants on the rock: weak in the open, strong in a tunnel, up to its roof
+        float deep = dark_place(world.xz), high = max(over, 0.0);
+        float g = textureLod(plant_glow, u, 0.0).r * exp(-high / mix(1.0, 4.2, deep)) * mix(0.10, 0.85, deep) * (1.0 - 0.75 * low);
+        EMISSION += c * shard_light.rgb * g * (0.92 + 0.08 * sin(wind.w * 0.9) + 0.9 * clamp(charge_at.z, 0.0, 1.0)) * mix(0.45, 1.0, lay.r) * (1.0 - smoothstep(110.0, 160.0, d));
+    }
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

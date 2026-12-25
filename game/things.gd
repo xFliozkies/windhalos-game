@@ -86,7 +86,7 @@ func rock() -> void:
 		var b := Basis(Vector3(1, 0, 0), s.lean[0]) * Basis(Vector3(0, 0, 1), s.lean[1]) * Basis(Vector3.UP, s.turn)
 		var n := MeshInstance3D.new()
 		n.mesh = rocks[s.kind][0]
-		into = main.within(Vector3(s.x, 0, s.z))
+		into = main.within(Vector3(s.x, 500, s.z))  # not 0: that would be under the land, and so in the other space
 		put(
 			n,
 			rocks[s.kind][1],
@@ -311,7 +311,7 @@ func bushes(what: String, sheet: String, levels: int, dark_to: float) -> void:
 			Vector3(q[0] * side - q[5], q[3] - 0.3, q[1] * side - q[5]), Vector3(side + 2 * q[5], q[4] - q[3] + 0.6, side + 2 * q[5])
 		)
 		var r: float = side * 0.72 + q[5]
-		into = main.within(Vector3(0, 0, (q[1] + 0.5) * side + 30.0)) and (q[0] + 0.5) * side < 800.0
+		into = main.within(Vector3(0, 500, (q[1] + 0.5) * side + 30.0)) and (q[0] + 0.5) * side < 800.0
 		var from := int(q[2])
 		var all := 0
 		for k in kinds:

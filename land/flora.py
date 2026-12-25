@@ -1,9 +1,10 @@
 """What grows on the island of Wrath and nowhere else: two trees and five plants, two of them magical. Writes game/data/flora.json (trees) and flora.bin (plants) for game/flora.gd.
 Everything that grows here has been bent by the shout: it leans away from the shard (local +x)."""
 
-import json, sys
+import json, struct, sys
 from pathlib import Path
 import numpy as np
+from PIL import Image
 from scipy import ndimage, spatial
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -30,6 +31,8 @@ FILES = [
 ]
 STONE = ["stonebearer_a", "stonebearer_b", "stonebearer_c"]
 CUP = ["heartcup_a", "heartcup_b", "heartcup_c"]
+WIDE = dict(cushion=0.34, sword=0.45, stonebearer=0.55, heartcup=0.66)  # how far a plant of size 1 reaches near the ground
+I_FLORA = Path(__file__).resolve().parent.parent / "game/assets/flora"
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 SOFT = ndimage.gaussian_filter(np.maximum(H, -40), 1.2)
 GZ, GX = np.gradient(SOFT)
@@ -68,6 +71,35 @@ def spread(can, apart, n=60000):  # places at least so far apart; can: how readi
 
 def lee(x, z):  # the turn that points local +x away from the heart
     return np.arctan2(-(z - I.MOUNT[1]), x - I.MOUNT[0])
+
+
+def roots(piece):  # x, z of everything of a tree that lies on the ground or close over it
+    b = open(I_FLORA / f"wrath_{piece}.glb", "rb").read()
+    n = struct.unpack("<I", b[12:16])[0]
+    g = json.loads(b[20 : 20 + n])
+    mesh = g["meshes"][next(q["mesh"] for q in g["nodes"] if q.get("name") == "lod1")]
+    out = []
+    for q in mesh["primitives"]:
+        a = g["accessors"][q["attributes"]["POSITION"]]
+        v = g["bufferViews"][a["bufferView"]]
+        at = 28 + n + v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        step = v.get("byteStride", 12)
+        raw = np.frombuffer(b, np.uint8, (a["count"] - 1) * step + 12, at)
+        out.append(np.lib.stride_tricks.as_strided(raw, (a["count"], 12), (step, 1)).copy().view("<f4"))
+    p = np.concatenate(out)
+    return p[(p[:, 1] > -0.3) & (p[:, 1] < 0.9)][:, [0, 2]]
+
+
+def rooted(stand):  # the same for all trees that stand: no plant may grow through a root
+    all_ = {}
+    out = []
+    for t in stand:
+        if t["piece"] not in all_:
+            all_[t["piece"]] = roots(t["piece"])
+        p = all_[t["piece"]] * t["size"]
+        c, s = np.cos(t["turn"]), np.sin(t["turn"])
+        out.append(np.stack([t["at"][0] + p[:, 0] * c + p[:, 1] * s, t["at"][2] - p[:, 0] * s + p[:, 1] * c], 1))
+    return spatial.cKDTree(np.concatenate(out))
 
 
 STEEP = np.hypot(GX, GZ)[int(I.Z0 - FINE["z"]) :, int(I.X0 - FINE["x"]) :][: I.NZ, : I.NX]
@@ -118,20 +150,22 @@ def plants(stand):
     got = {f: [] for f in FILES}
     free = (CLEAR > 0.9) & (WALKED < 0.12) & (M["way"] > -1.5) & (HEART > I.R_TOP + 1)
     deep = free & (BURIED > 1.8)
-    trunk = spatial.cKDTree(np.array([(t["at"][0], t["at"][2]) for t in stand]))
+    root = rooted(stand)
     way = smooth(-1.5, 2.5, M["way"])
 
     def group(can, apart, many, wide, files, share, size, tilt, turned=None):
         c = spread(can, apart)
         k = r.integers(many[0], many[1] + 1, len(c))
         p = np.repeat(c, k, 0) + r.normal(0, wide, (k.sum(), 2))
-        ok = look(deep if files[0] in STONE + CUP else free, p[:, 0], p[:, 1]) & (trunk.query(p)[0] > 1.6)
+        ok = look(deep if files[0] in STONE + CUP else free, p[:, 0], p[:, 1])
         p = p[ok]
         kind = r.choice(len(files), len(p), p=np.array(share) / sum(share))
         turn = r.uniform(0, 6.28, len(p)) if turned is None else lee(p[:, 0], p[:, 1]) + np.radians(r.uniform(-turned, turned, len(p)))
-        t = put(p[:, 0], p[:, 1], turn, r.uniform(*size, len(p)), tilt)
+        big = r.uniform(*size, len(p))
+        free_ = root.query(p)[0] > WIDE[files[0].split("_")[0]] * big + 0.08
+        t = put(p[:, 0], p[:, 1], turn, big, tilt)
         for i, f in enumerate(files):
-            got[f].append(t[kind == i])
+            got[f].append(t[(kind == i) & free_])
 
     def stand_(files, x, z, size, turned=None):  # one plant where it is meant to stand
         f = files[int(r.integers(len(files)))]
@@ -139,79 +173,84 @@ def plants(stand):
         one = lambda v: np.array([v], float)
         got[f].append(put(one(x), one(z), one(turn), one(size), 0.3 if files is STONE else 0.6))
 
-    # Nothing here is strewn at random. Every plant has its place, and whoever knows it can read the land by it:
-    # STONEBEARERS are the lamps of the way. They stand at its open side, where one could fall, and in pairs where a place begins or ends. The nearer to
-    # the heart, the closer together and the larger. All bow away from the heart: so they also say where it is.
+    # The two that carry light lead up the mountain, but nobody may notice that somebody has put them there. So there are no rows, no pairs and no equal steps:
+    # they grow in loose groups of unequal size, with gaps, on both sides and at any distance. Only on the whole there are more of them near the way than in the
+    # wild, and more towards the heart. From one light one can nearly always see the next.
     x, z, y, half = I.UP.T
-    s = np.arange(len(x), dtype=float)
     to = np.stack([np.gradient(z), -np.gradient(x)], 1)
     to /= np.linalg.norm(to, axis=1)[:, None]
     out_ = np.sign((to * np.stack([x - I.MOUNT[0], z - I.MOUNT[1]], 1)).sum(1))[:, None]
     to = to * out_  # away from the mountain
-    doors = [m + side * (I.GROUNDS[k][1] + 5) for k, m in enumerate(I._at) for side in (-1, 1)] + [int(np.argmax(y > 17))]
-    stood = []
-
-    def lamp(m, side, size):  # near metre m of the way, on this side of it
-        for dm in (0, 2, -2, 4, -4, 7, -7):
-            for off in (1.0, 1.7, 0.4, 2.6, 3.6):
-                k = int(np.clip(m + dm, 0, len(x) - 1))
-                px, pz = np.array([x[k], z[k]]) + to[k] * side * (half[k] + off)
-                if look(deep, px, pz) and trunk.query((px, pz))[0] > 1.6 and all((px - a) ** 2 + (pz - b) ** 2 > 36 for a, b in stood):
-                    stood.append((px, pz))
-                    stand_(STONE, px, pz, size * r.uniform(0.95, 1.1), 30)
-                    if r.random() < 0.45:  # a young one beside it
-                        a = r.uniform(0, 6.28)
-                        qx, qz = px + 0.9 * np.cos(a), pz + 0.9 * np.sin(a)
-                        if look(deep, qx, qz):
-                            stand_(STONE, qx, qz, size * 0.62, 30)
-                    return True
-        return False
-
-    for m in doors:
-        size = 0.95 + 0.3 * m / len(s)
-        lamp(m, 1, size)
-        lamp(m, -1, size)
-    m, n = 20.0, 0
-    while m < len(s) - 12:
-        part = m / len(s)
-        climbs = y[int(m)] > 17
-        side = 1 if climbs else (1 if n % 2 else -1)  # on the plain on both sides in turn, on the mountain at the open side
-        if not lamp(m, side, 0.85 + 0.4 * part):
-            lamp(m, -side, 0.85 + 0.4 * part)
-        m += (46 if not climbs else 25 - 13 * smooth(0.40, 1.0, part)) * r.uniform(0.85, 1.15)
-        n += 1
-
-    # HEARTCUPS drink the light that runs in the rock. They crowd at the foot of the walls: on the way up at its inner side, more and more of them towards
-    # the heart; round every struck tree, where lightning has gone into the ground; and in the lee of the great rocks on the plain
-    def ring(cx, cz, many, near_, far, size, can=deep):
-        for _ in range(many):
-            for _ in range(12):
-                a, d = r.uniform(0, 6.28), r.uniform(near_, far)
-                px, pz = cx + d * np.cos(a), cz + d * np.sin(a)
-                if look(can, px, pz) and trunk.query((px, pz))[0] > 0.95:
-                    stand_(CUP, px, pz, r.uniform(*size))
-                    break
-
-    m = 0.0
     climb = int(np.argmax(y > 17))
-    foot = deep & (CLEAR > 0.9) & (CLEAR < 4.2)
-    m = float(climb)
-    while m < len(s) - 14:
-        k, part = int(m), (m - climb) / (len(s) - climb)
-        dark = look(M["roof"], x[k], z[k]) > y[k] + 3  # under a roof of rock they line both sides
-        for side in (-1, 1) if dark else (-1,):
-            for off in (-2.2, -1.2, -0.3, 0.6, 1.6, 2.8, 4.2, 6.0, 8.0):  # the first place at the foot of the wall
-                px, pz = np.array([x[k], z[k]]) + side * to[k] * (half[k] + off)
-                if look(foot, px, pz):
-                    ring(px, pz, int(r.integers(3, 6 + int(4 * part))), 0.0, 1.8, (0.65, 1.15 + 0.2 * part), foot)
-                    break
-        m += (9 if dark else 16 - 7 * part) * r.uniform(0.75, 1.25)
-    for t in stand:
-        if t["piece"].startswith("tree_struck"):
-            ring(t["at"][0], t["at"][2], int(r.integers(4, 9)), 1.0, 2.9, (0.55, 1.15))
-    lee_ = deep & (CLEAR > 1.2) & (CLEAR < 3.4) & (M["way"] > 12) & (HEART > 200)
-    for px, pz in spread(lee_ * 0.5, 46.0):
-        ring(px, pz, int(r.integers(3, 8)), 0.0, 2.0, (0.6, 1.25))
+    ahead = np.stack([np.gradient(x), np.gradient(z)], 1)
+    ahead = ndimage.gaussian_filter1d(ahead / np.linalg.norm(ahead, axis=1)[:, None], 6, axis=0)
+    bend = np.linalg.norm(np.gradient(ahead, axis=0), axis=1)
+    lights = {}  # square of 2 m -> x, z, reach of every plant that carries light
+
+    def grow(files, px, pz, size, turned=None, apart=0.72):  # one plant, if there is room for it
+        wide = WIDE[files[0].split("_")[0]] * size
+        if not look(deep, px, pz) or root.query((px, pz))[0] < wide + 0.12:
+            return False
+        i, j = int(px // 2), int(pz // 2)
+        beside = [q for a in (-1, 0, 1) for b in (-1, 0, 1) for q in lights.get((i + a, j + b), ())]
+        if any((px - a) ** 2 + (pz - b) ** 2 < (apart * (wide + w)) ** 2 for a, b, w in beside):
+            return False
+        lights.setdefault((i, j), []).append((px, pz, wide))
+        stand_(files, px, pz, size, turned)
+        return True
+
+    # STONEBEARERS bow away from the heart, all of them. One sees them from afar, best where the way bends: there one looks straight at them
+    def few(px, pz, size):
+        done = grow(STONE, px, pz, size, 38)
+        for _ in range(int(r.choice([0, 1, 2], p=[0.55, 0.30, 0.15])) if done else 0):
+            a, d = r.uniform(0, 6.28), r.uniform(0.9, 3.2)
+            grow(STONE, px + d * np.cos(a), pz + d * np.sin(a), size * r.uniform(0.5, 0.85), 38)
+        return done
+
+    m = r.uniform(18, 40)
+    while m < len(x) - 14:
+        part = m / len(x)
+        lo, hi = int(max(m - 9, 0)), int(min(m + 9, len(x)))
+        k = lo + int(np.argmax(bend[lo:hi] * r.uniform(0.5, 1.0, hi - lo)))
+        for _ in range(10):
+            side = 1 if r.random() < (0.70 if m > climb else 0.5) else -1
+            off = min(0.8 + r.gamma(1.7, 1.7), 9.0)
+            if few(*(np.array([x[k], z[k]]) + side * to[k] * (half[k] + off)), r.uniform(0.70, 1.10) + 0.25 * part):
+                break
+            k = int(np.clip(k + r.integers(-6, 7), 0, len(x) - 1))
+        m += (52 if m < climb else 36 - 16 * smooth(0.40, 1.0, part)) * r.uniform(0.45, 1.6)
+    wild = deep & (M["way"] > 10) & (M["way"] < 90) & (CLEAR > 1.5) & (STEEP < 0.6)
+    for px, pz in spread(wild * np.exp(-M["way"] / 30) * 0.012, 46.0):
+        few(px, pz, r.uniform(0.6, 1.0))
+
+    # HEARTCUPS drink the light that runs in the rock: they grow where rock and earth meet, in patches with bare stretches between them. In the dark under
+    # the rock they have it for themselves: there are more of them, they shine more strongly (magic.gdshaderinc), and one finds the way through by them
+    up_ = I._up.query(np.stack([X.ravel(), Z.ravel()], 1), workers=-1)[1].reshape(X.shape)
+    part = np.clip((up_ - climb) / (len(x) - climb), 0, 1)
+    dark = ndimage.gaussian_filter(((M["roof"] > M["earth"] + 3) & (M["way"] < 6)).astype(np.float32), 1.5)
+    patch = smooth(-0.05, 0.40, fbm(X, Z, 23, 931, 2))
+    foot = deep * (CLEAR > 0.9) * np.exp(-np.clip(CLEAR - 0.9, 0, None) / 1.5)
+    near_ = np.exp(-np.clip(M["way"], 0, None) / 14.0) * (up_ > climb) * (0.35 + 0.65 * part)
+    can = foot * np.clip(patch * (0.10 + 0.90 * near_) + dark * (0.35 + 0.65 * patch), 0, 1)
+    for px, pz in spread(can, 7.5, 1600000):
+        if r.random() < 0.22:  # a stretch without any
+            continue
+        dim = look(dark, px, pz)
+        many = int(np.clip(r.lognormal(1.05 + 0.45 * dim, 0.75), 1, 13))
+        big = r.uniform(0.80, 1.15) + 0.15 * look(part, px, pz)
+        there = 0
+        for _ in range(many * 7):  # the oldest first, the young ones round it, smaller and smaller outwards
+            a, d = r.uniform(0, 6.28), abs(r.normal(0, 0.45 + 0.24 * many)) if there else 0.0
+            size = big * (1 if there == 0 else np.clip(0.95 - 0.16 * d, 0.38, 1) * r.uniform(0.55, 1.0))
+            there += grow(CUP, px + d * np.cos(a), pz + d * np.sin(a), size, None, 0.5)
+            if there == many:
+                break
+    for t in stand:  # and where lightning has gone into the ground: between the roots of some struck trees, on one side
+        if t["piece"].startswith("tree_struck") and r.random() < 0.55:
+            a0 = r.uniform(0, 6.28)
+            for _ in range(int(r.integers(2, 6))):
+                a, d = a0 + r.normal(0, 0.7), r.uniform(1.4, 4.4)
+                grow(CUP, t["at"][0] + d * np.cos(a), t["at"][2] + d * np.sin(a), r.uniform(0.5, 1.05))
 
     # SWORDS hold the edges: a belt along the rim of the island and on the shoulders over the drop, single groups beside the ruins of the plain
     edge = free * smooth(46.0, 16.0, M["rim"]) * smooth(5.0, 9.0, M["rim"])
@@ -241,6 +280,21 @@ def plants(stand):
     return {f: np.concatenate(v) if v else np.zeros((0, 12), np.float32) for f, v in got.items()}
 
 
+def glow(
+    all_,
+):  # the light of the plants on the rock round them (crag.gdshaderinc): how much of it there is over every second metre of the land
+    n = N // 2
+    g = np.zeros((n, n), np.float32)
+    for name, much in [(f, 1.0) for f in CUP] + [(f, 0.8) for f in STONE]:
+        t = all_[name]
+        size = np.linalg.norm(t[:, [1, 5, 9]], axis=1)
+        i, j = ((t[:, 3] - FINE["x"]) / 2).astype(int), ((t[:, 11] - FINE["z"]) / 2).astype(int)
+        np.add.at(g, (j, i), much * size**2)
+    g = 9.0 * ndimage.gaussian_filter(g, 0.9) + 14.0 * ndimage.gaussian_filter(g, 1.9)
+    g = 1 - np.exp(-0.30 * g)  # many together do not get brighter without end
+    Image.fromarray((np.clip(g, 0, 1) * 255 + 0.5).astype(np.uint8)).save(OUT / "plant_glow.png")
+
+
 def main():
     stand = trees()
     json.dump(dict(trees=stand), open(OUT / "flora.json", "w"))
@@ -249,6 +303,7 @@ def main():
         f.write(np.int32(len(FILES)).tobytes())
         for name in FILES:
             f.write(name.encode().ljust(16, b"\0") + np.int32(len(all_[name])).tobytes() + all_[name].tobytes())
+    glow(all_)
     print(len(stand), "trees,", {k: len(v) for k, v in all_.items()})
 
 

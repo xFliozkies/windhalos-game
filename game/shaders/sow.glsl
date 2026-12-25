@@ -213,6 +213,8 @@ void main() {
           high = top - foot > 2.5
                      ? top
                      : mix(mix(h4.w, h4.z, hf.x), mix(h4.x, h4.y, hf.x), hf.y);  // at the edge of a rock wall the turf ends level
+    if (foot < -200.0)
+        return;  // the last metre before the void: a row of blades would hang in the air there
     if (top - foot > 1.0 && top - foot <= 2.5 && high < top - 0.25 * (top - foot))
         return;  // where a wall runs out low, the land behind the rock is a steep ramp: blades there would stick through the stone
     vec3 root = vec3(q.x, high, q.y), way = root - eye;

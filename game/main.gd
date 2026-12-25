@@ -95,7 +95,7 @@ func _init() -> void:
 	look = read(args.get("look", "res://look.json"))
 	place = read("res://data/place.json")
 	height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
-	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun", "noise"]:
+	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun", "noise", "plant_glow"]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/%s.png" % n))
 	add(
 		"fine_height",
@@ -285,6 +285,8 @@ func _ready() -> void:
 	var t := Time.get_ticks_msec()
 	add_child(outer)
 	add_child(inner)
+	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
+		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for n in ["ground", "crag", "crag_wall", "sky", "grass"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % n)
@@ -352,6 +354,7 @@ func _ready() -> void:
 		meadow.setup(mats.grass, place, [kept.fine_height, kept.fine_grows, kept.fine_more, kept.fine_light, kept.noise, kept.fine_sun])
 	if not args.has("empty"):
 		things = Things.new()
+		things.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(things)
 		things.setup(self)
 	cliffs()
@@ -562,8 +565,21 @@ func within(p: Vector3) -> bool:
 	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
 		return place.has("isle") and p.z < -400.0 and p.y < maxf(place.low - 4.0, ground_at(p.x, p.z) - 1.0)  # fallen past the edge of the island: under the land outside
 	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
-	var middle := remap(p.z, -453.0, place.fog[1], -4.0, 14.0)
-	return p.z < place.fog[1] or absf(p.x - middle) > 16.0
+	return p.z < place.fog[1] or absf(p.x - crack_at(p.z)) > 15.0
+
+
+var crack := PackedVector2Array()
+
+
+func crack_at(z: float) -> float:  # x of the middle of the crack; it bends, and whoever walks close to its wall must not change over too early
+	if crack.is_empty():
+		for q: Array in place.path:
+			if q[1] < -420.0 and q[1] > -520.0:
+				crack.append(Vector2(q[0], q[1]))
+	for i in range(1, crack.size()):
+		if crack[i].y <= z:
+			return remap(z, crack[i - 1].y, crack[i].y, crack[i - 1].x, crack[i].x)
+	return crack[-1].x
 
 
 func enter_space(eye: Vector3, now := false) -> void:

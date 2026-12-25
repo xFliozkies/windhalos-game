@@ -371,7 +371,8 @@ def main():
     flat = 1 / np.sqrt(1 + gx * gx + gz * gz)
     # the way through the crack belongs to it as well, open to the sky
     d = I._way_in.query(np.stack([x.ravel(), z.ravel()], 1), distance_upper_bound=40)[0].reshape(x.shape)
-    d = np.where(np.isfinite(d), d, 40) - 7.0
+    # where the two spaces meet it is as wide as the crack outside (HALF), or one would come out inside the rock beside the way
+    d = np.where(np.isfinite(d), d, 40) - 7.0 - 7.5 * smooth(-528.0, -506.0, z)
     open_ = np.where(d < way, 150.0, 10.5).astype(f32)
     way_y = np.where(d < way, h, way_y).astype(f32)
     way = np.minimum(way, d).astype(f32)
@@ -417,13 +418,22 @@ def main():
             if max(lie) - min(lie) > s * 0.9:
                 continue
             B.append((px, 0.5 * (min(lie) + np.mean(lie)) + s * g.uniform(0.0, 0.18), pz, s, g.integers(1, 1 << 20)))
-    for k in range(34):  # pieces that broke off the island and hang beside it
-        a, far = g.uniform(0, 2 * np.pi), g.uniform(690, 840)
-        px, pz = I.ISLE[0] + far * np.cos(a), I.ISLE[1] + far * np.sin(a)
-        if pz > -560 or not (I.X0 + 40 < px < I.X0 + I.NX - 40 and I.Z0 + 40 < pz):
-            continue
-        s = float(np.clip(g.lognormal(2.3, 0.6), 4, 30))
-        B.append((px, g.uniform(-90, 60), pz, s, g.integers(1, 1 << 20)))
+    # In a few places the coast is crumbling away: a trail of pieces leads out and down from it, the largest close to the land. Nowhere does a stone hang alone in the sky
+    drift = []
+    for a in np.radians([200, 248, 305, 352, 38]) + g.uniform(-0.15, 0.15, 5):
+        u = np.array([np.cos(a), np.sin(a)])
+        t = np.arange(400.0, 760.0)
+        px, pz = I.ISLE[0] + t * u[0], I.ISLE[1] + t * u[1]
+        coast = t[np.nonzero(at(rim, px, pz) > 0)[0][-1]]
+        out_ = 9.0
+        for k in range(9):
+            s = float((15.0 - 1.35 * k) * g.uniform(0.7, 1.15))
+            q, side = coast + out_ + s * 0.7, g.normal(0, 5 + 1.6 * k)
+            px, pz = I.ISLE[0] + q * u[0] - side * u[1], I.ISLE[1] + q * u[1] + side * u[0]
+            if I.X0 + 30 < px < I.X0 + I.NX - 30 and I.Z0 + 30 < pz < -560:
+                drift.append((px, -4.0 - 0.32 * out_ + g.uniform(-5, 5), pz, s, g.integers(1, 1 << 20)))
+            out_ += s * g.uniform(1.0, 1.5)
+    B += drift
     B = np.array(B, f32)
     C.blocks(ptr(B), D(len(B)))
     say(len(S), "slabs,", len(B), "blocks")
@@ -480,7 +490,7 @@ def main():
     low = np.full(part.max() + 1, 1e9)
     np.minimum.at(low, part, P[:, 1] - at(G, P[:, 0], P[:, 2]))
     size = np.bincount(part)
-    drift = B[B[:, 2] < I.Z0 + 1e9][-34:, :4]
+    drift = np.array(drift, f32)
     near = spatial.cKDTree(drift[:, :3]).query(P, distance_upper_bound=45)[0] < 45
     keeps = np.zeros(len(size), bool)
     np.logical_or.at(keeps, part, near)

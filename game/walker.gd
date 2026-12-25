@@ -94,7 +94,11 @@ func key(a: Key) -> float:
 
 
 func _physics_process(dt: float) -> void:
-	collision_mask = 1 | (main.INSIDE if main.within(position) else main.OUTSIDE)
+	var island: bool = main.within(position)
+	collision_mask = 1 | (main.INSIDE if island else main.OUTSIDE)
+	if island != on_island:
+		on_island = island
+		make_room()
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	var under: float = main.ground_at(position.x, position.z)
 	var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
@@ -150,6 +154,47 @@ func _physics_process(dt: float) -> void:
 			shut_in = 0.0
 			position.y = under + 0.1
 			velocity.y = 0
+
+
+# The change from one space to the other happens in the thickest fog, but the rock beside the way is not the same in both.
+# Whoever would come out in the middle of a stone is moved towards the middle of the way, where it is free
+var on_island := false
+
+
+func make_room() -> void:
+	if not is_inside_tree() or position.z > -440.0 or position.z < -510.0 or position.y < main.place.low - 3.0:
+		return
+	var middle: float = main.crack_at(position.z)
+	for k in 24:
+		var p := Vector3(move_toward(position.x, middle, k * 1.0), position.y, position.z)
+		if k:
+			p.y = maxf(p.y, main.ground_at(p.x, p.z) + 0.05)
+		if fits(p):
+			if k:
+				position = p
+				reset_physics_interpolation()
+			return
+
+
+func fits(p: Vector3) -> bool:  # room for a body, and not shut in behind the skin of a rock
+	var space := get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	var k := CapsuleShape3D.new()
+	k.radius = 0.4
+	k.height = 1.7
+	body.shape = k
+	body.transform = Transform3D(Basis(), p + Vector3.UP * 1.35)
+	body.collision_mask = collision_mask & ~1
+	body.exclude = [get_rid()]
+	if not space.intersect_shape(body, 1).is_empty():
+		return false
+	for d: Vector3 in [Vector3.UP, Vector3(0.6, 0.8, 0), Vector3(-0.6, 0.8, 0)]:
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP, p + Vector3.UP + d * 300.0, collision_mask & ~1)
+		q.hit_back_faces = true
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and hit.normal.dot(d) > 0.0:  # seen from behind
+			return false
+	return true
 
 
 # Whoever falls off the island sinks into the clouds and finds themself where they last stood well

@@ -69,6 +69,7 @@ def tris(n):
 
 if __name__ == "__main__":
     far = grid("far")
+    whole = tris(128)
     out, space = [], []  # space: 0 the land outside, 1 the island
     q = 128
     both = {k: np.fromfile(OUT / f"fine_{k}.f32", np.float32).reshape(N, N) for k in ("outside", "inside")}
@@ -79,7 +80,7 @@ if __name__ == "__main__":
                     continue  # behind the range nobody sees it
                 p = piece(both[name], FINE, i, j, q, 2.5)
                 if which:  # there is no land in the void: cut it away
-                    p = (*p[:2], [(most, solid(t, p[0])) for most, t in p[2]])
+                    p = (*p[:2], [(most, solid(t, p[0])) for most, t in p[2]], solid(whole, p[0]))
                     if p[2][0][1].size == 0:
                         continue
                     p[0][p[0][:, 1] < VOID / 2, 1] = 0.0
@@ -103,9 +104,9 @@ if __name__ == "__main__":
         for n, pieces in ((128, out), (32, small)):
             t = tris(n)
             np.array([n, len(pieces)], np.int32).tofile(o)
-            for number, (P, Q, levels) in enumerate(pieces):
+            for number, (P, Q, levels, *full) in enumerate(pieces):
                 np.array([space[number] if n == 128 and number < len(space) else 0], np.int32).tofile(o)
-                full = solid(t, P) if n == 128 and number < len(space) and space[number] else t
+                full = full[0] if full else t
                 np.array([full.size], np.int32).tofile(o)
                 full.tofile(o)
                 P.tofile(o)

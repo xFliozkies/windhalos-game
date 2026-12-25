@@ -11,13 +11,13 @@ void vertex() {
     vec3 foot = MODEL_MATRIX[3].xyz;
     float d = distance(foot, CAMERA_POSITION_WORLD), size = length(MODEL_MATRIX[1].xyz);
     out_ = VERTEX.xz;
-    vec2 p = foot.xz + VERTEX.xz * 1.7 * size;
+    vec2 p = foot.xz + VERTEX.xz * (1.7 + 1.1 * dark_place(foot.xz)) * size;
     at = p;
     float y = textureLod(fine_height, on(fine_map, p), 0.0).r;
     // the coarse land may lie a hand's breadth higher than the map: the disc keeps its place, but counts as a little nearer
-    vec4 real = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p.x, y + 0.025, p.y, 1.0);
-    vec3 there = vec3(p.x, y + 0.025, p.y), to = CAMERA_POSITION_WORLD - there;
-    vec4 nearer = PROJECTION_MATRIX * VIEW_MATRIX * vec4(there + to * min(0.05 / max(length(to), 0.7), 0.5), 1.0);
+    vec4 real = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p.x, y + 0.05, p.y, 1.0);
+    vec3 there = vec3(p.x, y + 0.05, p.y), to = CAMERA_POSITION_WORLD - there;
+    vec4 nearer = PROJECTION_MATRIX * VIEW_MATRIX * vec4(there + to * min(0.13 / max(length(to), 0.7), 0.5), 1.0);
     POSITION = vec4(real.xy, nearer.z / nearer.w * real.w, real.w);
     vec4 veil = air(foot, CAMERA_POSITION_WORLD);
     shine = shard_light.rgb * strength(foot) * (1.0 - veil.a) * (1.0 - smoothstep(28.0, 40.0, d));

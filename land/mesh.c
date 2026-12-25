@@ -1,6 +1,7 @@
 /* Triangles only where the land bends: a net of right-angled triangles over a square grid of n x n quads (n a power of two), each split in half as long as it is off by more than allowed.
    After "Right-Triangulated Irregular Networks", Evans, Kirkpatrick and Townsend, 2001. */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #define API __declspec(dllexport)      /* Windows shows only what is named */

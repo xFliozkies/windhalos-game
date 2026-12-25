@@ -18,5 +18,5 @@ void fragment() {
     float wide = 0.62 * pow(max(y, 0.0), 0.45) * pow(max(1.0 - y / (0.80 + 0.18 * texture(noise, vec2(t * 0.21, own)).r), 0.0), 0.75);
     float body = smoothstep(0.0, 0.22, wide - abs(x)), core = smoothstep(0.10, 0.42, wide * 0.8 - abs(x) - y * 0.12);
     float glow = exp(-3.2 * length(vec2(x, (y - 0.32) * 1.5))) * 0.10;
-    ALBEDO = (vec3(1.0, 0.30, 0.06) * body * 0.9 + vec3(1.0, 0.72, 0.32) * core * 1.1 + vec3(1.0, 0.35, 0.10) * glow) * exp(-far_ / 260.0);
+    ALBEDO = (vec3(1.0, 0.30, 0.06) * body * 0.9 + vec3(1.0, 0.72, 0.32) * core * 1.1 + vec3(1.0, 0.35, 0.10) * glow * smoothstep(1.0, 0.55, abs(UV.x - 0.5) * 2.0) * smoothstep(1.0, 0.7, y) * smoothstep(0.0, 0.12, y)) * exp(-far_ / 260.0);
 }

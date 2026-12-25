@@ -7,6 +7,8 @@ const CELL := 16.0
 const SHADE := 45.0  # metres to which small plants throw a shadow
 const MAGIC := ["stonebearer", "heartcup"]  # they carry light, and it falls on the ground round them
 const POOL := 40.0
+const LIES := ["cushion"]  # they lie on the land like a cloth
+const HANGS := ["creeper"]  # they hang before a wall: the wind hardly moves them
 const DEAD := {"bark": Color("#8d7a70"), "crack": Color("#43302c"), "lay": Vector2(1.0, 0.42), "relief": 0.8}
 var main: Node3D
 var pieces := {}
@@ -23,8 +25,8 @@ func _init(m: Node3D) -> void:
 	trees = main.read("res://data/flora.json").trees
 
 
-func look(what: String, fade: Array) -> ShaderMaterial:  # what: leaf, magic, bark or dead
-	var n := "wrath_%s_%s" % [what, fade]
+func look(what: String, fade: Array, own := "") -> ShaderMaterial:  # what: leaf, magic, bark or dead
+	var n := "wrath_%s_%s%s" % [what, fade, own]
 	if looks.has(n):
 		return looks[n]
 	var wood := what in ["bark", "dead"]
@@ -38,6 +40,10 @@ func look(what: String, fade: Array) -> ShaderMaterial:  # what: leaf, magic, ba
 	if what == "dead":
 		for k: String in DEAD:
 			m.set_shader_parameter(k, DEAD[k])
+	if own in LIES:
+		m.set_shader_parameter("drape", 1.0)
+	if own in HANGS:
+		m.set_shader_parameter("sway", 0.12)
 	m.set_shader_parameter("fade", Vector4(fade[0], fade[1], fade[2], fade[3]))
 	m.set_meta("fade", fade)
 	looks[n] = m
@@ -73,7 +79,8 @@ func setup() -> void:
 				kind.cells[c] = PackedByteArray()
 			kind.cells[c].append_array(raw.slice(k * 48, k * 48 + 48))
 		var levels: Dictionary = pieces[piece].levels
-		var magic := piece.get_slice("_", 0) in MAGIC
+		var sort := piece.get_slice("_", 0)
+		var magic := sort in MAGIC
 		for l in 4:
 			var shade := l == 3
 			var mm := MultiMesh.new()
@@ -81,7 +88,7 @@ func setup() -> void:
 			mm.mesh = levels[1 if shade else l].mesh
 			var e := MultiMeshInstance3D.new()
 			e.multimesh = mm
-			e.material_override = look("magic" if magic else "leaf", ALWAYS if shade else PLANTS[l])
+			e.material_override = look("magic" if magic else "leaf", ALWAYS if shade else PLANTS[l], sort if sort in LIES + HANGS else "")
 			e.cast_shadow = (
 				GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			)
@@ -137,6 +144,12 @@ func tree(level: Dictionary, here: Transform3D, fade: Array) -> MeshInstance3D:
 		e.set_surface_override_material(i, look(level.looks[i], fade))
 	add_child(e)
 	return e
+
+
+func lamps(all: PackedVector4Array) -> void:  # the small fires of a village light its creepers as well
+	for m: Variant in looks.values():
+		if m is ShaderMaterial:
+			m.set_shader_parameter("lamps", all)
 
 
 func apply(l: Dictionary) -> void:  # the red earth that lies on roots and boughs is the earth of the ground

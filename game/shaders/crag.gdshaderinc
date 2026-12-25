@@ -89,6 +89,7 @@ void fragment() {
     c = mix(c, pale.rgb * 1.16, smoothstep(0.57, 0.80, edge) * 0.55);
     c *= mix(0.62, 1.0, smoothstep(0.16, 0.46, edge)) * (1.0 - 0.16 * line);
     vec3 r = n, lean;
+    float at_hand = 1.0 - smoothstep(16.0, 60.0, d);
     vec2 face;
     cut(world / 29.0 + 0.1, k, 29.0, px, py, lean, face);
     float some = 1.0 - smoothstep(150.0, 420.0, d);
@@ -96,18 +97,25 @@ void fragment() {
     c *= 1.0 + (face.x - 0.5) * 0.60 * some - (1.0 - face.y) * 0.07 * some;
     if (close > 0.0) {
         cut(world / 8.3 + 0.4, k, 8.3, px, py, lean, face);
-        r += lean * 0.75 * close;
-        c *= 1.0 + (face.x - 0.5) * 0.45 * close - (1.0 - face.y) * 0.05 * close;
+        r += lean * mix(0.42, 0.75, at_hand) * close;
+        c *= 1.0 + (face.x - 0.5) * mix(0.22, 0.45, at_hand) * close - (1.0 - face.y) * 0.04 * close;
+    }
+    float hollow_ = 1.0;
+    if (at_hand > 0.0) {  // what one sees standing before it: small broken faces with joints between them
+        cut(world / 2.7 + 0.7, k, 2.7, px, py, lean, face);
+        r += lean * 0.70 * at_hand;
+        c *= 1.0 + (face.x - 0.5) * 0.34 * at_hand;
+        hollow_ = 1.0 - (1.0 - face.y) * 0.13 * at_hand * smoothstep(0.35, 0.65, mid.b + (wide.b - 0.5) * 0.6);
     }
     if (touch > 0.0) {
         r += dent(world / 1.3, k, 1.3, px, py) * 0.40 * touch;
-        c *= 1.0 + (three(noise, world / 0.7, k, 0.7, px, py).g - 0.5) * 0.30 * touch;
+        c *= 1.0 + (three(noise, world / 0.7, k, 0.7, px, py).g - 0.5) * 0.20 * touch;
     }
     r = normalize(r);
     vec2 u = on(fine_map, world.xz);
     float over = world.y - textureLod(fine_height, u, 0.0).r;
     // earth lies on what is flat, and is blown and washed against the foot
-    float rest = smoothstep(0.70, 0.90, n.y + (mid.r - 0.5) * 0.35 + (small.g - 0.5) * 0.18);
+    float rest = smoothstep(0.66, 0.96, n.y + (wide.r - 0.5) * 0.30 + (mid.r - 0.5) * 0.14 + (small.g - 0.5) * 0.10 * close);
     float foot = (1.0 - smoothstep(0.05, 1.5, over + (mid.g - 0.5) * 1.2 + (small.g - 0.5) * 0.6)) * step(-60.0, over);
     float covered = max(rest * 0.92, foot * smoothstep(-0.2, 0.35, n.y + 0.15));
     // the seam. The ground is unfolded up the wall, so that nothing on it is drawn out into streaks; its upper edge is ragged
@@ -138,15 +146,17 @@ void fragment() {
     c = mix(c, way, covered);
     c = mix(c, c * 0.72 + dirt_dark.rgb * 0.2, (1.0 - smoothstep(0.0, 5.0, over)) * (1.0 - covered) * 0.35);
     NORMAL = normalize((VIEW_MATRIX * vec4(r, 0.0)).xyz);
-    ALBEDO = c;
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
     float arc = sun_arc.x;  // softer than on the ground: the light changes from point to point here
-    seen = mix(1.0, smoothstep(-7.0, 7.0, arc - lay.b * 90.0) * smoothstep(-7.0, 7.0, 180.0 - lay.a * 90.0 - arc), baked);
+    seen = mix(1.0, smoothstep(-9.0, 9.0, arc - lay.b * 90.0) * smoothstep(-9.0, 9.0, 180.0 - lay.a * 90.0 - arc), baked);
     seen = mix(seen, sunlit(texture(fine_sun, u).ra), low);
-    EMISSION = c * (ambient(r) * mix(mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)), mix(0.45, 1.0, light_.a), low) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
+    c = mix(c * hollow_, c, max(low, covered));
+    ALBEDO = c;
+    vec3 sky_light = mix(ambient(r), mix(bounce_color.rgb, shade_color.rgb, 0.75), 0.45 * (1.0 - lay.r) * (1.0 - low));  // deep in a hollow the light has gone round many corners
+    EMISSION = c * (sky_light * mix(mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)), mix(0.45, 1.0, light_.a), low) + (near_shard(world, r) + lamp_light(world, r)) * mix(0.4, 1.0, lay.r));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {
-    DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * mix(smoothstep(0.0, 0.16, dot(normalize(flat_n), sun_dir.xyz)), 1.0, low) * ATTENUATION * seen * LIGHT_COLOR / PI;
+    DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * mix(smoothstep(0.02, 0.48, dot(normalize(flat_n), sun_dir.xyz)), 1.0, low) * ATTENUATION * seen * LIGHT_COLOR / PI;
 }  // where the sun only grazes a wall, the shadow map would draw little stairs

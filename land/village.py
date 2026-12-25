@@ -11,6 +11,7 @@ import inside as I
 
 HERE = Path(__file__).resolve().parent.parent / "game"
 SOURCE = HERE / "assets/wrath"
+LAMP = 1.175  # how high the wick of a lamp_stone lies over its foot
 RUINS = [  # layout, x, z, turn in degrees. Turn 0: it looks to the mountain in the north
     ("ruin-1", 24.0, -734.5, 44.0),  # the gate: the way to the mountain goes through it
     ("ruin-2", -78.0, -790.0, -18.0),  # the hall, beside the way
@@ -42,6 +43,34 @@ def placed():  # every piece in the land: site, frame, piece, x, z, turn
         for p in plan["pieces"]:
             x, z = out_of(frame, p["at"][0], p["at"][2])
             yield name, frame, p, x, z, frame[2] + np.radians(p["turn"])
+
+
+def open_sides():  # places along the terraces where no wall stands before the earth: x, z, height
+    walls = [
+        (*size(p["piece"]), p["piece"], x, z, turn, f[3] + p["at"][1])
+        for _, f, p, x, z, turn in placed()
+        if f[3] is not None and p["piece"].startswith(("terrace", "stairs"))
+    ]
+    out = []
+    for _, frame, plan in sites():
+        for s in plan["steps"]:
+            corners = [out_of(frame, *q) for q in s["outline"]]
+            for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+                n = max(int(np.hypot(bx - ax, bz - az) / 0.5), 1)
+                for t in (np.arange(n) + 0.5) / n:
+                    px, pz = ax + (bx - ax) * t, az + (bz - az) * t
+                    held = False
+                    for x0, x1, z0, z1, kind, x, z, turn, y in walls:
+                        c, k = np.cos(turn), np.sin(turn)
+                        u, v = (px - x) * c - (pz - z) * k, (px - x) * k + (pz - z) * c
+                        if kind == "terrace_end":  # the low half of an end does not reach up to the edge
+                            x1 = -0.4
+                        if kind == "terrace_end_l":
+                            x0 = 0.4
+                        held |= x0 - 0.3 < u < x1 + 0.3 and z0 - 0.5 < v < z1 + 0.5 and abs(y + 2.2 - frame[3] - s["y"]) < 0.6
+                    if not held:
+                        out.append((px, pz, frame[3] + s["y"]))
+    return out
 
 
 def trodden(x, z):  # 1: where people have walked and built, no grass grows there; whole maps
@@ -94,6 +123,10 @@ def main():
             )
         if plan["lights"]:
             around = [[*out_of(frame, q[0], q[2]), q[1] + frame[3]] for q in plan["lights"]]
+            for q in around:  # a lamp of stone stands on the land itself: its fire goes with it
+                for p in pieces:
+                    if p["piece"] == "lamp_stone" and abs(p["at"][0] - q[0]) + abs(p["at"][2] - q[1]) < 0.3:
+                        q[2] = p["at"][1] + LAMP
             lamps.append(dict(middle=[frame[0], frame[3], frame[1]], at=[[round(float(v), 3) for v in (q[0], q[2], q[1])] for q in around]))
     json.dump(dict(pieces=pieces, floors=floors, lamps=lamps), open(OUT / "buildings.json", "w"))
     print(len(pieces), "pieces of villages and ruins")

@@ -35,9 +35,9 @@ SOFT = ndimage.gaussian_filter(np.maximum(H, -40), 1.2)
 GZ, GX = np.gradient(SOFT)
 M = dict(np.load(OUT / "isle.npz"))
 X, Z = np.meshgrid(I.X0 + np.arange(I.NX, dtype=np.float32), I.Z0 + np.arange(I.NZ, dtype=np.float32))
-BARE = np.maximum(M["rocky"] > 0.4, M["roof"] > M["earth"] + 0.15)
+BARE = np.maximum((M["rocky"] > 0.4) & (M["way"] > 1.5), M["full"])
 CLEAR = ndimage.distance_transform_edt(~BARE & (M["rim"] > 5)).astype(np.float32)  # metres to rock or to the edge
-HIDDEN = M["roof"] > M["earth"] - 0.7  # rock just under the earth: there the light of a plant would lie crooked on the ground
+HIDDEN = M["full"]  # rock just under the earth: there the light of a plant would lie crooked on the ground
 BURIED = ndimage.distance_transform_edt(~HIDDEN).astype(np.float32)
 WALKED = village.trodden(X, Z)
 YARD = I.yard(X, Z)[0]
@@ -117,7 +117,7 @@ def put(x, z, turn, size, tilt):  # rows of numbers as the engine wants them for
 def plants(stand):
     got = {f: [] for f in FILES}
     free = (CLEAR > 0.9) & (WALKED < 0.12) & (M["way"] > -1.5) & (HEART > I.R_TOP + 1)
-    deep = free & (BURIED > 2.2)
+    deep = free & (BURIED > 1.8)
     trunk = spatial.cKDTree(np.array([(t["at"][0], t["at"][2]) for t in stand]))
     way = smooth(-1.5, 2.5, M["way"])
 
@@ -133,20 +133,95 @@ def plants(stand):
         for i, f in enumerate(files):
             got[f].append(t[kind == i])
 
-    more = smooth(-0.5, 0.5, WET)
-    group(free * way * more * (STEEP < 0.6), 27.0, (2, 5), 1.5, ["sword_a", "sword_b", "sword_c"], [1, 2, 1], (0.7, 1.2), 0.4)
-    # the two that carry light are rare, and one meets them where they mean something: stonebearers stand along the way and in a ring round the
-    # heart, always bowed away from it; heartcups grow in the shelter of rock, a few together
-    beside = smooth(9.0, 3.5, M["way"]) * way
-    ring = smooth(170.0, 60.0, HEART)
-    group(
-        np.clip(deep * (STEEP < 0.6) * (beside * 0.8 + ring * 0.6 * way), 0, 1), 21.0, (1, 2), 1.3, STONE, [1, 1, 1], (0.8, 1.25), 0.3, 35
-    )
-    group(deep * way * more * (STEEP < 0.5), 62.0, (1, 3), 2.2, STONE, [1, 1, 1], (0.8, 1.2), 0.3, 35)
-    lee_ = np.clip(smooth(9.0, 3.5, CLEAR) * 0.8 + 0.05, 0, 1) * deep * way
-    group(lee_ * (STEEP < 0.6), 30.0, (2, 5), 1.0, CUP, [1, 1, 1], (0.65, 1.3), 0.6)
-    foot = free * (CLEAR < 5) * 0.8 + free * (HEART < 150) * 0.5
-    group(np.clip(foot, 0, 1), 16.0, (3, 7), 0.7, ["cushion_a", "cushion_b", "cushion_c"], [1, 1, 1], (0.6, 1.35), 1.0)
+    def stand_(files, x, z, size, turned=None):  # one plant where it is meant to stand
+        f = files[int(r.integers(len(files)))]
+        turn = r.uniform(0, 6.28) if turned is None else float(lee(x, z)) + np.radians(r.uniform(-turned, turned))
+        one = lambda v: np.array([v], float)
+        got[f].append(put(one(x), one(z), one(turn), one(size), 0.3 if files is STONE else 0.6))
+
+    # Nothing here is strewn at random. Every plant has its place, and whoever knows it can read the land by it:
+    # STONEBEARERS are the lamps of the way. They stand at its open side, where one could fall, and in pairs where a place begins or ends. The nearer to
+    # the heart, the closer together and the larger. All bow away from the heart: so they also say where it is.
+    x, z, y, half = I.UP.T
+    s = np.arange(len(x), dtype=float)
+    to = np.stack([np.gradient(z), -np.gradient(x)], 1)
+    to /= np.linalg.norm(to, axis=1)[:, None]
+    out_ = np.sign((to * np.stack([x - I.MOUNT[0], z - I.MOUNT[1]], 1)).sum(1))[:, None]
+    to = to * out_  # away from the mountain
+    doors = [m + side * (I.GROUNDS[k][1] + 5) for k, m in enumerate(I._at) for side in (-1, 1)] + [int(np.argmax(y > 17))]
+    stood = []
+
+    def lamp(m, side, size):  # near metre m of the way, on this side of it
+        for dm in (0, 2, -2, 4, -4, 7, -7):
+            for off in (1.0, 1.7, 0.4, 2.6, 3.6):
+                k = int(np.clip(m + dm, 0, len(x) - 1))
+                px, pz = np.array([x[k], z[k]]) + to[k] * side * (half[k] + off)
+                if look(deep, px, pz) and trunk.query((px, pz))[0] > 1.6 and all((px - a) ** 2 + (pz - b) ** 2 > 36 for a, b in stood):
+                    stood.append((px, pz))
+                    stand_(STONE, px, pz, size * r.uniform(0.95, 1.1), 30)
+                    if r.random() < 0.45:  # a young one beside it
+                        a = r.uniform(0, 6.28)
+                        qx, qz = px + 0.9 * np.cos(a), pz + 0.9 * np.sin(a)
+                        if look(deep, qx, qz):
+                            stand_(STONE, qx, qz, size * 0.62, 30)
+                    return True
+        return False
+
+    for m in doors:
+        size = 0.95 + 0.3 * m / len(s)
+        lamp(m, 1, size)
+        lamp(m, -1, size)
+    m, n = 20.0, 0
+    while m < len(s) - 12:
+        part = m / len(s)
+        climbs = y[int(m)] > 17
+        side = 1 if climbs else (1 if n % 2 else -1)  # on the plain on both sides in turn, on the mountain at the open side
+        if not lamp(m, side, 0.85 + 0.4 * part):
+            lamp(m, -side, 0.85 + 0.4 * part)
+        m += (46 if not climbs else 25 - 13 * smooth(0.40, 1.0, part)) * r.uniform(0.85, 1.15)
+        n += 1
+
+    # HEARTCUPS drink the light that runs in the rock. They crowd at the foot of the walls: on the way up at its inner side, more and more of them towards
+    # the heart; round every struck tree, where lightning has gone into the ground; and in the lee of the great rocks on the plain
+    def ring(cx, cz, many, near_, far, size, can=deep):
+        for _ in range(many):
+            for _ in range(12):
+                a, d = r.uniform(0, 6.28), r.uniform(near_, far)
+                px, pz = cx + d * np.cos(a), cz + d * np.sin(a)
+                if look(can, px, pz) and trunk.query((px, pz))[0] > 0.95:
+                    stand_(CUP, px, pz, r.uniform(*size))
+                    break
+
+    m = 0.0
+    climb = int(np.argmax(y > 17))
+    foot = deep & (CLEAR > 0.9) & (CLEAR < 4.2)
+    m = float(climb)
+    while m < len(s) - 14:
+        k, part = int(m), (m - climb) / (len(s) - climb)
+        dark = look(M["roof"], x[k], z[k]) > y[k] + 3  # under a roof of rock they line both sides
+        for side in (-1, 1) if dark else (-1,):
+            for off in (-2.2, -1.2, -0.3, 0.6, 1.6, 2.8, 4.2, 6.0, 8.0):  # the first place at the foot of the wall
+                px, pz = np.array([x[k], z[k]]) + side * to[k] * (half[k] + off)
+                if look(foot, px, pz):
+                    ring(px, pz, int(r.integers(3, 6 + int(4 * part))), 0.0, 1.8, (0.65, 1.15 + 0.2 * part), foot)
+                    break
+        m += (9 if dark else 16 - 7 * part) * r.uniform(0.75, 1.25)
+    for t in stand:
+        if t["piece"].startswith("tree_struck"):
+            ring(t["at"][0], t["at"][2], int(r.integers(4, 9)), 1.0, 2.9, (0.55, 1.15))
+    lee_ = deep & (CLEAR > 1.2) & (CLEAR < 3.4) & (M["way"] > 12) & (HEART > 200)
+    for px, pz in spread(lee_ * 0.5, 46.0):
+        ring(px, pz, int(r.integers(3, 8)), 0.0, 2.0, (0.6, 1.25))
+
+    # SWORDS hold the edges: a belt along the rim of the island and on the shoulders over the drop, single groups beside the ruins of the plain
+    edge = free * smooth(46.0, 16.0, M["rim"]) * smooth(5.0, 9.0, M["rim"])
+    shoulder = free * (HEART < 330) * smooth(2.0, 4.0, M["way"]) * smooth(16.0, 6.0, M["way"]) * (CLEAR > 2.0) * 0.5
+    group(np.clip(edge + shoulder, 0, 1) * (STEEP < 0.6), 19.0, (3, 6), 1.5, ["sword_a", "sword_b", "sword_c"], [1, 2, 1], (0.7, 1.2), 0.4)
+    dry = free * smooth(0.15, 0.55, WET) * (STEEP < 0.4) * (HEART > 330)
+    group(dry * way, 58.0, (4, 8), 2.4, ["sword_a", "sword_b", "sword_c"], [1, 2, 1], (0.7, 1.2), 0.4)
+    # CUSHIONS fill the joints: only against rock, close together, where the wind does not reach
+    snug = free * (CLEAR < 2.6) * (STEEP < 0.9)
+    group(snug * 0.8 * (STEEP < 0.6), 14.0, (4, 9), 0.6, ["cushion_a", "cushion_b", "cushion_c"], [1, 1, 1], (0.6, 1.35), 0.0)
     # over the walls of the terraces: the edge there is known to a hand's breadth
     for name, frame, p, x, z, turn in village.placed():
         if not p["piece"].startswith("terrace_wall") or frame[3] is None:
@@ -155,7 +230,7 @@ def plants(stand):
             if r.random() > 0.24:
                 continue
             c, s = np.cos(turn), np.sin(turn)
-            v = 0.40 if p["piece"].endswith("wall") else 0.46
+            v = 0.36 if p["piece"].endswith("wall") else 0.40
             px, pz = x + u * c + v * s, z - u * s + v * c
             a, k = turn - np.pi / 2 + r.uniform(-0.15, 0.15), r.uniform(0.8, 1.25)
             m = np.array(

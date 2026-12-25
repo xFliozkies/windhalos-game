@@ -9,6 +9,7 @@ uniform vec4 bark : source_color = vec4(0.43, 0.345, 0.32, 1.0);
 uniform vec4 crack : source_color = vec4(0.20, 0.10, 0.09, 1.0);
 uniform vec4 earth : source_color = vec4(0.424, 0.235, 0.208, 1.0);  // red earth that settles on top and at the foot
 uniform float relief = 1.0;
+uniform float roots = 1.7;  // up to here the wood lies on the land: it follows every slope, and no wind moves it
 uniform vec2 lay = vec2(1.0);  // how often the bark repeats on a metre: smaller = longer, calmer grain
 uniform vec4 burnt : source_color = vec4(0.115, 0.10, 0.105, 1.0);  // UV2.x says where the wood is charred
 varying vec3 world;
@@ -22,7 +23,12 @@ void vertex() {
     vec3 foot = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD;
     c = COLOR;
     level = levels(foot, eye, COLOR.g, length(MODEL_MATRIX[1].xyz));
-    vec3 w = blown((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, NORMAL, COLOR, foot);
+    vec4 bends = COLOR;
+    bends.r *= smoothstep(0.7, roots + 0.3, VERTEX.y);
+    vec3 w = blown((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, NORMAL, bends, foot);
+    float lies_ = 1.0 - smoothstep(0.25, roots, VERTEX.y);
+    if (lies_ > 0.0)
+        w.y += lies_ * clamp(textureLod(fine_height, on(fine_map, w.xz), 0.0).r - textureLod(fine_height, on(fine_map, foot.xz), 0.0).r, -2.5, 2.5);
     world = w;
     over = VERTEX.y;
     veil = air(w, eye);

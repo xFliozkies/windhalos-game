@@ -33,17 +33,26 @@ static float noise(float x, float y, float z, uint32_t s) {
 	for (int q = 0; q < 8; q++) r += rnd(hash(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2), s)) * ((q & 1) ? u : 1 - u) * ((q >> 1 & 1) ? v : 1 - v) * ((q >> 2) ? w : 1 - w);
 	return r * 2 - 1;
 }
-/* Broken stone: space falls into blocks, each with a face of its own that leans a little. Out: how far this face stands out (-1..1); *seam: 0 on the joint between two blocks, 1 away from it */
-static float broken(float x, float y, float z, uint32_t s, float *seam) {
-	float a = floorf(x), b = floorf(y), c = floorf(z); int i = (int)a, j = (int)b, k = (int)c; float d1 = 9, d2 = 9; uint32_t who = 0; V at = {0, 0, 0};
+/* Broken stone: space falls into blocks, each with a face of its own that leans a little. Out: how far this face stands out (-1..1); *seam: 0 on the joint between two blocks, 1 away from it.
+   soft: over how much of a block one face goes over into the next. Never 0: a jump there would come out as saw teeth on the grid */
+typedef struct { float d; uint32_t who; V at; } Cell;
+static int cells(float x, float y, float z, uint32_t s, float lo, float soft, Cell *near, float *seam) { /* the blocks that count at this point; their shares are in d */
+	float a = floorf(x), b = floorf(y), c = floorf(z); int i = (int)a, j = (int)b, k = (int)c, m = 0; float d1 = 9, d2 = 9; Cell all[27];
 	for (int p = -1; p <= 1; p++) for (int q = -1; q <= 1; q++) for (int r = -1; r <= 1; r++) {
-		uint32_t n = hash(i + p, j + q, k + r, s), m = next(n), o = next(m);
-		V e = v3(a + p + 0.12f + 0.76f * rnd(n) - x, b + q + 0.12f + 0.76f * rnd(m) - y, c + r + 0.12f + 0.76f * rnd(o) - z);
-		float d = dot(e, e); if (d < d1) { d2 = d1; d1 = d; who = o; at = e; } else if (d < d2) d2 = d;
+		uint32_t n = hash(i + p, j + q, k + r, s), l = next(n), o = next(l); Cell *e = &all[m++];
+		e->at = v3(a + p + lo + (1 - 2 * lo) * rnd(n) - x, b + q + lo + (1 - 2 * lo) * rnd(l) - y, c + r + lo + (1 - 2 * lo) * rnd(o) - z); e->who = o; e->d = dot(e->at, e->at);
+		if (e->d < d1) { d2 = d1; d1 = e->d; } else if (e->d < d2) d2 = e->d;
 	}
-	uint32_t n = next(who), m = next(n), o = next(m), l = next(o);
-	*seam = smooth(0.0f, 0.16f, sqrtf(d2) - sqrtf(d1));
-	return clampf(-(at.x * (rnd(n) * 2 - 1) + at.y * (rnd(m) * 2 - 1) + at.z * (rnd(o) * 2 - 1)) * 1.1f + (rnd(l) - 0.5f) * 1.1f, -1, 1);
+	d1 = sqrtf(d1); *seam = smooth(0.0f, 0.15f, sqrtf(d2) - d1); float most = (d1 + soft) * (d1 + soft), sum = 0; int n = 0;
+	for (int e = 0; e < 27; e++) if (all[e].d < most && n < 6) { float w = 1 - (sqrtf(all[e].d) - d1) / soft; w *= w; near[n] = all[e]; near[n++].d = w; sum += w; }
+	for (int e = 0; e < n; e++) near[e].d /= sum;
+	return n;
+}
+static float broken(float x, float y, float z, uint32_t s, float soft, float *seam) {
+	Cell e[6]; int many = cells(x, y, z, s, 0.12f, soft, e, seam); float sum = 0;
+	for (int i = 0; i < many; i++) { uint32_t n = next(e[i].who), m = next(n), o = next(m), l = next(o); V at = e[i].at;
+		sum += e[i].d * clampf(-(at.x * (rnd(n) * 2 - 1) + at.y * (rnd(m) * 2 - 1) + at.z * (rnd(o) * 2 - 1)) * 1.1f + (rnd(l) - 0.5f) * 1.1f, -1, 1); }
+	return sum;
 }
 
 /* ---- what stands where */
@@ -79,47 +88,43 @@ static inline float look(const float *m, float x, float z) {
 }
 /* A block of the mountain: which one this point belongs to, and the flat face it is cut with. The face goes through the land where the block sits and leans a little its own way */
 static float faced(V p, float wx, float bed, float wz, float a, float t, uint32_t s, float *seam) {
-	float x = wx / a, y = bed / t, z = wz / a, i0 = floorf(x), j0 = floorf(y), k0 = floorf(z), d1 = 9, d2 = 9; uint32_t who = 0; V at = {0, 0, 0};
-	for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
-		uint32_t n = hash((int)i0 + i, (int)j0 + j, (int)k0 + k, s), m = next(n), o = next(m);
-		V e = v3(i0 + i + 0.10f + 0.8f * rnd(n) - x, j0 + j + 0.10f + 0.8f * rnd(m) - y, k0 + k + 0.10f + 0.8f * rnd(o) - z); float d = dot(e, e);
-		if (d < d1) { d2 = d1; d1 = d; who = o; at = e; } else if (d < d2) d2 = d;
+	Cell e[6]; int many = cells(wx / a, bed / t, wz / a, s, 0.10f, 1.5f / a, e, seam); float sum = 0, g = a * 0.30f;
+	for (int i = 0; i < many; i++) {
+		V c = v3(p.x + e[i].at.x * a, p.y + e[i].at.y * t, p.z + e[i].at.z * a), q = v3(0, 1, 0); uint32_t n = next(e[i].who), m = next(n), o = next(m); float d = 0;
+		/* the seat of the block is brought to the land, sideways where it is steep */
+		for (int step = 0; step < 2; step++) { q = v3((look(M_rock, c.x - g, c.z) - look(M_rock, c.x + g, c.z)) / (2 * g), 1, (look(M_rock, c.x, c.z - g) - look(M_rock, c.x, c.z + g)) / (2 * g)); float l = 1 / sqrtf(dot(q, q)); q = v3(q.x * l, l, q.z * l); d = (c.y - look(M_rock, c.x, c.z)) * l; c = add(c, q, -clampf(d, -a * 0.5f, a * 0.5f)); }
+		q = v3(q.x + (rnd(n) - 0.5f) * 0.42f, q.y + (rnd(m) - 0.5f) * 0.34f, q.z + (rnd(o) - 0.5f) * 0.42f); float l = 1 / sqrtf(dot(q, q)); q = v3(q.x * l, q.y * l, q.z * l);
+		sum += e[i].d * (dot(sub(p, c), q) - (rnd(next(o)) - 0.45f) * a * 0.22f);
 	}
-	*seam = smooth(0.0f, 0.14f, sqrtf(d2) - sqrtf(d1));
-	V c = v3(p.x + at.x * a, p.y + at.y * t, p.z + at.z * a); float g = a * 0.30f; uint32_t n = next(who), m = next(n), o = next(m);
-	/* the seat of the block is brought to the land, sideways where it is steep */
-	V q = v3(0, 1, 0); float d = 0;
-	for (int step = 0; step < 2; step++) { q = v3((look(M_rock, c.x - g, c.z) - look(M_rock, c.x + g, c.z)) / (2 * g), 1, (look(M_rock, c.x, c.z - g) - look(M_rock, c.x, c.z + g)) / (2 * g)); float l = 1 / sqrtf(dot(q, q)); q = v3(q.x * l, l, q.z * l); d = (c.y - look(M_rock, c.x, c.z)) * l; c = add(c, q, -clampf(d, -a * 0.5f, a * 0.5f)); }
-	q = v3(q.x + (rnd(n) - 0.5f) * 0.42f, q.y + (rnd(m) - 0.5f) * 0.34f, q.z + (rnd(o) - 0.5f) * 0.42f); float l = 1 / sqrtf(dot(q, q)); q = v3(q.x * l, q.y * l, q.z * l);
-	return dot(sub(p, c), q) - (rnd(next(o)) - 0.45f) * a * 0.22f;
+	return sum;
 }
-typedef struct { int s[64], ns, b[256], nb; int under; } Near;
+typedef struct { int s[64], ns, b[256], nb; int under, fine; } Near;
 
 static float slab(const Slab *s, V p, float *bed) {
 	V d = sub(p, s->at); float u = dot(d, s->u), v = dot(d, s->v), w = dot(d, s->w); w -= s->bend * u * fabsf(u) / (s->len * s->len); float t = clampf(u / s->len, 0, 1), root = 1 - smooth(-0.1f, 0.42f, u / s->len);
-	float sm, sm2, f1 = broken(u / 34 + s->seed * 0.37f, v / 19, w / 14, 21, &sm), f2 = broken(u / 9.5f, v / 6 + s->seed * 0.61f, w / 4.2f, 23, &sm2);
-	float out = 1e9f, lo = -1, best = 0; uint32_t m = hash(s->seed, 9, 2, 13); float cut[6], all = 0;
+	float sm, sm2, f1 = broken(u / 34 + s->seed * 0.37f, v / 19, w / 14, 21, 0.09f, &sm), f2 = broken(u / 9.5f, v / 6 + s->seed * 0.61f, w / 4.2f, 23, 0.22f, &sm2);
+	float out = 1e9f, core = 1e9f, lo = -1, best = 0, half = 1; uint32_t m = hash(s->seed, 9, 2, 13); float cut[6], all = 0;
 	for (int i = 0; i < s->n; i++) { m = next(m); cut[i] = 0.6f + rnd(m); all += cut[i]; }
 	int longest = (int)(next(m) % (uint32_t)s->n);
 	for (int i = 0; i < s->n; i++) { /* plates one on the other, each broken off somewhere else */
 		float th = 2 * cut[i] / all, c = lo + th * 0.5f; lo += th; m = next(m); float end = s->len * (i == longest ? 1.0f : 0.60f + 0.34f * rnd(m)); m = next(m); float slant = (rnd(m) - 0.5f) * 1.5f; m = next(m); float off = (rnd(m) - 0.5f) * 0.22f * s->wide; m = next(m); float ww = s->wide * (0.86f + 0.22f * rnd(m));
 		float T = s->thick * (1 - 0.40f * t) * (1 + 0.55f * root), W = ww * (1 - 0.42f * t * t) * (1 + 0.35f * root);
-		float a = (u + v * slant + (w - c * T) * 0.5f - end) / sqrtf(1.25f + slant * slant), b = fabsf(v - off) - W, h = fabsf(w - c * T) - th * 0.5f * T, r = 0.9f; a += r; b += r; h += r * 0.5f;
+		float a = (u + v * slant + (w - c * T) * 0.5f - end) / sqrtf(1.25f + slant * slant), b = fabsf(v - off) - W, h = fabsf(w - c * T) - th * 0.5f * T, r = 0.9f, q = fmaxf(fmaxf(a, b) + 2.4f, h - 0.7f); if (q < core) core = q; /* the joint between two plates is a groove, never a slit */ a += r; b += r; h += r * 0.5f;
 		float far = sqrtf((a > 0 ? a * a : 0) + (b > 0 ? b * b : 0) + (h > 0 ? h * h : 0)), in = a > b ? a : b; in = in > h ? in : h; float e = far + (in < 0 ? in : 0) - r;
-		if (e < out) { out = e; best = w; }
+		if (e < out) { out = e; best = w; half = th * 0.5f * T; }
 	}
 	float beds = noise(w * 0.62f + s->seed, u * 0.012f, 3, 31) * 0.5f + noise(w * 1.7f, u * 0.03f, s->seed, 33) * 0.22f;
 	float deep = clampf(s->thick * (1 - 0.4f * t) / 15, 0.22f, 1.0f); /* thin slabs break less deeply, or they would have holes */
-	out -= (2.3f * f1 + 0.5f * f2 + beds * 0.28f) * deep; out += ((1 - sm) * 0.7f + (1 - sm2) * 0.2f) * deep; float back = -(u + s->back); *bed = best; return out > back ? out : back;
+	float off = ((1 - sm) * 0.7f + (1 - sm2) * 0.2f - 2.3f * f1 - 0.5f * f2 - beds * 0.28f) * deep, most = fmaxf(half - 1.1f, 0.15f); out += off > 0 ? most * off / (most + off) : off; /* never deeper than the plate is thick, or it would have holes */ if (core < out) out = core; float back = -(u + s->back); *bed = best; return out > back ? out : back;
 }
 /* kind: 0 body, 1 slab, 2 block. bed: the place in the layers of stone, metres */
-static float f(V p, const Near *n, float *bed, float *kind) {
+static float whole(V p, const Near *n, float *bed, float *kind) {
 	float b = look(M_rock, p.x, p.z), e = look(M_steep, p.x, p.z), d = (p.y - b) * look(M_flat, p.x, p.z), rim = look(M_rim, p.x, p.z), deep = 0;
 	*kind = 0; float dip = 3.5f * noise(p.x / 95, 0, p.z / 95, 41); *bed = p.y + dip;
 	if (rim < 60 || n->under) { float bot = look(M_bot, p.x, p.z) - p.y, side = -rim * 0.92f; d = smax(d, smax(bot * 0.72f, side, 5), 2.5f); deep = smooth(1.5f, 7, b - p.y) * smooth(60, 30, rim); if (n->under) deep = smooth(1.5f, 7, b - p.y); if (deep > e) e = deep; }
 	if (e > 0.02f && d < 14) {
 		float sm, sm2, wx = p.x + 2.5f * noise(p.x / 23, p.y / 23, p.z / 23, 43), wz = p.z + 2.5f * noise(p.x / 23, p.y / 23, p.z / 23, 44), big = mixf(1, 1.7f, deep);
-		float f1 = broken(wx / (17 * big), *bed / (38 * big), wz / (17 * big), 45, &sm), f2 = broken(wx / 6.5f, *bed / 12, wz / 6.5f, 47, &sm2), y = *bed / 7.5f, l = floorf(y), t = y - l;
+		float f1 = broken(wx / (17 * big), *bed / (38 * big), wz / (17 * big), 45, 0.10f, &sm), f2 = broken(wx / 6.5f, *bed / 12, wz / 6.5f, 47, 0.22f, &sm2), y = *bed / 7.5f, l = floorf(y), t = y - l;
 		float ledge = mixf(rnd(hash((int)l, 0, 0, 49)), rnd(hash((int)l + 1, 0, 0, 49)), smooth(0.86f, 1.0f, t)) - 0.5f;
 		if (deep > 0) d -= e * deep * 4.6f * big * f1;
 		if (deep < 1) { float sf, g = faced(p, wx, *bed, wz, 23, 46, 51, &sf), g2 = faced(p, wx, *bed, wz, 8.0f, 13, 53, &sm2); g = mixf(g, g2, 0.38f); d = mixf(d, clampf(g, d - 5, d + 1.0f), e * (1 - deep)); sm = mixf(sf, sm, deep); }
@@ -129,14 +134,24 @@ static float f(V p, const Near *n, float *bed, float *kind) {
 	for (int i = 0; i < n->nb; i++) {
 		const Block *q = &B[n->b[i]]; V e2 = sub(p, q->at); if (dot(e2, e2) > (q->r * 1.4f + 5) * (q->r * 1.4f + 5)) continue; float a = -1e9f;
 		for (int k = 0; k < 11; k++) { float h = dot(e2, q->n[k]) - q->h[k] * q->r; a = a > -1e8f ? smax(a, h, 0.12f * q->r) : h; }
-		if (q->r > 9) { float sm, g = broken(p.x / (q->r * 0.5f), p.y / (q->r * 0.4f), p.z / (q->r * 0.5f), q->seed, &sm); a -= g * q->r * 0.10f - (1 - sm) * 0.4f; }
-		if (a < d) { *bed = p.y * 0.8f + q->seed * 7.0f; *kind = 2; } d = smin(d, a, q->r > 9 ? 0.5f : 1.0f);
+		{ float sm, g = broken(p.x / (q->r * 0.6f), p.y / (q->r * 0.45f), p.z / (q->r * 0.6f), q->seed, 0.16f, &sm); a -= g * q->r * 0.12f - (1 - sm) * 0.03f * fminf(q->r, 12); }
+		if (a < d) { *bed = p.y * 0.8f + (q->seed % 97u) * 7.0f; *kind = 2; } d = smin(d, a, q->r > 9 ? 0.5f : 1.0f);
 	}
 	/* the way, with room above it, higher in the middle; and the free place at the top */
 	float w = look(M_way, p.x, p.z);
 	if (w < 7) { float y = p.y - look(M_wayy, p.x, p.z), rough = noise(p.x / 6, p.y / 7, p.z / 6, 61) * smooth(0.5f, 4, y), roof = look(M_open, p.x, p.z) + 0.30f * (w < 0 ? -w : 0) + 1.6f * rough, c = smax(w - 1.0f + 1.5f * rough, y - roof, 9.0f), h = -(y + 0.7f); if (h > c) c = h; d = smax(d, -c, 1.6f); }
 	V q = sub(p, top_at); float c = sqrtf(q.x * q.x + q.z * q.z) - top_r, h = -(q.y + 0.7f); if (c < 9) d = smax(d, -(c > h ? c : h), 1.5f);
 	return d;
+}
+/* What a hand can feel: small faces, chips and thin beds. Only where the skin is fine enough to show them (n->fine), and never on the way */
+static float f(V p, const Near *n, float *bed, float *kind) {
+	float d = whole(p, n, bed, kind); if (!n->fine || d > 2.5f || d < -2.5f) return d;
+	float sm, sm2, wx = p.x + 0.5f * noise(p.x / 5, p.y / 5, p.z / 5, 71), wz = p.z + 0.5f * noise(p.x / 5, p.y / 5, p.z / 5, 72), b = *bed + 0.35f * noise(p.x / 7, p.y / 7, p.z / 7, 73);
+	float f1 = broken(wx / 4.1f, b / 2.5f, wz / 4.1f, 75, 0.17f, &sm), y = b / 1.35f, l = floorf(y), t = y - l;
+	float ledge = mixf(rnd(hash((int)l, 0, 0, 79)), rnd(hash((int)l + 1, 0, 0, 79)), smooth(0.62f, 1.0f, t)) - 0.5f, some = smooth(-0.35f, 0.45f, noise(p.x / 19, p.y / 13, p.z / 19, 81));
+	float carve = 0.42f * f1 - (1 - sm) * 0.16f + 0.34f * ledge * some;
+	if (n->fine > 1) carve += 0.13f * broken(wx / 1.35f, b / 0.8f, wz / 1.35f, 77, 0.30f, &sm2) - (1 - sm2) * 0.05f;
+	return d - carve * smooth(-0.5f, 1.5f, look(M_way, p.x, p.z));
 }
 static void near_to(V c, float r, Near *n) {
 	n->ns = n->nb = 0;
@@ -147,7 +162,7 @@ static void near_to(V c, float r, Near *n) {
 API void fill(int8_t *g, const float *o, float st, int nx, int ny, int nz, int k0, int k1, int under) { /* the grid holds the distance, +-3 steps wide; whole cubes far from any surface are not worked out */
 	float unit = 127 / (3 * st);
 	for (int c = k0; c < k1; c += E) for (int b = 0; b < ny; b += E) for (int a = 0; a < nx; a += E) {
-		float x0 = o[0] + a * st, y0 = o[1] + b * st, z0 = o[2] + c * st, size = E * st, lo = 1e9f, hi = -1e9f, w = 99, rim = 1e9f, bl = 1e9f, bh = -1e9f; Near n; n.under = under;
+		float x0 = o[0] + a * st, y0 = o[1] + b * st, z0 = o[2] + c * st, size = E * st, lo = 1e9f, hi = -1e9f, w = 99, rim = 1e9f, bl = 1e9f, bh = -1e9f; Near n; n.under = under; n.fine = 0;
 		for (float z = z0 - 6; z <= z0 + size + 6; z += 2) for (float x = x0 - 6; x <= x0 + size + 6; x += 2) { float h = look(M_rock, x, z), t = look(M_rim, x, z); if (h < lo) lo = h; if (h > hi) hi = h; if (t < rim) rim = t; if (under) { h = look(M_bot, x, z); if (h < bl) bl = h; if (h > bh) bh = h; } }
 		V m = v3(x0 + size / 2, y0 + size / 2, z0 + size / 2); near_to(m, size * 0.87f, &n);
 		int air = y0 > hi + 7, stone = y0 + size < lo - 7 && rim > 9 && (!under || y0 > bh + 14); int8_t whole = 0; if (under && y0 + size < bl - 14) air = 1;
@@ -186,10 +201,10 @@ static float solid(const float *g, const float *o, float st, int nx, int ny, int
 }
 /* For each point: normal; how open it lies to the sky, how much it is an edge (more than 0.5) or a hollow (less); when the sun comes and goes (two shares of 90 degrees); bed, kind.
    c: a coarse grid with the share of stone. ways: directions to the sun on its way, first in the morning, then in the evening */
-API void shade(const float *P, long from, long to, float *N, float *A, const float *c, const float *co, float cs, int cx, int cy, int cz, const float *ways, const float *angles, int na, int under) {
+API void shade(const float *P, const uint8_t *fine, long from, long to, float *N, float *A, const float *c, const float *co, float cs, int cx, int cy, int cz, const float *ways, const float *angles, int na, int under) {
 	V ray[40]; int nr = 40; for (int i = 0; i < nr; i++) { float y = 1 - (i + 0.5f) / nr * 1.25f, a = i * 2.399963f, q = sqrtf(1 - y * y); ray[i] = v3(q * cosf(a), y, q * sinf(a)); }
 	for (long i = from; i < to; i++) {
-		V p = v3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); Near n; n.under = under; near_to(p, 7, &n); float bed, kind, z, y; const float h = 0.9f; V g = {0, 0, 0};
+		V p = v3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); Near n; n.under = under; n.fine = fine[i]; near_to(p, 7, &n); float bed, kind, z, y; const float h = fine[i] > 1 ? 0.28f : fine[i] ? 0.45f : 0.9f; V g = {0, 0, 0};
 		static const float q[4][3] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}};
 		for (int k = 0; k < 4; k++) { V d = v3(q[k][0], q[k][1], q[k][2]); g = add(g, d, f(add(p, d, h), &n, &z, &y)); }
 		float l = 1 / sqrtf(dot(g, g) + 1e-9f); g = v3(g.x * l, g.y * l, g.z * l); N[i * 3] = g.x; N[i * 3 + 1] = g.y; N[i * 3 + 2] = g.z;
@@ -203,14 +218,26 @@ API void shade(const float *P, long from, long to, float *N, float *A, const flo
 			a[2 + side] = when; }
 	}
 }
-/* moves each point onto the true surface */
-API void settle(float *P, long from, long to, int under) {
+/* Moves each point onto the true surface. sharp: a point near an edge goes onto the edge itself, or it would become a row of teeth. It feels the faces round about and looks for the place where they meet */
+API void settle(float *P, const uint8_t *fine, const uint8_t *sharp, long from, long to, int under, float step) {
 	static const float q[4][3] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}};
-	for (long i = from; i < to; i++) { V p = v3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), g = {0, 0, 0}; Near n; n.under = under; near_to(p, 3, &n); float z, y;
-		for (int k = 0; k < 4; k++) { V d = v3(q[k][0], q[k][1], q[k][2]); g = add(g, d, f(add(p, d, 0.35f), &n, &z, &y)); }
-		float l = 1 / sqrtf(dot(g, g) + 1e-9f), d = clampf(f(p, &n, &z, &y), -0.8f, 0.8f); p = add(p, g, -l * d); P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; }
+	for (long i = from; i < to; i++) { V p = v3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); Near n; n.under = under; n.fine = fine[i]; near_to(p, 3, &n); float z, y, size = step / (1 << fine[i]), h = 0.23f * size;
+		if (sharp[i]) {
+			float A[6] = {0, 0, 0, 0, 0, 0}, B[3] = {0, 0, 0}, lam = 0.35f; /* the place x with the smallest sum of (n.x - n.c)^2, held a little at p */
+			for (int e = 0; e < 8; e++) { V c = add(p, v3((e & 1) * 2 - 1, (e >> 1 & 1) * 2 - 1, (e >> 2) * 2 - 1), 0.45f * size), g = {0, 0, 0};
+				for (int k = 0; k < 4; k++) { V d = v3(q[k][0], q[k][1], q[k][2]); g = add(g, d, f(add(c, d, h), &n, &z, &y)); }
+				float l = 1 / sqrtf(dot(g, g) + 1e-9f); g = v3(g.x * l, g.y * l, g.z * l); float d = dot(g, sub(c, p)) - f(c, &n, &z, &y);
+				A[0] += g.x * g.x; A[1] += g.x * g.y; A[2] += g.x * g.z; A[3] += g.y * g.y; A[4] += g.y * g.z; A[5] += g.z * g.z; B[0] += g.x * d; B[1] += g.y * d; B[2] += g.z * d; }
+			A[0] += lam; A[3] += lam; A[5] += lam; float c0 = A[3] * A[5] - A[4] * A[4], c1 = A[2] * A[4] - A[1] * A[5], c2 = A[1] * A[4] - A[2] * A[3], det = A[0] * c0 + A[1] * c1 + A[2] * c2;
+			V m = v3((c0 * B[0] + c1 * B[1] + c2 * B[2]) / det, (c1 * B[0] + (A[0] * A[5] - A[2] * A[2]) * B[1] + (A[1] * A[2] - A[0] * A[4]) * B[2]) / det, (c2 * B[0] + (A[1] * A[2] - A[0] * A[4]) * B[1] + (A[0] * A[3] - A[1] * A[1]) * B[2]) / det);
+			float l = sqrtf(dot(m, m)), most = 0.65f * size; p = add(p, m, l > most ? most / l : 1);
+		} else {
+			V g = {0, 0, 0}; for (int k = 0; k < 4; k++) { V d = v3(q[k][0], q[k][1], q[k][2]); g = add(g, d, f(add(p, d, h), &n, &z, &y)); }
+			float l = 1 / sqrtf(dot(g, g) + 1e-9f), d = clampf(f(p, &n, &z, &y), -0.55f * size, 0.55f * size); p = add(p, g, -l * d);
+		}
+		P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; }
 }
 /* the highest stone over each point of the map: for the shadows on the earth */
 API void roofs(const int8_t *g, const float *o, float st, int nx, int ny, int nz, float *out) { for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) { int j = ny - 1; while (j >= 0 && g[((long)k * ny + j) * nx + i] >= 0) j--; out[(long)k * nx + i] = j < 0 ? -1e4f : o[1] + j * st; } }
 /* is there stone on the whole way between two heights? */
-API void through(const float *x, const float *z, const float *lo, const float *hi, long n, uint8_t *out) { for (long i = 0; i < n; i++) { Near q; q.under = 0; out[i] = 1; for (float y = lo[i]; y <= hi[i]; y += 1.0f) { V p = v3(x[i], y, z[i]); float a, b; near_to(p, 1, &q); if (f(p, &q, &a, &b) > -0.5f) { out[i] = 0; break; } } } }
+API void through(const float *x, const float *z, const float *lo, const float *hi, long n, uint8_t *out) { for (long i = 0; i < n; i++) { Near q; q.under = q.fine = 0; out[i] = 1; for (float y = lo[i]; y <= hi[i]; y += 1.0f) { V p = v3(x[i], y, z[i]); float a, b; near_to(p, 1, &q); if (f(p, &q, &a, &b) > -0.5f) { out[i] = 0; break; } } } }

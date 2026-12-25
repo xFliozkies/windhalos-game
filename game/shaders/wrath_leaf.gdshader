@@ -3,6 +3,8 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 #include "air.gdshaderinc"
 #include "place.gdshaderinc"
 #include "wrath_wind.gdshaderinc"
+#include "lamps.gdshaderinc"
+uniform float drape = 0.0;  // 1: the plant lies on the land like a cloth, on every slope
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D nal : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 tint : source_color = vec4(0.90, 0.86, 0.87, 1.0);          // over everything
@@ -21,6 +23,7 @@ void vertex() {
     c = COLOR;
     level = levels(foot, eye, COLOR.g, length(MODEL_MATRIX[1].xyz));
     vec3 w = blown((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz), COLOR, foot);
+    w.y += drape * clamp(textureLod(fine_height, on(fine_map, w.xz), 0.0).r - textureLod(fine_height, on(fine_map, foot.xz), 0.0).r, -1.0, 1.0);
     world = w;
     veil = air(w, eye);
     seen = sunlit(textureLod(fine_sun, on(fine_map, foot.xz), 0.0).ra);
@@ -44,7 +47,7 @@ void fragment() {
     float f = dot(n, sun_dir.xyz);
     lit = clamp((f + 0.20) / 1.20, 0.0, 1.0) * mix(0.55, 1.0, open) + through * max(-f, 0.0) * t.a * open;
     ALBEDO = k; ROUGHNESS = 1.0; SPECULAR = 0.0;
-    EMISSION = k * near_shard(world, n) * 0.7 + k * ambient(n) * mix(0.45, 1.25, open) * mix(0.55, 1.0, t.b);
+    EMISSION = k * (near_shard(world, n) * 0.7 + lamp_light(world, n)) + k * ambient(n) * mix(0.45, 1.25, open) * mix(0.55, 1.0, t.b);
     LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(sun_dir.xyz, 0.0)).xyz * 0.07;  // a leaf throws no dotted shadow on itself
     FOG = veil;
 }

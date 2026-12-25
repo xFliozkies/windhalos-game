@@ -159,6 +159,8 @@ func look(eye: Vector3) -> void:  # the lamps of the nearest village light its w
 		all[i] = Vector4(c.at[i][0], c.at[i][1] + 0.12, c.at[i][2], fposmod(i * 0.381 + 0.13, 1.0))
 	for m: String in ["building", "ground", "crag"]:
 		main.mats[m].set_shader_parameter("lamps", all)
+	if main.flora:
+		main.flora.lamps(all)
 	RenderingServer.global_shader_parameter_set("lamps_mid", Vector4(c.middle[0], c.middle[1], c.middle[2], 1.0))
 
 

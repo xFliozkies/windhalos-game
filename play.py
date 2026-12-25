@@ -75,8 +75,9 @@ def build_land() -> None:
         sys.exit("Please start with: uv run play.py")
     data = GAME / "data"
     data.mkdir(exist_ok=True)
+    for old in data.iterdir():  # remove, never write over: another copy of the game may share these files
+        old.unlink()
     (data / ".gdignore").touch()
-    (data / "stamp.txt").unlink(missing_ok=True)
     began = time.time()
     print("Building the land. This takes a few minutes, only this once ...", flush=True)
     make("compiled")  # first, so that no two scripts compile at the same time

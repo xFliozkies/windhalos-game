@@ -210,7 +210,7 @@ func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and mak
 	var pose := "away"
 	if now.y > 0.0 and now.y < 0.95:
 		pose = "heart" if now.y > 0.5 else "away"
-	elif now.x > 0.0 and now.x < main.ritual.SEALS:
+	elif now.x > 0.0 and now.x < main.ritual.LIGHT:
 		pose = "seals"
 	elif busy:
 		pose = "draw"

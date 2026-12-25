@@ -445,6 +445,7 @@ func crystal() -> void:  # the God Shard, the same stone as in the forest; here 
 		shard_look.set_shader_parameter(k + "_map", main.picture("res://assets/shard/shard_%s.png" % k))
 	for k: String in STONE:
 		shard_look.set_shader_parameter(k, STONE[k])
+	shard_look.set_shader_parameter("word_map", main.picture("res://assets/kirren/spoken.png"))
 	shard.name = "crag_shard"  # solid, like the rock
 	shard.mesh = model("god_shard")
 	shard.material_override = shard_look

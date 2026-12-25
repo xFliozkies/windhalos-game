@@ -19,6 +19,7 @@ extends Node3D
 ## Everything follows from t and s. Nothing is remembered between two frames, so friends who come late see the same.
 
 const Pieces := preload("pieces.gd")
+const Gestures := preload("res://figure/gestures.gd")
 # The sound hangs on these seconds, and on when the petals close: whoever changes one here changes FIRST and FURTHER in sound/ritual/ritual_sound.gd too.
 const LONG := 13.4  # seconds, the whole ritual
 const GATHER := Vector2(8.00, 11.05)  # the shards of light arrive: the first one, the last one
@@ -103,6 +104,8 @@ var _filled := PackedFloat32Array()  # part of the crystals that have landed, at
 var _filled_from := Vector2(7.5, 9.0)
 var _glow := MeshInstance3D.new()
 var _trail := MeshInstance3D.new()
+var _words: Array[MeshInstance3D] = []  # the word of Kirren on its way to the stone, and behind it three weaker pictures of itself
+var _word_look: ShaderMaterial
 var _lamp := Lamp.new()
 var _first := PackedVector3Array()  # the way of the first splinter, evenly spaced as the player sees it
 var _eye := Vector3.ZERO
@@ -225,6 +228,17 @@ func _ready() -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(n)
 	add_child(_lamp)
+	_word_look = _material("word", 2)
+	var square := QuadMesh.new()
+	for i in 4:
+		var n := MeshInstance3D.new()
+		n.mesh = square
+		n.material_override = _word_look
+		n.custom_aabb = everywhere
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visible = false
+		add_child(n)
+		_words.append(n)
 	_take_shape()
 	part = part
 
@@ -486,6 +500,8 @@ func show_at(t: float, clock: float, left: Vector3, right: Vector3, eye: Vector3
 		if _stone:
 			_stone.material_overlay = null
 		return
+	for n in _words:
+		n.visible = false
 	var further := _holds > 0
 	if not _settled and t > (2.2 if further else 0.9):
 		_settled = true  # now the hands are where they will stay
@@ -568,6 +584,49 @@ func show_at(t: float, clock: float, left: Vector3, right: Vector3, eye: Vector3
 	_tell(&"joined", t - MELTS + 0.10)
 	_tell(&"seat_way", (own * AXIS).normalized())
 	_tell(&"answer", t - ARRIVES)
+
+
+## The word between the hands and on its way. x: seconds since the hands began (WRITES, PUSHES, STRIKES in gestures.gd). After show_seals
+func show_word(x: float, stone: MeshInstance3D, left: Vector3, right: Vector3, eye: Vector3) -> void:
+	var on := x > Gestures.WRITES and x < Gestures.STRIKES + 0.40
+	for n in _words:
+		n.visible = on
+	if not on:
+		return
+	visible = true
+	for k: StringName in [&"word_map", &"veil_map"]:
+		_word_look.set_shader_parameter(k, (stone.material_override as ShaderMaterial).get_shader_parameter(k))
+	var goal: Transform3D = stone.word
+	goal.origin += goal.basis.z.normalized() * 0.02
+	var seat := (left + right) * 0.5 + Vector3.UP * 0.035
+	var away := (eye - seat).normalized()
+	var side := Vector3.UP.cross(away).normalized()
+	var high := 0.17 * _zoom_now() * (0.85 + 0.15 * smoothstep(Gestures.WRITES, Gestures.PUSHES, x))
+	var held := Transform3D(Basis(side * high * 140.0 / 240.0, away.cross(side) * high, away), seat)
+	var flies := x > Gestures.PUSHES
+	var landed := smoothstep(Gestures.STRIKES + 0.02, Gestures.STRIKES + 0.40, x)
+	for i in 4:
+		var u := clampf((x - i * 0.022 - Gestures.PUSHES) / (Gestures.STRIKES - Gestures.PUSHES), 0.0, 1.0)
+		var k := u * u * (0.45 + 0.55 * u)
+		var a := held.basis.orthonormalized().get_rotation_quaternion().slerp(
+			goal.basis.orthonormalized().get_rotation_quaternion(), smoothstep(0.1, 1.0, u)
+		)
+		var size := held.basis.get_scale().lerp(goal.basis.get_scale(), pow(k, 0.8)) * (1.0 + 0.10 * landed)
+		var n := _words[i]
+		n.visible = i == 0 or flies and landed == 0.0
+		n.global_transform = Transform3D(Basis(a) * Basis.from_scale(Vector3(size.x, size.y, 1.0)), held.origin.lerp(goal.origin, k))
+		n.set_instance_shader_parameter(&"written", smoothstep(Gestures.WRITES, Gestures.PUSHES - 0.12, x) if x < Gestures.PUSHES else 1.0)
+		n.set_instance_shader_parameter(&"strength", [1.0, 0.45, 0.25, 0.12][i] * (1.0 - landed))
+		n.set_instance_shader_parameter(&"moment", x)
+	if flies:  # its light flies with it, and bursts on the stone
+		var at := _words[0].global_position
+		var hit := smoothstep(Gestures.STRIKES - 0.05, Gestures.STRIKES + 0.03, x)
+		_glow.visible = true
+		_glow.global_position = at
+		_shine.set_shader_parameter(&"before", 0.7 * hit)
+		_shine.set_shader_parameter(&"radius", lerpf(0.30 * _zoom_now(), 3.4, hit * hit))
+		_shine.set_shader_parameter(&"strength", (0.5 + 2.6 * hit) * (1.0 - landed))
+		_shine.set_shader_parameter(&"star", 0.5 * hit * (1.0 - landed))
 
 
 ## Before the ritual the hands make their seals: a light between them flashes up with each one. power: 0 to 1

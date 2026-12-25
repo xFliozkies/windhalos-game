@@ -10,6 +10,11 @@ const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as
 const SEALS := 3.6
 const SERIES := [0.45, 1.10, 1.70, 2.25, 2.75]
 const TEARS := 3.05  # here the hands begin to tear apart
+# Then the word: between the hands that tear apart it writes itself, the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader)
+const WRITES := 3.2
+const PUSHES := 4.35
+const STRIKES := 4.72
+const LIGHT := 5.5  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
 const RATE := 120.0  # stored moments of the series in a second
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
@@ -136,19 +141,33 @@ func pose(name_: String) -> void:
 		h.finger = poses[name_].finger
 
 
-# A pose, or "seals": then x seconds of the series, or "draw": the hands work on the light, x seconds since they began (below SEALS: they only hold it).
+# A pose, or "seals": then x seconds of the series, or "draw": the hands work on the light, x seconds since they began (below LIGHT: they only hold it).
 # holds: how many shards the own God Shard is made of
 func follow(name_: String, x: float, holds := 0) -> void:
-	if name_ == "seals":
+	if name_ == "seals" and x > SEALS:
+		_speak(x)
+	elif name_ == "seals":
 		seal(x)
 	elif name_ == "draw":
-		_struggle(x - SEALS, holds)
+		_struggle(x - LIGHT, holds)
 	else:
 		pose(name_)
 
 
 static func _blow(since: float, rise: float, fade: float) -> float:  # up at once, then slowly back
 	return smoothstep(0.0, rise, since) * exp(-maxf(since - rise, 0.0) / fade)
+
+
+# The word: they hold it close while it grows, then the palm throws it, and the blow comes back through the arms
+func _speak(x: float) -> void:
+	var gone := smoothstep(STRIKES + 0.10, STRIKES + 0.35, x)
+	pose("press" if x < PUSHES - 0.06 else ("push" if gone < 0.5 else "grasp"))
+	_strain = 0.45 + 0.45 * smoothstep(SEALS, PUSHES, x) * (1.0 - smoothstep(PUSHES, PUSHES + 0.1, x))
+	var near := 0.060 * smoothstep(SEALS - 0.1, PUSHES - 0.15, x) * (1.0 - smoothstep(PUSHES - 0.08, PUSHES, x))
+	var blow := _blow(x - STRIKES, 0.07, 0.16)
+	for h in both:
+		h.push = Vector3(0.012 * blow + 0.02 * near / 0.06, 0.010 * blow, near + 0.035 * blow)
+		h.open = 0.45 * blow
 
 
 func _struggle(t: float, holds: int) -> void:
@@ -205,13 +224,19 @@ static func flare(x: float) -> float:
 		if since > -0.05:
 			out = maxf(out, (0.45 + 0.11 * i) * smoothstep(-0.05, 0.03, since) * exp(-maxf(since, 0.0) * 3.4))
 	out = maxf(out, 0.9 * smoothstep(2.85, 3.12, x))  # the hands pull, and tear it open
-	return out * (1.0 - smoothstep(3.12, SEALS, x))
+	out *= 1.0 - smoothstep(3.12, SEALS, x)
+	return maxf(out, 0.42 * smoothstep(WRITES + 0.1, PUSHES, x) * (1.0 - smoothstep(PUSHES + 0.02, PUSHES + 0.16, x)))  # the word lights up the hands
+
+
+# The stone, when the word strikes it
+static func struck(x: float) -> float:
+	return _blow(x - STRIKES, 0.05, 0.30)
 
 
 # The series, x seconds after it has begun. It may stop at any moment and run back: every moment was tested by itself
 func seal(x: float) -> void:
 	if not _clip:
-		_into = 0.0 if x < 0.2 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
+		_into = 0.0 if x < 0.2 or x > 3.4 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
 	_clip = true
 	now = "seals"
 	var at := clampf(x, 0.0, SEALS) * RATE

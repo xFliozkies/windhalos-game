@@ -8,7 +8,13 @@ from model import BACK, FINGERS, GAME, HALF, NAMES, NARROW, PARENT, THUMB_ROLL, 
 from signs import HERE, unpack
 from motion import as_row
 
-LOOSE = {"away": (60, 120), "grasp": (85, 130), "press": (85, 130), "heart": (40, 60)}  # stiffness of arm and fingers, 1/s2
+LOOSE = {
+    "away": (60, 120),
+    "grasp": (85, 130),
+    "press": (85, 130),
+    "push": (240, 260),
+    "heart": (40, 60),
+}  # stiffness of arm and fingers, 1/s2
 
 
 def even(v, t, key, rounds):  # normals of the skin, the same on both sides of a seam of the picture

@@ -12,20 +12,20 @@ func _initialize() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 7
 	for holds: int in [0, 1, 9]:  # the whole ritual, then the own God Shard in the hands, and down
-		seals(3.0, Gestures.SEALS)
-		light(Gestures.SEALS, 17.0, holds)
+		seals(3.0, Gestures.LIGHT)
+		light(Gestures.LIGHT, 18.8, holds)
 		light(0.0, 0.5, holds + 1)
 		hold("heart", 1.0)
 		light(0.0, 0.6, holds + 1)
 		hold("away", 0.9)
-	for i in 5:  # let go somewhere, and sometimes begin again before the hands are down
-		var x := dice.randf_range(0.3, 3.55)
+	for i in 9:  # let go somewhere, and sometimes begin again before the hands are down
+		var x := dice.randf_range(0.3, 5.4)
 		seals(0.0, x)
 		seals(x, 0.0)
 		hold("away", dice.randf_range(0.0, 0.5))
 	for i in 24:  # change their mind on the way
 		if dice.randf() < 0.4:
-			var x := dice.randf_range(3.6, 16.0)
+			var x := dice.randf_range(5.5, 18.0)
 			light(x, x + dice.randf_range(0.05, 0.4), dice.randi() % 3)
 		else:
 			hold(["heart", "away"][dice.randi() % 2], dice.randf_range(0.05, 0.4))
@@ -40,9 +40,9 @@ func seals(from: float, to: float) -> void:
 	var n := 0
 	while x != to:
 		x = move_toward(x, to, (1.0 if to > from else 2.5) / FPS)
-		g.seal(x)
+		g.follow("seals", x)
 		n += 1
-		note(n < 15 or n % 5 == 0)  # the series itself is tested by motion.py check; here it is about how it begins
+		note(n < 15 or n % 5 == 0 or x > 3.0 and n % 2 == 0)  # the series itself is tested by motion.py check; here it is about how it begins
 
 
 func light(from: float, to: float, holds: int) -> void:

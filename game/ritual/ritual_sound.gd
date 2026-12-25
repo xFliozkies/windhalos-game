@@ -1,10 +1,11 @@
 extends Node3D
 ## The sound of the ritual and of the player's own God Shard, round 2. It follows the same two numbers as the light:
-## x, seconds since E is held (0: no ritual, 0 to 3.6 the seals, then x - 3.6 is the second t of the light), and s, how far the own God Shard is out.
-## So it is right when somebody lets go halfway, presses again, begins at 3.6 because their own shard is out, or comes late.
+## x, seconds since E is held (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
+## So it is right when somebody lets go halfway, presses again, begins later because their own shard is out, or comes late.
 ##   var sound := RitualSound.new(); add_child(sound)
 ##   sound.follow(dt, x, s, holds, stone, hands)     every frame; stone, hands: places in the world. holds: how many shards the own God Shard is made of
-const SEALS := 3.6  # seconds; ritual second t = x - SEALS
+const LIGHT := 5.5  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
+const SPEAKS := 3.6  # from here to LIGHT the word is pushed into the stone. The lines below know nothing of it: for them time stands still
 const SKIPS := 1.3  # a further shard: the same moments come so much earlier (RitualLight.SKIPS)
 const OWN := 2.3
 const SHARDS := 10
@@ -27,7 +28,10 @@ const SEAL := [
 	[2.75, "seal_5", "hands", -2.5, LEAD],
 	[2.77, "answer_5", "stone", -5.0, LEAD],
 	[2.75, "strain", "hands", -5.0, 0.0],
-	[3.15, "tear", "hands", -2.0, LEAD]
+	[3.15, "tear", "hands", -2.0, LEAD],
+	[4.33, "word_writes", "hands", -5.0, 1.13],
+	[4.35, "word_spoken", "hands", -0.5, LEAD],
+	[4.72, "word_cuts", "stone", 0.0, LEAD]
 ]
 # the same, but in seconds t of the light
 const FIRST := [
@@ -269,10 +273,10 @@ func _plan(holds: int) -> void:  # the moments of this ritual, and when each cry
 	for e: Array in SEAL:
 		plan.append([e[0] - e[4], e[1], e[2], e[3]])
 	for e: Array in FURTHER if planned else FIRST:
-		plan.append([SEALS + e[0] - e[4], e[1], e[2], e[3]])
+		plan.append([LIGHT + e[0] - e[4], e[1], e[2], e[3]])
 	luck.seed = 5
 	var many := 24 if planned else 36
-	var time := SEALS + 8.0 - (SKIPS if planned else 0.0)
+	var time := LIGHT + 8.0 - (SKIPS if planned else 0.0)
 	var k := 0
 	for i in many:
 		k = (k + luck.randi_range(1, SHARDS - 1)) % SHARDS  # never the same one twice in a row
@@ -294,7 +298,7 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 			next += 1
 	# ---- the ritual
 	if x == 0.0:
-		if back and was_x > SEALS:  # the game ends it here, the hands do not make the seals backwards
+		if back and was_x > LIGHT:  # the game ends it here, the hands do not make the seals backwards
 			_shuts()
 		back = false
 		top = 0.0
@@ -306,7 +310,7 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 		back = true
 		_lets_go(top)
 	if back:
-		if was_x > SEALS and x <= SEALS and x > 0.0:
+		if was_x > LIGHT and x <= LIGHT and x > 0.0:
 			_shuts()
 		while next > 0 and plan[next - 1][0] > x:
 			next -= 1
@@ -340,13 +344,13 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 
 
 func _shuts() -> void:  # the light is home, the stone closes over it
-	if top > SEALS + 0.6:
-		play("shuts", "stone", lerpf(-9.0, -3.0, smoothstep(0.6, 5.0, top - SEALS)))
+	if top > LIGHT + 0.6:
+		play("shuts", "stone", lerpf(-9.0, -3.0, smoothstep(0.6, 5.0, top - LIGHT)))
 
 
 func _lets_go(from: float) -> void:
 	_fade([], ["heart_1", "heart_2", "sinks", "comes_out"])
-	var t := from - SEALS
+	var t := from - LIGHT
 	if t < 0.25:
 		play("lets_go", "hands", lerpf(-14.0, -3.0, smoothstep(0.2, 2.6, from)))
 	else:
@@ -354,7 +358,7 @@ func _lets_go(from: float) -> void:
 
 
 func _flow(dt: float, x: float) -> void:  # what does not stop: the body, the voice, the stream
-	var y := x + (SKIPS * planned if x > SEALS else 0.0)
+	var y := x - clampf(x - SPEAKS, 0.0, LIGHT - SPEAKS) + (SKIPS * planned if x > LIGHT else 0.0)
 	var hush := false
 	for h in HUSHES:
 		hush = hush or y > h.x and y < h.y
@@ -404,9 +408,9 @@ func _own(dt: float, x: float, s: float) -> void:  # sinking in: s runs from OWN
 		way = 0
 	var out := smoothstep(1.4, 2.2, s)
 	if planned == 0 and x > 0.0:
-		out = maxf(out, smoothstep(15.6, 17.0, x))
+		out = maxf(out, smoothstep(17.5, 18.9, x))
 	elif x > 0.0:  # it holds its breath with everything else
-		out *= 1.0 - smoothstep(12.8, 13.45, x) + smoothstep(14.4, 15.7, x)
+		out *= 1.0 - smoothstep(14.7, 15.35, x) + smoothstep(16.3, 17.6, x)
 	_loop("hum", out, dt * 2.5)
 	if loops.hum.playing:
 		_move(loops.hum, _hands)

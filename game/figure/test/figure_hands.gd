@@ -30,8 +30,8 @@ func run() -> void:
 		f.store_buffer(a[Mesh.ARRAY_INDEX].to_byte_array())
 	var far := 0.0
 	var x := 0.4
-	while x < 17.0:
-		b.arms.gestures.follow("seals" if x < Gestures.SEALS else "draw", x)
+	while x < 18.8:
+		b.arms.gestures.follow("seals" if x < Gestures.LIGHT else "draw", x)
 		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), true, 0.05)
 		for i in 2:
 			await process_frame
@@ -60,6 +60,6 @@ func run() -> void:
 						p += m[bones[k * each + j]] * v[k] * shares[k * each + j]
 				out.append(p)
 			f.store_buffer(out.to_byte_array())
-		x += EVERY if x < Gestures.SEALS else 4.0 * EVERY
+		x += EVERY if x < Gestures.LIGHT else 4.0 * EVERY
 	print("the hands of the figure are at most %.1f mm from where the series wants them" % (far * 1000.0))
 	quit()

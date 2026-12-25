@@ -55,7 +55,7 @@ func build() -> void:
 	for k: String in ["grabber", "grabber_highlight", "grabber_disabled"]: s.add_theme_icon_override(k, ImageTexture.create_from_image(dot))
 	percent = label("", 22, Vector2(620, y + 10), Color(INK, 0.78)); page.add_child(percent); s.value = float(kept.get("sound", 100)); percent.text = "%d" % s.value; s.value_changed.connect(func(v: float) -> void: kept.sound = v; percent.text = "%d" % v; loudness()); s.drag_ended.connect(func(_c: bool) -> void: keep()); page.add_child(s); y += 100
 	var end := choice("Leave the game"); end.position = Vector2(120, y); end.pressed.connect(func() -> void: get_tree().quit()); page.add_child(end)
-	rate = label("", 19, Vector2(120, y + 96), Color(INK, 0.62), thin); page.add_child(rate); page.add_child(label("W A S D  walk      Shift  run      Space  jump      Esc  menu      F3  FPS", 19, Vector2(120, y + 128), Color(INK, 0.62), thin))
+	rate = label("", 19, Vector2(120, y + 96), Color(INK, 0.62), thin); page.add_child(rate); page.add_child(label("W A S D  walk      Shift  run      Space  jump      Hold T  time runs faster      Esc  menu      F3  FPS", 19, Vector2(120, y + 128), Color(INK, 0.62), thin))
 func fit() -> void: var w := get_window(); w.content_scale_factor = maxf(w.size.y / 1080.0, 0.3)      # the same size on every screen
 func choose(n: String) -> void:
 	if n != main.level: main.quality(n)

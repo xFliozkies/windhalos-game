@@ -1,9 +1,13 @@
-"""Where things stand: scene/data/things.json (stones, tree, by hand and scattered) and heather_places.bin (all heather bushes, sorted into squares of 32 m). ./make/run.sh places"""
+"""Where things stand: game/data/things.json (stones, tree, by hand and scattered) and heather_places.bin (all heather bushes, sorted into squares of 32 m)."""
 import numpy as np, json, sys; from pathlib import Path; from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent)); from noise import *; from ground import FINE, FAR, OUT, N, POND, TABLES, rim_dist
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N); G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255; M = np.asarray(Image.open(OUT / "fine_more.png")).astype(np.float32) / 255
 def at(a, x, z): i = np.clip((np.asarray(x) - FINE["x"]), 0, N - 2); j = np.clip((np.asarray(z) - FINE["z"]), 0, N - 2); p = i.astype(int); q = j.astype(int); u = i - p; v = j - q; u, v = (u[..., None], v[..., None]) if a.ndim == 3 else (u, v); return (a[q, p] * (1 - u) + a[q, p + 1] * u) * (1 - v) + (a[q + 1, p] * (1 - u) + a[q + 1, p + 1] * u) * v
 def even(x, z): i = np.clip((np.asarray(x) - FINE["x"]).astype(int), 0, N - 2); j = np.clip((np.asarray(z) - FINE["z"]).astype(int), 0, N - 2); c = np.stack([H[j, i], H[j, i + 1], H[j + 1, i], H[j + 1, i + 1]]); return np.ptp(c, axis=0) < 1.6          # no step under it
+from scipy import ndimage, spatial
+def walls(h, s, most): step = np.maximum.reduce([h[:-1, :-1], h[1:, :-1], h[:-1, 1:], h[1:, 1:]]) - np.minimum.reduce([h[:-1, :-1], h[1:, :-1], h[:-1, 1:], h[1:, 1:]]) > most; return ndimage.distance_transform_edt(~step).astype(np.float32) * s
+CLIFF = walls(H, 1., 1.6)          # metres to the nearest step of a rock wall
+def free(x, z, wide, room=1.9): i = np.clip((np.asarray(x) - FINE["x"]).astype(int), 0, N - 2); j = np.clip((np.asarray(z) - FINE["z"]).astype(int), 0, N - 2); return CLIFF[j, i] > wide + room          # the rock stands up to 1.4 m in front of that step: whatever is "wide" has room before it
 r = np.random.default_rng(9)
 #         kind  x      z     turn  size  sink  lean x, z
 STONES = [("05", 2.5, -4.9, .35, 1.32, .26, .03, .02), ("03", 1.05, -5.35, 2.5, 1.05, .20, 0, 0), ("03", 4.15, -4.75, .5, 1.25, .36, 0, .05), ("04", 1.45, -3.55, 1.1, .20, .05, 0, 0), ("03", 1.95, -3.05, 4.0, .24, .04, 0, 0), ("03", 3.25, -2.75, .7, .34, .05, 0, 0),
@@ -36,7 +40,7 @@ h.append(np.stack([x, z, s, s * r.uniform(.66, .84, len(x))], 1)); h = np.concat
 # juniper: groups on the slopes and in the hollows, single ones between them
 FH = np.fromfile(OUT / "far_height.f32", np.float32).reshape(N, N)
 def high(x, z): i = np.clip((np.asarray(x) - FAR["x"]) / 8, 0, N - 2); j = np.clip((np.asarray(z) - FAR["z"]) / 8, 0, N - 2); p = i.astype(int); q = j.astype(int); u = i - p; v = j - q; f = (FH[q, p] * (1 - u) + FH[q, p + 1] * u) * (1 - v) + (FH[q + 1, p] * (1 - u) + FH[q + 1, p + 1] * u) * v; inside = (np.asarray(x) > FINE["x"] + 4) & (np.asarray(x) < FINE["x"] + N - 6) & (np.asarray(z) > FINE["z"] + 4) & (np.asarray(z) < FINE["z"] + N - 6); return np.where(inside, at(H, x, z), f)
-from scipy import spatial; path = spatial.cKDTree(np.array(json.load(open(OUT / "place.json"))["path"]))
+FARCLIFF = walls(FH, 8., 7.); path = spatial.cKDTree(np.array(json.load(open(OUT / "place.json"))["path"]))
 #          x     z   count along across turn  size      groups that belong to the picture from the start, then the endless rest
 GROUPS = [(-18, -500, 16, 34, 7, .05, 1.9), (62, -452, 20, 30, 8, .1, 2.3), (120, -505, 12, 24, 8, .3, 1.9), (128, -792, 16, 30, 12, -.5, 2.6), (176, -842, 12, 26, 10, -.4, 2.4), (206, -770, 14, 26, 9, -.3, 2.3), (252, -700, 18, 30, 12, -.1, 2.3), (330, -660, 14, 34, 9, .1, 2.2), (415, -620, 18, 40, 10, .1, 2.2), (-560, -640, 34, 80, 14, .1, 2.8), (-420, -540, 22, 50, 12, .3, 2.3), (-240, -355, 14, 26, 9, .2, 1.9), (-150, -300, 9, 18, 7, -.2, 1.7), (95, -222, 8, 14, 5, .2, 1.6), (112, -196, 5, 8, 4, .5, 1.4), (-58, -214, 7, 12, 5, -.3, 1.6), (540, -480, 26, 60, 12, .3, 2.5), (-70, -118, 5, 9, 5, .2, 1.4)]
 for c in range(300): GROUPS.append((r.uniform(-1700, 2100), r.uniform(-2300, 900), int(r.integers(3, 22)), r.uniform(8, 42), r.uniform(5, 13), r.uniform(-.6, .6), r.uniform(1.4, 2.6)))
@@ -45,19 +49,20 @@ for i, (cx, cz, n, a, b, t, s0) in enumerate(GROUPS):
     u = r.normal(0, a * .55, n); v = r.normal(0, b * .55, n); x = cx + u * np.cos(t) - v * np.sin(t); z = cz + u * np.sin(t) + v * np.cos(t); s = s0 * r.lognormal(0, .30, n).clip(.45, 1.7); J.append(np.stack([x, z, s, s * r.uniform(.85, 1.35, n)], 1))
 x = r.uniform(-1700, 2100, 700); z = r.uniform(-2300, 900, 700); s = r.uniform(.7, 2.0, 700); J.append(np.stack([x, z, s, s * r.uniform(.8, 1.2, 700)], 1)); J = np.concatenate(J); e = 3.; slope = np.hypot(high(J[:, 0] + e, J[:, 1]) - high(J[:, 0] - e, J[:, 1]), high(J[:, 0], J[:, 1] + e) - high(J[:, 0], J[:, 1] - e)) / (2 * e)
 J = J[(high(J[:, 0], J[:, 1]) > 1.2) & (slope < .75) & (path.query(J[:, :2])[0] > J[:, 2] * 1.1 + 2.0) & (np.hypot(J[:, 0], J[:, 1]) > 95)]; d = np.array([[p["x"], p["z"]] for p in stones]); J = J[spatial.cKDTree(d).query(J[:, :2])[0] > 1.5]
+def far_free(x, z, wide): i = np.clip(((x - FAR["x"]) / 8).astype(int), 0, N - 2); j = np.clip(((z - FAR["z"]) / 8).astype(int), 0, N - 2); inside = (x > FINE["x"] + 4) & (x < FINE["x"] + N - 6) & (z > FINE["z"] + 4) & (z < FINE["z"] + N - 6); return np.where(inside, free(x, z, wide), FARCLIFF[j, i] > wide + 12)
 def squares(h, y, sq, file): k = (np.floor(h[:, 1] / sq) * 10000 + np.floor(h[:, 0] / sq)).astype(int); o = np.argsort(k, kind="stable"); h, y, k = h[o], y[o], k[o]; _, first, n = np.unique(k, return_index=True, return_counts=True); np.stack([h[:, 0], y, h[:, 1], r.uniform(0, 6.283, len(h)), h[:, 2], h[:, 3], r.random(len(h))], 1).astype(np.float32).tofile(OUT / file); return [[int(np.floor(h[a, 0] / sq)), int(np.floor(h[a, 1] / sq)), int(a), int(b)] for a, b in zip(first, n)]
-def pack(name, h, y, sizes, kinds):          # h: x z width height. Ready matrices, twice: sorted into large squares (for the distance) and into small ones (what stands beside the player); in each square one kind after the other
-    a = r.uniform(0, 6.283, len(h)); kind = r.integers(0, kinds, len(h)); c, s = np.cos(a) * h[:, 2], np.sin(a) * h[:, 2]; o = 0 * c; m = np.stack([c, o, s, h[:, 0], o, h[:, 3], o, y, -s, o, c, h[:, 1]], 1).astype(np.float32); out = []; lists = []
+def pack(name, h, y, sizes, kinds, keep):          # h: x z width height. Ready matrices, twice: sorted into large squares (for the distance) and into small ones (what stands beside the player); in each square one kind after the other
+    a = r.uniform(0, 6.283, len(h)); kind = r.integers(0, kinds, len(h)); print(int((~keep).sum()), name, "taken away from rock walls"); h, y, a, kind = h[keep], y[keep], a[keep], kind[keep]; c, s = np.cos(a) * h[:, 2], np.sin(a) * h[:, 2]; o = 0 * c; m = np.stack([c, o, s, h[:, 0], o, h[:, 3], o, y, -s, o, c, h[:, 1]], 1).astype(np.float32); out = []; lists = []
     for size in sizes:
         k = np.floor(h[:, :2] / size).astype(int); order = np.lexsort((kind, k[:, 0], k[:, 1])); k = k[order]; first = np.r_[0, np.flatnonzero(np.any(np.diff(k, axis=0) != 0, 1)) + 1, len(h)]; rows = []
         for i, j in zip(first, first[1:]): e = order[i:j]; rows.append([*k[i].tolist(), int(i + len(out) * len(h)), round(float(y[e].min()), 2), round(float((y[e] + h[e, 3] * 1.3).max()), 2), round(float(h[e, 2].max() * 1.2), 2), *np.bincount(kind[e], minlength=kinds).tolist()])
         out.append(m[order]); lists.append(rows)
     np.concatenate(out).tofile(OUT / f"{name}_places.bin"); print(len(h), name, "in", len(lists[0]), "large and", len(lists[1]), "small squares"); return dict(sizes=sizes, kinds=kinds, large=lists[0], small=lists[1])
-juniper = pack("juniper", J, high(J[:, 0], J[:, 1]) - .12 * J[:, 3], (256, 16), 2)
+juniper = pack("juniper", J, high(J[:, 0], J[:, 1]) - .12 * J[:, 3], (256, 16), 2, far_free(J[:, 0], J[:, 1], J[:, 2] * 1.2))
 # small white flowers in groups, where the grass is short: beside the path and in low places
 c = .34; nx = int(520 / c); jx, jz = np.meshgrid(np.arange(nx), np.arange(int(620 / c))); x = (-260 + (jx + r.random(jx.shape)) * c).ravel(); z = (-520 + (jz + r.random(jz.shape)) * c).ravel(); g = at(G, x, z); m = at(M, x, z)
-keep = (r.random(len(x)) < m[:, 2] ** 1.5 * (.012 + .62 * np.clip(m[:, 0] * 1.6, 0, 1) * (1 - g[:, 1])) * (1 - g[:, 2])) & (g[:, 1] < .28) & (at(H, x, z) > .3) & even(x, z) & (g[:, 3] < .2); x, z, m = x[keep], z[keep], m[keep]; F = np.stack([x, z, r.uniform(.8, 1.25, len(x)), (.15 + .20 * (1 - m[:, 0]) * (.5 + m[:, 1])) * r.uniform(.8, 1.3, len(x))], 1); flowers = squares(F, at(H, x, z), 32, "flower_places.bin"); print(len(F), "flowers in", len(flowers), "squares")
-heather = pack("heather", h, at(H, h[:, 0], h[:, 1]), (64, 8), 3)
+keep = (r.random(len(x)) < m[:, 2] ** 1.5 * (.012 + .62 * np.clip(m[:, 0] * 1.6, 0, 1) * (1 - g[:, 1])) * (1 - g[:, 2])) & (g[:, 1] < .28) & (at(H, x, z) > .3) & even(x, z) & (g[:, 3] < .2); x, z, m = x[keep], z[keep], m[keep]; F = np.stack([x, z, r.uniform(.8, 1.25, len(x)), (.15 + .20 * (1 - m[:, 0]) * (.5 + m[:, 1])) * r.uniform(.8, 1.3, len(x))], 1); F = F[free(F[:, 0], F[:, 1], .1)]; flowers = squares(F, at(H, x, z), 32, "flower_places.bin"); print(len(F), "flowers in", len(flowers), "squares")
+heather = pack("heather", h, at(H, h[:, 0], h[:, 1]), (64, 8), 3, free(h[:, 0], h[:, 1], h[:, 2] * .6))
 W = {"03": .6, "04": .8, "05": .95, "big": .85}
 for p in stones:
     e = np.array([float(at(H, p["x"] + W[p["kind"]] * p["size"] * np.cos(k), p["z"] + W[p["kind"]] * p["size"] * np.sin(k))) for k in np.arange(8) * np.pi / 4]); p["sink"] = round(float(p["sink"] + .75 * max(p["y"] - e.min(), 0)), 3)

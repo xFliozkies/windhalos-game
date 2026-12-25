@@ -11,9 +11,9 @@ varying vec3 world; varying float seen; varying float wrap;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 p = world.xz, uf = on(fine_map, p), ur = on(far_map, p); float k = in_fine(uf), d = distance(world, CAMERA_POSITION_WORLD);
-	vec4 g, l, m = vec4(0.0, 0.55, 0.0, 0.0);
-	if (k < 1.0) { g = texture(far_grows, ur); l = texture(far_light, ur); }
-	if (k >= 1.0) { g = texture(fine_grows, uf); l = texture(fine_light, uf); m = texture(fine_more, uf); } else if (k > 0.0) { g = mix(g, texture(fine_grows, uf), k); l = mix(l, texture(fine_light, uf), k); m = mix(m, texture(fine_more, uf), k); }
+	vec4 g, l, m = vec4(0.0, 0.55, 0.0, 0.0); float open_ = 0.0;
+	if (k < 1.0) { g = texture(far_grows, ur); l = texture(far_light, ur); open_ = sunlit(texture(far_sun, ur).ra); }
+	if (k >= 1.0) { g = texture(fine_grows, uf); l = texture(fine_light, uf); m = texture(fine_more, uf); open_ = sunlit(texture(fine_sun, uf).ra); } else if (k > 0.0) { g = mix(g, texture(fine_grows, uf), k); l = mix(l, texture(fine_light, uf), k); m = mix(m, texture(fine_more, uf), k); open_ = mix(open_, sunlit(texture(fine_sun, uf).ra), k); }
 	vec3 n; n.xz = l.rg * 2.0 - 1.0; n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.02));
 	vec4 lock = texture(noise, p / 27.0), n2 = texture(noise, p / 71.0);
 	vec4 n4 = texture(noise, p / 640.0);
@@ -35,7 +35,7 @@ void fragment() {
 		way *= 1.0 + (q1.b - 0.5) * 0.16; pb.a = smoothstep(0.12, 0.30, pb.b) * smoothstep(-0.03, 0.03, pb.a - 0.60 + 0.30 * hollow - (q1.r - 0.5) * 0.6); way = mix(way, stone.rgb * (0.70 + 0.40 * pb.b), pb.a * near); n.xz -= mix(so * 1.3, (pb.rg - 0.5) * 1.7, pb.a) * near * worn; c = mix(c, way, worn);
 	}
 	c = mix(c, mix(green.rgb * 0.62, dirt_dark.rgb * 0.60, worn), m.a * 0.65);      // wet at the water
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz); ALBEDO = c; seen = l.b; wrap = 0.42 * (1.0 - max(worn, bare));      // grass catches the light on slopes that turn away from the sun as well
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz); ALBEDO = c; seen = open_; wrap = 0.42 * (1.0 - max(worn, bare));      // grass catches the light on slopes that turn away from the sun as well
 	 ROUGHNESS = 1.0; SPECULAR = 0.0;
 	EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)); FOG = air(world, CAMERA_POSITION_WORLD);
 }

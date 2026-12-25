@@ -3,7 +3,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 
 | Command, in the folder above | Does |
 |---|---|
-| `uv run play.py` | walk. Esc: menu. F3: FPS |
+| `uv run play.py` | walk. Esc: menu. F3: FPS. T: time runs faster |
 | `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere without a picture, about 20 s. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
@@ -14,10 +14,11 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 
 | File | Holds |
 |---|---|
-| `look.json` | every color and light value. Change it, start again, done |
+| `look.json` | every color and light value of the afternoon, the approved look. Change it, start again, done |
+| `day.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
-| `sounds.gd`, `sound/` | wind, steps, birds, grasshoppers, echo. Sources: `CREDITS.md` |
+| `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
 | `../land/cliffs.py` | rock walls in broken blocks, with grass over the rim |
 | `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |
@@ -29,6 +30,8 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `data/` | made by the scripts in `../land/`, not in Git |
 
 **Wind:** a wide gust (about 75 m, every 10 to 25 s) carries small waves of 3 to 5 m. `front()` and `gust()` in the shaders and `front_at`, `gust_at` in `main.gd` are the same numbers; grass, leaves and sound follow them.
+
+**Day and night:** the sun rises in the east (right of the first view) and sets in the west; the full moon takes the same way half a round later. Hold T: 40 times faster. `--sun 176` holds the sun at that angle (0 rises, 90 highest, 180 sets, 270 deepest night), a view `start@176` does so for one picture, `--tour DIR --fast 400` lets a whole day pass. Which hill hides the sun at which angle is worked out with the land (`rising` in `ground.py`), so long shadows of hills cost nothing.
 
 **Which chip, which setting:** on a laptop with two chips `play.py` asks for the NVIDIA card; everywhere else the engine takes the strongest one. A graphics card starts on High, a chip inside the processor on Low; the player can change it. Tested only on one laptop with Linux, not with AMD and not on Windows.
 

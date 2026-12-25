@@ -37,4 +37,5 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | Chorthippus brunneus | ahabo | https://www.inaturalist.org/observations/172342825 |
 | Chorthippus brunneus | ahabo | https://www.inaturalist.org/observations/183353895 |
 | Corvus corax | siznax | https://www.inaturalist.org/observations/15337150 |
+| Night forest, from "Sound effects pack" | OwlishMedia | https://opengameart.org/content/sound-effects-pack |
 | Vent al Valle del Ollo | Albert Murillo | https://archive.org/details/VentAlValleDelOllo |

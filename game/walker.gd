@@ -4,7 +4,7 @@ signal jumped
 signal landed(speed: float)  # how fast one fell
 var on_rock := false  # stands on a stone, a rock wall or a root, not on the land
 var air := 0.0
-# Walking: W A S D, mouse, Shift runs, Space jumps. T lets time run faster. F3 shows the frame rate. Esc: menu.gd
+# Walking: W A S D, mouse, Shift runs, Space jumps. T lets time run faster. F3 shows the frame rate and the place. Esc: menu.gd
 const WALK := 4.2
 const RUN := 7.6
 const JUMP := 4.6
@@ -285,4 +285,15 @@ func _process(dt: float) -> void:
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:
 		var w := get_window().size
-		rate.text = "%d FPS\n%s\n%d x %d, %s" % [Engine.get_frames_per_second(), main.menu.chip, w.x, w.y, main.menu.level().capitalize()]
+		rate.text = (
+			"%d FPS\n%s\n%d x %d, %s\nPlace %s"
+			% [Engine.get_frames_per_second(), main.menu.chip, w.x, w.y, main.menu.level().capitalize(), place()]
+		)
+
+
+func place() -> String:  # where one stands and looks to, written like a view: play.py --pics DIR --views takes it as it is
+	var eye: float = cam.position.y - main.ground_at(position.x, position.z)
+	return (
+		"%d:%d:%.1f:%d:%d"
+		% [roundi(position.x), roundi(position.z), eye, roundi(rad_to_deg(wrapf(turn, -PI, PI))), roundi(rad_to_deg(tilt))]
+	)

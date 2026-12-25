@@ -55,7 +55,7 @@ In the `windhalos` folder:
 | V | your microphone on or off. It is off until you turn it on |
 | Tab, held | who is here, and their ping |
 | Esc | menu: graphics, sound, leave the game |
-| F3 | FPS, and below it the graphics chip, the size of the picture and the graphics setting |
+| F3 | FPS, and below it the graphics chip, the size of the picture, the graphics setting and the place where you stand. Send this line along when you report a fault |
 
 At launch the game takes the strongest graphics chip and keeps it until you close it. Low, Medium and High only change how much is drawn.
 

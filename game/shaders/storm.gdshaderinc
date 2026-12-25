@@ -15,6 +15,7 @@ global uniform vec4 flash_dir;  // from the eye to it
 global uniform vec4 charge_at;  // x z: where light gathers inside the cloud before a strike, z: how much of it; w: the same for a flash that stays up there
 global uniform vec4 struck_at;  // x z: where it hit the ground last, z: seconds since then, w: how hard
 
+global uniform vec4 isle_set;  // the island: its middle x z, how far it reaches; w: 1 while the eye is in its space
 global uniform vec4 lost_at;    // the place in the crack where one sees nothing: x, z, how far it reaches; w: height of the plain
 
 // A ball of fog: how much of it one looks through. It thins out fast, with the fourth power of the distance
@@ -30,13 +31,13 @@ float lamp(vec3 from, vec3 dir, float d, vec3 at, float soft) {
     float b = dot(q, dir), h = sqrt(max(dot(q, q) - b * b, 0.0) + soft * soft);
     return (atan((d - b) / h) + atan(b / h)) / h;
 }
-vec4 dust(vec3 eye, vec3 dir, float d) {  // light it adds, and how much it hides
+vec4 dust_seen(vec3 eye, vec3 dir, float d, float banks) {  // light it adds, and how much it hides. banks: 0 for the sky, there they would look like curtains
     if (storm.w <= 0.0)
         return vec4(0.0);
     // it drifts over the land in banks, thicker here and thinner there
     vec2 there = eye.xz + dir.xz * min(d, 700.0) - wind.xy * wind.w * 2.6;
     float drift = textureLod(noise, there / 310.0, 1.0).r * 0.65 + textureLod(noise, there / 97.0 + 0.4, 1.0).g * 0.35;
-    drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(-0.012, 0.012, dir.y)));  // only where one looks down on it; upwards it would hang like curtains
+    drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(-0.012, 0.012, dir.y)) * banks);  // only where one looks down on it; upwards it would hang like curtains
     float h = dust_set.y, up = dir.y * d / h, base = exp(-max(eye.y - lost_at.w, -h) / h);
     float thin = base * (abs(up) > 0.001 ? (1.0 - exp(-clamp(up, -8.0, 40.0))) / up : 1.0);
     vec3 heart = vec3(storm.x, storm.z + 8.0, storm.y);
@@ -48,6 +49,9 @@ vec4 dust(vec3 eye, vec3 dir, float d) {  // light it adds, and how much it hide
     vec3 c = mix(dust_color.rgb, dust_color.rgb * vec3(0.72, 0.80, 0.95), clamp(cap, 0.0, 1.0)) * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
     c += (shard_light.rgb * red * dust_color.w + flash_color.rgb * white * flash_at.w * 3.6) * exp(-lost);  // nothing shines through the fog in the crack
     return vec4(c, a);
+}
+vec4 dust(vec3 eye, vec3 dir, float d) {
+    return dust_seen(eye, dir, d, 1.0);
 }
 vec3 near_shard(vec3 world, vec3 n) {  // its light on stone and earth round about
     vec3 q = vec3(storm.x, storm.z + 3.0, storm.y) - world;

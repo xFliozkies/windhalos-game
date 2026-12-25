@@ -242,6 +242,7 @@ func sow() -> void:  # just before a picture is drawn, when the camera stands wh
 
 
 var wind := Vector4(1, 0, 1, 0)
+var space := 0.0  # see now.player.w in sow.glsl
 
 
 # the part of the ground that can be in view within r metres: a wedge as wide as the widest ray on the edge of the picture
@@ -274,7 +275,7 @@ func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float) 
 	var tell_ := func(list: int, at: Array) -> void:
 		var b := base.to_byte_array()
 		b.append_array(PackedInt32Array(at).to_byte_array())
-		b.append_array(PackedFloat32Array([p.x, p.y, turned, 0]).to_byte_array())
+		b.append_array(PackedFloat32Array([p.x, p.y, turned, space]).to_byte_array())
 		rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[0])

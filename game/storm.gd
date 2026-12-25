@@ -19,6 +19,7 @@ var shard_look := ShaderMaterial.new()
 var burst := MeshInstance3D.new()
 var burst_look := ShaderMaterial.new()
 var grit := MeshInstance3D.new()
+var sparks := MeshInstance3D.new()
 var now := -1
 var struck := {}
 var eye := Vector3.ZERO
@@ -42,6 +43,7 @@ func _init(m: Node3D) -> void:
 	var grit_look := ShaderMaterial.new()
 	grit_look.shader = load("res://shaders/grit.gdshader")
 	specks(grit, grit_look, 0, 900)
+	cracks()
 	crystal()
 	if main.meadow:
 		main.meadow.combed = Vector3(heart.x, heart.z, 0.8)
@@ -93,7 +95,7 @@ func strike(slot: int) -> Dictionary:  # what happens in this slot of time, the 
 	var z := heart.z + sin(a) * far
 	return {
 		"at": r.randf_range(GATHER + 0.1, SLOT - DUST),
-		"foot": Vector3(x, main.ground_at(x, z), z),
+		"foot": Vector3(x, main.top_at(x, z), z),
 		"seed": r.randi(),
 		"power": r.randf_range(0.7, 1.0),
 		"again": again(r)
@@ -330,6 +332,64 @@ func specks(into: MeshInstance3D, look_: Material, puffs: int, crumbs: int) -> v
 	add_child(into)
 
 
+func cracks() -> void:  # the crust has burst round the shard (land/cracks.py), and here and there sparks fly out
+	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cracks.json"))
+	var n := int(c.size)
+	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes("res://data/cracks.bin"))
+	main.mats.ground.set_shader_parameter("cracks", ImageTexture.create_from_image(map))
+	main.mats.ground.set_shader_parameter("cracks_span", c.span)
+	var vents := PackedVector4Array()
+	for v: Array in c.vents:
+		var x: float = heart.x + v[0]
+		var z: float = heart.z + v[1]
+		vents.append(Vector4(x, main.ground_at(x, z), z, v[2]))
+	var look_ := ShaderMaterial.new()
+	look_.shader = load("res://shaders/sparks.gdshader")
+	look_.set_shader_parameter("vents", vents)
+	sparks.mesh = strips(2400, 6, vents.size())
+	sparks.material_override = look_
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sparks.custom_aabb = AABB(heart - Vector3(28, 6, 28), Vector3(56, 34, 56))
+	add_child(sparks)
+
+
+func strips(many: int, pieces: int, places: int) -> ArrayMesh:  # thin strips; the shader lays each one along the way of its spark
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 23
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var c0 := PackedFloat32Array()
+	var c1 := PackedFloat32Array()
+	var ix := PackedInt32Array()
+	for n in many:
+		var a := [luck.randf(), luck.randf(), luck.randf(), luck.randf()]
+		var b := [luck.randf(), luck.randf(), luck.randf(), luck.randf()]
+		var strong := luck.randf()
+		for k in pieces + 1:
+			for side: float in [-1.0, 1.0]:
+				v.append(Vector3(side, float(k) / pieces, n % places))
+				uv.append(Vector2(strong, 0.0))
+				c0.append_array(a)
+				c1.append_array(b)
+			if k < pieces:
+				var o := (n * (pieces + 1) + k) * 2
+				ix.append_array([o, o + 1, o + 2, o + 1, o + 3, o + 2])
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_TEX_UV] = uv
+	s[Mesh.ARRAY_CUSTOM0] = c0
+	s[Mesh.ARRAY_CUSTOM1] = c1
+	s[Mesh.ARRAY_INDEX] = ix
+	var kind := (
+		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, kind)
+	return m
+
+
 func sound(at: Vector3, seed_: int) -> void:
 	if ears.is_empty():
 		return
@@ -392,4 +452,4 @@ func crystal() -> void:  # STAND-IN: one large and four small six-sided crystals
 	s[Mesh.ARRAY_VERTEX] = v
 	m.clear_surfaces()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
-	main.add_child(e)
+	main.inner.add_child(e)

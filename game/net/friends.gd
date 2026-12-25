@@ -158,7 +158,9 @@ func _process(_dt: float) -> void:
 		var n: Node3D = f.node
 		n.position = a[1].lerp(b[1], k)
 		n.rotation.y = lerp_angle(a[2], b[2], k)
-		n.visible = true
+		n.visible = main.within(n.position) == main.within(cam.global_position)  # nobody sees into the other space
+		if not n.visible:
+			continue
 		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
 		var l: Label3D = f.label
 		var s: Sprite3D = f.mic

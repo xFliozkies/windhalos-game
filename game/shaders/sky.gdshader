@@ -112,6 +112,25 @@ vec4 swirl(vec3 d) {
     c += shard_light.rgb * 0.10 * exp(-r / 150.0);
     return vec4(c, a);
 }
+// Under the island there is no land: a sea of clouds far below, with the same light in it, and lightning that goes from one to the other
+const float SEA = -190.0;
+vec3 sea(vec3 d) {
+    float t = (SEA - eye_.y) / min(d.y, -0.002);
+    vec2 q = eye_.xz + d.xz * t - isle_set.xy, go = wind.xy * wind.w * 3.0;
+    float far = 1.0 - exp(-t / 3600.0);
+    float a = texture(noise, (q - go) / 2300.0, 0.5).r, b = texture(noise, (q - go * 1.4) / 900.0 + 0.4, 0.5).g, to = texture(noise, (q - go + sky_sun.xz * 90.0) / 2300.0, 0.5).r;
+    float heap = puffs((q - go * 1.7) * 1.3), high = a * 0.55 + b * 0.25 + heap * 0.20;
+    float tone = clamp(0.05 + smoothstep(0.34, 0.66, high) * 0.75 + (a - to) * 2.4 + (heap - 0.5) * 0.5, 0.0, 1.0);
+    vec3 c = mix(storm_dark.rgb * 0.95, storm_pale.rgb * 1.12, tone) * mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.35);
+    float wait = length(q + isle_set.xy - charge_at.yx), hit = length(q + isle_set.xy - flash_at.xz);
+    c += flash_color.rgb * (charge_at.w * 0.5 * exp(-wait / 260.0) + flash_at.w * 0.30 * exp(-hit / 500.0)) * (0.2 + 1.3 * heap * heap);
+    return mix(c, sky_low.rgb, far);
+}
+float leaves_isle(vec3 d) {  // how far a ray goes before it is over the edge: out there is no dust
+    vec2 o = eye_.xz - isle_set.xy, e = d.xz;
+    float a = max(dot(e, e), 1e-6), b = dot(o, e), c = dot(o, o) - isle_set.z * isle_set.z, h = b * b - a * c;
+    return h > 0.0 ? max((-b + sqrt(h)) / a, 0.0) : 0.0;
+}
 void fragment() {
     vec3 d = normalize(dir);
     vec3 c = sky_color(d) + glow(d);
@@ -152,7 +171,9 @@ void fragment() {
     if (storm.w > 0.0) {
         vec4 s = swirl(d);
         c = mix(c, s.rgb, s.a);
-        vec4 fog = dust(CAMERA_POSITION_WORLD, d, 5000.0);
+        if (isle_set.w > 0.5 && d.y < 0.012)
+            c = mix(c, sea(d), smoothstep(0.012, -0.004, d.y));
+        vec4 fog = dust_seen(CAMERA_POSITION_WORLD, d, isle_set.w > 0.5 ? min(leaves_isle(d), d.y < 0.0 ? max((eye_.y + 20.0) / -d.y, 1.0) : 5000.0) : 5000.0, 1.0 - isle_set.w);
         c = c * (1.0 - fog.a) + fog.rgb;
     }
     ALBEDO = c;

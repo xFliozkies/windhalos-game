@@ -41,12 +41,18 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"red_way": [-14, -150, 1.7, -8, 4],
 	"red_gate": [4, -330, 1.7, -2, 14],
 	"red_fog": [0, -452, 1.7, -22, 4],
-	"red_reveal": [22, -640, 1.7, -2, 6],
-	"red_plain": [10, -800, 1.7, -5, 10],
-	"red_climb": [91, -958, 1.7, -56, 12],
-	"red_top": [52, -1150, 1.7, 20, 4],
-	"red_high": [-2, -1111, 1.7, 180, -8],
-	"red_over": [-330, -760, 90, -40, -4]
+	"red_reveal": [9, -560, 1.7, -4, 8],
+	"red_back": [14, -600, 1.7, 180, 6],
+	"red_plain": [-20, -800, 1.7, -8, 14],
+	"red_climb": [59, -900, 1.7, -71, 10],
+	"red_shelf": [-78, -1018, 1.7, 48, 8],
+	"red_behind": [-50, -1327, 1.7, -64, 10],
+	"red_side": [181, -1163, 1.7, 156, 2],
+	"red_top": [52, -1163, 1.7, 0, 8],
+	"red_edge": [330, -640, 1.7, -60, -8],
+	"red_foot": [-30, -835, 1.7, -20, 16],
+	"red_over": [-330, -700, 150, -38, -4],
+	"red_far": [-900, -900, 520, -72, -6]
 }
 var look := {}
 var args := {}
@@ -118,7 +124,8 @@ func _init() -> void:
 		"flash_dir",
 		"charge_at",
 		"struck_at",
-		"lost_at"
+		"lost_at",
+		"isle_set"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
@@ -267,16 +274,18 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 	var t := Time.get_ticks_msec()
-	for n in ["ground", "cliff", "sky", "grass"]:
+	add_child(outer)
+	add_child(inner)
+	for n in ["ground", "crag", "crag_wall", "sky", "grass"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % n)
 		mats[n] = m
-	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
-	mats.cliff.set_shader_parameter("close_rock", picture("res://data/cliff_near.png"))
-	mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
-	mats.cliff_small = mats.cliff.duplicate()
-	mats.cliff_small.set_shader_parameter("size", 17.0)
-	mats.ground.set_shader_parameter("rock", mats.cliff.get_shader_parameter("close_rock"))
+	mats.crag.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
+	mats.crag_wall.set_shader_parameter("grain", mats.crag.get_shader_parameter("grain"))
+	mats.crag.set_shader_parameter("hewn", picture("res://data/hewn.png"))
+	mats.crag_wall.set_shader_parameter("hewn", mats.crag.get_shader_parameter("hewn"))
+	mats.crag_wall.set_shader_parameter("baked", 0.0)
+	mats.ground.set_shader_parameter("rock", picture("res://data/cliff_near.png"))
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
@@ -314,12 +323,14 @@ func _ready() -> void:
 	sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
-	for m: ArrayMesh in load("res://data/ground.res").get_meta("pieces"):
+	var land: Resource = load("res://data/ground.res")
+	var spaces: PackedInt32Array = land.get_meta("spaces")
+	for k in spaces.size():
 		var i := MeshInstance3D.new()
-		i.mesh = m
+		i.mesh = land.get_meta("pieces")[k]
 		i.material_override = mats.ground
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(i)
+		(inner if spaces[k] else outer).add_child(i)
 	if picturing or args.has("tour"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
@@ -332,6 +343,7 @@ func _ready() -> void:
 		add_child(things)
 		things.setup(self)
 	cliffs()
+	isle()
 	if place.has("storm"):
 		storm = Storm.new(self)
 		add_child(storm)
@@ -476,8 +488,82 @@ func cliffs() -> void:
 		var e := MeshInstance3D.new()
 		e.name = "cliff_" + n
 		e.mesh = m
-		e.material_override = mats.ground if n.begins_with("turf") else mats.cliff_small if n.begins_with("slab") else mats.cliff
-		add_child(e)
+		e.material_override = mats.ground if n.begins_with("turf") else mats.crag_wall
+		outer.add_child(e)
+
+
+func isle() -> void:  # the sculpted rock of the island (land/sculpt.py)
+	var r: Resource = load("res://data/isle.res")
+	var names: Array = r.get_meta("names")
+	for i in names.size():
+		var e := MeshInstance3D.new()
+		e.name = "crag_" + names[i]
+		e.mesh = r.get_meta("pieces")[i]
+		e.material_override = mats.crag
+		e.lod_bias = 0.5
+		if names[i].begins_with("root"):
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var c := e.mesh.get_aabb().get_center()
+			if Vector2(c.x - place.isle.middle[0], c.z - place.isle.middle[1]).length() < 440.0:
+				deep_down.append(e)
+		elif not picturing:
+			e.set_meta("solid", r.get_meta("solid")[i])
+		inner.add_child(e)
+
+
+# ---- the two spaces: the land outside, and the island in the clouds. They lie in one and the same world, but one never sees or meets the other.
+# Which one a place belongs to follows from the place alone; the change happens in the crack, where the fog is so dense that nobody sees it.
+var outer := Node3D.new()
+var inner := Node3D.new()
+var inside := false
+const OUTSIDE := 2  # collision layers; 1 belongs to both
+const INSIDE := 4
+
+
+var deep_down: Array[MeshInstance3D] = []  # the middle of the underside: nobody who stands on the island can see it
+
+
+func within(p: Vector3) -> bool:
+	if not place.has("isle") or p.z > -453.0:  # Z_END in land/ground.py
+		return place.has("isle") and p.z < -400.0 and p.y < place.low - 4.0  # fallen past the edge of the island: no land outside lies so low here
+	# only on the way through the crack does one leave the island; beside it there is no land outside, only the island's edge
+	var middle := remap(p.z, -453.0, place.fog[1], -4.0, 14.0)
+	return p.z < place.fog[1] or absf(p.x - middle) > 16.0
+
+
+func enter_space(eye: Vector3, now := false) -> void:
+	if not deep_down.is_empty():
+		var off := Vector2(eye.x - place.isle.middle[0], eye.z - place.isle.middle[1]).length() > 650.0 or eye.y < 0.0
+		if off != deep_down[0].visible:
+			for e in deep_down:
+				e.visible = off
+	var i := within(eye)
+	if i == inside and not now:
+		return
+	inside = i
+	outer.visible = not i
+	inner.visible = i
+	if things:
+		things.outer.visible = not i
+		things.inner.visible = i
+	var m: Array = place.isle.middle
+	RenderingServer.global_shader_parameter_set("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
+	if meadow:
+		meadow.space = 453.0 if i else -453.0
+
+
+var tops := PackedFloat32Array()
+
+
+func top_at(x: float, z: float) -> float:  # the highest thing over a place, stone or earth
+	var g: Dictionary = place.isle
+	if tops.is_empty():
+		tops = FileAccess.get_file_as_bytes("res://data/isle_top.f32").to_float32_array()
+	var i := roundi((x - g.x) / g.s)
+	var j := roundi((z - g.z) / g.s)
+	if i < 0 or j < 0 or i >= int(g.nx) or j >= int(g.nz):
+		return ground_at(x, z)
+	return tops[j * int(g.nx) + i]
 
 
 func apply(l: Dictionary) -> void:  # hands the values of look.json to the shaders
@@ -510,6 +596,9 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 					)
 				)
 			)
+	for p: String in ["crag", "crag_wall"]:  # the same earth on rock and ground
+		for k: String in ["dirt", "dirt_dark"]:
+			mats[p].set_shader_parameter(k, Color(l.ground[k]))
 	if storm:
 		storm.apply(l)
 	if meadow:
@@ -711,6 +800,7 @@ var last := Vector2(1e6, 1e6)
 
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye
 	var p := Vector2(eye.x, eye.z)
+	enter_space(eye, last.x > 9e5)
 	if things:
 		things.near_plants(p)
 	if things == null or meadow == null or p.distance_to(last) < 4.0:

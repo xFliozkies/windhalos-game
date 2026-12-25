@@ -16,18 +16,23 @@ The land is not drawn by hand. These scripts compute it and write it to `../game
 | the grass | `../game/shaders/sow.glsl` (where and how each blade stands), `grass.gdshader` (how it looks) |
 
 ## This world: the red land of Wrath
-A hollow mountain, split by one crack. Outside a plain; in the crack fog so thick that one sees nothing; inside a wide space with the hill, and on its top, in the cloud, the shard.
+Outside a plain and a mountain range, split by one crack. In the crack the fog grows until one sees nothing. A few steps on one stands in **another space**: an island over the clouds, 1.2 km across, with the mountain in its middle and the shard on top. The island lies behind the range in the same coordinates, but nobody outside ever sees or touches it (`within()` in `../game/main.gd` decides from the place alone where one is).
 
 | To change | Edit |
 |---|---|
-| shape and size of the mountain, the crack, where the fog lies | `inside.py`: `OUTER`, `INNER`, `CRACK`, `HALF`, `FOG`, `RING` |
-| the hill, how steep its way is, the level places on the way (for fights) | `inside.py`: `HILL`, `HIGH`, `WIDE`, `GRADE`, `GROUNDS` |
-| the great slabs that burst out of the hill | `inside.py`: `great_slabs()`; their form: `great()` in `slabs.py` |
-| the small leaning slabs on the plains | `slabs()` in `ground.py` |
+| the outside range, the crack, where the fog lies | `inside.py`: `WEST_ROCK`, `EAST_ROCK`, `CRACK`, `FOG` |
+| the outline of the island, how high the mountain is | `inside.py`: `ISLE`, `MOUNT`, `TOP` |
+| the way up, the level places on it (fights, villages) | `inside.py`: `WAY`, `GROUNDS` |
+| the great slabs, the curled rocks on the plain, the gate | `sculpt.py`: `GREAT`, `WAVES`, `GATE` |
+| how the rock is cut: blocks, layers, caves | `sculpt.c`: `faced()` and `f()` |
+| the look of the rock from near | `hewn()` in `textures.py`, `../game/shaders/crag.gdshaderinc` |
+| the cracks round the shard and where sparks fly | `cracks.py` |
 | how thick the fog is, clouds, lightning | `../game/look.json`: `storm` (`lost`: how far the fog in the crack reaches), `dust` |
 
-No water, no tree, nothing flowers, nothing sings. Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_plain`, `red_climb`, `red_high`, `red_top`, `red_over`.
-Also run `uv run play.py check --route 1 --many 6 --seconds 420`: all must come to the end of the path.
+`sculpt.py` cuts the rock out of one solid block of stone, 1.7 million points, and says where the earth lies on it, so that both fit. Rules that made rock and earth meet well: the earth begins as a soft bank above the way; below it the land falls over a shoulder; where it is steeper than 45 degrees there is rock, never a wall of earth.
+
+Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_back`, `red_plain`, `red_foot`, `red_climb`, `red_shelf`, `red_side`, `red_behind`, `red_top`, `red_edge`, `red_over`, `red_far`.
+Also run `uv run play.py check --route 1 --many 6 --seconds 420` (all must come to the end of the path) and `uv run play.py check --many 60 --seconds 15 --at 12,-494` (the change between the two spaces).
 
 ## One round of work
 1. Change one thing.

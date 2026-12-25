@@ -18,6 +18,7 @@ var stones := 0
 var lost := 0
 var falls := 0
 var deep := 0.0
+var off := 0
 var route: Array = []
 
 
@@ -39,6 +40,9 @@ func _initialize() -> void:
 		root.add_child(w)
 		var x := r.randf_range(-650, 1150)
 		var z := r.randf_range(-1650, 130)
+		while main.floor_at(x, z) < -100.0 or (z < -494.0 and x > 735.0) or (z > -494.0 and z < -395.0):  # not into the void, and not behind the range or inside it
+			x = r.randf_range(-650, 1150)
+			z = r.randf_range(-1650, 130)
 		if args.has("at"):
 			var p: PackedStringArray = args.at.split(",")
 			x = float(p[0]) + r.randf_range(-3, 3)
@@ -48,7 +52,7 @@ func _initialize() -> void:
 		w.turn = r.randf() * TAU if not args.has("turn") else deg_to_rad(float(args.turn) + r.randf_range(-2, 2))
 		w.held = false
 		w.collision_layer = 0
-		crowd.append({"w": w, "from": w.position, "since": 0, "told": false, "y": w.position.y, "top": w.position.y})
+		crowd.append({"w": w, "from": w.position, "since": -1000, "told": false, "y": w.position.y, "top": w.position.y})
 	if args.has("route"):
 		route = main.place.path
 		for i in crowd.size():
@@ -66,9 +70,12 @@ func _initialize() -> void:
 
 
 func land() -> void:  # the same solid things as in the game: land, rock walls, stones, tree
-	for n in ["cliff", "cliff_small", "ground"]:
+	for n in ["crag", "crag_wall", "ground"]:
 		main.mats[n] = ShaderMaterial.new()
 	main.cliffs()
+	main.isle()
+	main.add_child(main.outer)
+	main.add_child(main.inner)
 	var t := Things.new()
 	main.things = t
 	main.add_child(t)
@@ -78,7 +85,15 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 	t.rock()
 	t.lone_tree()
 	t.solids()
-	print("%d pieces of rock wall" % main.find_children("cliff_*", "MeshInstance3D", true, false).size())
+	print(
+		(
+			"%d pieces of rock wall"
+			% (
+				main.find_children("cliff_*", "MeshInstance3D", true, false).size()
+				+ main.find_children("crag_isle*", "MeshInstance3D", true, false).size()
+			)
+		)
+	)
 	for b: Node in t.get_children():
 		if b is StaticBody3D:
 			t.remove_child(b)
@@ -125,9 +140,15 @@ func shut_in(p: Vector3) -> bool:  # chance has put this one inside a rock, wher
 	var space := root.get_world_3d().direct_space_state
 	var up := PhysicsRayQueryParameters3D.create(p + Vector3.UP, p + Vector3.UP * 500.0)
 	var down := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 500.0, p + Vector3.UP * 2.5)
-	up.collision_mask = 1
-	down.collision_mask = 1
+	up.collision_mask = 7
+	down.collision_mask = 7
 	return space.intersect_ray(up).is_empty() and not space.intersect_ray(down).is_empty()
+
+
+func too_steep(w: CharacterBody3D, ahead: Vector3) -> bool:  # one step on and up, as in walker.gd: does the foot come down on something that nobody can stand on?
+	var up := Vector3.UP * 0.42
+	var hit := KinematicCollision3D.new()
+	return w.test_move(w.global_transform.translated(up + ahead * 0.3), -up * 1.1, hit) and hit.get_normal().y < cos(w.floor_max_angle)
 
 
 func tick() -> void:
@@ -143,7 +164,13 @@ func tick() -> void:
 		follow()
 	for c in crowd:  # walker.gd puts back whoever falls through the land: that must never be needed
 		var y: float = c.w.position.y
-		if y - c.y > 1.0:
+		if c.w.fetched > int(c.get("fetched", 0)):  # stepped off the island, and is back
+			c.fetched = c.w.fetched
+			off += 1
+			c.since = ticks  # just put back, still gathering speed
+			c.from = c.w.position
+			c.top = y
+		elif y - c.y > 1.0:
 			lost += 1
 			if places.size() < 14:
 				places.append(
@@ -168,13 +195,23 @@ func tick() -> void:
 			c.from = p
 			var ahead := Vector3(-sin(w.turn), 0, -cos(w.turn))
 			var edge: bool = p.x < -720 or p.x > 1230 or p.z < -1745 or p.z > 205
-			if ticks > 60 and gone < 0.4 and not edge and steep(p, ahead) < 42.0:
+			if (
+				ticks > 60
+				and ticks - int(c.since) > 60
+				and gone < 0.4
+				and not edge
+				and steep(p, ahead) < 42.0
+				and (w.is_on_floor() or w.velocity.y > -6.0)
+			):
 				# in front of a wall or a high stone one may stop, one sees it
 				var over := w.global_transform.translated(Vector3.UP * 0.45)
 				var rock := func(i: int) -> bool:  # rock before one's feet that is steeper than one can climb
 					var n: Vector3 = w.get_slide_collision(i).get_normal()
-					return n.y < 0.70 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12
-				if not c.told and (w.test_move(over, ahead * 0.35) or range(w.get_slide_collision_count()).any(rock)):
+					return n.y < 0.80 and Vector3(n.x, 0, n.z).dot(ahead) < -0.12
+				if (
+					not c.told
+					and (w.test_move(over, ahead * 0.35) or range(w.get_slide_collision_count()).any(rock) or too_steep(w, ahead))
+				):
 					stones += 1
 					c.told = true
 				if not c.told:
@@ -207,8 +244,8 @@ func tick() -> void:
 	if ticks >= most:
 		print(
 			(
-				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, through the land %d times"
-				% [crowd.size(), way / 1000.0, stones, stuck, falls, deep, lost]
+				"%d walkers, %.1f km together, stopped at a wall or a high stone %d times, without a reason %d times; %d falls of more than 5 m, the deepest %.0f m, off the island and back %d, through the land %d times"
+				% [crowd.size(), way / 1000.0, stones, stuck, falls, deep, off, lost]
 			)
 		)
 		for s in places:

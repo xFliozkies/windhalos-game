@@ -68,7 +68,7 @@ layout(push_constant, std430) uniform Now {
     ivec4 at;
     vec4 player;
 }
-now;  // player: x z, then how far the sun is on its way; at: first tile x z, level, what to do
+now;  // player: x z, then how far the sun is on its way, then where the island's space begins: above 0 the eye is in it, below 0 outside; at: first tile x z, level, what to do
 const float CELL = 1.0 / 30.0, TUFT = 7.0 / 30.0;
 const uint ROOM = 60000u;
 
@@ -205,6 +205,8 @@ void main() {
     vec2 uf = ((q - look.map.xy) / look.map.z + 0.5) / look.map.w;
     if (any(lessThan(uf, vec2(0.0005))) || any(greaterThan(uf, vec2(0.9995))))
         return;
+    if (now.player.w > 0.0 && q.y > -now.player.w || now.player.w < 0.0 && q.y < now.player.w)
+        return;  // grows in the other space
     vec2 hf = fract(uf * look.map.w - 0.5 + 0.002);
     vec4 h4 = textureGather(height_map, uf + 0.002 / look.map.w);
     float top = max(max(h4.x, h4.y), max(h4.z, h4.w)), foot = min(min(h4.x, h4.y), min(h4.z, h4.w)),

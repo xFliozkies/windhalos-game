@@ -31,7 +31,9 @@ vec4 air(vec3 world, vec3 eye) {
     vec4 veil = vec4(mix(air_near.rgb, air_far.rgb, a * a) + glow(v / max(d, 0.01)) * a * 0.8, min(a, air_set.y));
     vec4 fog = dust(eye, v / max(d, 0.01), d);
     float all = max(1.0 - (1.0 - veil.a) * (1.0 - fog.a), 0.004);  // the dust lies in front of the blue
-    return vec4((veil.rgb * veil.a * (1.0 - fog.a) + fog.rgb) / all, all);
+    vec4 sum = vec4((veil.rgb * veil.a * (1.0 - fog.a) + fog.rgb) / all, all);
+    float sunk = isle_set.w * smoothstep(-70.0, -185.0, world.y);  // the root of the island goes down into the clouds
+    return mix(sum, vec4(mix(air_near.rgb, air_far.rgb, 0.4), 1.0), sunk);
 }
 vec3 sky_color(vec3 dir) {
     float e = degrees(asin(clamp(dir.y, -1.0, 1.0)));

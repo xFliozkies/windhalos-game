@@ -1,0 +1,121 @@
+// The rock of the red land: large calm painted planes, light worn edges, dark hollows, soft beds; earth on everything flat and round the foot.
+// Points bring: color = how open to the sky, edge or hollow, when the sun comes and goes (sculpt.c, shade); uv.x = the place in the layers of stone, metres.
+#include "air.gdshaderinc"
+#include "place.gdshaderinc"
+#include "earth.gdshaderinc"
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 pale : source_color;
+uniform vec4 dark : source_color;
+uniform vec4 rust : source_color;
+uniform float baked = 1.0;  // 0: a wall without these values
+varying vec3 world;
+varying vec3 flat_n;
+varying vec4 lay;
+varying float seen;
+// From three sides, but only from those that count here: mostly one or two. s: size in metres, x y: how the place changes from pixel to pixel
+vec4 three(sampler2D t, vec3 p, vec3 k, float s, vec3 x, vec3 y) {
+    vec4 c = vec4(0.0);
+    if (k.x > 0.0)
+        c += textureGrad(t, p.zy, x.zy / s, y.zy / s) * k.x;
+    if (k.y > 0.0)
+        c += textureGrad(t, p.xz, x.xz / s, y.xz / s) * k.y;
+    if (k.z > 0.0)
+        c += textureGrad(t, p.xy, x.xy / s, y.xy / s) * k.z;
+    return c;
+}
+vec3 dent(vec3 p, vec3 k, float s, vec3 x, vec3 y) {  // a soft relief
+    vec3 r = vec3(0.0);
+    vec2 a;
+    if (k.x > 0.0) {
+        a = textureGrad(grain, p.zy, x.zy / s, y.zy / s).rg - 0.5;
+        r += vec3(0.0, a.y, a.x) * k.x;
+    }
+    if (k.y > 0.0) {
+        a = textureGrad(grain, p.xz, x.xz / s, y.xz / s).rg - 0.5;
+        r += vec3(a.x, 0.0, -a.y) * k.y;
+    }
+    if (k.z > 0.0) {
+        a = textureGrad(grain, p.xy, x.xy / s, y.xy / s).rg - 0.5;
+        r += vec3(a.x, a.y, 0.0) * k.z;
+    }
+    return r;
+}
+uniform sampler2D hewn : filter_linear_mipmap_anisotropic, repeat_enable;  // facets: normal x y, tone, seam
+void cut(vec3 p, vec3 k, float s, vec3 x, vec3 y, out vec3 lean, out vec2 tone) {
+    lean = vec3(0.0);
+    tone = vec2(0.0);
+    vec4 a;
+    if (k.x > 0.0) {
+        a = textureGrad(hewn, p.zy, x.zy / s, y.zy / s);
+        lean += vec3(0.0, a.g - 0.5, a.r - 0.5) * k.x;
+        tone += a.ba * k.x;
+    }
+    if (k.y > 0.0) {
+        a = textureGrad(hewn, p.xz, x.xz / s, y.xz / s);
+        lean += vec3(a.r - 0.5, 0.0, a.g - 0.5) * k.y;
+        tone += a.ba * k.y;
+    }
+    if (k.z > 0.0) {
+        a = textureGrad(hewn, p.xy, x.xy / s, y.xy / s);
+        lean += vec3(a.rg - 0.5, 0.0) * k.z;
+        tone += a.ba * k.z;
+    }
+}
+void vertex() {
+    world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    flat_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    lay = mix(vec4(1.0, 0.5, 0.0, 0.0), COLOR, baked);
+}
+void fragment() {
+    vec3 n = normalize(flat_n), k = max(pow(abs(n), vec3(5.0)) - 0.02, 0.0), px = dFdx(world), py = dFdy(world);
+    k /= k.x + k.y + k.z;
+    float d = distance(world, CAMERA_POSITION_WORLD), close = 1.0 - smoothstep(40.0, 170.0, d), touch = 1.0 - smoothstep(6.0, 26.0, d);
+    vec4 wide = three(noise, world / 61.0, k, 61.0, px, py), mid = three(noise, world / 13.0 + 0.3, k, 13.0, px, py), small = vec4(0.5);
+    if (close > 0.0)
+        small = mix(small, three(noise, world / 2.9 + 0.6, k, 2.9, px, py), close);
+    // the layers: broad soft bands, and here and there a fine line between two of them
+    float bed = mix(world.y + (wide.b - 0.5) * 9.0, UV.x, baked), w = fwidth(bed);
+    float band = texture(noise, vec2(bed / 23.0, 0.37)).r, l = fract(bed / 4.3 + (mid.r - 0.5) * 0.22);
+    float line = (1.0 - smoothstep(0.0, 0.035, min(l, 1.0 - l))) * (1.0 - smoothstep(0.10, 0.5, w)) * smoothstep(0.35, 0.75, mid.g) * (1.0 - smoothstep(0.5, 0.85, n.y));
+    float tone = 0.50 + (wide.r - 0.5) * 0.55 + (band - 0.5) * 0.50 + (mid.b - 0.5) * 0.20 + (smoothstep(0.44, 0.56, small.r) - 0.5) * 0.10 + (small.g - 0.5) * 0.18;
+    float edge = lay.g + (small.b - 0.5) * 0.10 * close;
+    vec3 c = mix(dark.rgb, pale.rgb, clamp(tone, 0.0, 1.0));
+    c = mix(c, rust.rgb, smoothstep(0.50, 0.75, wide.g) * 0.45);
+    c = mix(c, pale.rgb * 1.16, smoothstep(0.57, 0.80, edge) * 0.55);
+    c *= mix(0.62, 1.0, smoothstep(0.16, 0.46, edge)) * (1.0 - 0.16 * line);
+    vec3 r = n, lean;
+    vec2 face;
+    cut(world / 29.0 + 0.1, k, 29.0, px, py, lean, face);
+    float some = 1.0 - smoothstep(150.0, 420.0, d);
+    r += lean * 0.95 * some;
+    c *= 1.0 + (face.x - 0.5) * 0.60 * some - (1.0 - face.y) * 0.07 * some;
+    if (close > 0.0) {
+        cut(world / 8.3 + 0.4, k, 8.3, px, py, lean, face);
+        r += lean * 0.75 * close;
+        c *= 1.0 + (face.x - 0.5) * 0.45 * close - (1.0 - face.y) * 0.05 * close;
+    }
+    if (touch > 0.0) {
+        r += dent(world / 1.3, k, 1.3, px, py) * 0.40 * touch;
+        c *= 1.0 + (three(noise, world / 0.7, k, 0.7, px, py).g - 0.5) * 0.30 * touch;
+    }
+    r = normalize(r);
+    vec2 u = on(fine_map, world.xz);
+    float over = world.y - textureLod(fine_height, u, 0.0).r;
+    // earth lies on what is flat, and is blown and washed against the foot
+    float rest = smoothstep(0.70, 0.90, n.y + (mid.r - 0.5) * 0.35 + (small.g - 0.5) * 0.18);
+    float foot = (1.0 - smoothstep(0.05, 1.5, over + (mid.g - 0.5) * 2.4 + (small.r - 0.5) * 0.9)) * step(-60.0, over);
+    float covered = max(rest * 0.92, foot * smoothstep(-0.2, 0.35, n.y + 0.15));
+    c = mix(c, earth(world.xz, texture(noise, world.xz / 2.1), 1.0), covered);
+    c = mix(c, c * 0.72 + dirt_dark.rgb * 0.2, (1.0 - smoothstep(0.0, 5.0, over)) * (1.0 - covered) * 0.5);
+    NORMAL = normalize((VIEW_MATRIX * vec4(r, 0.0)).xyz);
+    ALBEDO = c;
+    ROUGHNESS = 1.0;
+    SPECULAR = 0.0;
+    float arc = sun_arc.x;  // softer than on the ground: the light changes from point to point here
+    seen = mix(1.0, smoothstep(-7.0, 7.0, arc - lay.b * 90.0) * smoothstep(-7.0, 7.0, 180.0 - lay.a * 90.0 - arc), baked);
+    EMISSION = c * (ambient(r) * mix(0.42, 1.0, lay.r) * mix(0.75, 1.0, smoothstep(0.2, 0.5, lay.g)) + near_shard(world, r) * mix(0.4, 1.0, lay.r));
+    FOG = air(world, CAMERA_POSITION_WORLD);
+}
+void light() {
+    DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * smoothstep(0.0, 0.16, dot(normalize(flat_n), sun_dir.xyz)) * ATTENUATION * seen * LIGHT_COLOR / PI;
+}  // where the sun only grazes a wall, the shadow map would draw little stairs

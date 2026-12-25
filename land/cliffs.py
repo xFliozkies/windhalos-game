@@ -13,7 +13,8 @@ from ground import TABLES, STEP, top_at, foot_at, OUT
 
 #            seed  wide sides  short sides  stands out  step  ledges  grain
 KINDS = dict(
-    ring=(7, (34, 88), (12, 34), 17.0, 5.0, 4, 1.7),
+    west=(7, (34, 88), (12, 34), 17.0, 5.0, 4, 1.7),
+    east=(11, (34, 88), (12, 34), 17.0, 5.0, 4, 1.7),
     left=(5, (90, 190), (28, 70), 26.0, 14.0, 3, 3.0),
 )
 
@@ -322,18 +323,13 @@ if __name__ == "__main__":
         q = np.concatenate([f + (np.roll(f, -1, 0) - f) * k for k in np.linspace(0, 1, 9)])
         over = q[:, 1] - pick(a["low"], a, q[:, 0], q[:, 2])
         print("   foot under the land by %.2f m or more%s" % (-over.max(), "" if over.max() < -0.2 else "   <-- GAP"))
-    from slabs import slab, great
+    from slabs import slab
     from ground import SLABS, FINE, N
-    from inside import GREAT
 
     a = dict(h=np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N), **FINE)
     for k, q in enumerate(SLABS):
         m = slab(k, q, a)
         parts.append(("slab%02d" % k, *m, np.zeros(len(m[0]))))
-    for k, q in enumerate(GREAT):
-        m = great(k, q, a)
-        parts.append(("great%02d" % k, *m, np.zeros(len(m[0]))))
-    print(len(GREAT), "great slabs,", len(m[0]) // 3, "triangles each")
     print(len(SLABS), "slabs,", len(m[0]) // 3, "triangles each")
     with open(OUT / "cliffs.bin", "wb") as f:
         np.array([len(parts)], np.int32).tofile(f)

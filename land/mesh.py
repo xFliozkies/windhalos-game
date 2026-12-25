@@ -5,7 +5,8 @@ import numpy as np, sys, ctypes
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from ground import FINE, FAR, OUT, N
+from ground import FINE, FAR, OUT, N, VOID
+from inside import BACK
 from compiled import compiled
 
 OFF = {1.0: (0.03, 0.08, 0.2, 0.5, 1.2, 3.0), 8.0: (0.3, 0.8, 2.0, 5.0, 12.0, 30.0)}  # metres, by the size of the grid
@@ -45,6 +46,11 @@ def piece(h, g, i0, j0, n, skirt):  # n quads along one side; a curtain round th
     return np.concatenate([P, P[r] - [0, skirt, 0]]).astype(np.float32), np.concatenate([Q, Q[r]]).astype(np.float32), levels
 
 
+def solid(t, P):  # only the triangles that have land at all three corners
+    t = t.reshape(-1, 3)
+    return t[(P[t][:, :, 1] > VOID / 2).all(1)].ravel()
+
+
 def ring(n):
     w = n + 1
     return np.r_[np.arange(n), np.arange(n) * w + n, n * w + n - np.arange(n), (n - np.arange(n)) * w]
@@ -62,12 +68,23 @@ def tris(n):
 
 
 if __name__ == "__main__":
-    fine, far = grid("fine"), grid("far")
-    out = []
+    far = grid("far")
+    out, space = [], []  # space: 0 the land outside, 1 the island
     q = 128
+    both = {k: np.fromfile(OUT / f"fine_{k}.f32", np.float32).reshape(N, N) for k in ("outside", "inside")}
     for j in range(0, N - 1, q):
         for i in range(0, N - 1, q):
-            out.append(piece(fine, FINE, i, j, q, 2.5))
+            for which, name in enumerate(("outside", "inside")):
+                if which == 0 and FINE["z"] + j + q <= BACK - 20 and FINE["x"] + i < 1400:
+                    continue  # behind the range nobody sees it
+                p = piece(both[name], FINE, i, j, q, 2.5)
+                if which:  # there is no land in the void: cut it away
+                    p = (*p[:2], [(most, solid(t, p[0])) for most, t in p[2]])
+                    if p[2][0][1].size == 0:
+                        continue
+                    p[0][p[0][:, 1] < VOID / 2, 1] = 0.0
+                out.append(p)
+                space.append(which)
     f = lambda c: (c - np.array([FAR["x"], FAR["z"]])) / FAR["s"]
     lo = f(np.array([FINE["x"], FINE["z"]]))
     hi = lo + 256
@@ -85,15 +102,18 @@ if __name__ == "__main__":
     with open(OUT / "ground.bin", "wb") as o:
         for n, pieces in ((128, out), (32, small)):
             t = tris(n)
-            np.array([n, len(pieces), t.size], np.int32).tofile(o)
-            t.tofile(o)
-            for P, Q, levels in pieces:
+            np.array([n, len(pieces)], np.int32).tofile(o)
+            for number, (P, Q, levels) in enumerate(pieces):
+                np.array([space[number] if n == 128 and number < len(space) else 0], np.int32).tofile(o)
+                full = solid(t, P) if n == 128 and number < len(space) and space[number] else t
+                np.array([full.size], np.int32).tofile(o)
+                full.tofile(o)
                 P.tofile(o)
                 Q.tofile(o)
                 np.array([len(levels)], np.int32).tofile(o)
-                for most, t in levels:
+                for most, few in levels:
                     np.array([most], np.float32).tofile(o)
-                    np.array([t.size], np.int32).tofile(o)
-                    t.tofile(o)
+                    np.array([few.size], np.int32).tofile(o)
+                    few.tofile(o)
     m = lambda p: [int(np.mean([q[2][i][1].size / 3 for q in p])) for i in range(len(OFF[1.0]))]
     print(k, "fine pieces, triangles by level 33280", m(out[:k]), "-", len(out) - k, "far", m(out[k:]), "-", len(small), "between")

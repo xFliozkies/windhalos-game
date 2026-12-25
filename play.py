@@ -132,7 +132,7 @@ def build_land() -> None:
     began = time.time()
     print("Building the land. This takes a few minutes, only this once ...", flush=True)
     make("compiled")  # first, so that no two scripts compile at the same time
-    steps = [["textures", "heather", "juniper", "ground fine", "ground far"], ["cliffs", "mesh", "places"], ["crown"]]
+    steps = [["sculpt", "textures", "cracks", "heather", "juniper", "ground far"], ["ground fine"], ["cliffs", "mesh", "places"], ["crown"]]
     for n, step in enumerate(steps, 1):
         with ThreadPoolExecutor(3) as pool:
             list(pool.map(make, step))
@@ -144,9 +144,10 @@ def build_land() -> None:
         encoding="utf-8",
         errors="replace",
     )
-    if not (data / "ground.res").exists():
+    if not (data / "ground.res").exists() or not (data / "isle.res").exists():
         sys.exit("The engine could not build the land:\n" + r.stdout + r.stderr)
-    (data / "ground.bin").unlink(missing_ok=True)  # 400 MB that only build.gd needed
+    for big in ("ground.bin", "isle.bin", "isle.npz", "fine_inside.f32", "fine_outside.f32"):  # only the build needed them
+        (data / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text(fingerprint())
     print(f"The land is ready, {time.time() - began:.0f} seconds.", flush=True)
 

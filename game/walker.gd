@@ -19,6 +19,7 @@ var swing := 0.0
 var note := Label.new()
 var rate := Label.new()
 var shown := 0.0
+var veil := ColorRect.new()
 
 
 func setup(m: Node3D, at: Vector3) -> void:
@@ -48,6 +49,10 @@ func setup(m: Node3D, at: Vector3) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 40
 	add_child(layer)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.visible = false
+	layer.add_child(veil)
 	for l: Label in [note, rate]:
 		l.add_theme_font_override("font", main.menu.font)
 		l.add_theme_font_size_override("font_size", 21)
@@ -89,6 +94,7 @@ func key(a: Key) -> float:
 
 
 func _physics_process(dt: float) -> void:
+	collision_mask = 1 | (main.INSIDE if main.within(position) else main.OUTSIDE)
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	var under: float = main.ground_at(position.x, position.z)
 	var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
@@ -131,15 +137,46 @@ func _physics_process(dt: float) -> void:
 	var far: float = f.s * main.place.n
 	position.x = clampf(position.x, f.x + 40, f.x + far - 40)
 	position.z = clampf(position.z, f.z + 40, f.z + far - 40)
+	over_the_edge(dt)
 	# The safety net. Under an overhang the map knows only the land above, so it is no proof to be lower than that:
 	# either there is nothing at all below, or one is shut in behind the rock and gets nowhere
-	if position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
+	# (beside the crack the map shows the land outside, also to whoever falls there from the edge of the island)
+	var beside: bool = position.z > -460.0 and main.within(position)
+	if not beside and position.y < under - 2.5 and position.y < main.floor_at(position.x, position.z) - 2.5:
 		var gets := Vector2(position.x - from.x, position.z - from.z).length()
 		shut_in = shut_in + dt if is_on_floor() and way != Vector2.ZERO and gets < go.length() * 0.2 else 0.0
 		if shut_in > 2.0 or not is_on_floor() and nothing_below():
 			shut_in = 0.0
 			position.y = under + 0.1
 			velocity.y = 0
+
+
+# Whoever falls off the island sinks into the clouds and finds themself where they last stood well
+var firm := Vector3.INF
+var firm_for := 0.0
+var fetched := 0
+var mist := 0.0
+
+
+func over_the_edge(dt: float) -> void:
+	if not main.within(position):
+		return
+	if is_on_floor():
+		firm_for += dt
+		if firm_for > 0.5:
+			firm_for = 0.0
+			var good := true
+			for i in 6:
+				var a := i * TAU / 6.0
+				good = good and main.floor_at(position.x + cos(a) * 4.0, position.z + sin(a) * 4.0) > -100.0
+			if good:
+				firm = position
+	elif position.y < -48.0:
+		var p := firm if firm != Vector3.INF else Vector3(main.place.fog[0], main.place.low + 0.3, main.place.fog[1] - 6.0)
+		position = p + Vector3.UP * 0.1
+		velocity = Vector3.ZERO
+		fetched += 1
+		reset_physics_interpolation()
 
 
 var shut_in := 0.0
@@ -188,6 +225,11 @@ func _process(dt: float) -> void:
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
 	shown += dt
+	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
+	if mist > 0.0 or veil.visible:
+		var l: float = 0.12 + 0.88 * main.day.light
+		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
+		veil.visible = mist > 0.0
 	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:

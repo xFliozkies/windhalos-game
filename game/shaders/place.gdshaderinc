@@ -3,6 +3,8 @@ global uniform sampler2D fine_grows : filter_linear_mipmap_anisotropic, repeat_d
 global uniform sampler2D far_grows : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D fine_light : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D far_light : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D fine_sun : filter_linear_mipmap_anisotropic, repeat_disable;      // red: angle at which the sun comes over the land, alpha: how long before 180 it goes
+global uniform sampler2D far_sun : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D fine_more : filter_linear_mipmap_anisotropic, repeat_disable;     // how close the path is, how tall the meadow, flowers, wet ground
 global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform sampler2D fine_height : filter_linear, repeat_disable;

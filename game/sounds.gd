@@ -4,13 +4,13 @@ extends Node3D
 const TREES := [Vector3(20.2, 9., -24.)] # x, height of the crown's middle over the ground, z
 const DIR := "res://sound/"; const EYE := 1.7; const ECHO := 343. # metres a second
 const TAKES := {"turf": 8, "path": 8, "grit": 6, "stone": 8, "tall": 8, "heather": 6, "wet": 6, "shallow": 7, "wade": 7, "thud": 3, "rockland": 4, "pipit": 8, "raven": 4, "lark": 2, "hopper_a": 10, "hopper_b": 4}
-const LOOPS := ["grass_soft_a", "grass_soft_b", "grass_strong_a", "grass_strong_b", "air", "hollow", "leaf_soft", "leaf_strong", "laps"]
+const LOOPS := ["grass_soft_a", "grass_soft_b", "grass_strong_a", "grass_strong_b", "air", "hollow", "leaf_soft", "leaf_strong", "laps", "night"]
 # loudness, dB. The files are set to equal loudness (src/make.py), so these numbers are the mix
-var mix := {"grass": -5.5, "air": -6.0, "far": -4.5, "leaf": -1.5, "hollow": -4.5, "laps": -3.5, "steps": -3.5, "brush": -11.5, "land": -1.5, "lark": -14., "pipit": -9., "raven": -14., "hopper": -9., "echo": -13.}
+var mix := {"grass": -5.5, "air": -6.0, "far": -4.5, "leaf": -1.5, "hollow": -4.5, "laps": -3.5, "steps": -3.5, "brush": -11.5, "land": -1.5, "lark": -14., "pipit": -9., "raven": -14., "hopper": -9., "echo": -13., "night": -7.}
 
 var main: Node3D; var walker: Node3D; var streams := {}; var loader := Thread.new(); var stage := 0; var rng := RandomNumberGenerator.new(); var clock := 0.; var usec := 0; var took := {"load": 0, "open": 0}
 var ear := Vector3.ZERO; var wind := Vector3.RIGHT; var still := 0.; var near := 0.; var frame := 0; var debt := 0.; var blow := 0.; var front := 0.; var rim: Array[Dictionary] = []
-var air: AudioStreamPlayer; var fields: Array[Dictionary] = []; var leaf: Array[AudioStreamPlayer3D] = []; var laps: AudioStreamPlayer3D; var hollow: AudioStreamPlayer3D; var leaf_gust := 0.
+var air: AudioStreamPlayer; var night: AudioStreamPlayer; var fields: Array[Dictionary] = []; var leaf: Array[AudioStreamPlayer3D] = []; var laps: AudioStreamPlayer3D; var hollow: AudioStreamPlayer3D; var leaf_gust := 0.
 var feet: Array[AudioStreamPlayer3D] = []; var foot_next := 0; var last := {}; var late: Array[Dictionary] = []; var log_: Array[String] = [] # log_: what was played, for the proof
 var lark: AudioStreamPlayer3D; var lark_at := Vector3.ZERO; var lark_wait := 14.; var lark_left := 0.; var lark_db := -60.; var call: AudioStreamPlayer3D; var call_wait := {"pipit": 9., "raven": 150.}; var call_db := 0.
 var hoppers: Array[Dictionary] = []; var wall := {"d": 999., "way": Vector3.ZERO, "next": 0, "far": PackedFloat32Array()}; var wall_near := 0.
@@ -37,7 +37,7 @@ func voice(n := "") -> AudioStreamPlayer3D: # its loudness is worked out here, t
 	if n != "": p.stream = streams[n]
 	p.area_mask = 0; add_child(p); return p # area_mask: without this the engine asks the land for sound areas at every physics step
 func open() -> void:
-	air = AudioStreamPlayer.new(); air.bus = "Sounds"; air.stream = streams.air; air.volume_db = -80.; add_child(air); air.play(rng.randf()*20.)
+	air = AudioStreamPlayer.new(); air.bus = "Sounds"; air.stream = streams.air; air.volume_db = -80.; add_child(air); air.play(rng.randf()*20.); night = AudioStreamPlayer.new(); night.bus = "Sounds"; night.stream = streams.night; night.volume_db = -80.; add_child(night)
 	for i in 3: # the meadow around the ear: one spot against the wind, two behind. The wave passes one after the other
 		var v := {"way": Vector3([-1., .5, .5][i], 0, [0., -.87, .87][i]), "s": .3, "g": .5, "grass": .5, "soft": voice("grass_soft_" + "abb"[i]), "strong": voice("grass_strong_" + "abb"[i])}; fields.append(v)
 	for i in 2: rim.append({"way": [-1., 1.][i], "p": voice("grass_strong_" + "ba"[i]), "s": 0., "grass": .6}); rim[i].p.attenuation_filter_cutoff_hz = 2600.; rim[i].p.attenuation_filter_db = -7. # the gust that is still coming, and the one that has gone by
@@ -55,6 +55,14 @@ func _process(dt: float) -> void:
 
 func ease_(now: float, to: float, sec: float, dt: float) -> float: return lerpf(now, to, 1. - exp(-dt/sec))
 func swell(g: float) -> float: return smoothstep(-.45, .75, g) # the small waves of 3 to 5 m that ride on the wide gust (main.front_at, 75 m), 0 to 1
+func hours(a: float, b: float, soft := 6.) -> float: var x: float = main.day.angle; var w := fposmod(b - a, 360.); var i := fposmod(x - a, 360.); return smoothstep(0., soft, i)*smoothstep(0., soft, w - i) if i < w else 0. # 0 to 1: is the sun on its way between a and b? 0 rises, 180 sets
+func dark() -> void: # crickets and the still night, from dusk to first light; quieter while a gust goes over
+	var k := hours(184., 354., 14.); var db: float = mix.night + linear_to_db(maxf(k, .0001)) - 4.*blow + 2.*near
+	if k < .01:
+		if night.playing: night.stop(); log_.append("night ends")
+		return
+	night.volume_db = db
+	if not night.playing: night.play(rng.randf()*30.); log_.append("night begins")
 func set_voice(p: AudioStreamPlayer3D, at: Vector3, db: float) -> void: # a loop: stops when nobody would hear it
 	if db < -36.: # the files lie near -30 LUFS, so this is about -65: below hearing. Every loop that runs costs time on the sound thread
 		if p.playing: p.stop()
@@ -81,7 +89,7 @@ func third(n: int, dt: float) -> void:
 		v.s = ease_(v.s, most, .35, dt*2.); set_voice(v.p, ear + way*24., mix.far + linear_to_db(maxf(v.s*v.grass, .0001)))
 		return
 	if n == 1:
-		blow = ease_(blow, front, .8, dt); air.volume_db = mix.air - 11.*(1. - blow) - 5.*wall_near + .8*near; bird(dt); hop(hoppers[0], dt); hop(hoppers[1], dt); hop(hoppers[2], dt); return
+		blow = ease_(blow, front, .8, dt); air.volume_db = mix.air - 11.*(1. - blow) - 5.*wall_near + .8*near; bird(dt); dark(); hop(hoppers[0], dt); hop(hoppers[1], dt); hop(hoppers[2], dt); return
 	var pace := Vector2(walker.velocity.x, walker.velocity.z).length(); still = 0. if pace > .3 else still + dt; near = ease_(near, 1. if still > 8. else 0., 2.5 if still > 8. else .7, dt)
 	var k := (frame/3) % 4
 	if k == 0: tree(dt*4.) # 6. places
@@ -159,9 +167,11 @@ func bird(dt: float) -> void:
 		lark.global_position = lark_at; lark.panning_strength = 1.2; lark.volume_db = mix.lark + lark_db + lift - 20.*log(maxf(d, 30.)/90.)/log(10.); if lark_left <= 0.: lark.stop(); lark_wait = rng.randf_range(70., 200.)
 	else:
 		lark_wait -= dt
+		if lark_wait <= 0. and hours(346., 176.) <= 0.: lark_wait = rng.randf_range(4., 20.) # it sings from first light until sunset
 		if lark_wait <= 0.: var a := rng.randf()*TAU; var r := rng.randf_range(35., 80.); lark_at = ear + Vector3(cos(a)*r, rng.randf_range(50., 75.), sin(a)*r); lark.stream = pick("lark"); lark_left = minf(lark.stream.get_length() - .5, rng.randf_range(38., 80.)); lark_db = -30.; lark.play(); log_.append("lark")
 	for k: String in call_wait:
 		call_wait[k] -= dt; if call_wait[k] > 0. or call.playing: continue
+		if hours(355., 183.) <= 0.: call_wait[k] = rng.randf_range(5., 25.); continue # asleep
 		var a := rng.randf()*TAU; var far := 0.
 		if k == "pipit": # it sits in the grass
 			far = rng.randf_range(18., 45.); call_wait[k] = rng.randf_range(14., 55.); var q := ear + Vector3(cos(a), 0, sin(a))*far
@@ -189,7 +199,7 @@ func hop(h: Dictionary, dt: float) -> void:
 		if p.playing: p.volume_db = move_toward(p.volume_db, -70., 900.*dt)
 		if p.volume_db < -60.: p.stop()
 		return
-	h.calm -= dt; h.wait -= dt; if d > 34. or h.calm > 0. or h.wait > 0. or p.playing: return
+	h.calm -= dt; h.wait -= dt; if d > 34. or h.calm > 0. or h.wait > 0. or p.playing or hours(16., 190.) <= 0.: return # only while it is warm
 	if h.left <= 0: h.left = rng.randi_range(3, 9)
 	h.left -= 1; h.wait = rng.randf_range(7., 20.) if h.left <= 0 else rng.randf_range(1.1, 2.6) if h.kind == "a" else rng.randf_range(2.6, 5.)
 	p.stream = pick("hopper_" + h.kind); p.global_position = h.at; p.panning_strength = 1.4*smoothstep(.4, 5., d); p.pitch_scale = rng.randf_range(.98, 1.02); p.volume_db = mix.hopper - 20.*log(maxf(d, 2.)/6.)/log(10.) - 8.*smoothstep(16., 34., d) + 2.*near; p.play(); log_.append("hopper")

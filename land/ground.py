@@ -99,6 +99,21 @@ def light(h, s, reach):         # how much of the sun and of the sky each point 
     with ThreadPoolExecutor(6) as e: sky = sum(e.map(one, range(D)))
     up = lambda a: np.clip(ndimage.zoom(a, 2, order=1), 0, 1); return up(lit), up(sky / D)
 
+# The sun climbs in the east (right of the first view), goes a little behind us and sets in the west; the moon follows the same way at night. Angle on this way: 0 rises, 90 highest, 180 sets
+EAST = np.array([1., 0., 0.]); HIGH = np.array([0., SUN[1], SUN[2]]) / np.hypot(SUN[1], SUN[2])
+def rising(h, s, reach):          # for each point the angle at which the sun comes over the land in the morning, and how long before 180 it goes behind it in the evening; so the shadows of the hills can move with the sun
+    q = h[::2, ::2]; s = s * 2; n = q.shape[0]; jj, ii = np.mgrid[0:n, 0:n].astype(np.float32); steps = np.unique(np.round(np.geomspace(1, reach / s, 24), 1)); angles = np.array([0, 2.5, 5, 8, 12, 17, 23, 30, 38, 48, 60, 90.]); out = []
+    def one(job):          # how far the sun stands over the edge of the land, in degrees
+        side, a = job; d = side * np.cos(np.radians(a)) * EAST + np.sin(np.radians(a)) * HIGH; flat = np.hypot(d[0], d[2]); edge = np.full_like(q, -1.)
+        for k in steps: edge = np.maximum(edge, (ndimage.map_coordinates(q, [jj + d[2] / flat * k, ii + d[0] / flat * k], order=1, mode="nearest") - q) / (k * s))
+        return (np.degrees(np.arctan2(d[1], flat)) - np.degrees(np.arctan(edge))).astype(np.float32)
+    with ThreadPoolExecutor(6) as e: m = list(e.map(one, [(side, a) for side in (1, -1) for a in angles[:-1]]))
+    for part in (m[:len(angles) - 1], m[len(angles) - 1:]):
+        r = np.zeros_like(q); part = part + [np.full_like(q, 60.)]
+        for k in range(len(angles) - 1): hid = part[k] < 0; r = np.where(hid, angles[k] + (angles[k + 1] - angles[k]) * np.clip(-part[k] / np.maximum(part[k + 1] - part[k], 1e-3), 0, 1), r)
+        out.append(np.clip(ndimage.zoom(r, 2, order=1) / 90, 0, 1))
+    return out
+
 def colors(x, z, h, gx, gz, path, shore, curve, sd, fine):
     """what grows where: red gold against green, green path, blue heather and brown patches, alpha bare stone"""
     steep = np.hypot(gx, gz)
@@ -117,10 +132,10 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True); from PIL import Image
     for name, g, reach in [q for q in (("fine", FINE, 900), ("far", FAR, 5000)) if len(sys.argv) < 2 or sys.argv[1] == q[0]]:
         if not WALLS: from cliffs import Wall, KINDS; WALLS.update({k: Wall(k) for k in KINDS})
-        fine = name == "fine"; x, z, low, h, solid, top, sd, gx, gz, path, shore = make(g, fine); t0 = time.time(); lit, sky = light(h, g["s"], reach); edges([lit, sky], g, sd); cu = np.where(sd > -20, 0, ndimage.gaussian_filter(low, 6 if fine else 1.2) - ndimage.gaussian_filter(low, 22 if fine else 4)); c = bands(lambda *q: colors(*q, fine), x, z, h, gx, gz, path, shore, cu, sd); h.tofile(OUT / f"{name}_height.f32"); solid.tofile(OUT / f"{name}_solid.f32")
+        fine = name == "fine"; x, z, low, h, solid, top, sd, gx, gz, path, shore = make(g, fine); t0 = time.time(); lit, sky = light(h, g["s"], reach); rise, down = rising(h, g["s"], reach); edges([lit, sky, rise, down], g, sd); cu = np.where(sd > -20, 0, ndimage.gaussian_filter(low, 6 if fine else 1.2) - ndimage.gaussian_filter(low, 22 if fine else 4)); c = bands(lambda *q: colors(*q, fine), x, z, h, gx, gz, path, shore, cu, sd); h.tofile(OUT / f"{name}_height.f32"); solid.tofile(OUT / f"{name}_solid.f32")
         for k, j, i in windows(g): np.savez(OUT / f"table_{k}.npz", low=low[j, i], roof=top[j, i], x=x[0, i.start], z=z[j.start, 0], s=g["s"])
         u8 = lambda a: np.clip(a * 255 + .5, 0, 255).astype(np.uint8)
         if name == "fine": Image.fromarray(u8(bands(more, x, z, h, path, shore)), "RGBA").save(OUT / "fine_more.png", compress_level=1)
         Image.fromarray(u8(c), "RGBA").save(OUT / f"{name}_grows.png", compress_level=1); k = 1 / np.sqrt(1 + gx * gx + gz * gz)
-        Image.fromarray(u8(np.stack([.5 - .5 * gx * k, .5 - .5 * gz * k, lit, sky], -1)), "RGBA").save(OUT / f"{name}_light.png", compress_level=1); print(name, "light and colors %.1f s" % (time.time() - t0))
+        Image.fromarray(u8(np.stack([.5 - .5 * gx * k, .5 - .5 * gz * k, lit, sky], -1)), "RGBA").save(OUT / f"{name}_light.png", compress_level=1); Image.fromarray(u8(np.stack([rise, down], -1)), "LA").save(OUT / f"{name}_sun.png", compress_level=1); print(name, "light and colors %.1f s" % (time.time() - t0))
     json.dump(dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, path=PATH.round(2).tolist()), open(OUT / "place.json", "w"))

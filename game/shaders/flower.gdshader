@@ -8,7 +8,7 @@ void vertex() {
 	float gust = textureLod(noise, (root.xz - wind.xy * wind.w * 5.5) / 83.0, 2.0).g - 0.45; vec2 way = vec2(c, s) * 0.05 + wind.xy * (0.05 + gust * 0.10) * wind.z + vec2(sin(wind.w * 3.1 + own * 40.0), cos(wind.w * 2.7 + own * 31.0)) * 0.008; vec3 p = root + vec3(way.x * t * t, high * t * size, way.y * t * t);
 	vec3 v = VERTEX; float wide = max(1.0, d * 0.0014 * 1.5 / 0.046); vec3 lean = normalize(vec3(c * 0.35 + sun_dir.x * 0.25, 1.0, s * 0.35 + sun_dir.z * 0.25)), a = normalize(cross(lean, vec3(0.0, 0.0, 1.0))), b = cross(a, lean);
 	if (head) p += (a * v.x + lean * v.y + b * v.z) * size * wide; else p += vec3(v.x, 0.0, v.z) * max(1.0, d * 0.0014 / 0.0044) * step(0.001, size);
-	up = head ? normalize(a * NORMAL.x + lean * NORMAL.y + b * NORMAL.z) : vec3(0.0, 1.0, 0.0); color = CUSTOM0.rgb * (head ? 1.0 : 0.6 + 0.8 * t); lit = clamp((dot(up, sun_dir.xyz) + 0.3) / 1.3, 0.0, 1.0) * textureLod(fine_light, on(fine_map, root.xz), 0.0).b; veil = air(p, eye); NORMAL = (VIEW_MATRIX * vec4(up, 0.0)).xyz; VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
+	up = head ? normalize(a * NORMAL.x + lean * NORMAL.y + b * NORMAL.z) : vec3(0.0, 1.0, 0.0); color = CUSTOM0.rgb * (head ? 1.0 : 0.6 + 0.8 * t); lit = clamp((dot(up, sun_dir.xyz) + 0.3) / 1.3, 0.0, 1.0) * sunlit(textureLod(fine_sun, on(fine_map, root.xz), 0.0).ra); veil = air(p, eye); NORMAL = (VIEW_MATRIX * vec4(up, 0.0)).xyz; VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 }
 void fragment() { ALBEDO = color; ROUGHNESS = 1.0; SPECULAR = 0.0; EMISSION = color * ambient(normalize(up)); FOG = veil; }
 void light() { DIFFUSE_LIGHT += lit * ATTENUATION * LIGHT_COLOR / PI; }

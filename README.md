@@ -50,6 +50,7 @@ In the `windhalos` folder:
 |---|---|
 | W A S D, mouse | walk, look |
 | Shift, Space | run, jump |
+| T, held | time runs 40 times faster. A whole day and night takes 40 minutes, with T one minute |
 | Esc | menu: graphics, sound, leave the game |
 | F3 | FPS |
 

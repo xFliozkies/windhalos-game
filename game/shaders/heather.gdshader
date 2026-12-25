@@ -8,7 +8,7 @@ varying vec3 dome; varying vec4 data; varying float lit; varying float tone; var
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz, eye = CAMERA_POSITION_WORLD; float d = distance(root, eye); level = vec2(smoothstep(fade.x, fade.y, d), last ? 0.0 : smoothstep(fade.z, fade.w, d)); if (last) VERTEX *= 1.0 - smoothstep(fade.z, fade.w, d); if (level.x <= 0.0 || level.y >= 1.0) VERTEX = vec3(0.0); vec4 w = MODEL_MATRIX * vec4(VERTEX, 1.0); vec2 q = root.xz; float own = COLOR.g * 6.283;
 	float gust = textureLod(noise, (q - wind.xy * wind.w * 5.5) / 83.0, 2.0).g - 0.45;
-	w.xz += (wind.xy * gust * 0.10 + vec2(sin(wind.w * 2.3 + own + q.x), cos(wind.w * 1.9 + own * 1.7 + q.y)) * 0.012) * COLOR.r * wind.z; dome = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); data = COLOR; tone = fract(dot(root.xz, vec2(0.731, 0.417))); veil = air(w.xyz, eye); seen = textureLod(fine_light, on(fine_map, q), 0.0).b; VERTEX = (VIEW_MATRIX * w).xyz; NORMAL = (VIEW_MATRIX * vec4(dome, 0.0)).xyz;
+	w.xz += (wind.xy * gust * 0.10 + vec2(sin(wind.w * 2.3 + own + q.x), cos(wind.w * 1.9 + own * 1.7 + q.y)) * 0.012) * COLOR.r * wind.z; dome = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); data = COLOR; tone = fract(dot(root.xz, vec2(0.731, 0.417))); veil = air(w.xyz, eye); seen = sunlit(textureLod(fine_sun, on(fine_map, q), 0.0).ra); VERTEX = (VIEW_MATRIX * w).xyz; NORMAL = (VIEW_MATRIX * vec4(dome, 0.0)).xyz;
 }
 void fragment() {
 	if (level.x < 1.0 || level.y > 0.0) { float g = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (g >= level.x || g < level.y) discard; }

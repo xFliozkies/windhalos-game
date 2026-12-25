@@ -11,13 +11,17 @@ layout(set = 0, binding = 5, std430) restrict writeonly buffer B0 { vec4 v[]; } 
 #endif
 layout(set = 0, binding = 9, std430) restrict buffer C0 { uint v[]; } c0; layout(set = 0, binding = 10, std430) restrict buffer C1 { uint v[]; } c1; layout(set = 0, binding = 11, std430) restrict buffer C2 { uint v[]; } c2; layout(set = 0, binding = 12, std430) restrict buffer C3 { uint v[]; } c3;
 layout(set = 0, binding = 13, std140) uniform Look { vec4 map; vec4 sun; vec4 dense; vec4 set_; vec4 joints; uvec4 room; vec4 keep_out[32]; vec4 rings[8]; } look;      // dense: most, a, b, pixel; set_: first fade, last fade, tall, sway; rings: from, to of each level
+#ifndef FIND
+layout(set = 0, binding = 16) uniform sampler2D sun_map;
+#endif
 layout(set = 0, binding = 14, std430) restrict buffer Tiles { uvec4 v[]; } tiles;      // first cell x z, level, one bit for each stone near it
-layout(push_constant, std430) uniform Now { vec4 plane[4]; vec4 eye; vec4 wind; ivec4 at; vec4 player; } now;      // at: first tile x z, level, what to do
+layout(push_constant, std430) uniform Now { vec4 plane[4]; vec4 eye; vec4 wind; ivec4 at; vec4 player; } now;      // player: x z, then how far the sun is on its way; at: first tile x z, level, what to do
 const float CELL = 1.0 / 30.0, TUFT = 7.0 / 30.0; const uint ROOM = 60000u;
 
 uvec4 pcg(uvec4 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; v ^= v >> 16u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z; return v; }
 uvec4 hash(ivec2 c, uint k) { return pcg(uvec4(uvec2(c), k, 77u)); }
 vec4 unit(uvec4 h) { return vec4(h >> 8u) / 16777216.0; }
+float sunlit(vec2 way) { float a = now.player.z; return smoothstep(-1.2, 1.8, a - way.x * 90.0) * smoothstep(-1.2, 1.8, 180.0 - way.y * 90.0 - a); }      // as in air.gdshaderinc
 float three(float a, float b, float c) { vec3 v = floor(clamp(vec3(a, b, c), 0.0, 1.0) * 255.0 + 0.5); return v.x + v.y * 256.0 + v.z * 65536.0; }
 
 #ifdef FIND
@@ -48,6 +52,7 @@ void main() {
 	vec3 rough = vec3(to2.x, 0.0, to2.y); for (int i = 0; i < 2; i++) if (abs(now.plane[i].y) < 0.05 && dot(now.plane[i].xyz, rough) > 1.3) return;      // left and right edge of the picture, before anything is looked up
 	vec2 uf = ((q - look.map.xy) / look.map.z + 0.5) / look.map.w; if (any(lessThan(uf, vec2(0.0005))) || any(greaterThan(uf, vec2(0.9995)))) return;
 	vec2 hf = fract(uf * look.map.w - 0.5 + 0.002); vec4 h4 = textureGather(height_map, uf + 0.002 / look.map.w); float top = max(max(h4.x, h4.y), max(h4.z, h4.w)), foot = min(min(h4.x, h4.y), min(h4.z, h4.w)), high = top - foot > 2.5 ? top : mix(mix(h4.w, h4.z, hf.x), mix(h4.x, h4.y, hf.x), hf.y);      // at the edge of a rock wall the turf ends level
+	if (top - foot > 1.0 && top - foot <= 2.5 && high < top - 0.25 * (top - foot)) return;      // where a wall runs out low, the land behind the rock is a steep ramp: blades there would stick through the stone
 	vec3 root = vec3(q.x, high, q.y), way = root - eye; float d = length(way); if (root.y < look.sun.w - 0.16) return;      // not in deep water
 	 if (d < ring.x || d >= ring.y) return;
 	for (int i = 0; i < 4; i++) if (dot(now.plane[i].xyz, way + vec3(0.0, 0.4, 0.0)) > 1.0) return;
@@ -71,7 +76,7 @@ void main() {
 	float tilt = (straw ? 0.10 + 0.34 * r.y : 0.12 + 0.50 * r.y) * min(ll, 1.3) + gust * 0.16 + press * 0.7, bend = (straw ? 0.70 + 0.75 * r2.y : 0.55 + 0.95 * r2.y) * mix(0.75, 1.1, min(ll, 1.2)) + gust * 0.55 + sin(now.wind.w * (4.0 + 3.0 * r.z) + an + dot(q, vec2(1.7, 1.1))) * 0.07 * now.wind.z * look.set_.w; if (low) bend *= 0.6; bend *= 1.0 - 0.45 * reed; tilt *= 1.0 - 0.35 * reed;      // sedge at the water stands upright
 	vec2 nxz = l.rg * 2.0 - 1.0; vec3 n = vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.02)), nxz.y), up = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.35)), out_ = vec3(dir.x, 0.0, dir.y); vec3 p1 = (up * cos(tilt) + out_ * sin(tilt)) * len * 0.50, p2 = p1 + (up * cos(tilt + bend) + out_ * sin(tilt + bend)) * len * 0.56;
 	float wide = straw ? mix(0.0058, 0.0098, r.w) : mix(0.0110, 0.0190, r.z); if (low) wide *= 0.85; wide *= mix(1.0, 0.52, smoothstep(0.1, 0.8, m.r)) * keep; float mood = (small - 0.5) * 0.34 + (big - 0.5) * 0.20; float shade = smoothstep(0.06, 0.36, toward - small);
-	vec4 v0 = vec4(root, wide), v1 = vec4(p1, (r.w - 0.5) * 2.4), v2 = vec4(p2, (r.y - 0.5) * 3.2), v3 = vec4(three(old, mood + 0.5, r2.y), three((straw ? 0.5 : 0.0) + (ear ? 0.3 : 0.0) + (straw && r2.x < 0.24 ? 0.15 : 0.0), m.r, l.b), three(l.r, l.g, small), three(len / (0.62 * crown) * 0.5, shade, keep));
+	vec4 v0 = vec4(root, wide), v1 = vec4(p1, (r.w - 0.5) * 2.4), v2 = vec4(p2, (r.y - 0.5) * 3.2), v3 = vec4(three(old, mood + 0.5, r2.y), three((straw ? 0.5 : 0.0) + (ear ? 0.3 : 0.0) + (straw && r2.x < 0.24 ? 0.15 : 0.0), m.r, sunlit(textureLod(sun_map, uf, 0.0).ra)), three(l.r, l.g, small), three(len / (0.62 * crown) * 0.5, shade, keep));
 	float dj = d * (0.85 + 0.3 * r2.z); uint k;
 	if (dj < look.joints.x) { k = atomicAdd(c0.v[1], 1u) * 4u; if (k < look.room.x * 4u) { b0.v[k] = v0; b0.v[k + 1u] = v1; b0.v[k + 2u] = v2; b0.v[k + 3u] = v3; } }
 	else if (dj < look.joints.y) { k = atomicAdd(c1.v[1], 1u) * 4u; if (k < look.room.y * 4u) { b1.v[k] = v0; b1.v[k + 1u] = v1; b1.v[k + 2u] = v2; b1.v[k + 3u] = v3; } }

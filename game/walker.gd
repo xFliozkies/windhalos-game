@@ -4,7 +4,7 @@ signal jumped()
 signal landed(speed: float)      # how fast one fell
 var on_rock := false      # stands on a stone, a rock wall or a root, not on the land
 var air := 0.0
-# Walking: W A S D, mouse, Shift runs, Space jumps. F3 shows the frame rate. Esc: menu.gd
+# Walking: W A S D, mouse, Shift runs, Space jumps. T lets time run faster. F3 shows the frame rate. Esc: menu.gd
 const WALK := 4.2; const RUN := 7.6; const JUMP := 4.6; const EYE := 1.7
 var main: Node3D; var cam := Camera3D.new(); var turn := 0.0; var tilt := 0.0; var step_y := 0.0; var bob := 0.0; var swing := 0.0; var note := Label.new(); var rate := Label.new(); var shown := 0.0
 func setup(m: Node3D, at: Vector3) -> void:
@@ -12,7 +12,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 	cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.fov = 70; cam.near = 0.08; cam.far = 20000; add_child(cam); cam.current = true; cam.position = at + Vector3.UP * EYE; step_y = at.y; reset_physics_interpolation()
 	var layer := CanvasLayer.new(); layer.layer = 40; add_child(layer)
 	for l: Label in [note, rate]: l.add_theme_font_override("font", main.menu.font); l.add_theme_font_size_override("font_size", 21); l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95)); l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45)); layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Esc  menu"; note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42); rate.position = Vector2(24, 18); rate.visible = false; note.modulate.a = 0.0; shown = 99.0
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Hold T  time runs faster      Esc  menu"; note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42); rate.position = Vector2(24, 18); rate.visible = false; note.modulate.a = 0.0; shown = 99.0
 var held := true      # nobody walks behind the loading picture or behind the menu
 func begin() -> void: held = false; shown = 0.0; if not main.args.has("tour"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _unhandled_input(e: InputEvent) -> void:

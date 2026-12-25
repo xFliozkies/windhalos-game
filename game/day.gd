@@ -1,0 +1,46 @@
+extends RefCounted
+# The round of day and night. Everything follows from one number, the seconds since the start, so that later all players of a world see the same sky.
+# The sun and the moon take the same way (land/ground.py, EAST and HIGH), one half a round behind the other; only one of them lights the land, and they change over while both give no light.
+var main: Node3D; var day: Dictionary; var rows: Array[Dictionary] = []; var angle := 0.0; var ahead := 0.0; var light := 1.0; var told := Vector3.UP; var fixed := -1.0
+const EAST := Vector3(1, 0, 0); var high := Vector3.UP
+
+func _init(m: Node3D) -> void:
+	main = m; day = main.read("res://day.json"); var s := Vector3(main.place.sun[0], main.place.sun[1], main.place.sun[2]); high = Vector3(0, s.y, s.z).normalized(); day.start = rad_to_deg(atan2(Vector2(s.y, s.z).length(), s.x))      # begins in the approved light
+	if main.args.has("sun"): fixed = float(main.args.sun)
+	read()
+func read() -> void:      # the rows in linear light, each complete
+	rows.clear()
+	for m: Dictionary in day.moments:
+		var row := {"at": float(m.at), "stars": float(m.stars), "glow": bright(m.get("glow", {"color": "#ffc890", "energy": 0.0}))}
+		for part: String in ["air", "sky", "sky_sheet"]:
+			var d: Dictionary = main.look[part].duplicate(); d.merge(m.get(part, {}), true)
+			for k: String in d: if d[k] is String: row[part + "_" + k] = Color(d[k]).srgb_to_linear()
+		for part: String in ["sun", "shade", "bounce"]: row[part] = bright(m.get(part, main.look[part]))
+		rows.append(row)
+func bright(d: Dictionary) -> Color: var c := Color(d.color).srgb_to_linear() * float(d.energy); c.a = 1.0; return c
+func way(a: float) -> Vector3: return cos(deg_to_rad(a)) * EAST + sin(deg_to_rad(a)) * high
+
+func angle_at(seconds: float) -> float:      # the sun on its way, 0..360
+	if fixed >= 0.0: return fixed
+	var by: float = day.minutes_of_light * 60.0; var night: float = day.minutes_of_night * 60.0; var t := fposmod(seconds + ahead + day.start / 180.0 * by, by + night); return t / by * 180.0 if t < by else 180.0 + (t - by) / night * 180.0
+func hour() -> float: return fposmod(6.0 + angle / 15.0, 24.0)
+func clock() -> String: var m := int(hour() * 60.0); return "%d:%02d" % [m / 60, m % 60]
+func at(a: float) -> Dictionary:
+	var i := rows.size() - 1
+	while i >= 0 and rows[i].at > a: i -= 1
+	var p: Dictionary = rows[i]; var q: Dictionary = rows[(i + 1) % rows.size()]; var to: float = q.at if q.at > p.at else q.at + 360.0; var k := smoothstep(0.0, 1.0, (a - p.at) / (to - p.at)); var r := {}
+	for n: String in p: r[n] = lerp(p[n], q[n], k)
+	return r
+
+func tell(seconds: float) -> void:
+	angle = angle_at(seconds); var s := at(angle); var by_sun := angle < 180.0; var a := angle if by_sun else angle - 180.0; var d := way(a); var set := RenderingServer.global_shader_parameter_set; var v := func(c: Color, w := 1.0) -> Vector4: return Vector4(c.r, c.g, c.b, w)
+	var over := smoothstep(0.0, 5.0, minf(a, 180.0 - a)); var beam: Color = s.sun * over; light = clampf((s.sun.g * over * 0.9 + s.shade.g) / 1.1, 0.0, 1.0)
+	set.call("air_near", v.call(s.air_near)); set.call("air_far", v.call(s.air_far)); for k: String in ["low", "10", "25", "45", "top"]: set.call("sky_" + k, v.call(s["sky_" + k]))
+	set.call("shade_color", v.call(s.shade)); set.call("bounce_color", v.call(s.bounce)); set.call("sun_dir", Vector4(d.x, d.y, d.z, 0)); set.call("sun_arc", Vector4(a, 0, 0, 0))
+	var sun_ := way(angle); set.call("sky_sun", Vector4(sun_.x, sun_.y, sun_.z, 1.0)); set.call("sky_glow", v.call(s.glow)); set.call("sky_stars", Vector4(s.stars, deg_to_rad(angle), 0, 0)); set.call("sky_halo", v.call(halo(angle)))
+	var l: Color = main.look_light; set.call("day_tint", Vector4((beam.r + s.shade.r) / l.r, (beam.g + s.shade.g) / l.g, (beam.b + s.shade.b) / l.b, 1.0))
+	var sheet: ShaderMaterial = main.mats.sky; sheet.set_shader_parameter("cloud", s.sky_sheet_cloud.linear_to_srgb()); sheet.set_shader_parameter("cloud_low", s.sky_sheet_cloud_low.linear_to_srgb())
+	var strong := maxf(maxf(beam.r, beam.g), maxf(beam.b, 0.0001)); var c := Color(beam.r / strong, beam.g / strong, beam.b / strong); main.sun.light_color = c.linear_to_srgb(); main.sun.light_energy = strong; main.sun.visible = strong > 0.001; main.sun.look_at_from_position(d * 10.0, Vector3.ZERO)
+	if main.meadow: main.meadow.arc = a; if told.angle_to(d) > 0.004: told = d; main.meadow.sun = d; main.meadow.changed()
+func halo(a: float) -> Color:      # the light round the sun: white by day, orange when it is low, gone when it is down
+	var h := minf(a, 180.0 - a) if a < 180.0 else -minf(a - 180.0, 360.0 - a); return Color(1.0, 0.93, 0.80).lerp(Color(1.0, 0.62, 0.30), 1.0 - smoothstep(4.0, 26.0, h)) * (smoothstep(-9.0, -1.0, h) * (1.0 + 0.8 * (1.0 - smoothstep(4.0, 26.0, h))))

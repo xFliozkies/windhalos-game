@@ -1,8 +1,8 @@
 extends Node3D
 # The meadow. Every frame the graphics card sows the blades that are in view (shaders/sow.glsl) into four sets, near ones with many joints, far ones with few, and then draws exactly those.
 const JOINTS := [[0.0, 0.22, 0.45, 0.68, 0.87, 1.0], [0.0, 0.38, 0.75, 1.0], [0.0, 0.55, 1.0], [0.0, 1.0]]; const ROOM := [40000, 80000, 160000, 300000]      # most blades of each set
-var camera: Camera3D; var player := Vector2(1e6, 1e6); var rd: RenderingDevice; var material: ShaderMaterial; var pipes: Array[RID] = []; var shaders: Array[RID] = []; var sets: Array[RID] = []; var look_buffer: RID; var tiles: RID; var go: RID; var counts := []; var owned: Array[RID] = []; var multi: Array[RID] = []; var shown: Array[RID] = []; var meshes := []; var dense := Vector3(900, 4.2, 1.55); var ends := Vector2(120, 168); var ready_ := false; var stones: Array[Vector4] = []; var map: Dictionary; var sun: Vector3; var tall := 1.0; var joints := [4.5, 13.0, 34.0]; var water := 0.0; var sway := 1.0
-func setup(m: ShaderMaterial, place: Dictionary, textures: Array) -> void:      # textures: height, grows, more, light, noise
+var camera: Camera3D; var player := Vector2(1e6, 1e6); var rd: RenderingDevice; var material: ShaderMaterial; var pipes: Array[RID] = []; var shaders: Array[RID] = []; var sets: Array[RID] = []; var look_buffer: RID; var tiles: RID; var go: RID; var counts := []; var owned: Array[RID] = []; var multi: Array[RID] = []; var shown: Array[RID] = []; var meshes := []; var dense := Vector3(900, 4.2, 1.55); var ends := Vector2(120, 168); var ready_ := false; var stones: Array[Vector4] = []; var map: Dictionary; var sun: Vector3; var tall := 1.0; var joints := [4.5, 13.0, 34.0]; var water := 0.0; var sway := 1.0; var arc := 90.0
+func setup(m: ShaderMaterial, place: Dictionary, textures: Array) -> void:      # textures: height, grows, more, light, noise, sun
 	material = m; map = place.fine; water = place.pond.level; sun = Vector3(place.sun[0], place.sun[1], place.sun[2]); rd = RenderingServer.get_rendering_device()
 	for k in 4:
 		var j: Array = JOINTS[k]; var v := PackedVector3Array(); var ix := PackedInt32Array(); var n := j.size() - 1
@@ -21,13 +21,15 @@ func prepare(textures: Array) -> void:      # on the render thread
 	var u: Array[RDUniform] = []; var one := func(b: int, type: int, ids: Array) -> void: var x := RDUniform.new(); x.binding = b; x.uniform_type = type; for id: RID in ids: x.add_id(id); u.append(x)
 	var clamped := RDSamplerState.new(); clamped.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR; clamped.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR; clamped.mip_filter = RenderingDevice.SAMPLER_FILTER_LINEAR; var cs := rd.sampler_create(clamped); clamped.repeat_u = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT; clamped.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT; var rs := rd.sampler_create(clamped)
 	for i in 5: one.call(i, RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, [rs if i == 4 else cs, RenderingServer.texture_get_rd_texture((textures[i] as Texture2D).get_rid())])
+	one.call(16, RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, [cs, RenderingServer.texture_get_rd_texture((textures[5] as Texture2D).get_rid())])
 	for i in 4: one.call(5 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_buffer_rd_rid(multi[i])]); one.call(9 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_command_buffer_rd_rid(multi[i])])
-	look_buffer = rd.uniform_buffer_create(96 + 512 + 128); one.call(13, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, [look_buffer]); tiles = rd.storage_buffer_create(60000 * 16); go = rd.storage_buffer_create(16, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT); one.call(14, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [tiles]); one.call(15, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [go]); sets = [rd.uniform_set_create(u.filter(func(x: RDUniform) -> bool: return x.binding == 0 or x.binding >= 9), shaders[0], 0), rd.uniform_set_create(u.filter(func(x: RDUniform) -> bool: return x.binding < 15), shaders[1], 0)]; owned = [cs, rs, look_buffer, tiles, go]; ready_ = sets[0].is_valid() and sets[1].is_valid(); tell()
+	look_buffer = rd.uniform_buffer_create(96 + 512 + 128); one.call(13, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, [look_buffer]); tiles = rd.storage_buffer_create(60000 * 16); go = rd.storage_buffer_create(16, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT); one.call(14, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [tiles]); one.call(15, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [go]); sets = [rd.uniform_set_create(u.filter(func(x: RDUniform) -> bool: return x.binding == 0 or x.binding >= 9 and x.binding < 16), shaders[0], 0), rd.uniform_set_create(u.filter(func(x: RDUniform) -> bool: return x.binding != 15), shaders[1], 0)]; owned = [cs, rs, look_buffer, tiles, go]; ready_ = sets[0].is_valid() and sets[1].is_valid(); tell()
 func tell() -> void:      # hands over everything that does not change from picture to picture
 	var f := PackedFloat32Array([map.x, map.z, map.s, 2048.0, sun.x, sun.y, sun.z, water, dense.x, dense.y, dense.z, 0.0014, ends.x, ends.y, tall, sway, joints[0], joints[1], joints[2], 0]).to_byte_array(); f.append_array(PackedInt32Array(ROOM).to_byte_array()); var k := PackedFloat32Array(); k.resize(128)
 	for i in mini(stones.size(), 32): for c in 4: k[i * 4 + c] = stones[i][c]
 	f.append_array(k.to_byte_array()); var r := PackedFloat32Array(); r.resize(32); for l in rings.size(): r[l * 4] = rings[l].x; r[l * 4 + 1] = rings[l].y
 	f.append_array(r.to_byte_array()); if look_buffer.is_valid(): rd.buffer_update(look_buffer, 0, f.size(), f)
+func changed() -> void: if ready_: RenderingServer.call_on_render_thread(tell)
 func apply(l: Dictionary) -> void: tall = l.get("tall", 1.0); sway = l.get("sway", 1.0); if ready_: RenderingServer.call_on_render_thread(tell)
 var rings: Array[Vector2] = []      # from, to of each level: every next one has a quarter of the places
 func rings_() -> void:
@@ -44,7 +46,7 @@ func sow() -> void:      # just before a picture is drawn, when the camera stand
 	for l in rings.size():
 		if rings[l].y <= rings[l].x: continue
 		var box := reach(eye, rings[l].y); var tile := 8.0 * pow(2.0, l) / 30.0; var a := Vector2i((box.position / tile).floor()) - Vector2i.ONE; jobs.append([a, l, Vector2i((box.end / tile).ceil()) + Vector2i.ONE - a])
-	RenderingServer.call_on_render_thread(dispatch.bind(base, jobs, player))
+	RenderingServer.call_on_render_thread(dispatch.bind(base, jobs, player, arc))
 var wind := Vector4(1, 0, 1, 0)
 func reach(eye: Vector3, r: float) -> Rect2:      # the part of the ground that can be in view within r metres: a wedge as wide as the widest ray on the edge of the picture
 	var e := Vector2(eye.x, eye.z); var all := Rect2(e - Vector2.ONE * r, Vector2.ONE * 2 * r).grow(1.5); var b := camera.global_basis; var ahead := Vector2(-b.z.x, -b.z.z).normalized(); var ty := tan(deg_to_rad(camera.fov) * 0.5); var size := camera.get_viewport().get_visible_rect().size; var tx := ty * size.x / size.y; var wide := 0.0
@@ -53,9 +55,9 @@ func reach(eye: Vector3, r: float) -> Rect2:      # the part of the ground that 
 		wide = maxf(wide, absf(ahead.angle_to(f)))
 	var box := Rect2(e, Vector2.ZERO); for i in 25: box = box.expand(e + ahead.rotated(lerpf(-wide, wide, i / 24.0) * 1.03) * r * 1.01)
 	return box.grow(1.5).intersection(all)
-func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2) -> void:
+func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float) -> void:
 	if not ready_: return
-	rd.capture_timestamp("sow a"); var tell_ := func(list: int, at: Array) -> void: var b := base.to_byte_array(); b.append_array(PackedInt32Array(at).to_byte_array()); b.append_array(PackedFloat32Array([p.x, p.y, 0, 0]).to_byte_array()); rd.compute_list_set_push_constant(list, b, b.size())
+	rd.capture_timestamp("sow a"); var tell_ := func(list: int, at: Array) -> void: var b := base.to_byte_array(); b.append_array(PackedInt32Array(at).to_byte_array()); b.append_array(PackedFloat32Array([p.x, p.y, turned, 0]).to_byte_array()); rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin(); rd.compute_list_bind_compute_pipeline(list, pipes[0]); rd.compute_list_bind_uniform_set(list, sets[0], 0); tell_.call(list, [0, 0, 0, 1]); rd.compute_list_dispatch(list, 1, 1, 1); rd.compute_list_add_barrier(list)
 	for j: Array in jobs: tell_.call(list, [j[0].x, j[0].y, j[1], 3]); rd.compute_list_dispatch(list, ceili(j[2].x / 8.0), ceili(j[2].y / 8.0), 1)
 	rd.compute_list_end(); list = rd.compute_list_begin(); rd.compute_list_bind_compute_pipeline(list, pipes[1]); rd.compute_list_bind_uniform_set(list, sets[1], 0); tell_.call(list, [0, 0, 0, 0]); rd.compute_list_dispatch_indirect(list, go, 0)      # two lists: only between lists does the engine wait for the number of tiles

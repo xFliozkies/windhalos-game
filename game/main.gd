@@ -473,6 +473,7 @@ func _ready() -> void:
 		# the sound designer's part
 		if ResourceLoader.exists("res://sounds.gd"):
 			add_child(load("res://sounds.gd").new(self))
+			add_child(load("res://storm_wind.gd").new(self))  # after it: it plays through its bus
 			menu.loudness(0.0)
 		WorkerThreadPool.wait_for_task_completion(body)
 		together()

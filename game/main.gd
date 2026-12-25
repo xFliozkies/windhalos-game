@@ -112,7 +112,9 @@ func _init() -> void:
 		"shard_light",
 		"flash_at",
 		"flash_color",
-		"flash_dir"
+		"flash_dir",
+		"charge_at",
+		"struck_at"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 

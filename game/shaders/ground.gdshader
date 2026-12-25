@@ -60,6 +60,17 @@ vec4 cracks(vec2 p, float d) {
     return best;
 }
 
+vec2 veins(vec2 p) {  // where the lightning went into the ground: x glows, y stays black for a while
+    vec2 q = p - struck_at.xy;
+    float r = length(q);
+    if (struck_at.w <= 0.0 || r > 15.0)
+        return vec2(0.0);
+    float a = texture(noise, q / 23.0 + struck_at.xy * 0.01).r, b = texture(noise, q / 8.0 + struck_at.yx * 0.01).g;
+    float v = max(1.0 - abs(a - 0.5) * (9.0 + r * 2.2), (1.0 - abs(b - 0.5) * (12.0 + r * 3.0)) * 0.8), here = 1.0 - smoothstep(3.0, 14.0, r);
+    v = max(smoothstep(0.35, 0.9, v) * here, 1.0 - smoothstep(0.3, 1.5, r));
+    return vec2(v * struck_at.w * exp(-struck_at.z / 1.1), max(v, 0.45 * (1.0 - smoothstep(0.0, 6.0, r))) * (1.0 - smoothstep(5.0, 8.0, struck_at.z)));
+}
+
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -142,13 +153,16 @@ void fragment() {
     vec4 split = cracks(p, d);
     n.xz -= split.yz * (1.0 - smoothstep(20.0, 60.0, d));
     c = mix(c, crack.rgb, split.x * 0.92);
+    vec2 mark = veins(p);
+    c = mix(c, crack.rgb, mark.y * 0.75);
     NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
     ALBEDO = c;
     seen = open_;
     wrap = 0.42 * (1.0 - max(worn, bare));  // grass catches the light on slopes that turn away from the sun as well
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * near_shard(world, normalize(n)) + shard_light.rgb * split.x * split.w * split.w * 0.8;
+    EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * near_shard(world, normalize(n)) + shard_light.rgb * split.x * split.w * split.w * 0.8 +
+               mix(shard_light.rgb * 1.6, flash_color.rgb * 3.0, exp(-struck_at.z * 5.0)) * mark.x;
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

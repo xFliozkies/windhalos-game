@@ -17,7 +17,6 @@ global uniform vec4 sun_arc;       // x: how far the sun or the moon is on its w
 global uniform vec4 sky_glow;      // the band of light over the horizon where the sun stands low
 global uniform vec4 sky_sun;       // towards the sun itself, also when it is down and the moon lights the land
 global uniform vec4 day_tint;      // how bright the land is against the afternoon: 1
-global uniform vec4 wind;          // direction x z, strength, time
 
 vec3 glow(vec3 dir) {  // nothing by day
     float side = dot(dir.xz, sky_sun.xz) / max(length(dir.xz) * length(sky_sun.xz), 1e-4) * 0.5 + 0.5, up = max(dir.y, 0.0);

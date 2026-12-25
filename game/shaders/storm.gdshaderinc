@@ -1,5 +1,10 @@
 // Dust, the light of the shard and the lightning in it. All of it is worked out along the line of sight with closed formulas: no volume, no real lights, no steps.
 // The values live in look.json "storm" and "dust"; storm.gd hands them over.
+#ifndef NOISE_KNOWN
+#define NOISE_KNOWN
+global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
+global uniform vec4 wind;  // direction x z, strength, time
 global uniform vec4 storm;       // the heart: x, z, height of its floor; w: 1 where there is a storm at all
 global uniform vec4 dust_set;    // how thick, height where it has thinned to a third, radius of the thick bank round the heart, how thick that is
 global uniform vec4 dust_color;  // w: how strongly it takes the light of the shard
@@ -7,6 +12,8 @@ global uniform vec4 shard_light;
 global uniform vec4 flash_at;  // where the lightning stands, w: how bright it is at this moment
 global uniform vec4 flash_color;
 global uniform vec4 flash_dir;  // from the eye to it
+global uniform vec4 charge_at;  // x z: where light gathers inside the cloud before a strike, z: how much of it; w: the same for a flash that stays up there
+global uniform vec4 struck_at;  // x z: where it hit the ground last, z: seconds since then, w: how hard
 
 // how much light a lamp throws into even dust along the way: the integral of 1 / distance squared
 float lamp(vec3 from, vec3 dir, float d, vec3 at, float soft) {
@@ -17,11 +24,15 @@ float lamp(vec3 from, vec3 dir, float d, vec3 at, float soft) {
 vec4 dust(vec3 eye, vec3 dir, float d) {  // light it adds, and how much it hides
     if (storm.w <= 0.0)
         return vec4(0.0);
+    // it drifts over the land in banks, thicker here and thinner there
+    vec2 there = eye.xz + dir.xz * min(d, 700.0) - wind.xy * wind.w * 2.6;
+    float drift = textureLod(noise, there / 310.0, 1.0).r * 0.65 + textureLod(noise, there / 97.0 + 0.4, 1.0).g * 0.35;
+    drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(-0.012, 0.012, dir.y)));  // only where one looks down on it; upwards it would hang like curtains
     float h = dust_set.y, up = dir.y * d / h, base = exp(-max(eye.y - storm.z, -h) / h);
     float thin = base * (abs(up) > 0.001 ? (1.0 - exp(-clamp(up, -8.0, 40.0))) / up : 1.0);
     vec3 heart = vec3(storm.x, storm.z + 6.0, storm.y);
     float bank = lamp(eye, dir, d, heart, dust_set.z) * dust_set.z * dust_set.z;  // metres of the bank one looks through
-    float a = 1.0 - exp(-(d * thin * dust_set.x + bank * thin * dust_set.w));
+    float a = 1.0 - exp(-(d * thin * dust_set.x * drift + bank * thin * dust_set.w));
     float red = lamp(eye, dir, d, heart - vec3(0.0, 2.0, 0.0), 3.0), white = lamp(eye, dir, d, flash_at.xyz, 16.0);
     vec3 c = dust_color.rgb * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
     c += shard_light.rgb * red * dust_color.w + flash_color.rgb * white * flash_at.w * 3.6;

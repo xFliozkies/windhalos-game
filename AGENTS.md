@@ -12,6 +12,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 | asked to change **something else** (menu, network, sound, tools) | also a copy, or a branch: `git switch -c NAME` |
 | in a cloud session (claude.ai/code), where the whole checkout is yours alone | the checkout is the copy. Only make sure that you are not on `main` |
 
+- Windows without `uv`: `play.bat` stands for `uv run play.py` everywhere, for example `play.bat check`.
 - If the user asks for a change and you stand on `main`, make the copy yourself and say so. Do not ask them to do it.
 - Several agents at once: each gets its own copy. Never two in one folder.
 - Never switch off or go around `tools/hooks`, never force-push, never delete a copy or branch that you did not make in this task.
@@ -44,7 +45,7 @@ Report faults first. Say what you did not test.
 - The lowest graphics setting must still look good: a weak chip gets fewer FPS, never an ugly picture. Goal: 144 FPS at 1920 x 1080 on an RTX 4050 Laptop.
 - Open land, not crowded with plants. No forest until the director starts it again. The world will be endless and made from a seed.
 - Nothing generated may block the main thread.
-- One statement on each line, so that two people can change the same file. Layout: `uvx ruff format --line-length 140 land play.py tools` for Python, `uvx --from gdtoolkit gdformat -l 140 FILE` for GDScript.
+- One statement on each line, so that two people can change the same file. Layout: `uv tool run ruff format --line-length 140 land play.py tools` for Python, `uv tool run --from gdtoolkit gdformat -l 140 FILE` for GDScript.
 - Record source and license of everything downloaded in `game/CREDITS.md`. No personal data in requests to outside services.
 
 ## Only on the director's computer

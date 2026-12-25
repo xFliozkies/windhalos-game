@@ -248,6 +248,7 @@ f = (
     else 9
 )
 h = h[(f > 0.55) & (np.hypot(h[:, 0] - TREE["x"], h[:, 1] - TREE["z"]) > 3.2)]
+h = h[h[:, 1] > -453]  # the island has plants of its own: flora.py
 # juniper: groups on the slopes and in the hollows, single ones between them
 FH = np.fromfile(OUT / "far_height.f32", np.float32).reshape(N, N)
 
@@ -380,6 +381,7 @@ def pack(
     return dict(sizes=sizes, kinds=kinds, large=lists[0], small=lists[1])
 
 
+J = J[(J[:, 1] > -453) | (J[:, 0] > 800)]  # not on the island
 juniper = pack("juniper", J, high(J[:, 0], J[:, 1]) - 0.12 * J[:, 3], (256, 16), 2, far_free(J[:, 0], J[:, 1], J[:, 2] * 1.2))
 # small white flowers in groups, where the grass is short: beside the path and in low places
 c = 0.34

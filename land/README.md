@@ -27,6 +27,7 @@ Outside a plain and a mountain range, split by one crack. In the crack the fog g
 | the great slabs, the curled rocks on the plain, the gate | `sculpt.py`: `GREAT`, `WAVES`, `GATE` |
 | how the rock is cut: blocks, layers, caves | `sculpt.c`: `faced()` and `f()` |
 | where villages and ruins stand | `village.py`: `RUINS`; `inside.py`: `VILLAGES` (the yards the mountain leaves free). What stands where in a village: `../game/assets/wrath/*.json` |
+| trees and plants of the island: how many, how far apart, where not | `flora.py`: `trees()`, `plants()` |
 | the look of the rock from near | `hewn()` in `textures.py`, `../game/shaders/crag.gdshaderinc` |
 | the cracks round the shard and where sparks fly | `cracks.py` |
 | how thick the fog is, clouds, lightning | `../game/look.json`: `storm` (`lost`: how far the fog in the crack reaches), `dust` |

@@ -571,6 +571,7 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	if main.village:
 		for b in main.village.solids():
 			add_child(b)
+		add_child(main.flora.solids())
 	body = StaticBody3D.new()
 	add_child(body)
 	var skins := {}

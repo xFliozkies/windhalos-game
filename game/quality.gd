@@ -74,6 +74,7 @@ static func put(main: Node3D, v: Viewport, q: Dictionary) -> void:
 	ground.set_shader_parameter("bush_to", q.heather[1] * 0.85)
 	if main.village:
 		main.village.reach(1.0 if q.smooth == 4 else 0.8)
+		main.flora.reach(1.0 if q.smooth == 4 else 0.8)
 	if main.things:
 		main.things.reach(main.things.plants[0], q.heather)
 		main.things.reach(main.things.plants[1], q.juniper)

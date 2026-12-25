@@ -8,6 +8,8 @@ const Storm := preload("storm.gd")
 var storm: Storm
 const Village := preload("village.gd")
 var village: Village
+const Flora := preload("flora.gd")
+var flora: Flora
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Session := preload("net/session.gd")
@@ -357,6 +359,9 @@ func _ready() -> void:
 		village = Village.new(self)
 		inner.add_child(village)
 		village.setup()
+		flora = Flora.new(self)
+		inner.add_child(flora)
+		flora.setup()
 	apply(look)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
@@ -616,6 +621,7 @@ func apply(l: Dictionary) -> void:  # hands the values of look.json to the shade
 			mats[p].set_shader_parameter(k, Color(l.ground[k]))
 	if storm:
 		storm.apply(l)
+		flora.apply(l)
 	if meadow:
 		meadow.apply(l.grass)
 	day = Day.new(self)
@@ -818,6 +824,8 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	enter_space(eye, last.x > 9e5)
 	if village:
 		village.look(eye)
+		if inside:
+			flora.near(p)
 	if things:
 		things.near_plants(p)
 	if things == null or meadow == null or p.distance_to(last) < 4.0:

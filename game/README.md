@@ -24,6 +24,7 @@ Open highland with a far view, made after a picture the director chose on 2026-1
 | `cracked()` in `shaders/ground.gdshader`, `shaders/sparks.gdshader` | cracks round the shard with real depth and no more triangles; sparks as thin curved lines, the way of one spark in 1/22 second. The method and why it looks right: `cracks()` and `strips()` in `storm.gd` |
 | `within()`, `enter_space()` in `main.gd` | the two spaces: which one a place belongs to, what is shown, what is solid. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
 | `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into |
+| `flora.gd`, `shaders/wrath_*.gdshader*` | the two trees and four plants of the red island, everything leans away from the shard. `recolor` on the leaves is prepared for the time when the biome burns back |
 | `shaders/lamps.gdshaderinc`, `flame.gdshader` | the fires of the villages: a formula on walls and ground, no real lights |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |

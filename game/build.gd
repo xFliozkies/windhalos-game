@@ -7,6 +7,7 @@ func _init() -> void:
 	stone("isle")
 	stone("range")
 	buildings()
+	flora()
 	quit()
 
 
@@ -134,3 +135,34 @@ func buildings() -> void:
 	res.set_meta("pieces", all)
 	ResourceSaver.save(res, "res://data/buildings.res", ResourceSaver.FLAG_COMPRESS)
 	print("buildings: %d pieces, %.1f s" % [all.size(), (Time.get_ticks_msec() - t) / 1000.0])
+
+
+# Trees and plants of the red island: per piece its levels, each with one mesh for every material; trees also the body one bumps into.
+func flora() -> void:
+	var t := Time.get_ticks_msec()
+	var all := {}
+	for file in DirAccess.get_files_at("res://assets/flora"):
+		if not file.ends_with(".glb"):
+			continue
+		var doc := GLTFDocument.new()
+		var st := GLTFState.new()
+		doc.append_from_file(ProjectSettings.globalize_path("res://assets/flora/" + file), st)
+		var levels := {}
+		var solid := PackedVector3Array()
+		for n: GLTFNode in st.get_nodes():
+			if n.mesh < 0:
+				continue
+			var m: ArrayMesh = (st.get_meshes()[n.mesh].mesh as ImporterMesh).get_mesh()
+			if not n.original_name.begins_with("lod"):
+				solid = m.get_faces()
+				continue
+			var names := []
+			for i in m.get_surface_count():
+				names.append(m.surface_get_material(i).resource_name)
+				m.surface_set_material(i, null)
+			levels[int(n.original_name.trim_prefix("lod"))] = {"mesh": m, "looks": names}
+		all[file.get_basename().trim_prefix("wrath_")] = {"levels": levels, "solid": solid}
+	var res := Resource.new()
+	res.set_meta("pieces", all)
+	ResourceSaver.save(res, "res://data/flora.res", ResourceSaver.FLAG_COMPRESS)
+	print("flora: %d pieces, %.1f s" % [all.size(), (Time.get_ticks_msec() - t) / 1000.0])

@@ -76,6 +76,7 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 	main.cliffs()
 	main.isle()
 	main.village = Village.new(main)
+	main.flora = Main.Flora.new(main)
 	main.add_child(main.outer)
 	main.add_child(main.inner)
 	var t := Things.new()

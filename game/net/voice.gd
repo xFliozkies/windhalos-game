@@ -128,8 +128,9 @@ func _init(n: Node, f: Node, e: Callable) -> void:
 	# one does not hear oneself
 	var i := AudioServer.get_bus_index("Microphone")
 	AudioServer.set_bus_mute(i, true)
-	if AudioServer.get_bus_effect_count(i) == 0:
-		AudioServer.add_bus_effect(i, capture)
+	while AudioServer.get_bus_effect_count(i) > 0:  # the ear of the land we come from
+		AudioServer.remove_bus_effect(i, 0)
+	AudioServer.add_bus_effect(i, capture)
 
 
 func speaking() -> bool:

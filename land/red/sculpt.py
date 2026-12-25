@@ -14,10 +14,11 @@ import village
 from noise import smooth, ridged, grad, fbm
 from compiled import compiled
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import OUT
+
 NEAR = (16.0, 5.0)  # within so many metres of a place where one can stand the stone is worked out finer
 STEP = 1.5  # size of the smallest thing the chisel can cut, metres
-C = compiled("sculpt")
+C = compiled("red/sculpt")
 f32, i8, i32, u8 = np.float32, np.int8, np.int32, np.uint8
 ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
 F, L, D = ctypes.c_float, ctypes.c_long, ctypes.c_int

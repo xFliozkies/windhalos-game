@@ -5,7 +5,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import SHARED as OUT
+
 W, H, N, S = 320, 640, 4, 3
 SOLID = 64  # four branches beside each other; the lowest strip is closed needles, for the bush seen from far away
 NEEDLE = [(74, 92, 72), (88, 108, 82), (62, 80, 66), (102, 122, 92), (80, 96, 70)]

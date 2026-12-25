@@ -8,14 +8,14 @@ from scipy import ndimage, spatial
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
-import inside as I
-import village
-from inside import SUN, EAST, HIGH, FLOOR, FOG, UP, WAY_IN
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import OUT
+
 N = 2048
 FINE = dict(x=-768.0, z=-1792.0, s=1.0)
 FAR = dict(x=-8192.0, z=-8192.0, s=8.0)
+SUN = np.array([-0.80, 0.60, 0.12])
+SUN = SUN / np.linalg.norm(SUN)  # towards the sun: from the left, a little behind us, 36 degrees high
 
 # ---- the plan
 PATH = spline(
@@ -33,39 +33,62 @@ PATH = spline(
         (3, -74),
         (9, -90),
         (-3, -110),
-        (-20, -134),
-        (-24, -166),
-        (-14, -206),
+        (-24, -134),
+        (-36, -166),
+        (-30, -206),
         (4, -262),
-        (0, -320),
-        (8, -372),
+        (52, -340),
+        (104, -430),
+        (190, -520),
     ],
     1.0,
 )
-# through the crack (WAY_IN ends inside the island), over the tongue of land and up the mountain
-PATH = np.concatenate([PATH, WAY_IN[WAY_IN[:, 1] > -574], spline([(9, -574), (16, -610), (60, -650), UP[0, :2]], 1.0), UP[:, :2]])
-POND = dict(x=9000.0, z=9000.0, rx=61.0, rz=33.0, level=-90.0)  # the red land is dry: no water anywhere near
-# The heart: the round place at the top of the mountain. Everything in this land points to it or away from it
-HEART = I.MOUNT
-
-
-def slabs():  # x, z, width, thickness, height, turn, lean
-    r = np.random.default_rng(31)
-    out = []
-    for x, z, w, t, h, l in (
-        (-58, -118, 8, 4.6, 13, 0.20),
-        (76, -150, 9, 5.0, 16, 0.22),
-        (-128, -262, 11, 6.0, 21, 0.24),
-        (150, -286, 10, 5.5, 18, 0.26),
-        (-330, -300, 13, 7.0, 25, 0.18),
-        (300, -300, 12, 6.0, 22, 0.18),
-        (-21, -24, 3.2, 2.0, 4.6, 0.24),
-    ):
-        out.append((x, z, w, t, h, l))
-    return [(x, z, w, t, h, float(np.arctan2(x - HEART[0], z - HEART[1])), l) for x, z, w, t, h, l in out]
-
-
-SLABS = slabs()
+POND = dict(x=40.0, z=-163.0, rx=61.0, rz=33.0, level=0.2)
+MESA = dict(
+    rim=[
+        (212, -968),
+        (232, -938),
+        (300, -912),
+        (390, -905),
+        (480, -925),
+        (570, -918),
+        (660, -940),
+        (735, -985),
+        (760, -1045),
+        (700, -1110),
+        (560, -1150),
+        (400, -1140),
+        (270, -1090),
+        (218, -1030),
+    ],
+    top=[(200, 166), (300, 163), (430, 152), (560, 146), (760, 141)],
+    foot=[(200, 97), (320, 99), (430, 105), (560, 111), (760, 124)],
+    reach=400.0,
+    rag=13.0,
+    rise=17.0,
+    soft=50.0,
+)  # height by x; rag: how uneven the foot is; rise: how far the grassy top swells behind the rim
+BAND = dict(
+    rim=[
+        (277, -757),
+        (302, -739),
+        (372, -729),
+        (462, -739),
+        (562, -732),
+        (662, -767),
+        (712, -817),
+        (672, -867),
+        (512, -872),
+        (342, -847),
+        (282, -802),
+    ],
+    top=[(272, 73), (352, 70), (432, 64), (572, 60), (712, 59)],
+    foot=[(272, 44), (372, 43), (432, 44), (572, 50), (712, 59)],
+    reach=170.0,
+    rag=5.0,
+    rise=6.0,
+    soft=40.0,
+)
 LEFT = dict(
     rim=[
         (-2650, -1900),
@@ -85,7 +108,16 @@ LEFT = dict(
     rise=18.0,
     soft=110.0,
 )
-TABLES = dict(west=I.WEST_ROCK, east=I.EAST_ROCK, left=LEFT)
+KNOB = dict(
+    rim=[(124, -322), (128, -312), (140, -307), (156, -309), (170, -316), (176, -326), (168, -336), (150, -341), (132, -336)],
+    top=[(124, 18.4), (140, 18.0), (158, 15.4), (176, 11.6)],
+    foot=[(124, 9.4), (150, 9.8), (165, 10.6), (176, 11.4)],
+    reach=60.0,
+    rag=0.8,
+    rise=2.4,
+    soft=9.0,
+)
+TABLES = dict(mesa=MESA, band=BAND, left=LEFT, knob=KNOB)
 STEP = (1.4, 9.5)  # how far behind the rock the land makes its step up to the top of a table mountain: fine grid, far grid
 WALLS = {}  # the rock faces (cliffs.py), made once before the land is computed
 HILLS = [  # middle x, z, half length, half width, height, turn, how flat the top is: the blue layers
@@ -181,14 +213,26 @@ def ground(x, z, fine):
     h = h + 1.15 * bump(x, z, 1.6, 1.2, 6.5, 5.5)  # the player stands on a small rise, so that the path stays in sight
     h = h + 0.5 * grad(x / 31, z / 31, 5) + 0.22 * grad(x / 13, z / 13, 6) + (0.07 * grad(x / 4.7, z / 4.7, 7) if fine else 0)
     # the open land beyond the pond: rounded hills one behind the other across the view, higher with the distance, so that each lets the next one show over its back
-    from_heart = np.hypot(x - HEART[0], z - HEART[1])
-    roll = smooth(170, 420, r) * (0.12 + 0.88 * smooth(170, 420, from_heart))
+    roll = smooth(170, 420, r)
     wide = x + 70 * grad(x / 420, z / 420, 13)
     deep_ = z + 60 * grad(x / 380, z / 380, 14)
     grow = 1 + np.clip(r / 1000, 0, 1.5)
+    clear = 1 - 0.65 * bump(x, z, 430, -640, 330, 190)  # clear: the slope of the table mountain stays in sight
     a = smooth(-0.12, 0.78, grad(wide / 330, deep_ / 150, 11))
     b = smooth(-0.15, 0.80, grad(wide / 165, deep_ / 80, 12))
-    h = h + roll * grow * (11.5 * a + 4.8 * b + 1.1 * ridged(x, z, 60, 17, 2) - 1.6)
+    h = h + roll * clear * grow * (11.5 * a + 4.8 * b + 1.1 * ridged(x, z, 60, 17, 2) - 1.6)
+    for cx, cz, u, v, H, t in (
+        (-95, -262, 120, 34, 8.0, -0.10),
+        (118, -262, 115, 32, 6.0, 0.10),
+        (172, -352, 120, 50, 5.5, 0.1),
+        (-280, -400, 210, 62, 12.0, 0.12),
+        (20, -392, 170, 44, 9.0, -0.06),
+        (40, -560, 250, 62, 13.0, 0.05),
+        (-300, -610, 280, 74, 16.0, -0.10),
+        (-640, -760, 330, 100, 24.0, 0.10),
+        (-160, -850, 330, 90, 24.0, 0.04),
+    ):
+        h = h + H * bump(x, z, cx, cz, u, v, t)
     # great hills, eaten by water: folds run down their flanks
     wx = x + 120 * grad(x / 700, z / 700, 21)
     wz = z + 120 * grad(x / 700, z / 700, 22)
@@ -230,16 +274,14 @@ def ground(x, z, fine):
         roof = np.where(up, dome, roof)
         sd = np.where(up, e, sd)
         deep = np.where(up, b, deep)  # the turf bends down to the edge of the rock, which is higher here and lower there
-    h = h + (2.6 * grad(x / 74, z / 74, 58) + 1.3 * grad(x / 33, z / 33, 59)) * smooth(60, 130, r) * smooth(
-        80, 150, from_heart
-    )  # low swells in the plain
-    # the floor of the crack
-    m = (np.abs(x - 5) < 60) & (z < -350) & (z > -620)
-    if m.any():
-        d = spatial.cKDTree(WAY_IN).query(np.stack([x[m], z[m]], 1))[0]
-        w = 1 - smooth(9, 30, d)
-        h[m] = h[m] * (1 - w) + (FLOOR + 0.35 * grad(x[m] / 9, z[m] / 9, 53) + 0.05 * d) * w
-    e = np.full(h.shape, 9.0, np.float32)
+    # the pond and its shore
+    p = POND
+    e = np.sqrt(((x - p["x"]) / p["rx"]) ** 2 + ((z - p["z"]) / p["rz"]) ** 2) * (
+        1 + 0.10 * grad(x / 26, z / 26, 51) + 0.04 * grad(x / 8, z / 8, 52)
+    )
+    bed = p["level"] - 1.6 + 1.75 * smooth(0.45, 1.02, e) + 1.6 * smooth(1.0, 2.1, e)
+    w = 1 - smooth(1.05, 2.3, e)
+    h = h * (1 - w) + np.minimum(h, bed) * w
     return h.astype(np.float32), roof.astype(np.float32), sd, deep, e
 
 
@@ -259,7 +301,7 @@ def make(g, fine):
     print("   land %.1f s" % (time.time() - t0))
     path = np.full(low.shape, 99.0, np.float32)
     if fine:  # the path has been walked into the ground
-        m = (np.abs(x - 40) < 270) & (z > -1440) & (z < 60)
+        m = (np.abs(x) < 260) & (z > -580) & (z < 60)
         d, _ = spatial.cKDTree(PATH).query(np.stack([x[m], z[m]], 1), workers=-1)
         path[m] = d
         soft = ndimage.gaussian_filter(low, 3.0)
@@ -332,6 +374,11 @@ def light(h, s, reach):  # how much of the sun and of the sky each point sees; a
     return up(lit), up(sky / D)
 
 
+# The sun climbs in the east (right of the first view), goes a little behind us and sets in the west; the moon follows the same way at night. Angle on this way: 0 rises, 90 highest, 180 sets
+EAST = np.array([1.0, 0.0, 0.0])
+HIGH = np.array([0.0, SUN[1], SUN[2]]) / np.hypot(SUN[1], SUN[2])
+
+
 def rising(
     h, s, reach
 ):  # for each point the angle at which the sun comes over the land in the morning, and how long before 180 it goes behind it in the evening; so the shadows of the hills can move with the sun
@@ -390,24 +437,8 @@ def colors(x, z, h, gx, gz, path, shore, curve, sd, fine):
         else smooth(0.3, 0.6, fbm(x * 0.6, z, 210, 85, 3)) * 0.5
     )
     heath = heath * smooth(1.3, 3.5, path) * smooth(1.15, 1.6, shore) * (1 - smooth(0.35, 0.6, steep))
-    heath = heath * 0
-    # grass only in large calm islands, and in the shelter behind the slabs; bare red earth between them, bare stone in the bowl
-    from_heart = np.hypot(x - HEART[0], z - HEART[1])
-    isle = fbm(x, z, 62 if fine else 210, 201, 3) + 0.35 * fbm(x, z, 230, 204, 2) + (0.16 * grad(x / 7, z / 7, 206) if fine else 0)
-    if fine:
-        isle = np.where(ISLAND["here"](x, z), isle - 0.22 * (1 - smooth(240, 420, from_heart)) - 0.8 * ISLAND["at"]("bare", x, z), isle)
-        isle = isle - 1.6 * village.trodden(x, z)
-        isle = isle + 0.30 * bump(x, z, 2, -4, 16, 13)
-        for sx, sz, sw, st, sh, turn, lean in SLABS:
-            ox, oz = np.sin(turn), np.cos(turn)
-            far_, side = (x - sx) * ox + (z - sz) * oz, (x - sx) * oz - (z - sz) * ox
-            isle = isle + 0.55 * np.exp(-((side / (sw * 0.8)) ** 2) - ((far_ - st * 1.6) / (st * 1.9)) ** 2)
-            isle = np.where((np.abs(side) < sw * 0.55 + 0.3) & (np.abs(far_) < st * 0.62 + 0.3), -1, isle)
-    dirt = np.maximum(dirt, 1 - smooth(-0.10, 0.13, isle)) * smooth(26, 34, from_heart + 2.0 * grad(x / 11, z / 11, 207))
-    steep = np.maximum(steep, 1.4 * (1 - smooth(26, 34, from_heart + 2.0 * grad(x / 11, z / 11, 207))))
     # the meadow ends at the edge of the rock, sharp to a hand's breadth
-    dirt = np.maximum(dirt, smooth(0.45, 0.75, steep))  # too steep for grass: earth, and above it the rock itself
-    stone = 0.35 * smooth(0.8, 1.3, steep + 0.16 * fbm(x, z, 14 if fine else 90, 87, 2))
+    stone = smooth(0.62, 1.05, steep + 0.16 * fbm(x, z, 14 if fine else 90, 87, 2))
     s = 1.0 if fine else 8.0
     stone = np.where((sd > -1.2 * s) & (sd < 1.5 * s), np.maximum(stone * (sd < 0), np.clip(0.35 - sd / (2 * s), 0, 1)), stone)
     return np.stack([np.clip(gold, 0, 1), np.clip(dirt, 0, 1), np.clip(heath, 0, 1), np.clip(stone, 0, 1)], -1)
@@ -417,58 +448,9 @@ def more(x, z, h, path, shore):
     """what the meadow needs besides: red how close the path is, green how tall it grows, blue flowers, alpha wet ground"""
     near = 1 - smooth(0.8, 4.4, path + 0.7 * grad(x / 3.1, z / 3.1, 91))
     tall = 0.56 + 0.42 * fbm(x, z, 33, 92, 3) + 0.22 * fbm(x, z, 140, 93, 2)
-    fl = np.zeros_like(near)  # nothing flowers here
+    fl = smooth(0.18, 0.62, fbm(x, z, 17, 94, 3) + 0.15 * near)
     wet = 1 - smooth(0.985, 1.10, shore)
     return np.stack([near, np.clip(tall, 0, 1), fl, wet], -1)
-
-
-ISLAND = {}  # what sculpt.py has left for the earth, on the same metres as the fine grid
-
-
-def island():
-    m = dict(np.load(OUT / "isle.npz"))
-    i, j = int(I.X0 - FINE["x"]), int(I.Z0 - FINE["z"])
-    m["bare"] = np.maximum(m["rocky"], smooth(0.1, 0.6, m["roof"] - m["earth"]) * (m["roof"] - m["earth"] < 3.0))
-    m["bare"] = np.maximum(m["bare"], smooth(6.0, 3.5, m["rim"]))
-
-    def at(name, x, z):  # x and z are whole metres
-        a, b = np.clip((x - I.X0).astype(int), 0, I.NX - 1), np.clip((z - I.Z0).astype(int), 0, I.NZ - 1)
-        return m[name][b, a]
-
-    here = lambda x, z: (x >= I.X0) & (x < I.X0 + I.NX) & (z < Z_END)
-    ISLAND.update(maps=m, at=at, here=here, j=slice(j, j + int(Z_END - I.Z0)), i=slice(i, i + I.NX))
-
-
-Z_END = -453.0  # the last metre of the tongue of land. Nearer to us everything belongs to the land outside
-VOID = -400.0  # height where there is nothing
-
-
-def put_island(low, h, solid, top, sd, gx, gz, path):
-    """the island takes its place in the maps. Back: what is drawn of the land outside, and of the island"""
-    m, j, i = ISLAND["maps"], ISLAND["j"], ISLAND["i"]
-    n = j.stop - j.start
-    x, z = np.meshgrid(I.X0 + np.arange(I.NX), I.Z0 + np.arange(n))
-    d = I._way_in.query(np.stack([x.ravel(), z.ravel()], 1), distance_upper_bound=40)[0].reshape(x.shape)
-    d = np.where(np.isfinite(d), d, 40)
-    floor = 1 - smooth(11, 15, d)  # the crack: the same earth in both spaces, so that nobody notices the change
-    e = m["earth"][:n]
-    k = smooth(-480, -458, z) * floor
-    e = (e * (1 - k) + low[j, i] * k).astype(np.float32)
-    outside = solid.copy()
-    outside[j, i] = np.where(floor > 0.5, e, solid[j, i])
-    land = m["rim"][:n] > 3.4
-    land |= (d < 9) & (z > -520)
-    inside = np.full_like(solid, VOID)
-    inside[j, i] = np.where(land, e, VOID)
-    ex = np.where(m["rim"][:n] > -6, e, VOID)
-    for a in (low, h, solid, top):
-        a[j, i] = np.where(land, e, VOID)
-    sd[j, i] = -1e3
-    soft = ndimage.gaussian_filter(e, 0.7)
-    gz[j, i], gx[j, i] = np.gradient(soft)
-    middle = spatial.cKDTree(PATH).query(np.stack([x.ravel(), z.ravel()], 1), distance_upper_bound=30, workers=-1)[0].reshape(x.shape)
-    path[j, i] = np.minimum(np.where(np.isfinite(middle), middle, 99) / 2.6, 99)  # a broad way: many have gone up here
-    return outside, inside, ex
 
 
 if __name__ == "__main__":
@@ -482,23 +464,10 @@ if __name__ == "__main__":
             WALLS.update({k: Wall(k) for k in KINDS})
         fine = name == "fine"
         x, z, low, h, solid, top, sd, gx, gz, path, shore = make(g, fine)
-        if fine:
-            island()
         t0 = time.time()
         lit, sky = light(h, g["s"], reach)
         rise, down = rising(h, g["s"], reach)
         edges([lit, sky, rise, down], g, sd)
-        range_ = (z < -300) & (z > -640) & (x > -1010) & (x < 1530)  # under the range the land stays low: range.py has cut its rock whole
-        h, solid = np.where(range_, low, h), np.where(range_, low, solid)
-        if fine:  # the land outside knows nothing of the island, and the other way round
-            outside, inside, _ = put_island(low, h, solid, top, sd, gx, gz, path)
-            j, i = ISLAND["j"], ISLAND["i"]
-            m = {k: v[: j.stop - j.start] for k, v in ISLAND["maps"].items()}
-            k = smooth(-470, -456, z[j, i])
-            for a, b in ((rise, m["rise"]), (down, m["down"]), (sky, m["sky"]), (lit, 1 - smooth(0.36, 0.44, m["down"]))):
-                a[j, i] = b * (1 - k) + a[j, i] * k
-            outside.tofile(OUT / "fine_outside.f32")
-            inside.tofile(OUT / "fine_inside.f32")
         cu = np.where(sd > -20, 0, ndimage.gaussian_filter(low, 6 if fine else 1.2) - ndimage.gaussian_filter(low, 22 if fine else 4))
         c = bands(lambda *q: colors(*q, fine), x, z, h, gx, gz, path, shore, cu, sd)
         h.tofile(OUT / f"{name}_height.f32")
@@ -515,19 +484,4 @@ if __name__ == "__main__":
         )
         Image.fromarray(u8(np.stack([rise, down], -1)), "LA").save(OUT / f"{name}_sun.png", compress_level=1)
         print(name, "light and colors %.1f s" % (time.time() - t0))
-    json.dump(
-        dict(
-            fine=FINE,
-            far=FAR,
-            n=N,
-            sun=SUN.tolist(),
-            pond=POND,
-            storm=[*HEART, I.TOP],
-            isle=dict(x=I.X0, z=I.Z0, nx=I.NX // 4, nz=I.NZ // 4, s=4.0, middle=I.ISLE, low=I.BASE),
-            places=I.PLACES,
-            low=FLOOR,
-            fog=FOG,
-            path=PATH.round(2).tolist(),
-        ),
-        open(OUT / "place.json", "w"),
-    )
+    json.dump(dict(fine=FINE, far=FAR, n=N, sun=SUN.tolist(), pond=POND, path=PATH.round(2).tolist()), open(OUT / "place.json", "w"))

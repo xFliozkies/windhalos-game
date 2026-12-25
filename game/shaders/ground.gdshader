@@ -2,13 +2,12 @@ shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled, cull_back;
 #include "air.gdshaderinc"
 #include "place.gdshaderinc"
-#include "earth.gdshaderinc"
-#include "lamps.gdshaderinc"
-#include "beat.gdshaderinc"
 uniform vec4 gold : source_color;
 uniform vec4 green : source_color;
 uniform vec4 under_gold : source_color;
 uniform vec4 under_green : source_color;
+uniform vec4 dirt : source_color;
+uniform vec4 dirt_dark : source_color;
 uniform vec4 heath : source_color;
 uniform vec4 heath_bud : source_color;
 uniform vec4 stone : source_color;
@@ -19,99 +18,17 @@ uniform float bush_from = 40.0;
 uniform float bush_to = 110.0;  // here the blades of grass thin out and the ground takes over their color
 uniform sampler2D straw : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pebbles : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock : filter_linear_mipmap_anisotropic, repeat_enable;  // the broken planes of the cliffs, for bare stone
 uniform sampler2D soil : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 world;
 varying float seen;
 varying float wrap;
-uniform vec4 crack : source_color = vec4(0.05, 0.02, 0.02, 1.0);
-
-// Cracks in the crust round the shard: it has burst there, and one looks down into the glow. Depth without one more triangle:
-// the ray of the eye goes on below the ground and meets one of the two walls of a wedge. land/cracks.py has drawn where they run.
-uniform sampler2D cracks : filter_linear, repeat_disable;
-uniform float cracks_span = 40.0;
-struct Split {
-    vec2 top;  // the point of the ground that is seen here: one plate stands a little higher than the other
-    float open_;  // how much of this pixel looks into the crack
-    vec2 lean;  // the worn edge
-    float edge;
-    float shade;  // 0: in the shadow of the higher plate
-    float over;  // metres from the edge
-    float warm;
-    vec3 wall;  // which way the wall down there faces
-    float grain;
-    float sun;
-    float sky;
-    float deep;  // 0..1
-};
-Split cracked(vec2 p, vec3 v, vec2 dx, vec2 dy) {
-    Split o = Split(p, 0.0, vec2(0.0), 0.0, 1.0, 9.0, 0.0, vec3(0.0, 1.0, 0.0), 0.5, 0.0, 1.0, 0.0);
-    vec2 c = p - storm.xy;
-    float r = length(c);
-    if (r > cracks_span * 0.5 || storm.w <= 0.0)
-        return o;
-    vec4 b = textureLod(cracks, c / cracks_span + 0.5, 0.0);
-    float s = b.r, w = length(b.ba);
-    if (b.g > 1.3 || w < 0.0006)
-        return o;
-    vec3 face = vec3(textureLod(fine_light, on(fine_map, p), 1.0).rg * 2.0 - 1.0, 0.0).xzy;
-    face.y = sqrt(max(1.0 - dot(face.xz, face.xz), 0.02));
-    float into = max(-dot(v, face), 0.03);
-    vec2 m = b.ba / w, mid = p - s * m, vh = (v + face * into).xz / into;  // m: across the crack. vh: metres sideways for one metre into the ground
-    float a = dot(vh, m), px = abs(dot(dx, m)) + abs(dot(dy, m)) + 0.0005;
-    // broken edges, each side its own: steps instead of waves, because rock breaks
-    float right = w * (0.70 + 0.20 * floor(textureLod(noise, mid / 4.1, 2.6).g * 4.0)), left = w * (0.70 + 0.20 * floor(textureLod(noise, mid / 4.1 + 0.37, 2.6).g * 4.0));
-    float high = (textureLod(noise, mid / 16.0, 2.0).b - 0.5) * 3.0, most = min(0.45 * w, 0.09 / (1.0 + length(vh)));
-    float up_r = clamp(high, 0.0, 1.0) * most, up_l = clamp(-high, 0.0, 1.0) * most, far_ = 5.5 * w + 0.03;  // far_: how deep
-    float out_r = s - a * up_r - right, out_l = -(s - a * up_l) - left;  // more than 0: the eye meets the top of that plate
-    o.open_ = clamp(0.5 - max(out_r, out_l) / px, 0.0, 1.0) * min(1.0, (right + left) / px);
-    float side = out_r > out_l ? 1.0 : -1.0;
-    o.over = max(max(out_r, out_l), 0.0);
-    o.top = p - vh * (side > 0.0 ? up_r : up_l);
-    o.edge = 1.0 - smoothstep(0.0, 0.015 + 0.22 * w, o.over);
-    o.lean = -m * side * o.edge;
-    vec2 low = -sun_dir.xz / max(sun_dir.y, 0.12);
-    o.shade = 1.0 - smoothstep(-0.015, 0.015, (side > 0.0 ? up_l - up_r : up_r - up_l) * dot(low, m) * side - right - left - o.over) * step(0.0, dot(low, m) * side);
-    o.warm = exp(-r / 5.0) * smoothstep(0.25, 0.6, textureLod(noise, mid / 9.0, 2.0).r + 0.5 * exp(-r / 2.6)) * storm.w * (0.85 + 0.15 * sin(wind.w * 1.7 - r * 0.5)) * min(w / 0.05, 1.0);
-    o.warm += 2.6 * swell(mid) * min(w / 0.05, 1.0);
-    if (o.open_ > 0.0) {
-        float down_r = a + right / far_, down_l = left / far_ - a, h_r = down_r > 0.0 ? (right - s) / down_r : 99.0, h_l = down_l > 0.0 ? (left + s) / down_l : 99.0;
-        float h = min(h_r, h_l), wall = h_r < h_l ? 1.0 : -1.0;
-        vec2 hit = p + vh * h;
-        float t = dot(hit, vec2(-m.y, m.x));
-        o.deep = clamp(h / far_, 0.0, 1.0);
-        o.grain = textureLod(noise, vec2(t / 2.4, h / 0.95), 1.0).g * 0.6 + textureLod(noise, vec2(t / 0.9, h / 0.22), 1.0).b * 0.4;
-        o.wall = normalize(vec3(-m.x * wall, (wall > 0.0 ? right : left) / far_ + (o.grain - 0.5) * 0.9, -m.y * wall));
-        float slope = dot(low, m) * wall;
-        o.sun = slope > 0.0 ? 1.0 - smoothstep(0.75, 1.15, h * (slope + 0.18) / (0.6 * (right + left))) : 0.0;
-        o.sky = (right + left) / (right + left + 2.2 * max(h, 0.0));
-        o.sky *= o.sky * smoothstep(-0.02, 0.35 * w + 0.004, 0.5 * w + h);
-    }
-    return o;
-}
-
-vec2 veins(vec2 p) {  // where the lightning went into the ground: x glows, y stays black for a while
-    vec2 q = p - struck_at.xy;
-    float r = length(q);
-    if (struck_at.w <= 0.0 || r > 15.0)
-        return vec2(0.0);
-    float a = texture(noise, q / 23.0 + struck_at.xy * 0.01).r, b = texture(noise, q / 8.0 + struck_at.yx * 0.01).g;
-    float v = max(1.0 - abs(a - 0.5) * (9.0 + r * 2.2), (1.0 - abs(b - 0.5) * (12.0 + r * 3.0)) * 0.8), here = 1.0 - smoothstep(3.0, 14.0, r);
-    v = max(smoothstep(0.35, 0.9, v) * here, 1.0 - smoothstep(0.3, 1.5, r));
-    return vec2(v * struck_at.w * exp(-struck_at.z / 1.1), max(v, 0.45 * (1.0 - smoothstep(0.0, 6.0, r))) * (1.0 - smoothstep(5.0, 8.0, struck_at.z)));
-}
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-    vec2 p = world.xz, dx = dFdx(p), dy = dFdy(p);
-    vec3 eye = world - CAMERA_POSITION_WORLD;
-    float d = length(eye);
-    Split split = cracked(p, eye / d, dx, dy);
-    p = split.top;
-    vec2 uf = on(fine_map, p), ur = on(far_map, p);
-    float k = in_fine(uf);
+    vec2 p = world.xz, uf = on(fine_map, p), ur = on(far_map, p);
+    float k = in_fine(uf), d = distance(world, CAMERA_POSITION_WORLD);
     vec4 g, l, m = vec4(0.0, 0.55, 0.0, 0.0);
     float open_ = 0.0;
     if (k < 1.0) {
@@ -159,58 +76,32 @@ void fragment() {
     c = mix(c, mix(heath.rgb, heath_bud.rgb, smoothstep(0.55, 0.9, lock.b)) * (0.75 + 0.5 * lock.g),
             bush * smoothstep(bush_from, bush_to, d));
     float bare = g.a * smoothstep(0.35, 0.65, g.a * 0.8 + n2.g * 0.35);
-    vec2 rough = vec2(0.0);
-    vec3 slab = stone.rgb * (0.72 + 0.5 * lock.r);
-    if (bare > 0.01 && d < 160.0) {
-        float near = 1.0 - smoothstep(60.0, 160.0, d);
-        vec4 b1 = texture(rock, p / 13.0), b2 = texture(rock, p.yx / 3.1 + 0.3);
-        slab *= mix(1.0, (0.10 + 1.15 * b1.b + 0.75 * b2.b) * mix(0.62, 1.0, b1.a) * mix(0.75, 1.0, b2.a), near);
-        rough = ((b1.rg - 0.5) * vec2(1.0, -1.0) * 0.9 + (b2.gr - 0.5) * 0.45) * near * bare;
-    }
-    c = mix(c, slab, bare);
+    c = mix(c, stone.rgb * (0.72 + 0.5 * lock.r), bare);
     vec4 q1 = vec4(0.5);
     if (g.g > 0.01) {
         q1 = texture(noise, p / 2.1);
         worn = smoothstep(0.36, 0.64, g.g + (q1.g - 0.5) * 0.45 + (q1.b - 0.5) * 0.25);
     }
     if (worn > 0.0) {
-        float hollow = smoothstep(0.55, 1.0, g.g);
-        vec3 way = earth(p, q1, hollow);
-        way = mix(way, dirt.rgb * 1.30, smoothstep(0.25, 0.95, m.r + (q1.g - 0.5) * 0.3) * 0.62);  // where many feet have gone it is lighter
-        float near = (1.0 - smoothstep(14.0, 45.0, d)) * smoothstep(0.60, 0.86, n.y);  // seen from above, pebbles on a steep bank would be drawn out into streaks
+        float a = texture(noise, p / 6.0).r, hollow = smoothstep(0.55, 1.0, g.g);
+        vec3 way = mix(dirt_dark.rgb, dirt.rgb, smoothstep(0.1, 0.8, a * 0.5 + q1.r * 0.35 + hollow * 0.25));
+        float near = 1.0 - smoothstep(14.0, 45.0, d);
         vec4 pb = texture(pebbles, p / 2.2);
         vec2 so = texture(soil, p / 1.9).rg - 0.5;
+        way *= 1.0 + (q1.b - 0.5) * 0.16;
         pb.a = smoothstep(0.12, 0.30, pb.b) * smoothstep(-0.03, 0.03, pb.a - 0.60 + 0.30 * hollow - (q1.r - 0.5) * 0.6);
         way = mix(way, stone.rgb * (0.70 + 0.40 * pb.b), pb.a * near);
         n.xz -= mix(so * 1.3, (pb.rg - 0.5) * 1.7, pb.a) * near * worn;
         c = mix(c, way, worn);
     }
-    n.xz += rough * (1.0 - worn);  // earth hides the relief of the stone below it, so that it meets the rock as one
     c = mix(c, mix(green.rgb * 0.62, dirt_dark.rgb * 0.60, worn), m.a * 0.65);  // wet at the water
-    n.xz += split.lean * 0.9;  // the edge is worn round: it catches the light on one side and turns away from it on the other
-    c *= 1.0 + 0.25 * split.edge;
-    vec2 mark = veins(p);
-    c = mix(c, crack.rgb, mark.y * 0.75);
-    n = normalize(n);
-    vec3 shine = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn)) + c * (near_shard(world, n) + lamp_light(world, n));
-    // light out of a crack reaches the worn edge, the wall across and the dust above. The flat ground beside it stays dark: a rim of light there looks painted
-    shine += c * shard_light.rgb * 5.0 * split.warm * (0.75 * split.edge * split.edge + 0.10 * exp(-split.over / 0.4));
-    seen = open_ * split.shade;
-    if (split.open_ > 0.0) {  // inside it is darker than the top everywhere, except where it glows
-        vec3 rock_ = mix(crack.rgb * 1.6, dirt_dark.rgb, split.grain);
-        float below = 1.0 - split.deep, glow = split.warm * (0.65 + 0.7 * split.grain);
-        vec3 fire = shard_light.rgb * (exp(-below / 0.34) * 1.3 + 0.10 + 0.45 * split.deep * split.deep) + vec3(1.0, 0.42, 0.20) * exp(-below / 0.10) * 1.2;
-        n = normalize(mix(n, split.wall, split.open_));
-        c = mix(c, rock_, split.open_);
-        shine = mix(shine, rock_ * ambient(split.wall) * split.sky + fire * glow * 1.8, split.open_);
-        seen *= mix(1.0, split.sun * 0.5, split.open_);
-    }
-    NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+    NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
     ALBEDO = c;
-    wrap = 0.42 * (1.0 - max(worn, bare)) * (1.0 - split.open_);  // grass catches the light on slopes that turn away from the sun as well
+    seen = open_;
+    wrap = 0.42 * (1.0 - max(worn, bare));  // grass catches the light on slopes that turn away from the sun as well
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = shine + mix(shard_light.rgb * 1.6, flash_color.rgb * 3.0, exp(-struck_at.z * 5.0)) * mark.x;
+    EMISSION = c * ambient(n) * mix(0.45, 1.0, l.a) * mix(1.0, 0.72, close * (1.0 - worn));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

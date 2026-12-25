@@ -1,5 +1,6 @@
 extends Node3D
 # The starting place. ./launch opens it to walk; ./launch --pics DIR [--views a,b] [--looks one.json,two.json] takes pictures.
+const Lands := preload("res://lands.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -95,14 +96,17 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("travel")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	look = read(args.get("look", "res://look.json"))
-	place = read("res://data/place.json")
-	height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
-	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun", "noise", "plant_glow"]:
-		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/%s.png" % n))
+	Lands.begin(args, quiet or DisplayServer.get_name() == "headless")
+	look = read(args.get("look", Lands.about("look")))
+	place = read(Lands.file("place.json"))
+	height = FileAccess.get_file_as_bytes(Lands.file("fine_height.f32")).to_float32_array()
+	for n in ["fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "fine_sun", "far_sun"]:
+		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file(n + ".png")))
+	add("noise", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture("res://data/noise.png"))
+	add("plant_glow", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(Lands.file("plant_glow.png")) if place.has("isle") else nothing())
 	add(
 		"fine_height",
 		RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D,
@@ -150,8 +154,15 @@ func view(n: String) -> Array:
 	return VIEWS[n] if VIEWS.has(n) else Array(n.split(":")).map(func(k: String) -> float: return float(k))
 
 
+static var known := {}  # the engine keeps these when the land changes
+
+
 func add(n: String, type: int, v: Variant) -> void:
-	RenderingServer.global_shader_parameter_add(n, type, v)
+	if known.has(n):
+		RenderingServer.global_shader_parameter_set(n, v)
+	else:
+		RenderingServer.global_shader_parameter_add(n, type, v)
+		known[n] = true
 	kept[n] = v
 
 
@@ -163,6 +174,10 @@ func picture(path: String) -> ImageTexture:
 	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
 	i.generate_mipmaps()
 	return ImageTexture.create_from_image(i)
+
+
+func nothing() -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGB8))
 
 
 func ground_at(x: float, z: float) -> float:
@@ -200,7 +215,7 @@ var maps := {}
 # a point of fine_grows (red gold, green path, blue heather, alpha bare stone) or fine_more (red how close the path is, green how tall the meadow, blue flowers, alpha wet shore)
 func value(n: String, x: float, z: float) -> Color:
 	if not maps.has(n):
-		maps[n] = Image.load_from_file(ProjectSettings.globalize_path("res://data/%s.png" % n))
+		maps[n] = Image.load_from_file(ProjectSettings.globalize_path(Lands.file(n + ".png")))
 	var g: Dictionary = place.fine
 	var i: Image = maps[n]
 	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
@@ -299,22 +314,30 @@ func _ready() -> void:
 	add_child(inner)
 	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
 		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	for n in ["ground", "crag", "crag_wall", "sky", "grass"]:
+	for n in ["ground", "sky", "grass"] + (["crag", "crag_wall"] if place.has("isle") else ["cliff"]):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % n)
+		m.shader = load("res://shaders/%s.gdshader" % (Lands.about("ground") if n == "ground" else n))
 		mats[n] = m
-	mats.crag.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
-	mats.crag_wall.set_shader_parameter("grain", mats.crag.get_shader_parameter("grain"))
-	mats.crag.set_shader_parameter("hewn", picture("res://data/hewn.png"))
-	mats.crag_wall.set_shader_parameter("hewn", mats.crag.get_shader_parameter("hewn"))
-	mats.crag_wall.set_shader_parameter("baked", 0.0)
 	mats.ground.set_shader_parameter("rock", picture("res://data/cliff_near.png"))
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
-	for m: ShaderMaterial in [mats.crag, mats.crag_wall]:  # where rock comes out of the earth it carries the earth's own relief
-		m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
-		m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
+	if place.has("isle"):
+		var hewn := picture("res://data/hewn.png")
+		var grain := picture("res://assets/rocks/normal.png")
+		for m: ShaderMaterial in [mats.crag, mats.crag_wall]:
+			m.set_shader_parameter("grain", grain)
+			m.set_shader_parameter("hewn", hewn)
+			# where rock comes out of the earth it carries the earth's own relief
+			m.set_shader_parameter("pebbles", mats.ground.get_shader_parameter("pebbles"))
+			m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
+		mats.crag_wall.set_shader_parameter("baked", 0.0)
+	else:
+		mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
+		mats.cliff.set_shader_parameter("close_rock", mats.ground.get_shader_parameter("rock"))
+		mats.cliff.set_shader_parameter("grain", picture("res://assets/rocks/normal.png"))
+		mats.cliff_small = mats.cliff.duplicate()
+		mats.cliff_small.set_shader_parameter("size", 17.0)
 	mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png"))
 	mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp"))
 	mats.sky.render_priority = -128
@@ -349,7 +372,7 @@ func _ready() -> void:
 	sheet.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
-	var land: Resource = load("res://data/ground.res")
+	var land: Resource = load(Lands.file("ground.res"))
 	var spaces: PackedInt32Array = land.get_meta("spaces")
 	for k in spaces.size():
 		var i := MeshInstance3D.new()
@@ -370,7 +393,8 @@ func _ready() -> void:
 		add_child(things)
 		things.setup(self)
 	cliffs()
-	isle()
+	if place.has("isle"):
+		isle()
 	if place.has("storm"):
 		storm = Storm.new(self)
 		add_child(storm)
@@ -423,9 +447,24 @@ func _ready() -> void:
 			get_meta("test").run(self)
 		else:
 			menu.show_home()
+			if not Lands.then.is_empty():
+				arrive()
+		set_meta("home", true)
+		if args.has("travel") and not get_tree().root.has_node("Travel"):
+			var n: Node = load("res://travel.gd").new()
+			n.name = "Travel"
+			get_tree().root.add_child(n)
 
 
 var rest_ := -1
+
+
+func arrive() -> void:  # this land was opened because the host is in it
+	var t: Dictionary = Lands.then
+	Lands.then = {}
+	menu.who.text = t.name
+	menu.show_sheet("join")
+	menu.go_to(t.to, t.port)
 
 
 func _exit_tree() -> void:
@@ -464,6 +503,10 @@ func together() -> void:  # everything for playing with others, see net/session.
 				behind = 0.0
 	)
 	net.changed.connect(enter)
+	net.elsewhere.connect(
+		func(land: String, to: String, port: int) -> void:
+			Lands.go(get_tree(), land, {"to": to, "port": port, "name": net.my_name})
+	)
 	net.ended.connect(func(why: String) -> void: menu.show_home(why))
 
 
@@ -550,7 +593,7 @@ func warm() -> void:
 
 
 func cliffs() -> void:
-	var f := FileAccess.open("res://data/cliffs.bin", FileAccess.READ)
+	var f := FileAccess.open(Lands.file("cliffs.bin"), FileAccess.READ)
 	for i in f.get_32():
 		var n := f.get_buffer(8).get_string_from_ascii()
 		var c := f.get_32()
@@ -572,8 +615,12 @@ func cliffs() -> void:
 		var e := MeshInstance3D.new()
 		e.name = "cliff_" + n
 		e.mesh = m
-		e.material_override = mats.ground if n.begins_with("turf") else mats.crag_wall
+		e.material_override = mats.ground if n.begins_with("turf") else rock_of(n)
 		outer.add_child(e)
+
+
+func rock_of(n: String) -> Material:
+	return mats.crag_wall if place.has("isle") else mats.cliff_small if n == "knob" else mats.cliff
 
 
 func isle() -> void:  # the sculpted rock: the island (land/sculpt.py), and the range outside (land/range.py)
@@ -582,7 +629,7 @@ func isle() -> void:  # the sculpted rock: the island (land/sculpt.py), and the 
 
 
 func stone(what: String, into: Node3D) -> void:
-	var r: Resource = load("res://data/%s.res" % what)
+	var r: Resource = load(Lands.file(what + ".res"))
 	var names: Array = r.get_meta("names")
 	for i in names.size():
 		var e := MeshInstance3D.new()
@@ -634,6 +681,8 @@ func crack_at(z: float) -> float:  # x of the middle of the crack; it bends, and
 
 
 func enter_space(eye: Vector3, now := false) -> void:
+	if not place.has("isle"):  # a land with only one space
+		return
 	if not deep_down.is_empty():
 		var off := Vector2(eye.x - place.isle.middle[0], eye.z - place.isle.middle[1]).length() > 650.0 or eye.y < 0.0
 		if off != deep_down[0].visible:
@@ -660,7 +709,7 @@ var tops := PackedFloat32Array()
 func top_at(x: float, z: float) -> float:  # the highest thing over a place, stone or earth
 	var g: Dictionary = place.isle
 	if tops.is_empty():
-		tops = FileAccess.get_file_as_bytes("res://data/isle_top.f32").to_float32_array()
+		tops = FileAccess.get_file_as_bytes(Lands.file("isle_top.f32")).to_float32_array()
 	var i := roundi((x - g.x) / g.s)
 	var j := roundi((z - g.z) / g.s)
 	if i < 0 or j < 0 or i >= int(g.nx) or j >= int(g.nz):

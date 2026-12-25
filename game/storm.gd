@@ -353,9 +353,9 @@ func specks(into: MeshInstance3D, look_: Material, puffs: int, crumbs: int) -> v
 
 
 func cracks() -> void:  # the crust has burst round the shard (land/cracks.py), and here and there sparks fly out
-	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cracks.json"))
+	var c: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(main.Lands.file("cracks.json")))
 	var n := int(c.size)
-	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes("res://data/cracks.bin"))
+	var map := Image.create_from_data(n, n, false, Image.FORMAT_RGBAH, FileAccess.get_file_as_bytes(main.Lands.file("cracks.bin")))
 	main.mats.ground.set_shader_parameter("cracks", ImageTexture.create_from_image(map))
 	main.mats.ground.set_shader_parameter("cracks_span", c.span)
 	var vents := PackedVector4Array()

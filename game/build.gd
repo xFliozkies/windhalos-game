@@ -1,20 +1,26 @@
 extends SceneTree
 
+# One time after the makers have run: turns ground.bin, isle.bin and range.bin of data/NAME/ into meshes with coarser levels.
+var at := ""
 
-# One time after the makers have run: turns data/ground.bin, isle.bin and range.bin into meshes with coarser levels.
+
 func _init() -> void:
-	ground()
-	stone("isle")
-	stone("range")
-	buildings()
-	flora()
+	var which := OS.get_cmdline_user_args()
+	for land in which if not which.is_empty() else PackedStringArray(["highland", "red"]):
+		at = "res://data/%s/" % land
+		ground()
+		if land == "red":
+			stone("isle")
+			stone("range")
+			buildings()
+			flora()
 	quit()
 
 
 # land/mesh.py says how far each level is off
 func ground() -> void:
 	var t := Time.get_ticks_msec()
-	var f := FileAccess.open("res://data/ground.bin", FileAccess.READ)
+	var f := FileAccess.open(at + "ground.bin", FileAccess.READ)
 	var list: Array[ArrayMesh] = []
 	var spaces := PackedInt32Array()
 	for k in 2:
@@ -38,7 +44,7 @@ func ground() -> void:
 	var res := Resource.new()
 	res.set_meta("pieces", list)
 	res.set_meta("spaces", spaces)
-	ResourceSaver.save(res, "res://data/ground.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(res, at + "ground.res", ResourceSaver.FLAG_COMPRESS)
 	print("ground: %d pieces, %.1f s" % [list.size(), (Time.get_ticks_msec() - t) / 1000.0])
 
 
@@ -46,7 +52,7 @@ func ground() -> void:
 # What one walks on is one of these levels, at most a hand's breadth off.
 func stone(what: String) -> void:
 	var t := Time.get_ticks_msec()
-	var f := FileAccess.open("res://data/%s.bin" % what, FileAccess.READ)
+	var f := FileAccess.open(at + "%s.bin" % what, FileAccess.READ)
 	var jobs := []
 	for i in f.get_32():
 		var job := {"name": f.get_buffer(8).get_string_from_ascii()}
@@ -64,7 +70,7 @@ func stone(what: String) -> void:
 	res.set_meta("names", jobs.map(func(j: Dictionary) -> String: return j.name))
 	res.set_meta("pieces", jobs.map(func(j: Dictionary) -> ArrayMesh: return j.mesh))
 	res.set_meta("solid", jobs.map(func(j: Dictionary) -> PackedVector3Array: return j.solid))
-	ResourceSaver.save(res, "res://data/%s.res" % what, ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(res, at + "%s.res" % what, ResourceSaver.FLAG_COMPRESS)
 	var all := 0
 	for j: Dictionary in jobs:
 		all += j.solid.size() / 3
@@ -133,7 +139,7 @@ func buildings() -> void:
 		all[file.get_basename()] = {"levels": levels, "solid": solid}
 	var res := Resource.new()
 	res.set_meta("pieces", all)
-	ResourceSaver.save(res, "res://data/buildings.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(res, at + "buildings.res", ResourceSaver.FLAG_COMPRESS)
 	print("buildings: %d pieces, %.1f s" % [all.size(), (Time.get_ticks_msec() - t) / 1000.0])
 
 
@@ -164,5 +170,5 @@ func flora() -> void:
 		all[file.get_basename().trim_prefix("wrath_")] = {"levels": levels, "solid": solid}
 	var res := Resource.new()
 	res.set_meta("pieces", all)
-	ResourceSaver.save(res, "res://data/flora.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(res, at + "flora.res", ResourceSaver.FLAG_COMPRESS)
 	print("flora: %d pieces, %.1f s" % [all.size(), (Time.get_ticks_msec() - t) / 1000.0])

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 from noise import _h, _GX, _GZ
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import SHARED as OUT
 
 
 def tg(x, z, px, pz, s):  # gradient noise that repeats after px, pz bumps
@@ -256,17 +256,22 @@ def hewn(n=1024, seed=77):
         who = np.repeat(np.arange(many), 9)
         wx = x + 0.012 * np.sin(2 * np.pi * (3 * y + 2 * x)) + 0.006 * np.sin(2 * np.pi * (7 * x - 5 * y))
         wy = y + 0.012 * np.sin(2 * np.pi * (2 * x - 3 * y))
-        d, i = spatial.cKDTree(q * [1, 0.62]).query(np.stack([wx.ravel(), wy.ravel() * 0.62], 1), k=min(many * 9, 90), workers=-1)
-        a = who[i]
+        tree = spatial.cKDTree(q * [1, 0.62])
         lean = np.clip(r.normal(0, 0.30, (many, 2)), -0.42, 0.42)
-        o = np.stack([wx.ravel(), wy.ravel()], 1)[:, None] - q[i]
-        # every stroke leaves a shallow bowl; the deepest one counts. So the faces meet in an edge and never in a step
-        bowl = (lean[a] * o).sum(-1) + 0.32 * np.sqrt(many) * d**2 + r.normal(0, 0.03 / np.sqrt(many), many)[a]
-        first = bowl.argmin(1)
-        two = np.partition(bowl, 1, axis=1)
-        height += high * two[:, 0].reshape(n, n)
-        tone += share * r.normal(0, 1, many)[a[np.arange(n * n), first]].reshape(n, n)
-        seam = np.minimum(seam, 1 - share * (1 - np.clip((two[:, 1] - two[:, 0]) / 0.010, 0, 1)).reshape(n, n))
+        deep = r.normal(0, 0.03 / np.sqrt(many), many)
+        shade = r.normal(0, 1, many)
+        for rows in np.array_split(np.arange(n), 16):  # in strips: all at once would take 8 GB of memory
+            o = np.stack([wx[rows].ravel(), wy[rows].ravel()], 1)
+            d, i = tree.query(o * [1, 0.62], k=min(many * 9, 90), workers=-1)
+            a = who[i]
+            o = o[:, None] - q[i]
+            # every stroke leaves a shallow bowl; the deepest one counts. So the faces meet in an edge and never in a step
+            bowl = (lean[a] * o).sum(-1) + 0.32 * np.sqrt(many) * d**2 + deep[a]
+            first = bowl.argmin(1)
+            two = np.partition(bowl, 1, axis=1)
+            height[rows] += high * two[:, 0].reshape(-1, n)
+            tone[rows] += share * shade[a[np.arange(len(a)), first]].reshape(-1, n)
+            seam[rows] = np.minimum(seam[rows], 1 - share * (1 - np.clip((two[:, 1] - two[:, 0]) / 0.010, 0, 1)).reshape(-1, n))
     height = ndimage.gaussian_filter(height, 3.4, mode="wrap")
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * n / 2
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * n / 2

@@ -13,8 +13,8 @@ var shades := []
 
 func _init(m: Node3D) -> void:
 	main = m
-	list = main.read("res://data/buildings.json")
-	pieces = load("res://data/buildings.res").get_meta("pieces")
+	list = main.read(main.Lands.file("buildings.json"))
+	pieces = load(main.Lands.file("buildings.res")).get_meta("pieces")
 
 
 func setup() -> void:

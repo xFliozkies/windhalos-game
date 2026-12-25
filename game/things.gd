@@ -23,7 +23,7 @@ func setup(m: Node3D) -> void:
 	main = m
 	add_child(outer)
 	add_child(inner)
-	list = main.read("res://data/things.json")
+	list = main.read(main.Lands.file("things.json"))
 	stones = list.stones
 	for s: Dictionary in stones:
 		spots.append(Vector2(s.x, s.z))
@@ -279,7 +279,7 @@ func bushes(what: String, sheet: String, levels: int, dark_to: float) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var raw := FileAccess.get_file_as_bytes("res://data/%s_places.bin" % what)
+	var raw := FileAccess.get_file_as_bytes(main.Lands.file(what + "_places.bin"))
 	var plant := {
 		"looks": looks,
 		"raw": raw,
@@ -487,7 +487,7 @@ func flowers() -> void:  # a stem and eight petals round a yellow middle
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	var look := mat("flower", "flower", {})
-	var d := FileAccess.get_file_as_bytes("res://data/flower_places.bin").to_float32_array()
+	var d := FileAccess.get_file_as_bytes(main.Lands.file("flower_places.bin")).to_float32_array()
 	for q: Array in list.flower:
 		var o := Vector3((q[0] + 0.5) * 32, d[int(q[2]) * 7 + 1], (q[1] + 0.5) * 32)
 		var b := PackedFloat32Array()
@@ -542,7 +542,7 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	var land := HeightMapShape3D.new()
 	land.map_width = n
 	land.map_depth = n
-	var high := FileAccess.get_file_as_bytes("res://data/fine_solid.f32").to_float32_array()
+	var high := FileAccess.get_file_as_bytes(main.Lands.file("fine_solid.f32")).to_float32_array()
 	for i in high.size():  # nothing at all in the void: there one falls
 		if high[i] < -300.0:
 			high[i] = NAN

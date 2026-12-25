@@ -59,7 +59,7 @@ var stone: MeshInstance3D
 var mine: Rite
 var t := 0.0
 var s := 0.0
-var holds := 0
+static var holds := 0  # stays with the player on the way from one land to another
 var taker := false  # the light of this stone went to me
 var hint := Label.new()
 var told := 0.0

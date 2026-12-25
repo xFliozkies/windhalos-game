@@ -21,8 +21,8 @@ var how := 1.0
 
 func _init(m: Node3D) -> void:
 	main = m
-	pieces = load("res://data/flora.res").get_meta("pieces")
-	trees = main.read("res://data/flora.json").trees
+	pieces = load(main.Lands.file("flora.res")).get_meta("pieces")
+	trees = main.read(main.Lands.file("flora.json")).trees
 
 
 func look(what: String, fade: Array, own := "") -> ShaderMaterial:  # what: leaf, magic, bark or dead
@@ -66,7 +66,7 @@ func setup() -> void:
 		var s := tree(levels[1], here, ALWAYS)
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		s.visibility_range_end = 190.0
-	var f := FileAccess.open("res://data/flora.bin", FileAccess.READ)
+	var f := FileAccess.open(main.Lands.file("flora.bin"), FileAccess.READ)
 	for i in f.get_32():
 		var piece := f.get_buffer(16).get_string_from_ascii()
 		var n := f.get_32()

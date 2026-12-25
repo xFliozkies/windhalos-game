@@ -4,7 +4,7 @@
 import json, os, struct, numpy as np
 
 D = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "game")
-tall = json.load(open(D + "/data/things.json"))["tree"].get("tall", 1.0)
+tall = json.load(open(D + "/data/highland/things.json"))["tree"].get("tall", 1.0)
 raw = open(D + "/assets/tree/back0_leaves0.bin", "rb").read()
 n, m = struct.unpack("<II", raw[:8])
 d = np.frombuffer(raw, "<f4", n * 24, 8).reshape(-1, 4, 24).astype(np.float64)

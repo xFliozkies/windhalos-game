@@ -5,6 +5,7 @@ extends Node
 # Nothing here draws or asks the land. net/check.gd runs a host and many guests without a picture.
 signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
+signal elsewhere(land: String, to: String, port: int)  # the host is in another land of the same world: go there and join again
 signal joined(id: int)
 signal left(id: int)
 signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3)  # rite: see pose
@@ -14,12 +15,13 @@ signal said(id: int, text: String)
 signal voiced(id: int, sound: PackedByteArray)
 signal found(list: Array, note: String)  # public worlds: {code, name, players}
 signal problem(text: String)  # something did not work, the world goes on
+const Lands := preload("res://lands.gd")
 const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 103
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN }
+const PROTOCOL := 104
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, ELSEWHERE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -35,6 +37,8 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
+var region := Lands.now  # which of its lands is open here, see lands.gd
+var aim := ["", 0]  # whom we want to join
 # clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite]. flags: 1 microphone on, 2 speaking, 4 in the air.
 # rite: seconds of the ritual, how far the own God Shard is out, how many shards that is made of (ritual.gd)
 var clock: Callable
@@ -141,6 +145,7 @@ func host(with_code := true, port := PORT, for_all := false) -> bool:
 func join(to: String, port := PORT) -> void:  # an invite code or an address
 	stop()
 	to = to.strip_edges()
+	aim = [to, port]
 	var c := to.replace("-", "").replace(" ", "").to_upper()
 	state = "joining"
 	my_name = clean(my_name)
@@ -328,7 +333,7 @@ func arrived(way: String, id: int) -> void:
 		heard[way + str(id)] = Time.get_ticks_msec()
 	elif state == "joining" and id == 1:
 		since = Time.get_ticks_msec()
-		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))
+		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land), region]))
 
 
 func gone(way: String, id: int, cut := false) -> void:  # cut: the line may still stand
@@ -384,11 +389,14 @@ func take(from: String, b: PackedByteArray) -> void:
 			if v[0] != PROTOCOL:
 				send(from, bytes(REFUSED, "The host has another version of the game. Both need the newest one."))
 				return
-			if v.size() != 3 or not v[2] is String:
+			if v.size() != 4 or not v[2] is String or not v[3] is String:
 				return
 			var theirs: PackedStringArray = v[2].split("\n")
 			if theirs[-1] != land[-1]:
 				send(from, bytes(REFUSED, other_land(clean(land[0]), clean(theirs[0]))))
+				return
+			if v[3] != region:
+				send(from, bytes(ELSEWHERE, region))
 				return
 			who = next_id
 			next_id += 1
@@ -443,6 +451,11 @@ func take(from: String, b: PackedByteArray) -> void:
 				players = {me: {"name": my_name, "ping": -1}}
 				clocked.emit(float(v[1]), float(v[2]))
 				changed.emit()
+		ELSEWHERE:
+			var v: Variant = read(b)
+			if state == "joining" and v is String and Lands.ALL.has(v) and v != region:
+				stop()
+				elsewhere.emit(v, aim[0], aim[1])
 		REFUSED:
 			end(str(read(b)))
 		PLAYERS:

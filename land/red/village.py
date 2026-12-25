@@ -9,7 +9,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import inside as I
 
-HERE = Path(__file__).resolve().parent.parent / "game"
+from where import GAME as HERE
+
 SOURCE = HERE / "assets/wrath"
 LAMP = 1.175  # how high the wick of a lamp_stone lies over its foot
 RUINS = [  # layout, x, z, turn in degrees. Turn 0: it looks to the mountain in the north

@@ -28,8 +28,8 @@ func _initialize() -> void:
 	for i in range(0, a.size() - 1, 2):
 		args[a[i].trim_prefix("--")] = a[i + 1]
 	main = Main.new()
-	main.place = JSON.parse_string(FileAccess.get_file_as_string("res://data/place.json"))
-	main.height = FileAccess.get_file_as_bytes("res://data/fine_height.f32").to_float32_array()
+	main.place = JSON.parse_string(FileAccess.get_file_as_string(main.Lands.file("place.json")))
+	main.height = FileAccess.get_file_as_bytes(main.Lands.file("fine_height.f32")).to_float32_array()
 	main.args = {"tour": ""}
 	main.menu = Menu.new(main)
 	land()
@@ -41,7 +41,7 @@ func _initialize() -> void:
 		root.add_child(w)
 		var x := r.randf_range(-650, 1150)
 		var z := r.randf_range(-1650, 130)
-		while main.floor_at(x, z) < -100.0 or (z < -494.0 and x > 735.0) or (z > -494.0 and z < -395.0):  # not into the void, and not behind the range or inside it
+		while main.place.has("isle") and (main.floor_at(x, z) < -100.0 or (z < -494.0 and x > 735.0) or (z > -494.0 and z < -395.0)):  # not into the void, and not behind the range or inside it
 			x = r.randf_range(-650, 1150)
 			z = r.randf_range(-1650, 130)
 		if args.has("at"):
@@ -71,19 +71,20 @@ func _initialize() -> void:
 
 
 func land() -> void:  # the same solid things as in the game: land, rock walls, stones, tree
-	for n in ["crag", "crag_wall", "ground"]:
+	for n in ["cliff", "cliff_small", "crag", "crag_wall", "ground"]:
 		main.mats[n] = ShaderMaterial.new()
 	main.cliffs()
-	main.isle()
-	main.village = Village.new(main)
-	main.flora = Main.Flora.new(main)
+	if main.place.has("isle"):
+		main.isle()
+		main.village = Village.new(main)
+		main.flora = Main.Flora.new(main)
 	main.add_child(main.outer)
 	main.add_child(main.inner)
 	var t := Things.new()
 	main.things = t
 	main.add_child(t)
 	t.main = main
-	t.list = main.read("res://data/things.json")
+	t.list = main.read(main.Lands.file("things.json"))
 	t.stones = t.list.stones
 	t.rock()
 	t.lone_tree()

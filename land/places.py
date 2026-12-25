@@ -6,9 +6,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
-from ground import FINE, FAR, OUT, N, POND, TABLES, HEART, SLABS, rim_dist
-import inside as I
-import village
+from where import GAME
+from ground import FINE, FAR, OUT, N, POND, TABLES, rim_dist
 
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 G = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
@@ -54,21 +53,6 @@ def free(x, z, wide, room=1.9):
     return CLIFF[j, i] > wide + room  # the rock stands up to 1.4 m in front of that step: whatever is "wide" has room before it
 
 
-ISLE = dict(np.load(OUT / "isle.npz"))
-ISLE["bare"] = np.maximum(ISLE["rocky"], ISLE["roof"] > ISLE["earth"] + 0.15)
-ISLE["bare"] = np.maximum(ISLE["bare"], village.trodden(*np.meshgrid(I.X0 + np.arange(I.NX), I.Z0 + np.arange(I.NZ))) > 0.35)
-CLEAR = ndimage.distance_transform_edt((ISLE["bare"] < 0.5) & (ISLE["rim"] > 7)).astype(
-    np.float32
-)  # metres to the nearest rock or to the edge
-
-
-def open_land(x, z, room=0.5):  # on the island: free of rock; outside: on this side of the range
-    x, z = np.asarray(x), np.asarray(z)
-    i, j = np.clip((x - I.X0).astype(int), 0, I.NX - 1), np.clip((z - I.Z0).astype(int), 0, I.NZ - 1)
-    isle = (x > I.X0) & (x < I.X0 + I.NX - 1) & (z < -515)
-    return np.where(isle, CLEAR[j, i] > room, z > -425)
-
-
 r = np.random.default_rng(9)
 #         kind  x      z     turn  size  sink  lean x, z
 STONES = [
@@ -106,13 +90,7 @@ STONES = [
     ("05", 11, -122, 1.1, 1.2, 0.3, 0, 0),
     ("03", 8.6, -123.4, 2.4, 0.9, 0.2, 0, 0),
 ]
-TREE = dict(
-    x=-690.0,
-    z=150.0,  # no tree in the red land: it stands far behind, out of sight
-    turn=1.0,
-    size=0.53,
-    tall=1.5,
-)
+TREE = dict(x=20.2, z=-24.0, turn=1.0, size=0.53, tall=1.5)
 stones = [dict(kind=k, x=x, z=z, y=float(at(H, x, z)), turn=t, size=s, sink=d, lean=[a, b]) for k, x, z, t, s, d, a, b in STONES]
 pd = np.array([[p["x"], p["z"]] for p in stones])
 for c in range(420):  # little groups of stones all over the land, more on bare and steep ground
@@ -125,7 +103,7 @@ for c in range(420):  # little groups of stones all over the land, more on bare 
     for k in range(r.integers(1, 6)):
         q = np.array([x, z]) + r.normal(0, 2.6 if k else 0, 2)
         s = (r.uniform(1.1, 1.9) if big else r.uniform(0.6, 1.1)) if k == 0 else r.uniform(0.25, 0.7)
-        if at(M, *q)[0] > 0.55 or not even(*q) or not open_land(*q):
+        if at(M, *q)[0] > 0.55 or not even(*q):
             continue
         stones.append(
             dict(
@@ -139,7 +117,12 @@ for c in range(420):  # little groups of stones all over the land, more on bare 
                 lean=[0, 0],
             )
         )
-for t, n, s0, s1 in ((TABLES["west"], 80, 1.4, 4.2), (TABLES["east"], 80, 1.4, 4.2)):  # blocks that fell from the cliffs
+rx, rz = TABLES["mesa"], TABLES["band"]
+for t, n, s0, s1 in (
+    (TABLES["mesa"], 90, 1.6, 4.2),
+    (TABLES["band"], 60, 1.2, 3.0),
+    (TABLES["knob"], 26, 0.7, 1.9),
+):  # blocks that fell from the cliffs
     rim = spline(t["rim"], 1.0, True)
     for k in range(n):
         i = r.integers(len(rim))
@@ -149,7 +132,7 @@ for t, n, s0, s1 in ((TABLES["west"], 80, 1.4, 4.2), (TABLES["east"], 80, 1.4, 4
         o = o if rim_dist(t, np.array([[a[0] + o[0] * 4]], np.float32), np.array([[a[1] + o[1] * 4]], np.float32))[0][0, 0] < 0 else -o
         big = t["reach"] > 100
         q = a + o * r.exponential(22 if big else 4) + o * (16 if big else 2.5)
-        if at(H, *q) > 0.6 and even(*q) and q[1] > -420:
+        if at(H, *q) > 0.6 and even(*q):
             stones.append(
                 dict(
                     kind=r.choice(["05", "big", "03", "04"]),
@@ -162,28 +145,6 @@ for t, n, s0, s1 in ((TABLES["west"], 80, 1.4, 4.2), (TABLES["east"], 80, 1.4, 4
                     lean=[0, 0],
                 )
             )
-# what has crumbled from the mountain: small stones lie where the rock comes out of the earth, more of them the nearer to it
-wall = ndimage.distance_transform_edt(ISLE["bare"] < 0.5)
-calm = (ISLE["rim"] > 9) & (wall > 0.6) & (wall < 9) & (ISLE["way"] > -1.0) & (ISLE["roof"] < ISLE["earth"] + 0.1)
-often = calm * (np.exp(-wall / 2.2) + 1.6 * np.exp(-wall / 0.9))
-pick = r.choice(calm.size, 1500, replace=False, p=often.ravel() / often.sum())
-for k in pick:
-    j, i = divmod(int(k), I.NX)
-    s = float(np.clip(r.lognormal(-0.95, 0.6), 0.2, 2.0))
-    x, z = I.X0 + i + r.uniform(-0.5, 0.5), I.Z0 + j + r.uniform(-0.5, 0.5)
-    if z < -470 and even(x, z):
-        stones.append(
-            dict(
-                kind=str(r.choice(["05", "03", "03", "04", "big"] if s > 0.6 else ["03", "04"])),
-                x=round(x, 2),
-                z=round(z, 2),
-                y=float(at(H, x, z)),
-                turn=round(r.uniform(0, 6.28), 2),
-                size=round(s, 2),
-                sink=round(0.22 * s, 2),
-                lean=[0, 0],
-            )
-        )
 # heather: by hand near the start, then wherever the plant map has it
 near = [
     (3.35, -3.45, 0.62, 0.60),
@@ -249,7 +210,6 @@ f = (
     else 9
 )
 h = h[(f > 0.55) & (np.hypot(h[:, 0] - TREE["x"], h[:, 1] - TREE["z"]) > 3.2)]
-h = h[h[:, 1] > -453]  # the island has plants of its own: flora.py
 # juniper: groups on the slopes and in the hollows, single ones between them
 FH = np.fromfile(OUT / "far_height.f32", np.float32).reshape(N, N)
 
@@ -318,8 +278,7 @@ x = r.uniform(-1700, 2100, 700)
 z = r.uniform(-2300, 900, 700)
 s = r.uniform(0.7, 2.0, 700)
 J.append(np.stack([x, z, s, s * r.uniform(0.8, 1.2, 700)], 1))
-J = np.concatenate(J)[::6]  # few bushes, far apart
-J = J[(np.hypot(J[:, 0] - HEART[0], J[:, 1] - HEART[1]) > 110) & open_land(J[:, 0], J[:, 1], J[:, 2] * 0.8 + 0.5)]
+J = np.concatenate(J)
 e = 3.0
 slope = np.hypot(high(J[:, 0] + e, J[:, 1]) - high(J[:, 0] - e, J[:, 1]), high(J[:, 0], J[:, 1] + e) - high(J[:, 0], J[:, 1] - e)) / (2 * e)
 J = J[(high(J[:, 0], J[:, 1]) > 1.2) & (slope < 0.75) & (path.query(J[:, :2])[0] > J[:, 2] * 1.1 + 2.0) & (np.hypot(J[:, 0], J[:, 1]) > 95)]
@@ -382,7 +341,6 @@ def pack(
     return dict(sizes=sizes, kinds=kinds, large=lists[0], small=lists[1])
 
 
-J = J[(J[:, 1] > -453) | (J[:, 0] > 800)]  # not on the island
 juniper = pack("juniper", J, high(J[:, 0], J[:, 1]) - 0.12 * J[:, 3], (256, 16), 2, far_free(J[:, 0], J[:, 1], J[:, 2] * 1.2))
 # small white flowers in groups, where the grass is short: beside the path and in low places
 c = 0.34
@@ -419,7 +377,7 @@ for p in stones:
 def shape(kind):  # points and edges of a stone
     import struct
 
-    b = (OUT.parent / f"assets/rocks/{kind}/low.glb").read_bytes()
+    b = (GAME / f"assets/rocks/{kind}/low.glb").read_bytes()
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20 : 20 + n])
     d = b[28 + n :]
@@ -438,13 +396,6 @@ def shape(kind):  # points and edges of a stone
     )
 
 
-stones = [
-    p
-    for p in stones
-    if np.hypot(p["x"] - HEART[0], p["z"] - HEART[1]) > 30
-    and all(np.hypot(p["x"] - q[0], p["z"] - q[1]) > q[2] * 0.7 for q in SLABS)
-    and path.query([p["x"], p["z"]])[0] > 1.0 + 1.3 * p["size"]
-]  # the bowl is empty, and nothing sticks in a slab
 SHAPES = {k: shape(k) for k in W}
 for p in stones:  # where its surface meets the land: an ellipse, so that the grass grows right up to it
     v, e = SHAPES[p["kind"]]

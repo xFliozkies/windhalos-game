@@ -10,7 +10,7 @@ BUILD = HERE.parent / ".local/build"
 
 def compiled(name):
     src = HERE / f"{name}.c"
-    lib = BUILD / f"{name}-{src.stat().st_mtime_ns}{'.dll' if platform.system() == 'Windows' else '.so'}"
+    lib = BUILD / f"{src.stem}-{src.stat().st_mtime_ns}{'.dll' if platform.system() == 'Windows' else '.so'}"
     if not lib.exists():
         BUILD.mkdir(parents=True, exist_ok=True)
         part = lib.with_name(f"{os.getpid()}-{lib.name}")
@@ -38,3 +38,4 @@ def compiled(name):
 if __name__ == "__main__":
     compiled("noise")
     compiled("mesh")
+    compiled("red/sculpt")

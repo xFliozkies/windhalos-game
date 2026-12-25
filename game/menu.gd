@@ -9,6 +9,7 @@ const LEVELS := [
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const KEEP := "user://settings.json"
+const Lands := preload("res://lands.gd")
 var main: Node3D
 var kept := {}
 var chip := RenderingServer.get_video_adapter_name()
@@ -46,7 +47,7 @@ var public_list := []
 func _init(m: Node3D) -> void:
 	main = m
 	layer = 50
-	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite")
+	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite") or m.args.has("travel")
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")
 	if not testing and FileAccess.file_exists(KEEP):
@@ -74,7 +75,7 @@ func level() -> String:  # the player's choice for this chip, or what suits it
 
 # the graphics driver translates all shaders once, that takes a while
 func first_time() -> bool:
-	return not kept.get("graphics", {}).has(chip)
+	return not kept.get("drawn", {}).get(chip, []).has(Lands.now)
 
 
 func label(text: String, size: int, at: Vector2, color := INK, f: Font = font) -> Label:
@@ -248,13 +249,38 @@ func home(p: Control) -> void:
 	who.text_changed.connect(func(t: String) -> void: kept.name = t)
 	who.focus_exited.connect(keep)
 	who.text_submitted.connect(func(_t: String) -> void: who.release_focus())
-	put(p, "Play alone", 484, func() -> void: main.play())
-	put(p, "Host a world", 544, show_sheet.bind("host"))
-	put(p, "Join a world", 604, show_sheet.bind("join"))
-	put(p, "Settings", 664, show_sheet.bind("settings"))
-	put(p, "Leave the game", 744, func() -> void: get_tree().quit())
-	word = folded(label("", 22, Vector2(120, 822), GOLD), 760)
+	var x := 226.0
+	p.add_child(label("Land", 22, Vector2(120, 478), Color(INK, 0.78)))
+	for n: String in Lands.ALL:
+		var b := put(p, Lands.ALL[n].title, 468, travel.bind(n), 26, x)
+		if n == Lands.now:
+			var line := StyleBoxFlat.new()
+			line.bg_color = Color.TRANSPARENT
+			line.border_color = GOLD
+			line.border_width_bottom = 2
+			line.content_margin_top = 6
+			line.content_margin_bottom = 6
+			for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
+				b.add_theme_stylebox_override(s, line)
+			b.add_theme_color_override("font_color", GOLD)
+		else:
+			b.add_theme_color_override("font_color", Color(INK, 0.62))
+		x += b.get_minimum_size().x + 38
+	put(p, "Play alone", 544, func() -> void: main.play())
+	put(p, "Host a world", 604, show_sheet.bind("host"))
+	put(p, "Join a world", 664, show_sheet.bind("join"))
+	put(p, "Settings", 724, show_sheet.bind("settings"))
+	put(p, "Leave the game", 800, func() -> void: get_tree().quit())
+	word = folded(label("", 22, Vector2(120, 878), GOLD), 760)
 	p.add_child(word)
+
+
+func travel(to_: String) -> void:  # opens another land
+	if to_ == Lands.now:
+		return
+	kept.land = to_
+	keep()
+	Lands.go(get_tree(), to_, {})
 
 
 func hosting(p: Control) -> void:
@@ -363,11 +389,11 @@ func open_world(for_all: bool) -> void:  # from the main menu it begins a new da
 		show_sheet("world")
 
 
-func go_to(where: String) -> void:
+func go_to(where: String, port := 24877) -> void:
 	state_.text = "Joining ..."
 	main.net.look_for_worlds(false)
 	main.net.my_name = player_name()
-	main.net.join(where)
+	main.net.join(where, port)
 
 
 func lists() -> void:
@@ -563,6 +589,11 @@ func begin() -> void:  # the land is ready: the picture lifts and the sound rise
 	)
 	var t := create_tween()
 	t.tween_method(loudness, 0.0, 1.0, 2.5)
+	if first_time():
+		if not kept.has("drawn"):
+			kept.drawn = {}
+		kept.drawn[chip] = kept.drawn.get(chip, []) + [Lands.now]
+		keep()
 	if not kept.get("graphics", {}).has(chip):
 		choose(main.level)
 

@@ -10,6 +10,7 @@ from scipy import ndimage, spatial
 sys.path.insert(0, str(Path(__file__).parent))
 from noise import fbm, smooth
 from ground import FINE, N, OUT
+from where import GAME
 import inside as I
 import village
 
@@ -32,7 +33,7 @@ FILES = [
 STONE = ["stonebearer_a", "stonebearer_b", "stonebearer_c"]
 CUP = ["heartcup_a", "heartcup_b", "heartcup_c"]
 WIDE = dict(cushion=0.34, sword=0.45, stonebearer=0.55, heartcup=0.66)  # how far a plant of size 1 reaches near the ground
-I_FLORA = Path(__file__).resolve().parent.parent / "game/assets/flora"
+I_FLORA = GAME / "assets/flora"
 H = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(N, N)
 SOFT = ndimage.gaussian_filter(np.maximum(H, -40), 1.2)
 GZ, GX = np.gradient(SOFT)

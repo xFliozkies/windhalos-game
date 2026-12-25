@@ -1,0 +1,122 @@
+{
+ "air": {
+  "near": "#6f6a80",
+  "far": "#8e8ea6",
+  "distance": 1500,
+  "most": 0.9,
+  "height": 1100,
+  "begin": 0.64
+ },
+ "sky": {
+  "low": "#a89a98",
+  "10": "#79849a",
+  "25": "#54657d",
+  "45": "#43546b",
+  "top": "#394960"
+ },
+ "sun": {
+  "color": "#ffd2a6",
+  "energy": 0.98
+ },
+ "shade": {
+  "color": "#9aa9c4",
+  "energy": 0.68
+ },
+ "bounce": {
+  "color": "#a0604c",
+  "energy": 0.2
+ },
+ "wind": {
+  "x": 0.94,
+  "z": -0.34,
+  "strength": 1.0
+ },
+ "ground": {
+  "gold": "#6b3a35",
+  "green": "#59302e",
+  "under_gold": "#542b26",
+  "under_green": "#46241f",
+  "dirt": "#7b4140",
+  "dirt_dark": "#593032",
+  "heath": "#5e3230",
+  "heath_bud": "#6b3a38",
+  "stone": "#7c4540",
+  "far_green": "#6a3835",
+  "crack": "#1c0b0a"
+ },
+ "crag": {
+  "pale": "#a56a60",
+  "dark": "#74392f",
+  "rust": "#84423a",
+  "gold": "#70393a",
+  "green": "#5d3030",
+  "soil": "#7f3d30"
+ },
+ "grass": {
+  "straw_foot": "#3c1a18",
+  "straw": "#74403c",
+  "straw_tip": "#8f5f58",
+  "pale": "#a5877c",
+  "leaf_foot": "#331616",
+  "leaf": "#5c2a2a",
+  "leaf_tip": "#7e4240",
+  "tall": 0.92,
+  "deep_shade": 0.46,
+  "sway": 1.0,
+  "rust": "#7a433b"
+ },
+ "sky_sheet": {
+  "cloud": "#8f9aac",
+  "cloud_low": "#a39c9f"
+ },
+ "stone": {
+  "tint": "#7a4840",
+  "lichen": "#9a6a5c",
+  "soil": "#7f3d30"
+ },
+ "bark": {
+  "bark": "#b4b8a6",
+  "moss": "#77784c"
+ },
+ "leaves": {
+  "deep": "#3a1c1e",
+  "leaf": "#5e2c2c",
+  "tip": "#83443e",
+  "under": "#6d3a36",
+  "twig": "#6b5d49"
+ },
+ "heather": {
+  "bud": "#7a4a48",
+  "leafy": "#7a4644"
+ },
+ "water": {
+  "bed": "#7d7050",
+  "deep": "#3d4d50",
+  "gold": "#b3a472",
+  "green": "#97925f",
+  "cliff": "#b5aca2",
+  "ripple": 1.0
+ },
+ "juniper": {
+  "bud": "#7a4a48",
+  "leafy": "#7a4644"
+ },
+ "storm": {
+  "dark": "#28303c",
+  "pale": "#7b8798",
+  "high": 62,
+  "lost": 27,
+  "shard": "#ff1c2a",
+  "shard_energy": 1.0,
+  "flash": "#cfdcff",
+  "combed": 0.85
+ },
+ "dust": {
+  "color": "#8b7078",
+  "thick": 0.0021,
+  "height": 13,
+  "bank": 46,
+  "bank_thick": 0.075,
+  "takes": 0.4
+ }
+}

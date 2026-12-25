@@ -8,7 +8,8 @@ import json, math
 import numpy as np
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "game/data"
+from where import OUT
+
 SPAN, M = 40.0, 1536  # metres across, points across
 BIG = 1.75  # how much larger than life
 luck = np.random.default_rng(

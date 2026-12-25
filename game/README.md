@@ -11,6 +11,7 @@ The highland: open with a far view, made after a picture the director chose on 2
 | `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere in both lands without a picture, about a minute. `--land red`: only there. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
 | `uv run play.py --meet DIR --as host`, and at the same time `--as guest` | two copies of the game meet, talk and take pictures |
+| `uv run play.py --travel DIR` | goes from one land to the other six times and tells what stays in memory: the numbers must not grow |
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --rite DIR --part body,mine,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |

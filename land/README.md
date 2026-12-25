@@ -19,7 +19,7 @@ The land is not drawn by hand. These scripts compute it and write it to `../game
 
 ## One round of work
 1. Change one thing.
-2. `uv run play.py land` builds the land again, one to five minutes. `play`, `check` and `--pics` also do it by themselves when a script here has changed.
+2. `uv run play.py land highland` (or `land red`) builds it again; the highland takes one to two minutes, the red land four to eight. `play`, `check` and `--pics` also do it by themselves when a script here has changed.
 3. `uv run play.py check`: 200 walkers must report 0 stops without a reason and 0 falls through the land.
 4. Look at it: `uv run play.py --pics DIR --views start,pond,high`. DIR must exist and be a full path. The names stand in `VIEWS` in `../game/main.gd`; any other place is `x:z:eye:turn:tilt`, for example `120:-430:1.7:-40:6`. This needs a graphics chip.
 5. Commit, then the next thing.

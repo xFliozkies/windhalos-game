@@ -13,6 +13,14 @@ const TEARS := 3.05  # here the hands begin to tear apart
 const RATE := 120.0  # stored moments of the series in a second
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
+# The struggle with the light, in seconds t of the first ritual (ritual_light.gd; a further shard is SKIPS earlier, ritual_sound.gd has the same moments)
+const SKIPS := 1.3
+const BREAKS_OUT := 1.15  # the splinter comes through the skin of the stone
+const SURGES := [4.1, 5.9, 7.4]  # the light rushes from the stone and drags the hands along
+const PRESSES := 8.1  # from here they force the shards together
+const RESISTS := [8.7, 9.45, 10.1, 10.65]  # and these push them apart, quicker and quicker
+const CRUSH := 11.05
+const ONE := 11.52  # it is one: a blow
 static var rig := {}
 static var poses := {}
 static var series := PackedFloat32Array()
@@ -39,6 +47,10 @@ class Hand:  # one hand, always written as if it were the right one; the left is
 	var to_turn := Quaternion.IDENTITY
 	var to_cup := 0.0
 	var to: Array[Vector4] = []
+	var push := Vector3.ZERO  # what the light does to the hand: outward, up, toward the eyes
+	var open := 0.0  # 1: it forces the fingers open, below 0: they grip harder
+	var shake := Vector3.ZERO  # trembling, on top of everything
+	var nerve := 0.0  # degrees, the same in the fingers
 	var arm := 90.0
 	var finger := 120.0
 	var bones: Array[Transform3D] = []  # the result: every bone in the space of the eyes
@@ -49,6 +61,7 @@ var now := ""
 var _clip := false  # the series plays, no springs
 var _into := 0.0  # 0 to 1: from wherever the hands were into the series
 var _time := 0.0
+var _strain := 0.0  # 0 to 1: how hard the hands work
 
 
 static func _v3(a: Array) -> Vector3:
@@ -103,6 +116,10 @@ func _init() -> void:
 
 func pose(name_: String) -> void:
 	_clip = false
+	_strain = 0.0
+	for h in both:
+		h.push = Vector3.ZERO
+		h.open = 0.0
 	if name_ == now:
 		return
 	now = name_
@@ -119,11 +136,65 @@ func pose(name_: String) -> void:
 		h.finger = poses[name_].finger
 
 
-func follow(name_: String, x: float) -> void:  # a pose, or "seals": then x seconds of the series
+# A pose, or "seals": then x seconds of the series, or "draw": the hands work on the light, x seconds since they began (below SEALS: they only hold it).
+# holds: how many shards the own God Shard is made of
+func follow(name_: String, x: float, holds := 0) -> void:
 	if name_ == "seals":
 		seal(x)
+	elif name_ == "draw":
+		_struggle(x - SEALS, holds)
 	else:
 		pose(name_)
+
+
+static func _blow(since: float, rise: float, fade: float) -> float:  # up at once, then slowly back
+	return smoothstep(0.0, rise, since) * exp(-maxf(since - rise, 0.0) / fade)
+
+
+func _struggle(t: float, holds: int) -> void:
+	var y := t + (SKIPS if holds else 0.0)
+	var works := t > 0.0
+	pose("grasp" if works and y < PRESSES else "press")
+	var wide := 0.026 * (1.0 - exp(-maxf(holds + (0.0 if works else -1.0), 0.0) / 3.2))  # the own God Shard grows
+	_strain = 0.35
+	if not works:
+		for h in both:
+			h.push.x = wide
+		return
+	# they haul until it breaks out, and then it is suddenly light
+	var haul := smoothstep(0.1, BREAKS_OUT, y) * (1.0 - smoothstep(BREAKS_OUT, BREAKS_OUT + 0.08, y))
+	var free := _blow(y - BREAKS_OUT, 0.10, 0.35)
+	_strain = maxf(0.3, haul)
+	_strain = maxf(_strain, 0.85 * smoothstep(4.0, 7.4, y))
+	_strain = maxf(_strain, smoothstep(PRESSES, 10.5, y))
+	_strain = lerpf(_strain, 0.38, smoothstep(ONE, ONE + 0.9, y))
+	var crush := smoothstep(CRUSH, ONE - 0.08, y) * (1.0 - smoothstep(ONE - 0.02, ONE + 0.04, y))
+	var one := _blow(y - ONE, 0.09, 0.42)
+	var petals := 0.0  # a further shard: until it closes, their own stands open like a blossom, and the hands stay outside its petals
+	if holds:
+		petals = (0.045 + 1.6 * wide) * smoothstep(PRESSES - 0.7, PRESSES, y) * (1.0 - smoothstep(CRUSH, ONE - 0.05, y))
+		petals += 3.4 * wide * smoothstep(3.0, 4.5, y) * (1.0 - smoothstep(PRESSES - 0.7, PRESSES, y))
+	for i in 2:
+		var h := both[i]
+		var out := petals + wide * smoothstep(PRESSES - 0.4, PRESSES + 0.6, y) + 0.055 * one - 0.020 * crush
+		var up := 0.030 * free + 0.018 * one
+		var near := 0.030 * haul + 0.050 * free + 0.045 * one
+		var open := 0.8 * free + 1.0 * one - 0.7 * haul - 0.8 * crush
+		for k in SURGES.size():  # one hand gives way more than the other, in turns
+			var weak := 1.0 if k % 2 == i else 0.6
+			var drag := _blow(y - SURGES[k], 0.22, 0.38) * weak
+			var heave := _blow(y - SURGES[k] - 0.75, 0.40, 0.45)
+			near += 0.036 * heave - 0.050 * drag
+			out += 0.014 * drag
+			open += 0.7 * drag - 0.5 * heave
+		for k in RESISTS.size():
+			var weak := 1.0 if k % 2 == i else 0.45
+			var hit := _blow(y - RESISTS[k], 0.11, 0.24) * weak * (0.8 + 0.12 * k)
+			out += 0.030 * hit
+			near += 0.012 * hit
+			open += 0.75 * hit
+		h.push = Vector3(out, up, near)
+		h.open = clampf(open, -1.0, 1.0)
 
 
 # How strongly the last seal still glows: up at once when it closes, then it fades. Each one is stronger than the one before
@@ -172,6 +243,11 @@ func seal(x: float) -> void:
 func step(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_time += dt
+	for h in both:  # no two hands tremble alike
+		var a := _strain * _strain if not _clip else 0.0
+		var q := _time + h.s * 3.7
+		h.shake = Vector3(sin(q * 57.0) + 0.6 * sin(q * 83.0), sin(q * 64.0) + 0.6 * sin(q * 41.0), 0.5 * sin(q * 49.0)) * 0.0014 * a
+		h.nerve = (sin(q * 71.0) + sin(q * 53.0 + 1.0)) * 1.1 * a
 	if _clip:
 		_into = minf(_into + dt / 0.15, 1.0)
 		for h in both:
@@ -214,13 +290,14 @@ func _go(h: Hand, u: float) -> void:
 
 func _spring(h: Hand, dt: float) -> void:
 	var damp := 1.55 * sqrt(h.arm)  # 2 would be without any swing beyond the goal
-	var goal := h.to_place + Vector3(0, sin(_time * 1.7 + h.s) * 0.0016, 0)
+	var breath := sin(_time * 1.7 + h.s) * 0.0016 if _strain == 0.0 else sin(_time * 3.1) * 0.0030
+	var goal := h.to_place + h.push + Vector3(0, breath, 0)
 	h.speed += ((goal - h.place) * h.arm - h.speed * damp) * dt
 	h.place += h.speed * dt
 	var soft := 1.0 - exp(-9.0 * dt)
 	h.elbow += (h.to_elbow - h.elbow) * soft
 	h.cup += (h.to_cup - h.cup) * soft
-	var e := h.to_turn * h.turn.inverse()
+	var e := h.to_turn * Quaternion(Vector3.RIGHT, 0.17 * h.open) * h.turn.inverse()
 	if e.w < 0.0:
 		e = -e
 	h.spin += (Vector3(e.x, e.y, e.z) * 2.0 * h.arm - h.spin * damp) * dt
@@ -228,25 +305,27 @@ func _spring(h: Hand, dt: float) -> void:
 	if a > 1e-6:
 		h.turn = (Quaternion(h.spin.normalized(), a) * h.turn).normalized()
 	for k in 5:  # the little finger comes last
-		h.rush[k] += ((h.to[k] - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * 1.5 * sqrt(h.finger)) * dt
+		var to := h.to[k] + (Vector4(0, 0, -13, -8) if k else Vector4(-9, 0, -10, -14)) * h.open
+		h.rush[k] += ((to - h.at[k]) * h.finger * (1.0 - 0.09 * k) - h.rush[k] * 1.5 * sqrt(h.finger)) * dt
 		h.at[k] += h.rush[k] * dt
 
 
 # angles -> bones. At rest every bone lies like the hand itself, so each turn is a turn in the frame of the hand. The same sums as in tools/hands/model.py
 func _write(h: Hand) -> void:
-	var l := h.turn.inverse() * (h.place - h.elbow).normalized()
+	var place := h.place + h.shake
+	var l := h.turn.inverse() * (place - h.elbow).normalized()
 	var bend := clampf(atan2(l.y, -l.z), -1.152, 0.960)  # the elbow is a wish: a wrist bends only so far
 	var side := clampf(asin(clampf(l.x, -1.0, 1.0)), -0.593, 0.384)
 	var fore := Quaternion(Vector3.FORWARD, Vector3(sin(side), cos(side) * sin(bend), -cos(side) * cos(bend)))
 	var b := h.bones
-	b[1] = Transform3D(Basis(h.turn), h.place)
-	b[0] = Transform3D(Basis(h.turn * fore), h.place - h.turn * fore * (heads[1] - heads[0]))
-	b[19] = Transform3D(Basis(h.turn * fore.slerp(Quaternion.IDENTITY, 0.5)), h.place)
+	b[1] = Transform3D(Basis(h.turn), place)
+	b[0] = Transform3D(Basis(h.turn * fore), place - h.turn * fore * (heads[1] - heads[0]))
+	b[19] = Transform3D(Basis(h.turn * fore.slerp(Quaternion.IDENTITY, 0.5)), place)
 	b[11] = on(b, 11, Quaternion(Vector3.BACK, -deg_to_rad(h.cup * 0.45)))
 	b[15] = on(b, 15, Quaternion(Vector3.BACK, -deg_to_rad(h.cup)))
 	for k in 5:
 		var o: int = FIRST[k]
-		var a := h.at[k]
+		var a := h.at[k] + Vector4(0, 0, h.nerve, h.nerve * 0.6)
 		var root := Quaternion(Vector3.UP, -deg_to_rad(a.y)) * Quaternion(axes[k], deg_to_rad(a.x))
 		if k == 0:
 			var roll: float = rig.thumb_roll

@@ -1,5 +1,5 @@
 extends SceneTree
-# The gloves of the figure that friends see, point by point through the series, for the test of the skin:
+# The gloves of the figure that friends see, point by point through the series and the struggle with the light, for the test of the skin:
 #   GODOT --headless --path game --script res://figure/test/figure_hands.gd -- FILE
 #   uv run --with numpy,libigl,scipy python tools/hands/motion.py figure FILE
 const Figure := preload("res://figure/figure.gd")
@@ -30,8 +30,8 @@ func run() -> void:
 		f.store_buffer(a[Mesh.ARRAY_INDEX].to_byte_array())
 	var far := 0.0
 	var x := 0.4
-	while x < Gestures.SEALS + 0.001:
-		b.arms.gestures.seal(x)
+	while x < 17.0:
+		b.arms.gestures.follow("seals" if x < Gestures.SEALS else "draw", x)
 		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), true, 0.05)
 		for i in 2:
 			await process_frame
@@ -60,6 +60,6 @@ func run() -> void:
 						p += m[bones[k * each + j]] * v[k] * shares[k * each + j]
 				out.append(p)
 			f.store_buffer(out.to_byte_array())
-		x += EVERY
+		x += EVERY if x < Gestures.SEALS else 4.0 * EVERY
 	print("the hands of the figure are at most %.1f mm from where the series wants them" % (far * 1000.0))
 	quit()

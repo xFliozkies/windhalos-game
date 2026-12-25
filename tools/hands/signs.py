@@ -23,10 +23,31 @@ def F(thumb, index, middle, ring, pinky):
     return [thumb, index, middle, ring, pinky]
 
 
+def basis(fing, back):
+    z = -unit(np.array(fing, float))
+    y = np.array(back, float)
+    y = unit(y - z * float(y @ z))
+    return np.stack([np.cross(y, z), y, z], 1)
+
+
+def before(light, fing, back):  # the wrist of a hand whose hollow lies at this place (hollow() in gestures.gd): there the light is
+    return (np.array(light) - basis(fing, back) @ [0, -0.046, -0.064]).tolist()
+
+
+CLAW = F([-16, 16, 22, 36], [6, -9, 46, 32], [3, -2, 42, 30], [8, 5, 46, 32], [15, 13, 48, 32])
+
+
 WANT = {
-    "draw": dict(
-        wrist=[0.2186, -0.1557, -0.5056], elbow=[0.345, -0.42, -0.43], fing=[0.26, 0.86, -0.45], back=[0.17, -0.45, -0.88],
-        at=F([-10, -8, 8, 8], [10, -7, 18, 10], [13, -1, 20, 12], [17, 4, 24, 14], [22, 10, 26, 15]), cup=5),
+    # after the seals: claws toward the stone, they pull at something heavy
+    "grasp": dict(
+        wrist=before([0.165, -0.065, -0.50], [-0.22, 0.90, -0.25], [0.34, 0.24, 0.90]), elbow=[0.36, -0.40, -0.26], fing=[-0.22, 0.90, -0.25], back=[0.34, 0.24, 0.90],
+        at=CLAW, cup=7,
+        left=dict(wrist=before([0.165, -0.095, -0.50], [-0.14, 0.90, -0.32], [0.38, 0.28, 0.88]), fing=[-0.14, 0.90, -0.32], back=[0.38, 0.28, 0.88])),
+    # one hand from above, one from below: they force together what lies between them
+    "press": dict(
+        wrist=before([0.128, -0.045, -0.495], [-0.30, 0.78, -0.55], [0.82, 0.48, 0.30]), elbow=[0.40, -0.34, -0.24], fing=[-0.30, 0.78, -0.55], back=[0.82, 0.48, 0.30],
+        at=CLAW, cup=8,
+        left=dict(wrist=before([0.128, -0.115, -0.495], [0.10, 0.70, -0.70], [0.90, -0.28, 0.32]), elbow=[0.36, -0.43, -0.22], fing=[0.10, 0.70, -0.70], back=[0.90, -0.28, 0.32])),
     "palms": dict(
         wrist=[0.035, -0.165, -0.40], elbow=[0.31, -0.34, -0.30], fing=[-0.05, 0.96, -0.25], back=[0.98, 0.05, 0],
         at=F([12, -30, 5, 5], FLAT, FLAT, FLAT, FLAT), cup=2, touch=["thumb", "index", "middle", "ring", "pinky"], mirror=True),
@@ -52,13 +73,6 @@ WANT = {
         wrist=[0.23, -0.50, -0.30], elbow=[0.34, -0.72, -0.05], fing=[-0.12, 0.24, -0.96], back=[0.55, 0.8, 0.1],
         at=F([5, 0, 10, 10], [18, -2, 24, 14], [22, 0, 28, 16], [26, 3, 30, 17], [30, 6, 30, 17]), cup=6),
 }  # fmt: skip
-
-
-def basis(fing, back):
-    z = -unit(np.array(fing, float))
-    y = np.array(back, float)
-    y = unit(y - z * float(y @ z))
-    return np.stack([np.cross(y, z), y, z], 1)
 
 
 BODY = None

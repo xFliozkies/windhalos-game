@@ -214,7 +214,7 @@ func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and mak
 		pose = "seals"
 	elif busy:
 		pose = "draw"
-	b.arms.gestures.follow(pose, now.x)
+	b.arms.gestures.follow(pose, now.x, int(now.z))
 	# their eyes, only a little lower: held as high as the player sees them, the hands would hide the face
 	var eyes := Transform3D(
 		f.node.global_basis.scaled_local(b.scale), f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07)

@@ -55,7 +55,7 @@ func run(m: Node3D) -> void:
 	if "breaks" in part:
 		await film(8.6, 1)
 	if "again" in part:
-		await again()
+		await again(int(main.args.get("held", 1)))
 	if "friend" in part:
 		await friend()
 	if "cost" in part:
@@ -168,9 +168,9 @@ func film(long: float, held: int) -> void:  # nothing but the ritual, to be film
 	await wait(4.5)
 
 
-func again() -> void:  # a further shard, and whoever lets go in the middle of the seals
+func again(held := 1) -> void:  # a further shard, and whoever lets go in the middle of the seals. held: how many they have already
 	main.ritual.again()
-	main.ritual.holds = 1
+	main.ritual.holds = held
 	var r: Node3D = main.ritual
 	var p := stone_side()
 	put(p.x, p.z, 0, 4)
@@ -187,7 +187,7 @@ func again() -> void:  # a further shard, and whoever lets go in the middle of t
 		await main.get_tree().process_frame
 		hold()
 	print("RITE a further shard, in the seals: s %.2f, must be 0" % r.s)
-	for t: float in [0.7, 2.0, 4.6, 8.0, 11.9]:
+	for t: float in [0.7, 2.0, 4.6, 6.6, 7.4, 8.0, 9.0, 9.7, 10.4, 11.9]:
 		while r.t < t + Ritual.SEALS:
 			await main.get_tree().process_frame
 			hold()

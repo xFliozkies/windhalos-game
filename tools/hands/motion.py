@@ -24,7 +24,7 @@ SERIES = [
     ("blades", 1.70, 1.98),
     ("window", 2.25, 2.49),
     ("hook", 2.75, 3.06),
-    ("draw", 3.44, 3.6),
+    ("grasp", 3.44, 3.6),
 ]
 PATH = GAME / "figure" / "seals.bin"
 

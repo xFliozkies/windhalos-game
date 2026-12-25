@@ -185,6 +185,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 	w.rooted = t > 0.0
 	main.me.pose = _pose(hold)
 	main.me.seals = t
+	main.me.holds = holds
 	var eye: Vector3 = w.cam.global_position
 	mine.follow(dt, main.time, state(), stone, eye, main.me.palms())
 	var l: Array = mine.shine()

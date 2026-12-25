@@ -14,6 +14,9 @@ const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Session := preload("net/session.gd")
 const Friends := preload("net/friends.gd")
+const Figure := preload("figure/figure.gd")
+const Me := preload("figure/me.gd")
+const Ritual := preload("ritual/ritual.gd")
 const Panel_ := preload("net/panel.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
@@ -81,6 +84,9 @@ var net: Session
 var friends: Friends
 var voice: Voice
 var panel: Panel_
+var pattern: Figure  # the body of every player, once; each one gets a copy
+var me: Me
+var ritual: Ritual
 
 
 func _init() -> void:
@@ -89,7 +95,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -283,6 +289,12 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 	var t := Time.get_ticks_msec()
+	var body := -1
+	if not picturing:  # beside everything else
+		pattern = Figure.new()
+		body = WorkerThreadPool.add_task(pattern.read.bind("res://assets/figure/character.glb", load("res://shaders/figure.gdshader")))
+		if place.has("storm"):
+			rest_ = WorkerThreadPool.add_task(Ritual.prepare)
 	add_child(outer)
 	add_child(inner)
 	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
@@ -345,7 +357,7 @@ func _ready() -> void:
 		i.material_override = mats.ground
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(inner if spaces[k] else outer).add_child(i)
-	if picturing or args.has("tour"):
+	if picturing or args.has("tour") or args.has("rite"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -387,20 +399,38 @@ func _ready() -> void:
 		if ResourceLoader.exists("res://sounds.gd"):
 			add_child(load("res://sounds.gd").new(self))
 			menu.loudness(0.0)
+		WorkerThreadPool.wait_for_task_completion(body)
+		together()
+		me = Me.new(walker, pattern)
+		walker.add_child(me)
+		if storm:
+			WorkerThreadPool.wait_for_task_completion(rest_)
+			ritual = Ritual.new(self)
+			add_child(ritual)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
-		together()
 		menu.begin()
 		if args.has("tour"):
 			walker.begin()
 			tour()
+		elif args.has("rite"):
+			set_meta("test", load("res://ritual/test.gd").new())
+			get_meta("test").run(self)
 		elif args.has("meet"):
 			set_meta("test", load("res://net/meet.gd").new())
 			get_meta("test").run(self)
 		else:
 			menu.show_home()
+
+
+var rest_ := -1
+
+
+func _exit_tree() -> void:
+	if pattern:
+		pattern.free()
 
 
 func together() -> void:  # everything for playing with others, see net/session.gd
@@ -414,7 +444,14 @@ func together() -> void:  # everything for playing with others, see net/session.
 	panel = Panel_.new(self, net, friends, voice)
 	add_child(panel)
 	net.clock = func() -> Array: return [time, day.ahead]
-	net.pose = func() -> Array: return [walker.position, walker.turn, Vector2(walker.velocity.x, walker.velocity.z).length(), voice.flags()]
+	net.pose = func() -> Array:
+		return [
+			walker.position,
+			walker.turn,
+			Vector2(walker.velocity.x, walker.velocity.z).length(),
+			voice.flags() | (0 if walker.is_on_floor() else 4),
+			ritual.state() if ritual else Vector3.ZERO
+		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(
 		func(t: float, a: float) -> void:
@@ -455,6 +492,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	if id == 1:
 		time = 0.0
 		day.ahead = 0.0
+		if ritual:
+			ritual.again()
 	menu.away()
 	walker.begin()
 
@@ -488,6 +527,15 @@ func warm() -> void:
 			for i in 6:
 				walker.turn = i * TAU / 6.0
 				await RenderingServer.frame_post_draw
+		if ritual:  # and the light of the ritual in all its moments
+			walker.position = Vector3(storm.heart.x, ground_at(storm.heart.x, storm.heart.z + 7.0) + 0.1, storm.heart.z + 7.0)
+			walker.reset_physics_interpolation()
+			walker.turn = 0.0
+			me.pose = "draw"
+			for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
+				ritual.t = x
+				await RenderingServer.frame_post_draw
+			ritual.t = 0.0
 		walker.position = home
 		walker.reset_physics_interpolation()
 		walker.set_physics_process(true)

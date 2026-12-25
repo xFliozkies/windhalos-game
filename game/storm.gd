@@ -24,7 +24,9 @@ var high := 230.0
 var bolt := MeshInstance3D.new()
 var bolt_look := ShaderMaterial.new()
 var shard_look := ShaderMaterial.new()
-var shard := MeshInstance3D.new()
+const GodShard := preload("ritual/god_shard.gd")
+var shard := GodShard.new()
+var left := 1.0  # how much of its light the stone still has: the whole land shines with it
 var burst := MeshInstance3D.new()
 var burst_look := ShaderMaterial.new()
 var grit := MeshInstance3D.new()
@@ -80,13 +82,22 @@ func apply(l: Dictionary) -> void:
 	put("dust_set", Vector4(d.thick, d.height, d.bank, d.bank_thick))
 	dusty = Color(d.color).srgb_to_linear()
 	takes = d.takes
-	var c := Color(s.shard).srgb_to_linear() * float(s.shard_energy)
-	put("shard_light", Vector4(c.r, c.g, c.b, 1.0))
-	c = Color(s.flash).srgb_to_linear()
+	fire = Color(s.shard).srgb_to_linear() * float(s.shard_energy)
+	burn(left)
+	var c := Color(s.flash).srgb_to_linear()
 	put("flash_color", Vector4(c.r, c.g, c.b, 1.0))
 	main.mats.sky.set_shader_parameter("storm_dark", Color(s.dark))
 	main.mats.sky.set_shader_parameter("storm_pale", Color(s.pale))
 	main.mats.sky.set_shader_parameter("storm_high", high)
+
+
+var fire := Color.BLACK
+
+
+func burn(much: float) -> void:
+	left = much
+	put("shard_light", Vector4(fire.r * left, fire.g * left, fire.b * left, 1.0))
+	sparks.visible = left > 0.02
 
 
 var dusty := Color.BLACK

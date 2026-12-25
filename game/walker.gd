@@ -67,6 +67,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 	shown = 99.0
 
 
+var rooted := false  # during the ritual the feet stand still
 var held := true  # nobody walks behind the loading picture or behind the menu
 
 
@@ -100,6 +101,8 @@ func _physics_process(dt: float) -> void:
 		on_island = island
 		make_room()
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
+	if rooted:
+		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
 	var deep: float = clampf(main.place.pond.level - under, 0.0, 1.5) if position.y < main.place.pond.level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
@@ -110,7 +113,7 @@ func _physics_process(dt: float) -> void:
 	velocity.x = now.x
 	velocity.z = now.y
 	if is_on_floor():
-		if key(KEY_SPACE) > 0.0:
+		if key(KEY_SPACE) > 0.0 and not rooted:
 			velocity.y = JUMP
 			jumped.emit()
 		else:
@@ -272,6 +275,10 @@ func _process(dt: float) -> void:
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
+	if main.me:
+		main.me.tick(dt)
+	if main.ritual:
+		main.ritual.tick(dt)
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
 	if mist > 0.0 or veil.visible:

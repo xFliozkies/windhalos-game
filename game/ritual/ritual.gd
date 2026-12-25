@@ -1,0 +1,223 @@
+extends Node3D
+# The ritual at the God Shard. Hold E near the stone: its light comes between the hands and builds a God Shard of one's own; let go, and it sinks in. Later E anywhere: it comes out.
+# Let go too early, and the light goes back. Light, sound and gestures were made and approved in the workshop (effect-ritual-light, sound/ritual).
+# Two numbers say everything: t, seconds of the ritual, and s, how far the own God Shard is out. They go over the network with the place, so friends see the same (net/session.gd, friends.gd).
+# How many shards somebody holds is kept only while the game runs: there are no saved worlds yet.
+const RitualLight := preload("ritual_light.gd")
+const RitualSound := preload("ritual_sound.gd")
+const BACK := 3.2  # let go: it runs back so many times as fast
+const REACH := 8.5  # metres to the middle of the stone
+const WRATH := {
+	"pale": Color(1.0, 0.86, 0.80), "gold": Color(1.0, 0.33, 0.25), "deep": Color(0.70, 0.035, 0.06), "glow_color": Color(1.0, 0.22, 0.15)
+}
+
+
+class Rite:  # the light and the sound of one player
+	extends Node3D
+	var light := RitualLight.new()
+	var sound: RitualSound
+	var t := 0.0
+	var s := 0.0
+	var holds := 0
+
+	func _init(ground: Callable, quiet: bool) -> void:
+		light.ground = ground
+		add_child(light)
+		if not quiet:
+			sound = RitualSound.new()
+			add_child(sound)
+
+	func _ready() -> void:
+		light.dye(WRATH)
+
+	func follow(dt: float, clock: float, now: Vector3, stone: MeshInstance3D, eye: Vector3, palms: Array[Vector3]) -> void:  # now: t, s, holds
+		var seat := RitualLight.seat_of(palms[0], palms[1])
+		if now.x > 0.0 and t == 0.0:
+			stone.chest_height = 0.95
+			stone.face_player(eye)
+			light.begin(stone, eye, palms[0], palms[1], int(now.z), now.y)
+		elif now.x == 0.0 and now.y > 0.0 and t == 0.0 and s == 0.0:
+			light.begin_own(eye, seat, int(now.z))
+		if int(now.z) > holds and t > 0.0 and now.x == 0.0:
+			light.grow()
+		t = now.x
+		s = now.y
+		holds = int(now.z)
+		if t > 0.0:
+			light.show_at(t, clock, palms[0], palms[1], eye, s)
+		else:
+			light.show_own(s, clock, palms[0], palms[1], eye)
+		if sound:
+			sound.follow(dt, t, s, holds, stone.global_transform * RitualLight.MIDDLE, seat)
+
+	func shine() -> Array:  # for the clothes: place, strength
+		return light.lamp()
+
+
+var main: Node3D
+var stone: MeshInstance3D
+var mine: Rite
+var t := 0.0
+var s := 0.0
+var holds := 0
+var taker := false  # the light of this stone went to me
+var hint := Label.new()
+var told := 0.0
+var shown := 0.0
+var _crust: TriangleMesh
+var _crust_at := Vector3.ZERO
+
+
+static func prepare() -> void:  # beside the loading of the land
+	RitualLight.prepare()
+	RitualSound.prepare("res://sound/ritual")
+
+
+func _init(m: Node3D) -> void:
+	main = m
+	stone = main.storm.shard
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var crust: MeshInstance3D = main.inner.get_node("crag_crust")
+	_crust = crust.mesh.generate_triangle_mesh()
+	_crust_at = crust.position
+
+
+func _ready() -> void:
+	mine = rite()
+	mine.light.camera = main.walker.cam
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	hint.add_theme_font_override("font", main.menu.font)
+	hint.add_theme_font_size_override("font_size", 26)
+	hint.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
+	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(hint)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 150)
+	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint.modulate.a = 0.0
+
+
+func rite() -> Rite:
+	var r := Rite.new(_ground, false)
+	add_child(r)
+	return r
+
+
+func _ground(x: float, z: float) -> float:  # earth, or the plates of the crust round the stone
+	var y: float = main.ground_at(x, z)
+	var hit := _crust.intersect_ray(Vector3(x, y + 8.0, z) - _crust_at, Vector3.DOWN)
+	return maxf(y, hit.position.y + _crust_at.y) if hit else y
+
+
+func again() -> void:  # a new world: its stone is full of light. What the player holds stays with them
+	t = 0.0
+	s = 0.0
+	taker = false
+	main.net.gray = false
+
+
+func state() -> Vector3:
+	return Vector3(t, s, holds)
+
+
+func near_stone() -> bool:
+	var w: CharacterBody3D = main.walker
+	var to := stone.global_position - w.position
+	to.y = 0.0
+	return main.inside and to.length() < REACH and absf(stone.global_position.y - w.position.y) < 5.0
+
+
+func can_take() -> bool:
+	var w: CharacterBody3D = main.walker
+	if main.net.gray or not near_stone() or not w.is_on_floor():
+		return false
+	for id: int in main.friends.all:
+		if main.friends.rite_of(id).x > 0.0:  # one after the other
+			return false
+	var to := stone.global_position - w.position
+	return Vector2(-sin(w.turn), -cos(w.turn)).dot(Vector2(to.x, to.z).normalized()) > 0.5
+
+
+func tick(dt: float) -> void:  # after the walker and the body
+	var w: CharacterBody3D = main.walker
+	var hold: bool = w.key(KEY_E) > 0.0
+	if hold and t == 0.0:
+		if can_take():  # also when their own God Shard is still outside
+			t = 1e-5
+			s = maxf(s, RitualLight.WAKES) if holds else 0.0
+		elif holds and s == 0.0:
+			s = RitualLight.WAKES
+	var long := RitualLight.length(holds)
+	if t > 0.0 and not taker:  # somebody else was quicker by the blink of an eye
+		var other: bool = main.net.gray
+		for id: int in main.friends.all:
+			other = other or id < main.net.me and main.friends.rite_of(id).x > 0.0
+		hold = hold and not other
+	if t > 0.0 and t == long and not hold:
+		t = 0.0
+		holds += 1
+		taker = false
+		s = RitualLight.OWN
+		told = 0.0
+	if t > 0.0:
+		t = minf(t + dt, long) if hold or taker else maxf(t - dt * BACK, 0.0)
+		if t == long and not taker:
+			taker = true
+			main.net.take_light()
+	if s > 0.0:
+		if hold:
+			s = minf(s + dt * 1.2, RitualLight.OWN)
+		elif RitualLight.is_closed(t):
+			s = maxf(s - dt, 0.0)
+	w.rooted = t > 0.0
+	main.me.pose = _pose(hold)
+	var eye: Vector3 = w.cam.global_position
+	mine.follow(dt, main.time, state(), stone, eye, main.me.palms())
+	var l: Array = mine.shine()
+	main.me.shine(l[0], l[1], WRATH.glow_color)
+	_stone_shows()
+	_say(dt, hold, long)
+
+
+func _stone_shows() -> void:  # the light it still has: what the one who draws it has left there
+	var now := Vector3(t, 0.0, holds)
+	for id: int in main.friends.all:
+		var r: Vector3 = main.friends.rite_of(id)
+		if r.x > now.x:
+			now = r
+	var gone: float = 1.0 if main.net.gray and not (taker and t > 0.0) else 0.0
+	if now.x > 0.0:
+		gone = maxf(gone, RitualLight.drained(now.x, int(now.z)))
+	stone.set_instance_shader_parameter("drain", gone)
+	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)))
+	stone.set_instance_shader_parameter("pulse", lerpf(0.35, RitualLight.breath(now.x, int(now.z)), smoothstep(0.0, 0.4, now.x)))
+	var left := 1.0 - gone
+	if absf(left - main.storm.left) > 0.002 or left != main.storm.left and left in [0.0, 1.0]:
+		main.storm.burn(left)
+
+
+# What the hands do. They follow the own God Shard to the heart, and there they begin when it comes out
+func _pose(hold: bool) -> String:
+	if s == 0.0:  # there is none yet, or it is inside the player
+		return "draw" if t > 0.0 and (hold or taker) else "away"
+	if hold or not RitualLight.is_closed(t):  # they carry it until it has closed
+		return "heart" if s < 0.95 else "draw"
+	return "draw" if s > 1.90 else ("heart" if s > 0.50 else "away")
+
+
+func _say(dt: float, hold: bool, long: float) -> void:
+	told += dt
+	var text := ""
+	if t == long:
+		text = "Let go of E"
+	elif t == 0.0 and s == 0.0 and not hold and can_take():
+		text = "Hold E"
+	elif t == 0.0 and s == 0.0 and holds and told < 9.0:
+		text = "Hold E to see your God Shard"
+	if text != "":
+		hint.text = text
+	var free: bool = not main.walker.held and not main.menu.open
+	shown = move_toward(shown, 1.0 if text != "" and free else 0.0, dt * 2.5)
+	hint.modulate.a = shown

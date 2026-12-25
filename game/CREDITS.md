@@ -49,6 +49,8 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Thunder** (`sound/thunder_*.wav`): made for this game by `tools/thunder.py`, no recording.
 
+**The turning storm** (`sound/storm_*.wav`): made for this game by `tools/storm_wind.py`, no recording.
+
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.

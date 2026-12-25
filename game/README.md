@@ -46,6 +46,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
 | `sounds.gd`, `sound/` | wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
+| `storm_wind.gd`, `sound/storm_*.wav` | **the sound of the turning storm** over the red land: the whole wheel from afar, the arm of cloud that passes overhead (asked with the formula of the sky, so it is heard where it is seen), the roar that circles in the shaft over the shard. `mix` holds the loudness by distance to the heart. A bus of its own, "Storm", plays into "Sounds"; in the highland nothing of it runs. Files: `../tools/storm_wind.py` |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
 | `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; player list and chat |

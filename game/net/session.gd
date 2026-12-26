@@ -332,6 +332,8 @@ func arrived(way: String, id: int) -> void:
 	if state == "hosting":
 		links[way + str(id)] = 0
 		heard[way + str(id)] = Time.get_ticks_msec()
+		if way == "l":  # or ENet throws most places and pings away for seconds, when the first answers of a guest come unevenly. Holds for both ends
+			lan.get_peer(id).throttle_configure(5000, 32, 0)
 	elif state == "joining" and id == 1:
 		since = Time.get_ticks_msec()
 		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))

@@ -121,6 +121,8 @@ func run(m: Node3D) -> void:
 		await friend()
 	if "stands" in part:
 		await stands()
+	if "strike" in part:
+		await strike("strikes" in part)
 	if "cost" in part:
 		await cost()
 	main.get_tree().quit()
@@ -383,6 +385,51 @@ func film(long: float, held: int) -> void:  # nothing but the ritual, to be film
 	print("FILM let go at %.2f s, t %.2f" % [Engine.get_process_frames() / 60.0, main.ritual.t])
 	await word("pan")
 	await wait(4.5)
+
+
+func strike(odd: bool) -> void:  # only the word, for its sound, filmed like film() but without a picture: written, held, thrown, waiting, put away. odd (--part strikes): let go early, thrown at once. strike.csv says which t each picture had
+	var log_ := FileAccess.open(dir + "/strike.csv", FileAccess.WRITE)
+	var note := func() -> void: log_.store_line("%d,%.4f" % [Engine.get_process_frames(), main.ritual.t])
+	var says := func(what: String) -> void: print("STRIKE %.2f s: %s" % [Engine.get_process_frames() / 60.0, what])
+	main.get_viewport().disable_3d = true
+	main.get_tree().process_frame.connect(note)
+	main.ritual.again()
+	main.ritual.holds = 0
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(1.0)
+	await word("mul")
+	await until(G.SEALS)
+	click(MOUSE_BUTTON_LEFT, true)
+	if odd:
+		await wait(0.6)
+		says.call("lets go before it is written")
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(1.6)
+	await write_word()
+	if not odd:
+		await wait(4.0)
+	says.call("throws")
+	click(MOUSE_BUTTON_LEFT, false)
+	await until(G.STANDS)
+	if odd:
+		says.call("clicks at once, lets the light go after 1.8 s")
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(1.8)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(3.5)
+		says.call("only touches the button")
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.18)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(2.0)
+	else:
+		await wait(9.0)
+	says.call("puts the word away")
+	await word("pan")
+	await wait(2.0)
+	main.get_tree().process_frame.disconnect(note)
+	log_.close()
 
 
 func again(held := 1) -> void:  # a further shard, and whoever lets go in the middle of the seals. held: how many they have already

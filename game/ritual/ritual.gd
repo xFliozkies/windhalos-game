@@ -271,15 +271,18 @@ func _stone_shows(dt: float) -> void:  # the light it still has: what the one wh
 		main.storm.burn(left)
 
 
-# Wind, thunder and steps step back while the player's own hands work, or nobody hears glove, voice and silence. Almost nothing is left
+# Wind, thunder and steps step back while the player's own hands work, or nobody hears glove, voice and silence, and a little while the word stands in the stone, or nobody hears it sleep. Almost nothing is left
 # in the two silences of the sound: before the stone answers, and before the pieces are one
 func _hush(dt: float) -> void:
+	RitualSound.clock = main.time
 	var i := AudioServer.get_bus_index(&"World")
 	if i < 0:
 		return
 	var one := LIGHT + RitualLight.MELTS - (RitualLight.SKIPS if holds else 0.0)
 	var to := 0.0
-	if t > 0.0 and t < one + 1.2 and not Gestures.waits(t):
+	if t == Gestures.STANDS:
+		to = -8.0
+	elif t > 0.0 and t < one + 1.2 and not Gestures.waits(t):
 		to = -10.0
 		if t > Gestures.TEARS and t < Gestures.STRIKES and t != Gestures.HELD or t > one - 0.6 and t < one:
 			to = -26.0

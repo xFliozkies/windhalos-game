@@ -5,7 +5,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 
 | Command, in the folder above | Does |
 |---|---|
-| `uv run play.py` | walk. Esc: menu. F3: FPS. T: time runs faster |
+| `uv run play.py` | walk. Esc: menu. F3: FPS and the place where one stands, written like a view: `--pics DIR --views` takes it as it is. T: time runs faster |
 | `uv run play.py --pics DIR --views red_way,red_plain` | pictures of the red land; its views begin with `red_` and count from its own middle |
 | `uv run play.py --at shard` | begins beside the God Shard, to try the ritual without the long way |
 | `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere, every third one on the island, without a picture, about a minute. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |

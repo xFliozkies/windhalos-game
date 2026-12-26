@@ -1,8 +1,84 @@
 extends Node
-# What the developer tool can do, page by page (tool.gd). A new command: one line in the function of its page.
+# What the developer tool can do, group by group (tool.gd). A new command: one call in the function of its group, and a line in SHOWN.
 const Gestures := preload("../figure/gestures.gd")
 const LOOKS := ["res://look.json", "res://look_red.json"]
 const PARTNER := 99
+# what one needs most stands there before anything is written, in this order
+const FIRST := ["go", "give", "hour", "fly", "partner", "fps"]
+# the headings of the rest, and the drawing of a command that has none of its own (palette.gd, ICONS)
+const GROUPS := {
+	"Moving": "pin", "Time and wind": "clock", "Skills": "shard", "Colors and light": "drop", "Sound": "sound", "Testing": "curve"
+}
+const SHOWN := {  # command: title, drawing, other words somebody might write for it
+	"go": ["Go to a place", "pin", "teleport tp travel place map position move"],
+	"fly": ["Fly", "wing", "noclip ghost creative freecam"],
+	"fly speed": ["Speed of flying", "wing", "faster"],
+	"copy place": ["Copy where I stand", "copy", "position coordinates location"],
+	"hide all": ["Hide hands and writing", "eye", "hud clean interface"],
+	"picture": ["Take a picture", "camera", "screenshot photo image"],
+	"start again": ["Start again", "back", "restart reset reload"],
+	"hour": ["Hour of the day", "sun", "time clock night noon morning evening"],
+	"hold the sun": ["Stop the sun", "sun", "freeze time pause"],
+	"speed": ["Speed of the game", "clock", "slow motion timescale fast"],
+	"wind": ["Wind", "wind", "storm grass sway"],
+	"give": ["Give me a skill", "shard", "spell word ability unlock"],
+	"clear": ["Take the skills back", "back", "remove reset"],
+	"word": ["Hold a word at once", "spark", "skill spell instant cast"],
+	"storm": ["Call the storm", "bolt", "lightning ultimate wrath"],
+	"calm": ["End the storm", "stop", "stop weather"],
+	"shards": ["God Shards I hold", "shard", "absorb"],
+	"fill the shard": ["Fill the God Shard with light", "shard", "refill again"],
+	"partner": ["A partner to try things on", "person", "enemy dummy npc player bot friend"],
+	"look": ["Colors and light", "drop", "sky fog sun grass tune edit"],
+	"save look": ["Save the colors", "save", "write keep"],
+	"undo look": ["Undo all changes of the colors", "back", "revert reset"],
+	"play": ["Listen to a sound", "sound", "audio hear music"],
+	"silence": ["Stop the sound", "stop", "quiet mute"],
+	"volume": ["Volume", "sound", "loud quiet mix audio"],
+	"fps": ["Show FPS and costs", "curve", "performance frames measure stats numbers"],
+	"graphics": ["Graphics quality", "eye", "settings low high"],
+	"draw": ["Draw the picture differently", "eye", "wireframe unlit overdraw debug"],
+	"show": ["Show or hide parts of the world", "eye", "visible toggle grass shadows"],
+	"vsync": ["Wait for the screen (VSync)", "curve", "limit unlock frames"],
+	"numbers": ["Copy all numbers", "copy", "measure stats performance"],
+	"errors": ["Errors and warnings", "warn", "log console bugs problems"]
+}
+const PLACES := {  # their photographs: dev/places, made by --devtest DIR --part places
+	"start": "The start",
+	"shard": "The God Shard",
+	"red_plain": "The red plain",
+	"pond": "The pond",
+	"under": "Under the tree",
+	"knob": "The gray rock",
+	"cliff": "Foot of the cliff",
+	"rim": "On the table mountain",
+	"high": "High over the start",
+	"red_way": "The way to the red land",
+	"red_reveal": "First sight of the crater",
+	"red_words": "The carved gate",
+	"red_hall": "The red tree",
+	"red_village": "The village",
+	"red_shelf": "The red crystals",
+	"red_behind": "Under the great rock",
+	"red_climb": "The way up",
+	"red_far": "The island from afar"
+}
+const DOES := {
+	"stands": ["Stands before me", "person"],
+	"tak": ["Throws tak at me", "spark"],
+	"rin rag": ["Calls the storm on me", "bolt"],
+	"tak mor": ["Tears the land open", "shard"],
+	"goes": ["Goes away", "back"]
+}
+const HOW := {
+	"low": "Fast, for weak graphics chips",
+	"medium": "The middle",
+	"high": "Everything",
+	"normal": "As the game is played",
+	"plain": "Only the colors, without any light",
+	"light": "Only the light, without colors",
+	"overdraw": "What is drawn more than once is brighter"
+}
 var dev: CanvasLayer
 var main: Node3D
 var flies := false
@@ -11,10 +87,7 @@ var clear := false  # everything but the world is hidden
 var hidden := {}
 var partner := {}  # {at, speed, turn, does, since}: a made-up second player, to try things on
 var changed := {}  # look file: {section: {key: value}}, not saved yet
-var land := 0  # which of the two looks is being changed
-var section := "sun"
 var times := PackedFloat32Array()  # milliseconds of the last frames
-var graph: Control
 var speaker := AudioStreamPlayer.new()
 var shape: MeshInstance3D  # the ring that shows how far a blow reaches
 
@@ -35,11 +108,12 @@ func _ready() -> void:
 	_look()
 	_sound()
 	_measure()
-	dev.act("Log", "clear log", "forgets what stands here", func() -> void: _forget(), true)
+	dev.group("Testing", "errors", "what went wrong since the start, the newest first", Callable(), errors, true)
+	dev.act("Testing", "clear errors", "forgets them", _forget, true)
 	dev.act(
-		"Log",
-		"copy log",
-		"all of it, for an agent",
+		"Testing",
+		"copy errors",
+		"all of them, for an agent",
 		func() -> void:
 			DisplayServer.clipboard_set("\n".join(dev.ear.list().map(func(e: Array) -> String: return "%dx %s" % [e[1], e[0]]))),
 		true
@@ -48,20 +122,13 @@ func _ready() -> void:
 
 # ---- Go: places, flying, pictures
 func _go() -> void:
-	var names: Array = main.VIEWS.keys()
-	dev.pick(
-		"Go",
-		"go",
-		"a place, or x:z:eye:turn:tilt as the pictures take it",
-		["shard"] + names.filter(func(n: String) -> bool: return not n in ["grass", "left", "right", "back", "near"]),
-		go
-	)
-	dev.toggle("Go", "fly", "through everything, where one looks. Space up, Shift faster", func() -> bool: return flies, fly)
-	dev.number("Go", "fly speed", "times as fast as running", 0.2, 60.0, func() -> float: return haste, func(v: float) -> void: haste = v)
-	dev.act("Go", "copy place", "for --views, go and reports", copy_place, true)
-	dev.toggle("Go", "hide all", "only the world: no hands, no words, no writing", func() -> bool: return clear, hide_all, true)
-	dev.act("Go", "picture", "a clean PNG into the folder for pictures", picture, true)
-	dev.act("Go", "start again", "a new day, the God Shard is full of light", func() -> void: main.play())
+	dev.pick("Moving", "go", "photographs of all of them", PLACES.keys(), go)
+	dev.toggle("Moving", "fly", "Space goes up, Shift is faster", func() -> bool: return flies, fly)
+	dev.number("Moving", "fly speed", "compared with running", 0.2, 60.0, func() -> float: return haste, func(v: float) -> void: haste = v)
+	dev.act("Moving", "copy place", "for a report, or to come back with go", copy_place, true)
+	dev.toggle("Moving", "hide all", "only the world stays", func() -> bool: return clear, hide_all, true)
+	dev.act("Moving", "picture", "without hands and writing, into Pictures/Windhalos", picture, true)
+	dev.act("Moving", "start again", "a new day, the God Shard is full of light", func() -> void: main.play())
 
 
 func go(where: String) -> String:
@@ -154,25 +221,25 @@ func picture() -> String:
 
 # ---- Sky: hour, speed, wind
 func _sky() -> void:
-	dev.number("Sky", "hour", "of the day", 0.0, 24.0, func() -> float: return main.day.hour(), hour)
+	dev.number("Time and wind", "hour", "the sun moves while I drag", 0.0, 24.0, func() -> float: return main.day.hour(), hour)
 	dev.toggle(
-		"Sky",
+		"Time and wind",
 		"hold the sun",
-		"it stays where it is",
+		"it stays where it is now",
 		func() -> bool: return main.day.fixed >= 0.0,
 		func(on: bool) -> void: main.day.fixed = main.day.angle if on else -1.0
 	)
 	dev.number(
-		"Sky",
+		"Time and wind",
 		"speed",
-		"of the whole game: 0.1 to look at an effect, 4 to wait less",
+		"slow to look at an effect, fast to wait less",
 		0.05,
 		4.0,
 		func() -> float: return Engine.time_scale,
 		func(v: float) -> void: Engine.time_scale = v
 	)
 	dev.number(
-		"Sky",
+		"Time and wind",
 		"wind",
 		"how hard it blows",
 		0.0,
@@ -196,27 +263,21 @@ func hour(h: float) -> void:
 # ---- Words: shards, skills without seals, somebody to try them on
 func _words() -> void:
 	dev.number(
-		"Words",
+		"Skills",
 		"shards",
-		"of light the player holds",
+		"as if I had absorbed them",
 		0,
 		12,
 		func() -> float: return main.ritual.holds,
 		func(v: float) -> void: main.ritual.holds = int(v)
 	)
-	dev.pick("Words", "give", "a skill for the mouse wheel, without a God Shard", ["all"] + skills(), give)
-	dev.act("Words", "clear", "takes back what was given", take_back)
-	dev.pick("Words", "word", "in the hands at once, without seals", main.words.LIST.keys(), word)
-	dev.act("Words", "storm", "rin rag stands in the sky, the lightning is yours", storm)
-	dev.act("Words", "calm", "ends the storm, and hands of stone are hands again", func() -> void: main.words.forget())
-	dev.act("Words", "fill the shard", "the God Shard has its light again", func() -> void: main.ritual.again())
-	dev.pick(
-		"Words",
-		"partner",
-		"a second player before you: stands, makes a word, or goes",
-		["stands", "tak", "rin rag", "tak mor", "goes"],
-		act_partner
-	)
+	dev.pick("Skills", "give", "without absorbing a God Shard", ["all"] + skills(), give)
+	dev.act("Skills", "clear", "only what I have won stays", take_back)
+	dev.pick("Skills", "word", "without the hand seals", main.words.LIST.keys(), word)
+	dev.act("Skills", "storm", "rin rag stands in the sky, I aim the lightning", storm)
+	dev.act("Skills", "calm", "and hands of stone are hands again", func() -> void: main.words.forget())
+	dev.act("Skills", "fill the shard", "so that it can be absorbed again", func() -> void: main.ritual.again())
+	dev.pick("Skills", "partner", "a made-up second player before me", ["stands", "tak", "rin rag", "tak mor", "goes"], act_partner)
 
 
 func skills() -> Array:  # those that must be won
@@ -320,8 +381,8 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 		dev.say("The partner is hit, %.1f m from the middle" % off.length())
 
 
-func _ring(foot: Vector3, reaches: float) -> void:  # how far the blow reached, while the panel is open
-	if not dev.open:
+func _ring(foot: Vector3, reaches: float) -> void:  # how far the blow reached, while there is a partner
+	if partner.is_empty():
 		return
 	if shape == null:
 		shape = MeshInstance3D.new()
@@ -418,21 +479,21 @@ func _partner(dt: float) -> void:
 
 # ---- Look: the values of look.json, live
 func _look() -> void:
-	dev.act("Look", "save look", "writes what was changed here into look.json and look_red.json", save_look)
-	dev.act("Look", "undo look", "back to the files", undo_look)
-	dev.pick("Look", "set", "a value by name: set highland sun energy 1.3", ["highland sun energy 1.16", "red air distance 900"], set_look)
+	dev.act("Colors and light", "save look", "into look.json and look_red.json", save_look)
+	dev.act("Colors and light", "undo look", "as they were last saved", undo_look)
+	dev.group("Colors and light", "look", "of the land around me, changed while I look at it", set_look, looks)
 
 
 func set_look(t: String) -> String:
 	var w := t.split(" ", false)
 	if w.size() != 4 or not w[0] in ["highland", "red"]:
-		return "set highland|red SECTION KEY VALUE"
+		return "No such line. As an example: look red air distance 900"
 	var l: Dictionary = main.look if w[0] == "highland" else main.look_red
 	if not l.has(w[1]) or not l[w[1]].has(w[2]):
-		return "Not in the file: %s %s" % [w[1], w[2]]
+		return "No value: %s %s" % [w[1], w[2]]
 	var v: Variant = w[3] if l[w[1]][w[2]] is String else w[3].to_float()
 	if v is String and not Color.html_is_valid(v):
-		return "Not a color: " + v
+		return "No color: " + v
 	put_look(0 if w[0] == "highland" else 1, w[1], w[2], v)
 	return t
 
@@ -456,7 +517,6 @@ func _apply(l: Dictionary, r: Dictionary) -> void:  # it makes a new day: the ho
 func undo_look() -> void:
 	changed.clear()
 	_apply(main.read(LOOKS[0]), main.read(LOOKS[1]))
-	dev.show_page.call_deferred(dev.page)
 
 
 func save_look() -> String:  # only the changed values, so that the rest of the file stays as somebody has written it
@@ -481,67 +541,66 @@ func save_look() -> String:  # only the changed values, so that the rest of the 
 	return "%d values saved" % done
 
 
-func _look_page(sheet: VBoxContainer) -> void:
-	for k: Array in [
-		[["highland", "red"], ["highland", "red"][land], func(o: String) -> void: land = 0 if o == "highland" else 1],
-		[[main.look, main.look_red][land].keys(), section, func(o: String) -> void: section = o]
-	]:
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 16)
-		flow.add_theme_constant_override("v_separation", 0)
-		for o: String in k[0]:
-			var b: Button = main.menu.choice(o, 18)
-			if o == k[1]:
-				b.add_theme_color_override("font_color", dev.GOLD)
-			b.pressed.connect(
-				func() -> void:
-					k[2].call(o)
-					dev.show_page("Look")
-			)
-			flow.add_child(b)
-		sheet.add_child(flow)
-	var l: Dictionary = [main.look, main.look_red][land]
-	if not l.has(section):
-		section = l.keys()[0]
-	var values: Variant = l[section]
-	if not values is Dictionary:
-		return
-	for key: String in values:
-		var v: Variant = values[key]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var n: Label = dev.text(key, 20)
-		n.custom_minimum_size.x = 170
-		row.add_child(n)
-		if v is String and Color.html_is_valid(v):
-			var c := ColorPickerButton.new()
-			c.custom_minimum_size = Vector2(110, 30)
-			c.color = Color(v)
-			c.edit_alpha = false
-			c.focus_mode = Control.FOCUS_NONE
-			c.color_changed.connect(func(x: Color) -> void: put_look(land, section, key, "#" + x.to_html(false)))
-			row.add_child(c)
-		elif v is float:
-			var top := maxf(absf(v) * 3.0, 1.0)
-			var s: HSlider = dev.slider(-top if v < 0.0 else 0.0, top)
-			s.value = v
-			var t: Label = dev.text(String.num(v, 4), 18)
-			s.value_changed.connect(
-				func(x: float) -> void:
-					t.text = String.num(x, 3)
-					put_look(land, section, key, x)
-			)
-			row.add_child(s)
-			row.add_child(t)
-		else:
-			row.add_child(dev.text(str(v), 16, Color(dev.INK, 0.5)))
-		sheet.add_child(row)
+func looks() -> Array:  # every value of the land one stands in
+	var red: bool = main.share > 0.5
+	var l: Dictionary = main.look_red if red else main.look
+	var before := "look %s " % ("red" if red else "highland")
+	var out := []
+	if changed:
+		out += [dev.item("save look"), dev.item("undo look")]
+	for part: String in l:
+		if not l[part] is Dictionary:
+			continue
+		for key: String in l[part]:
+			var v: Variant = l[part][key]
+			var title := "%s, %s" % [part.replace("_", " ").capitalize(), key.replace("_", " ")]
+			var i := {"line": before + part + " " + key, "plain": true, "title": title, "help": "", "icon": "drop", "does": "dial"}
+			# asked by name each time: undo reads the files again
+			var get_ := func() -> Variant: return (main.look_red if red else main.look)[part][key]
+			var set_ := func(x: Variant) -> void: put_look(int(red), part, key, "#" + x.to_html(false) if x is Color else x)
+			if v is String and Color.html_is_valid(v):
+				i.color = func() -> Color: return Color(get_.call())
+				i.dial = {
+					"title": title,
+					"color": true,
+					"get": i.color,
+					"set": set_,
+					"says": func(x: Color) -> String: return "#" + x.to_html(false)
+				}
+			elif v is float or v is int:
+				i.icon = "curve"
+				i.value = func() -> String: return String.num(get_.call(), 4).trim_suffix(".0")
+				var top := maxf(absf(v) * 3.0, 1.0)
+				i.dial = {
+					"title": title,
+					"low": -top if v < 0.0 else 0.0,
+					"high": top,
+					"get": get_,
+					"set": set_,
+					"says": func(x: float) -> String: return String.num(x, 0 if top > 50.0 else 3).trim_suffix(".0")
+				}
+			else:
+				continue
+			out.append(i)
+	return out
 
 
 # ---- Sound: every file by itself, and how loud the parts of the mix are
 func _sound() -> void:
-	dev.pick("Sound", "play", "a sound by itself, as its file is", _files("res://sound"), play_sound, true)
-	dev.act("Sound", "silence", "ends it", func() -> void: speaker.stop(), true)
+	dev.pick("Sound", "play", "any sound of the game by itself", _files("res://sound"), play_sound, true)
+	dev.act("Sound", "silence", "the one I listen to", func() -> void: speaker.stop(), true)
+	dev.group("Sound", "volume", "how loud each part of the mix is", Callable(), Callable(), true)
+	for i in AudioServer.bus_count:
+		dev.number(
+			"Sound",
+			"volume " + AudioServer.get_bus_name(i).to_lower(),
+			"",
+			-60.0,
+			12.0,
+			func() -> float: return AudioServer.get_bus_volume_db(i),
+			func(v: float) -> void: AudioServer.set_bus_volume_db(i, v),
+			true
+		)
 
 
 func _files(from: String, under := "") -> Array:
@@ -569,39 +628,19 @@ func play_sound(n: String) -> String:
 	return "%s   %.2f s" % [n, speaker.stream.get_length()]
 
 
-func _sound_page(sheet: VBoxContainer) -> void:
-	for i in AudioServer.bus_count:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var n: Label = dev.text(AudioServer.get_bus_name(i), 20)
-		n.custom_minimum_size.x = 170
-		row.add_child(n)
-		var s: HSlider = dev.slider(-60.0, 12.0, 190.0)
-		s.value = AudioServer.get_bus_volume_db(i)
-		s.value_changed.connect(func(x: float) -> void: AudioServer.set_bus_volume_db(i, x))
-		row.add_child(s)
-		var t: Label = dev.text("", 18, Color(dev.INK, 0.8))
-		row.add_child(t)
-		dev.watching.append(
-			func() -> void:
-				t.text = (
-					"%.0f dB, peak %.0f" % [AudioServer.get_bus_volume_db(i), maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), -99.0)]
-				)
-		)
-		sheet.add_child(row)
-
-
 # ---- Measure: what a frame costs, and what each part of the world costs: switch it off
 func _measure() -> void:
-	dev.pick(
-		"Measure",
-		"graphics",
-		"the setting of the menu, not kept",
-		["low", "medium", "high"],
-		func(l: String) -> String: return _quality(l),
+	dev.pick("Testing", "graphics", "until the next start", ["low", "medium", "high"], func(l: String) -> String: return _quality(l), true)
+	dev.toggle(
+		"Testing",
+		"fps",
+		"in the corner, while I play on",
+		func() -> bool: return dev.corner.costs,
+		func(on: bool) -> void: dev.corner.measure(on),
 		true
 	)
-	dev.pick("Measure", "draw", "how the picture is drawn", ["normal", "plain", "light", "overdraw"], _draw_as, true)
+	dev.group("Testing", "show", "to see what each of them costs", Callable(), Callable(), true)
+	dev.pick("Testing", "draw", "to find what costs or looks wrong", ["normal", "plain", "light", "overdraw"], _draw_as, true)
 	for q: Array in [
 		["meadow", "the grass"],
 		["things", "trees, bushes, stones"],
@@ -611,7 +650,7 @@ func _measure() -> void:
 		["friends", "other players"]
 	]:
 		dev.toggle(
-			"Measure",
+			"Testing",
 			"show " + q[0],
 			q[1],
 			func() -> bool: return main.get(q[0]) != null and main.get(q[0]).visible,
@@ -619,22 +658,22 @@ func _measure() -> void:
 			true
 		)
 	dev.toggle(
-		"Measure",
-		"shadows",
+		"Testing",
+		"show shadows",
 		"of the sun and the moon",
 		func() -> bool: return main.sun.shadow_enabled,
 		func(on: bool) -> void: main.sun.shadow_enabled = on,
 		true
 	)
 	dev.toggle(
-		"Measure",
+		"Testing",
 		"vsync",
 		"off: as fast as it can",
 		func() -> bool: return DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED,
 		func(on: bool) -> void: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED),
 		true
 	)
-	dev.act("Measure", "numbers", "what a frame costs now", numbers, true)
+	dev.act("Testing", "numbers", "into the clipboard, for a report", numbers, true)
 
 
 func _quality(l: String) -> String:
@@ -657,24 +696,36 @@ func _draw_as(n: String) -> String:
 	return n
 
 
-func numbers() -> String:
+func costs() -> Dictionary:  # of the last frames
 	var id := get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(id, true)
 	var sorted := times.duplicate()
 	sorted.sort()
-	var worst: float = sorted[sorted.size() * 99 / 100] if sorted.size() > 10 else 0.0
-	var w: CharacterBody3D = main.walker
-	return (
+	return {
+		"fps": Engine.get_frames_per_second(),
+		"worst": sorted[sorted.size() * 99 / 100] if sorted.size() > 10 else 0.0,
+		"card": RenderingServer.viewport_get_measured_render_time_gpu(id),
+		"processor": RenderingServer.viewport_get_measured_render_time_cpu(id),
+		"scripts": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		"physics": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		"calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6
+	}
+
+
+func numbers() -> String:  # for agents and reports
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	var n := costs()
+	var out := (
 		"%d FPS, 1 of 100 frames longer than %.1f ms\ncard %.2f ms, processor %.2f ms, of it scripts %.2f, physics %.2f\n%d draw calls, %.2f million triangles, %.0f MB on the card, %d nodes\nday %s, storm %.1f s, red %.0f %%, %s\nplace %s"
 		% [
-			Engine.get_frames_per_second(),
-			worst,
-			RenderingServer.viewport_get_measured_render_time_gpu(id),
-			RenderingServer.viewport_get_measured_render_time_cpu(id),
-			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
-			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
+			n.fps,
+			n.worst,
+			n.card,
+			n.processor,
+			n.scripts,
+			n.physics,
+			n.calls,
+			n.triangles,
 			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 			main.day.clock(),
@@ -684,81 +735,84 @@ func numbers() -> String:
 			here()
 		]
 	)
+	DisplayServer.clipboard_set(out)
+	return out
 
 
-func _measure_page(sheet: VBoxContainer) -> void:
-	graph = Control.new()
-	graph.custom_minimum_size = Vector2(0, 90)
-	graph.draw.connect(_draw_graph)
-	sheet.add_child(graph)
-	sheet.move_child(graph, 0)
-	var t: Label = dev.text("", 18, dev.INK, true)
-	sheet.add_child(t)
-	sheet.move_child(t, 1)
-	dev.watching.append(func() -> void: t.text = numbers())
-
-
-func _draw_graph() -> void:  # the last frames; the line is 144 FPS
-	var size := graph.size
-	for i in times.size():
-		var x := size.x * i / 300.0
-		var y := minf(times[i] / 25.0, 1.0) * size.y
-		graph.draw_line(Vector2(x, size.y), Vector2(x, size.y - y), dev.GOLD if times[i] > 13.9 else Color(dev.INK, 0.5), 1.5)
-	var goal := size.y * (1.0 - 6.94 / 25.0)
-	graph.draw_line(Vector2(0, goal), Vector2(size.x, goal), Color(dev.INK, 0.35), 1.0)
-
-
-# ---- Log
+# ---- Errors
 func _forget() -> void:
 	dev.ear.lock.lock()
 	dev.ear.all.clear()
 	dev.ear.lock.unlock()
 
 
-func _log_page(sheet: VBoxContainer) -> void:
-	var t: Label = dev.text("", 16, dev.INK, true)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t.custom_minimum_size.x = dev.WIDE - 70
-	sheet.add_child(t)
-	dev.watching.append(
-		func() -> void:
-			var l: Array = dev.ear.list()
-			l.reverse()
-			t.text = (
-				"\n\n".join(l.slice(0, 40).map(func(e: Array) -> String: return ("%d x  " % e[1] if e[1] > 1 else "") + e[0]))
-				if l
-				else "No errors and no warnings."
-			)
+func errors() -> Array:
+	var all: Array = dev.ear.list()
+	all.reverse()
+	var out: Array = all.map(
+		func(e: Array) -> Dictionary:
+			var p: PackedStringArray = e[0].split("\n")
+			var what: String = p[0].trim_prefix("Warning").trim_prefix("ERROR").strip_edges()
+			return {
+				"line": "copy errors",
+				"plain": true,
+				"title": what,
+				"help": ("%d times, " % e[1] if e[1] > 1 else "") + p[-1].trim_prefix("res://"),
+				"icon": "warn",
+				"does": "run"
+			}
 	)
+	if out.is_empty():
+		out.append({"line": "errors", "plain": true, "title": "Nothing went wrong", "help": "", "icon": "spark", "does": "run"})
+	return out
 
 
-# ---- for the panel
-func more(page: String, sheet: VBoxContainer) -> void:
-	match page:
-		"Go":
-			var t: Label = dev.text("", 18, Color(dev.INK, 0.8), true)
-			sheet.add_child(t)
-			dev.watching.append(func() -> void: t.text = here())
-		"Look":
-			_look_page(sheet)
-		"Sound":
-			_sound_page(sheet)
-		"Measure":
-			_measure_page(sheet)
-		"Log":
-			_log_page(sheet)
+# ---- for the palette
+func said(n: String, v: float) -> String:  # a value as one reads it
+	match n:
+		"hour":
+			var m := int(fposmod(v, 24.0) * 60.0)
+			return "%d:%02d %s" % [(m / 60 + 11) % 12 + 1, m % 60, "AM" if m < 720 else "PM"]
+		"shards":
+			return str(int(v))
+		"speed", "wind", "fly speed":
+			return "%s times" % String.num(v, 2)
+	if n.begins_with("volume "):
+		return "%.0f dB" % v
+	return String.num(v, 3)
 
 
-func leave() -> void:
-	graph = null
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
+func option(n: String, o: String) -> Dictionary:  # one choice of a command
+	var i := {"line": n + " " + o, "title": o.capitalize(), "help": "", "icon": dev.commands[n].icon, "does": "run"}
+	match n:
+		"go":
+			i.title = PLACES[o]
+			i.picture = "res://dev/places/%s.jpg" % o
+		"give", "word":
+			i.sign = "" if o == "all" else o
+			i.title = "Every skill" if o == "all" else o
+			i.help = "all at once" if o == "all" else _means(o)
+			i.icon = "spark"
+		"partner":
+			i.title = DOES[o][0]
+			i.icon = DOES[o][1]
+		"graphics", "draw":
+			i.help = HOW[o]
+		"play":
+			i.title = o.get_file().get_basename().replace("-", " ").replace("_", " ").capitalize()
+			i.help = o.get_base_dir().capitalize()
+			i.stays = true
+	return i
+
+
+func _means(n: String) -> String:
+	var t: String = main.words.LIST[n][0].trim_prefix(n).trim_prefix(",").get_slice("  ", 0).strip_edges()
+	return t.left(1).to_upper() + t.substr(1)
 
 
 func _process(dt: float) -> void:
 	times.append(dt / maxf(Engine.time_scale, 0.001) * 1000.0)
 	if times.size() > 300:
 		times = times.slice(times.size() - 300)
-	if graph:
-		graph.queue_redraw()
 	if not partner.is_empty():
 		_partner(dt)

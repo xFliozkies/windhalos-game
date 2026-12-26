@@ -1,17 +1,15 @@
 extends CanvasLayer
-# The one tool for whoever makes this game: F1. Everything it can do is a command with a name; the panel builds itself out of them, the line at the top runs them by name,
-# and `uv run play.py --dev "go red_plain, hour 21, storm"` runs them right after the start, so that an agent does the same as a hand.
-# Something new in the game gets its commands in parts.gd, or from its own file: main.dev.act(), number(), toggle(), pick(). Nothing else needs a panel, a key or an argument of its own.
-# F1 opens it and gives the mouse. A click into the world goes on playing, the panel stays; F1 again gives the mouse back; once more closes it.
-# "/" opens only one line, at the bottom, and one plays on (console.gd).
+# The one tool for whoever makes this game: F1 or "/". Everything it can do is a command with a name, and there is one place to find them: the palette (palette.gd).
+# One chooses there with the eyes, or writes "hour 21" or "/give tak mor" as in Minecraft. `uv run play.py --dev "go red_plain, hour 21, storm"` runs the same lines after the start, so that an agent does the same as a hand.
+# Something new in the game gets its commands in parts.gd, or from its own file: main.dev.act(), number(), toggle(), pick(), group(). Its title, drawing and other words for it stand in parts.gd, SHOWN.
+# Nothing else needs a panel, a key or an argument of its own. How this looks and why: the guide at the top of palette.gd. No dark box with a list of buttons, ever (director, 2026-12-26).
 # As the guest of somebody else one only looks and measures: whatever changes the world is refused (free = false).
 const Parts := preload("parts.gd")
-const Panel_ := preload("../net/panel.gd")
-const Console := preload("console.gd")
+const Palette := preload("palette.gd")
+const Dial := preload("dial.gd")
+const Corners := preload("corner.gd")
 const INK := Color(0.97, 0.95, 0.90)
-const GOLD := Color(0.95, 0.83, 0.58)
-const WIDE := 600.0
-const PAGES := ["Go", "Sky", "Words", "Look", "Sound", "Measure", "Log"]
+const GOLD := Color("#ffcf6b")
 
 
 class Ear:  # hears every error and warning of the engine and of all scripts, from any thread
@@ -53,20 +51,14 @@ class Ear:  # hears every error and warning of the engine and of all scripts, fr
 
 var main: Node3D
 var ear := Ear.new()
-var commands := {}  # name: {page, help, does, kind, get, low, high, options, free}
+var commands := {}  # name: {group, help, does, kind, get, low, high, options, items, free}
 var order: Array[String] = []
 var parts: Parts
-var console: Console
-var open := false
-var page := "Go"
-var box := PanelContainer.new()
-var line := LineEdit.new()
-var answer := Label.new()
-var tabs := {}
-var sheets := {}
-var watching: Array[Callable] = []  # what the open page shows is asked anew a few times a second
-var since := 0.0
-var past: Array[String] = []  # what was typed before
+var palette: Palette
+var dial: Dial
+var corner: Corners
+var wrong := false  # the last line could not be understood
+var past: Array[String] = []  # what was run before
 
 
 func _init(m: Node3D) -> void:
@@ -75,8 +67,12 @@ func _init(m: Node3D) -> void:
 	OS.add_logger(ear)
 	parts = Parts.new(self)
 	add_child(parts)
-	console = Console.new(self)
-	add_child(console)
+	corner = Corners.new(self)
+	add_child(corner)
+	dial = Dial.new(self)
+	add_child(dial)
+	palette = Palette.new(self)
+	add_child(palette)
 
 
 func _exit_tree() -> void:
@@ -84,26 +80,35 @@ func _exit_tree() -> void:
 
 
 # ---- a new command. does gets what was written behind the name (or the number, or true and false) and may return a sentence
-func act(page_: String, name_: String, help: String, does: Callable, free := false) -> void:
-	_add(name_, {"page": page_, "help": help, "does": does, "kind": "act", "free": free})
+func act(group_: String, name_: String, help: String, does: Callable, free := false) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "act", "free": free})
 
 
-func toggle(page_: String, name_: String, help: String, get_: Callable, does: Callable, free := false) -> void:
-	_add(name_, {"page": page_, "help": help, "does": does, "kind": "toggle", "get": get_, "free": free})
+func toggle(group_: String, name_: String, help: String, get_: Callable, does: Callable, free := false) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "toggle", "get": get_, "free": free})
 
 
-func number(page_: String, name_: String, help: String, low: float, high: float, get_: Callable, does: Callable, free := false) -> void:
-	_add(name_, {"page": page_, "help": help, "does": does, "kind": "number", "get": get_, "low": low, "high": high, "free": free})
+func number(group_: String, name_: String, help: String, low: float, high: float, get_: Callable, does: Callable, free := false) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "number", "get": get_, "low": low, "high": high, "free": free})
 
 
-func pick(page_: String, name_: String, help: String, options: Array, does: Callable, free := false) -> void:
-	_add(name_, {"page": page_, "help": help, "does": does, "kind": "pick", "options": options, "free": free})
+func pick(group_: String, name_: String, help: String, options: Array, does: Callable, free := false) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "pick", "options": options, "free": free})
+
+
+# Several things under one name. items() -> what stands there, as in items_of() below; without it all commands that begin with this name
+func group(group_: String, name_: String, help: String, does := Callable(), items := Callable(), free := false) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "group", "items": items, "free": free})
 
 
 func _add(name_: String, c: Dictionary) -> void:
 	if commands.has(name_):
 		push_error("Two commands of the developer tool have the name " + name_)
 		return
+	var s: Array = Parts.SHOWN.get(name_, [])
+	c.title = s[0] if s else name_.capitalize()
+	c.icon = s[1] if s.size() > 1 else Parts.GROUPS.get(c.group, "spark")
+	c.also = s[2] if s.size() > 2 else ""
 	commands[name_] = c
 	order.append(name_)
 
@@ -111,13 +116,14 @@ func _add(name_: String, c: Dictionary) -> void:
 # "hour 21", "storm": the longest name that fits counts. -> what is to be said
 func run(text: String) -> String:
 	text = text.strip_edges().trim_prefix("/")
+	wrong = false
 	var best := ""
 	for n: String in commands:
 		if (text == n or text.begins_with(n + " ")) and n.length() > best.length():
 			best = n
 	if best == "":
-		var near := order.filter(func(n: String) -> bool: return n.begins_with(text.get_slice(" ", 0)))
-		return "No command: %s%s" % [text, "   (%s)" % ", ".join(near) if near else ""]
+		wrong = true
+		return "No command: " + text
 	var c: Dictionary = commands[best]
 	if not c.free and main.net.state == "visiting":
 		return "This world belongs to somebody else"
@@ -133,192 +139,27 @@ func run(text: String) -> String:
 		"pick":
 			if rest == "":
 				return "%s: %s" % [best, ", ".join(c.options)]
+		"group":
+			if rest == "" or not c.does.is_valid():
+				return (
+					"%s: %s" % [best, ", ".join(items_of(best).map(func(i: Dictionary) -> String: return i.line.trim_prefix(best + " ")))]
+				)
 	var said: Variant = c.does.call(v) if c.kind != "act" or c.does.get_argument_count() else c.does.call()
-	return said if said is String else "%s%s" % [best, " " + str(v) if str(v) else ""]
-
-
-# What one can write from here on. -> [the whole line, what it does]
-func offers(text: String) -> Array[Array]:
-	var begin := "/" if text.begins_with("/") else ""
-	text = text.trim_prefix("/")
-	var out: Array[Array] = []
-	for n in order:
-		var c: Dictionary = commands[n]
-		if n.begins_with(text):
-			out.append([begin + n, c.help])
-		elif text.begins_with(n + " "):
-			var rest := text.substr(n.length() + 1)
-			if c.kind == "number":
-				out.append([begin + n + " " + (rest if rest else String.num(c.get.call(), 3)), "%s to %s: %s" % [c.low, c.high, c.help]])
-			for o: String in {"pick": c.get("options", []), "toggle": ["on", "off"]}.get(c.kind, []):
-				if o.begins_with(rest):
-					out.append([begin + n + " " + o, c.help])
-	return out
+	wrong = said is String and said.begins_with("No ")
+	if said is String:
+		return said
+	match c.kind:
+		"number":
+			return "%s: %s" % [c.title, parts.said(best, v)]
+		"toggle":
+			return "%s: %s" % [c.title, "on" if v else "off"]
+	return c.title if str(v) == "" else "%s: %s" % [c.title, v]
 
 
 func many(text: String) -> void:  # from the command line of the computer
 	for t in text.split(",", false):
 		print("DEV %s: %s" % [t.strip_edges(), run(t)])
 		await get_tree().process_frame
-
-
-# ---- the panel
-func text(t: String, size := 20, color := INK, thin := false) -> Label:
-	return main.menu.label(t, size, Vector2.ZERO, color, main.menu.thin if thin else main.menu.font)
-
-
-func _build() -> void:
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.07, 0.10, 0.13, 0.84)
-	back.set_corner_radius_all(10)
-	back.set_content_margin_all(22)
-	box.add_theme_stylebox_override("panel", back)
-	add_child(box)
-	box.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	box.offset_left = -WIDE - 24
-	box.offset_right = -24
-	box.offset_top = 24
-	box.offset_bottom = -24
-	var all := VBoxContainer.new()
-	all.add_theme_constant_override("separation", 12)
-	box.add_child(all)
-	Panel_.dress(line)
-	line.placeholder_text = "A command, for example: hour 21"
-	all.add_child(line)
-	line.text_submitted.connect(_typed)
-	line.focus_entered.connect(func() -> void: main.menu.typing = true)
-	line.focus_exited.connect(func() -> void: main.menu.typing = false)
-	line.gui_input.connect(_history)
-	answer = text("", 18, GOLD, true)
-	answer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	answer.custom_minimum_size = Vector2(WIDE - 60, 24)
-	all.add_child(answer)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	all.add_child(row)
-	for p: String in PAGES:
-		var b: Button = main.menu.choice(p, 21)
-		b.pressed.connect(show_page.bind(p))
-		row.add_child(b)
-		tabs[p] = b
-		var roll := ScrollContainer.new()
-		roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		roll.visible = false
-		all.add_child(roll)
-		var sheet := VBoxContainer.new()
-		sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sheet.add_theme_constant_override("separation", 8)
-		roll.add_child(sheet)
-		sheets[p] = sheet
-	show_page(page)
-
-
-func show_page(p: String) -> void:
-	page = p
-	watching.clear()
-	parts.leave()
-	for k: String in tabs:
-		tabs[k].add_theme_color_override("font_color", GOLD if k == p else Color(INK, 0.6))
-		sheets[k].get_parent().visible = k == p
-	var sheet: VBoxContainer = sheets[p]
-	for c in sheet.get_children():
-		sheet.remove_child(c)
-		c.queue_free()
-	for n in order:
-		if commands[n].page == p:
-			sheet.add_child(_row(n, commands[n]))
-	parts.more(p, sheet)
-	for w in watching:
-		w.call()
-
-
-func _row(n: String, c: Dictionary) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	row.tooltip_text = c.help
-	if c.kind == "act":
-		var b: Button = main.menu.choice(n.capitalize(), 20)
-		b.tooltip_text = c.help
-		b.pressed.connect(func() -> void: say(run(n)))
-		row.add_child(b)
-		var h := text(c.help, 16, Color(INK, 0.55), true)
-		h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(h)
-		return row
-	if c.kind == "pick":
-		var flow := HFlowContainer.new()
-		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		flow.add_theme_constant_override("h_separation", 16)
-		flow.add_theme_constant_override("v_separation", 0)
-		var head := text(n.capitalize(), 20, Color(INK, 0.55))
-		flow.add_child(head)
-		for o: String in c.options:
-			var b: Button = main.menu.choice(o, 18)
-			b.tooltip_text = c.help
-			b.pressed.connect(func() -> void: say(run(n + " " + o)))
-			flow.add_child(b)
-		return flow
-	var name_ := text(n.capitalize(), 20)
-	name_.custom_minimum_size.x = 170
-	name_.mouse_filter = Control.MOUSE_FILTER_STOP
-	name_.tooltip_text = c.help
-	row.add_child(name_)
-	if c.kind == "toggle":
-		var b: Button = main.menu.choice("", 20)
-		b.pressed.connect(func() -> void: say(run(n)))
-		row.add_child(b)
-		watching.append(
-			func() -> void:
-				var on: bool = c.get.call()
-				b.text = "on" if on else "off"
-				b.add_theme_color_override("font_color", GOLD if on else Color(INK, 0.6))
-		)
-		return row
-	var s := slider(c.low, c.high)
-	row.add_child(s)
-	var v := text("", 18, Color(INK, 0.8))
-	row.add_child(v)
-	s.value_changed.connect(func(x: float) -> void: say(run("%s %f" % [n, x])))
-	watching.append(
-		func() -> void:
-			var x: float = c.get.call()
-			s.set_value_no_signal(x)
-			v.text = String.num(x, 3)
-	)
-	return row
-
-
-func slider(low: float, high: float, wide := 270.0) -> HSlider:
-	var s := HSlider.new()
-	s.min_value = low
-	s.max_value = high
-	s.step = (high - low) / 500.0
-	s.custom_minimum_size = Vector2(wide, 24)
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.focus_mode = Control.FOCUS_NONE
-	for k: Array in [["slider", Color(INK, 0.30)], ["grabber_area", GOLD], ["grabber_area_highlight", GOLD]]:
-		var f := StyleBoxFlat.new()
-		f.bg_color = k[1]
-		f.content_margin_top = 1.5
-		f.content_margin_bottom = 1.5
-		s.add_theme_stylebox_override(k[0], f)
-	return s
-
-
-func say(t: String) -> void:
-	answer.text = t
-	for w in watching:
-		w.call()
-
-
-func _typed(t: String) -> void:
-	if t.strip_edges() == "":
-		line.release_focus()
-		return
-	line.clear()
-	say(typed(t))
-	line.grab_focus()
 
 
 func typed(t: String) -> String:  # one line, with commas several commands. -> what the last one says
@@ -330,66 +171,190 @@ func typed(t: String) -> String:  # one line, with commas several commands. -> w
 	return out
 
 
-func _history(e: InputEvent) -> void:  # arrow up: what was typed before. Tab: the rest of the name
-	if not (e is InputEventKey and e.pressed):
-		return
-	if e.keycode == KEY_UP and past:
-		var i := past.find(line.text)
-		line.text = past[i - 1 if i > 0 else past.size() - 1 if i < 0 else 0]
-		line.caret_column = line.text.length()
-		line.accept_event()
-	elif e.keycode == KEY_TAB:
-		var near := order.filter(func(n: String) -> bool: return n.begins_with(line.text))
-		if near:
-			line.text = near[0] + " "
-			line.caret_column = line.text.length()
-			answer.text = "%s: %s" % [near[0], commands[near[0]].help]
-		line.accept_event()
+# ---- what the palette shows
+# An item: line (what is written to do the same), title, help, does ("run", "into" what stands under it, "dial"), icon, and what it has of:
+# picture (of a place), sign (a word in Kirren), value() -> String, on() -> bool, color() -> Color, dial (for dial.gd), stays (the palette stays open)
+func item(n: String) -> Dictionary:
+	var c: Dictionary = commands[n]
+	var i := {"line": n, "title": c.title, "help": c.help, "icon": c.icon, "also": c.also, "does": "run", "group": c.group}
+	match c.kind:
+		"toggle":
+			i.on = c.get
+		"number":
+			i.does = "dial"
+			i.value = func() -> String: return parts.said(n, c.get.call())
+			i.dial = {
+				"title": c.title,
+				"low": c.low,
+				"high": c.high,
+				"get": c.get,
+				"set": func(v: float) -> void: run("%s %f" % [n, v]),
+				"says": func(v: float) -> String: return parts.said(n, v),
+				"whole": n == "shards",
+				"sky": n == "hour"
+			}
+		"pick", "group":
+			i.does = "into"
+			if n == "errors":
+				i.value = func() -> String: return str(ear.list().size()) if ear.list() else "none"
+	return i
+
+
+func items_of(n: String) -> Array:  # what stands under a name
+	var c: Dictionary = commands[n]
+	if c.kind == "pick":
+		return c.options.map(func(o: String) -> Dictionary: return parts.option(n, o))
+	if c.kind == "toggle":
+		return ["on", "off"].map(
+			func(o: String) -> Dictionary:
+				return {"line": n + " " + o, "title": "%s: %s" % [c.title, o], "help": c.help, "icon": c.icon, "does": "run"}
+		)
+	if c.kind != "group":
+		return []
+	if c.items.is_valid():
+		return c.items.call()
+	return order.filter(func(o: String) -> bool: return o.begins_with(n + " ")).map(item)
+
+
+func scope(text: String) -> String:  # the command whose choices stand there now
+	var best := ""
+	for n: String in commands:
+		if text.begins_with(n + " ") and commands[n].kind != "act" and n.length() > best.length():
+			best = n
+	return best
+
+
+# What fits to what is written, the best first
+func offers(text: String) -> Array:
+	text = text.trim_prefix("/")
+	var out := []
+	var inside := scope(text)
+	if inside:
+		var rest := text.substr(inside.length() + 1).strip_edges()
+		if commands[inside].kind == "number":
+			var c: Dictionary = commands[inside]
+			if rest.is_valid_float():
+				out.append(
+					{
+						"line": text.strip_edges(),
+						"title": "%s: %s" % [c.title, parts.said(inside, clampf(rest.to_float(), c.low, c.high))],
+						"help": c.help,
+						"icon": c.icon,
+						"does": "run"
+					}
+				)
+			else:
+				out.append(item(inside))
+		else:
+			out = best_of(items_of(inside), rest, inside + " ")
+	elif text.strip_edges() == "":
+		return first()
+	else:
+		out = best_of(order.map(item), text.strip_edges(), "")
+	return out
+
+
+func first() -> Array:  # nothing is written yet: what one needs most, then the rest under its headings
+	var out: Array = Parts.FIRST.map(item)
+	for g: String in Parts.GROUPS:
+		var rest := order.filter(func(n: String) -> bool: return commands[n].group == g and not n in Parts.FIRST and scope(n) == "")
+		if rest:
+			out.append({"heading": g})
+			out += rest.map(item)
+	return out
+
+
+func best_of(items: Array, words: String, before: String) -> Array:
+	var rated := []
+	for n in items.size():
+		var r := fits(items[n], words.to_lower(), before)
+		if r[0] >= 0:
+			items[n].alias = r[1]
+			rated.append([r[0] * 1000 + n, items[n]])
+	rated.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return rated.map(func(r: Array) -> Dictionary: return r[1])
+
+
+static func fits(i: Dictionary, words: String, before: String) -> Array:  # -> [0 is best, -1 not at all; the other word that was meant]
+	var line: String = i.line.trim_prefix(before).to_lower()
+	if words == "" or line == words:
+		return [0, ""]
+	if line.begins_with(words):
+		return [1, ""]
+	var worst := 0
+	var alias := ""
+	var title: String = i.title.to_lower()
+	for w in words.split(" ", false):
+		var r := 9
+		if (" " + title).contains(" " + w) or (" " + line).contains(" " + w):
+			r = 2
+		else:
+			for a: String in i.get("also", "").split(" ", false):
+				if a.begins_with(w):
+					r = 3
+					alias = a
+					break
+			if r == 9 and w.length() > 1 and (title.contains(w) or line.contains(w)):
+				r = 4
+			elif r == 9 and w.length() > 2 and w.is_subsequence_of(title):
+				r = 5
+		worst = maxi(worst, r)
+	return [worst if worst < 9 else -1, alias]
 
 
 # ---- open and closed
+func is_open() -> bool:
+	return palette.visible or dial.visible
+
+
 func _input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo) or main.walker == null or main.menu.at_home or main.menu.page == null:
 		return
-	if e.unicode == 47 and not main.menu.typing and not main.menu.open and not open:  # "/", wherever it lies on this keyboard
+	if e.physical_keycode == KEY_F1 and not main.menu.open and (is_open() or not main.menu.typing):
 		get_viewport().set_input_as_handled()
-		console.begin()
-	elif e.physical_keycode == KEY_ESCAPE and console.is_open():  # before the menu hears it
-		get_viewport().set_input_as_handled()
-		console.close()
-	elif e.physical_keycode == KEY_F1:
-		get_viewport().set_input_as_handled()
-		if not open:
-			set_open(true)
-		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if is_open():
+			close()
 		else:
-			set_open(false)
-	elif e.physical_keycode == KEY_ESCAPE and open and line.has_focus():
+			show_palette()
+	elif e.unicode == 47 and not main.menu.typing and not main.menu.open and not is_open():  # "/", wherever it lies on this keyboard
 		get_viewport().set_input_as_handled()
-		line.release_focus()
+		show_palette()
+	elif e.physical_keycode == KEY_ESCAPE and is_open():  # before the menu hears it
+		get_viewport().set_input_as_handled()
+		if dial.visible:
+			dial.back()
+		else:
+			palette.back()
 
 
-func set_open(on: bool) -> void:
-	open = on
-	if on and box.get_parent() == null:
-		_build()
-	elif on:
-		show_page(page)
-	else:
-		parts.leave()
-		watching.clear()
-		line.release_focus()
-	box.visible = on
+func _takes() -> void:  # keys and mouse belong to this tool now
+	main.menu.typing = true
 	if not main.menu.testing:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _process(dt: float) -> void:
-	if not open:
-		return
-	since += dt
-	if since > 0.25 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		since = 0.0
-		for w in watching:
-			w.call()
+func show_palette(text := "") -> void:
+	_takes()
+	palette.begin(text)
+
+
+func tune(d: Dictionary) -> void:  # the palette goes, only a slim line stays: one looks at the world while one changes it
+	palette.end()
+	_takes()
+	dial.begin(d)
+
+
+func close() -> void:
+	palette.end()
+	dial.end()
+	if not main.menu.testing:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# a moment later, or the same Enter opens the chat
+	get_tree().create_timer(0.05).timeout.connect(func() -> void: main.menu.typing = is_open())
+
+
+func say(t: String) -> void:
+	if palette.visible:
+		palette.tell(t)
+	else:
+		corner.tell(t)

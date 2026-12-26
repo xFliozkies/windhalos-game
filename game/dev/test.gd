@@ -1,7 +1,8 @@
 extends "../ritual/test.gd"
 
 
-# uv run play.py --devtest DIR: opens every page of the developer tool with a real key, runs commands and looks whether they did it. Pictures go to DIR, which must exist
+# uv run play.py --devtest DIR: opens the palette of the developer tool with real keys and the mouse, chooses, tunes, runs commands and looks whether they did it. Pictures go to DIR, which must exist
+# --part places: photographs all places again for the palette (dev/places). --part looks: only pictures of the palette, by day, by night and in the red land
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.devtest
@@ -10,20 +11,186 @@ func run(m: Node3D) -> void:
 	main.play(1)
 	await wait(0.5)
 	var d: CanvasLayer = main.dev
-	press(KEY_F1, true)
-	press(KEY_F1, false)
-	await wait(0.3)
-	ok("F1 opens it", d.open and d.box.visible)
-	for p: String in d.PAGES:
-		d.show_page(p)
-		await wait(0.5)
-		await shot("page-" + p)
-	await commands(d)
-	press(KEY_F1, true)
-	press(KEY_F1, false)
-	await wait(0.2)
-	ok("F1 closes it", not d.open and not d.box.visible)
+	match main.args.get("part", ""):
+		"places":
+			await places(d)
+		"looks":
+			await looks(d)
+		_:
+			await palette(d)
+			await commands(d)
 	main.get_tree().quit()
+
+
+func places(d: CanvasLayer) -> void:
+	d.run("hour 9.5")
+	d.run("hold the sun on")
+	d.run("hide all on")
+	var names: Array = d.Parts.PLACES.keys()
+	if main.args.has("all"):
+		names = main.VIEWS.keys()
+	for n: String in names:
+		d.run("go " + n)
+		await wait(1.2)
+		await RenderingServer.frame_post_draw
+		var i: Image = main.get_viewport().get_texture().get_image()
+		var wide := i.get_height() * 16 / 9
+		i = i.get_region(Rect2i((i.get_width() - wide) / 2, 0, wide, i.get_height()))
+		i.resize(512, 288, Image.INTERPOLATE_LANCZOS)
+		i.save_jpg(dir.path_join(n + ".jpg"), 0.86)
+	print("DEV pass  %d places" % names.size())
+
+
+func tap(k: Key) -> void:
+	press(k, true)
+	press(k, false)
+	await wait(0.05)
+
+
+func looks(d: CanvasLayer) -> void:
+	for l: Array in [
+		["day", "start", 9.0], ["noon", "start", 13.0], ["dusk", "pond", 18.0], ["night", "start", 23.0], ["red", "red_plain", 15.0]
+	]:
+		d.run("go " + l[1])
+		d.run("hour %f" % l[2])
+		await wait(1.0)
+		for t: Array in [["", 0], ["go ", 4], ["give ", 1], ["time", 0]]:
+			if l[0] != "day" and t[0] != "":
+				continue
+			d.show_palette(t[0])
+			d.palette.step(t[1])
+			await wait(0.5)
+			await shot("%s-%s" % [l[0], t[0].strip_edges() if t[0] else "first"])
+			d.close()
+		if l[0] == "red":
+			d.show_palette("look ")
+			await wait(0.4)
+			await shot("red-look")
+			d.close()
+			d.show_palette("look red air far")
+			d.palette.enter()
+			await wait(0.3)
+			await shot("red-color")
+			d.close()
+	d.run("hour 17.4")
+	d.show_palette("hour")
+	d.palette.enter()
+	await wait(0.4)
+	await shot("dial-hour")
+	d.close()
+	press(KEY_TAB, true)
+	await wait(0.5)
+	await shot("players")  # the same plate: both must go together
+	press(KEY_TAB, false)
+	d.run("fps on")
+	d.say("tak mor: turn the mouse wheel")
+	await wait(1.2)
+	await shot("corner")
+
+
+func palette(d: CanvasLayer) -> void:
+	var p: Control = d.palette
+	await tap(KEY_F1)
+	await wait(0.3)
+	ok("F1 opens the palette, nobody walks meanwhile", p.visible and main.menu.typing)
+	ok(
+		"six things first: %s" % [p.items.slice(0, 7).map(func(i: Dictionary) -> String: return i.get("line", "|"))],
+		p.items[6].has("heading")
+	)
+	await tap(KEY_F1)
+	await wait(0.2)
+	ok("F1 closes it", not d.is_open() and not main.menu.typing)
+	for t: Array in [
+		["teleport", "go"],
+		["time", "hour"],
+		["noclip", "fly"],
+		["perfor", "fps"],
+		["enemy", "partner"],
+		["slow", "speed"],
+		["skill", "give"],
+		["screensh", "picture"],
+		["hour 21", "hour 21"],
+		["give tak m", "give tak mor"],
+		["go villa", "go red_village"]
+	]:
+		var o: Array = d.offers(t[0])
+		ok("%s finds %s" % [t[0], o[0].line if o else "nothing"], not o.is_empty() and o[0].line == t[1])
+	ok("nonsense finds nothing", d.offers("xqzzy").is_empty())
+	for n: String in d.Parts.PLACES:
+		if d.palette.picture("res://dev/places/%s.jpg" % n) == null:
+			ok("a photograph of " + n, false)
+	for n: String in d.commands:
+		if not p.ICONS.has(d.commands[n].icon):
+			ok("a drawing for " + n, false)
+	# with the mouse
+	d.show_palette()
+	await wait(0.4)
+	var was: bool = d.parts.flies
+	var n := 0
+	while p.items[n].get("line", "") != "fly":
+		n += 1
+	hand(p.list, p.rects[n].get_center())
+	await wait(0.2)
+	ok("a click switches flying, and the palette stays", d.parts.flies != was and p.visible)
+	hand(p.list, p.rects[n].get_center())
+	await wait(0.2)
+	hand(p.list, p.rects[0].get_center())
+	await wait(0.3)
+	d.run("go pond")
+	ok("a click on places shows their pictures", p.cards and p.inside == "go")
+	hand(p.list, p.rects[d.Parts.PLACES.keys().find("start")].get_center())
+	await wait(0.3)
+	ok(
+		"a click on one goes there, and one plays on",
+		not d.is_open() and Vector2(main.walker.position.x, main.walker.position.z).length() < 1.0
+	)
+	# the slim line
+	d.run("hour 9")
+	d.show_palette("time")
+	await key(KEY_ENTER)
+	await wait(0.2)
+	ok("the hour opens the slim line and the palette is gone", d.dial.visible and not p.visible)
+	for i in 20:
+		await key(KEY_RIGHT)
+	var h: float = main.day.hour()
+	ok("arrows move the sun: %.2f" % h, h > 10.5)
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	ok("Esc brings back what it was: %.2f" % main.day.hour(), absf(main.day.hour() - 9.0) < 0.2 and not d.is_open() and not main.menu.open)
+	d.tune(d.item("hour").dial)
+	await wait(0.1)
+	var r: Rect2 = d.dial.line(0)
+	hand(d.dial, r.position + Vector2(r.size.x * 0.5, 6))
+	await key(KEY_ENTER)
+	await wait(0.1)
+	ok("the mouse sets it, Enter keeps it: %.2f" % main.day.hour(), absf(main.day.hour() - 12.0) < 0.2 and not d.is_open())
+	# a color
+	d.show_palette("look highland sky low")
+	await key(KEY_ENTER)
+	await wait(0.1)
+	var c: String = main.look.sky.low
+	for i in 10:
+		await key(KEY_RIGHT)
+	ok("a color changes: %s to %s" % [c, main.look.sky.low], d.dial.visible and main.look.sky.low != c)
+	await key(KEY_ENTER)
+	ok("then saving stands first", d.offers("look ")[0].line == "save look")
+	d.run("undo look")
+	ok("undo: " + main.look.sky.low, main.look.sky.low == c)
+
+
+func hand(on: Control, p: Vector2) -> void:  # a real click of the mouse
+	var at: Vector2 = on.get_global_transform_with_canvas() * p
+	var m := InputEventMouseMotion.new()
+	m.position = at
+	m.global_position = at
+	Input.parse_input_event(m)
+	for down_: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down_
+		e.position = at
+		e.global_position = at
+		Input.parse_input_event(e)
 
 
 func ok(what: String, good: bool) -> void:
@@ -42,7 +209,7 @@ func commands(d: CanvasLayer) -> void:
 	d.run("hour 21.5")
 	await wait(0.2)
 	ok("hour: %.2f" % main.day.hour(), absf(main.day.hour() - 21.5) < 0.1)
-	d.run("set red air distance 500")
+	d.run("look red air distance 500")
 	await wait(0.1)
 	ok(
 		"a changed look keeps the hour: %.2f, %.0f" % [main.day.hour(), main.look_red.air.distance],
@@ -52,7 +219,7 @@ func commands(d: CanvasLayer) -> void:
 	ok("and back: %.0f" % main.look_red.air.distance, main.look_red.air.distance != 500.0)
 	var file: String = d.parts.LOOKS[1]
 	var before := FileAccess.get_file_as_string(file)
-	d.run("set red air distance 1234")
+	d.run("look red air distance 1234")
 	var said: String = d.run("save look")
 	var after := FileAccess.get_file_as_string(file)
 	var f := FileAccess.open(file, FileAccess.WRITE)
@@ -136,7 +303,7 @@ func types(d: CanvasLayer, t: String) -> void:
 		Input.parse_input_event(e)
 		await main.get_tree().process_frame
 	await wait(0.1)
-	print("DEV typed %s, the line says %s" % [t, d.console.line.text])
+	print("DEV typed %s, the line says %s" % [t, d.palette.line.text])
 
 
 func key(k: Key) -> void:
@@ -151,7 +318,6 @@ func key(k: Key) -> void:
 
 func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God Shard
 	var words: Node3D = main.words
-	d.set_open(false)
 	main.ritual.holds = 0
 	words.away()
 	scroll()
@@ -159,14 +325,14 @@ func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God 
 	await wait(0.1)
 	ok("without a God Shard the wheel knows two places", words.chosen == "pan")
 	await types(d, "/")
-	ok("/ opens one line, and the panel stays closed", d.console.is_open() and not d.open and main.menu.typing)
+	ok("/ opens the same palette", d.is_open() and main.menu.typing)
 	await shot("slash-0")
 	await types(d, "gi")
-	ok("it knows what could come: %s" % [d.console.offers], d.console.offers.size() == 1 and d.console.offers[0][0] == "/give")
+	ok("it knows what could come: " + d.palette.items[0].line, d.palette.items[0].line == "give")
 	await key(KEY_TAB)
 	ok(
-		"Tab writes it, and now the skills stand there: %d" % d.console.offers.size(),
-		d.console.line.text == "/give " and d.console.offers.size() == d.parts.skills().size() + 1
+		"Tab writes it, and now the skills stand there: %d" % d.palette.items.size(),
+		d.palette.line.text == "give " and d.palette.items.size() == d.parts.skills().size() + 1
 	)
 	await shot("slash-1")
 	await types(d, "tak m")
@@ -175,7 +341,7 @@ func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God 
 	await wait(0.2)
 	ok(
 		"Enter gives tak mor and one plays on",
-		words.given.has("tak mor") and not d.console.is_open() and not main.menu.typing and main.ritual.holds == 0
+		words.given.has("tak mor") and not d.is_open() and not main.menu.typing and main.ritual.holds == 0
 	)
 	await shot("slash-2")
 	scroll(-1)
@@ -187,10 +353,10 @@ func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God 
 	await types(d, "/")
 	await key(KEY_ESCAPE)
 	await wait(0.2)
-	ok("Esc closes it, not the game", not d.console.is_open() and not main.menu.open and not main.menu.typing)
+	ok("Esc closes it, not the game", not d.is_open() and not main.menu.open and not main.menu.typing)
 	await types(d, "/")
 	await key(KEY_UP)
-	ok("arrow up: what was typed before: " + d.console.line.text, d.console.line.text.strip_edges() == "/give tak mor")
+	ok("arrow up: what was typed before: " + d.palette.line.text, d.palette.line.text.strip_edges() == "give tak mor")
 	await key(KEY_ESCAPE)
 	await wait(0.2)
 	d.run("/give all")
@@ -200,4 +366,3 @@ func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God 
 	main.net.state = "visiting"
 	ok("a guest gives themselves nothing: " + d.run("/give all"), words.given.is_empty())
 	main.net.state = "alone"
-	d.set_open(true)

@@ -783,6 +783,22 @@ func voices() -> void:  # "ren" with a real mouse: seal, breath, shout, the ring
 		main.net.waked.emit(id, [18, at, 0.0, 12.0, main.time])
 		await wait(1.6)
 		ok("from %.0f m of 12: %.1f m" % [far, stood.distance_to(w.position)], (stood.distance_to(w.position) > 0.5) == (far < 12.0))
+	var rock := StaticBody3D.new()  # between the two, 3 m wide and high: the shout does not go through it
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(3, 3, 3)
+	rock.add_child(box)
+	rock.collision_layer = main.ROCK
+	main.add_child(rock)
+	stood = w.position
+	rock.position = stood + ahead * 4.0 + Vector3.UP
+	await wait(0.2)
+	var behind := stood + ahead * 8.0
+	behind.y = main.ground_at(behind.x, behind.z)
+	main.net.waked.emit(id, [18, behind, 0.0, 12.0, main.time])
+	await wait(1.6)
+	ok("behind a rock, 8 m of 12: %.1f m" % stood.distance_to(w.position), stood.distance_to(w.position) < 0.1)
+	rock.queue_free()
 	main.words.later._plant(0, [10, 1, main.words._even(w.position + ahead * 4.0, Vector3.UP), Vector3.UP, 0.0, main.time - 3.0])
 	main.words.later.traps[-1].at = Vector3(
 		w.position.x + ahead.x * 4.0,

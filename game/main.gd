@@ -15,12 +15,16 @@ const Flora := preload("flora.gd")
 var flora: Flora
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
+const Settle := preload("town/settle.gd")
+const Town := preload("town/town.gd")
+const TownHands := preload("town/hands.gd")
 const Session := preload("net/session.gd")
 const Friends := preload("net/friends.gd")
 const Figure := preload("figure/figure.gd")
 const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
+const Hom := preload("hom/hom.gd")
 const Panel_ := preload("net/panel.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
@@ -50,6 +54,13 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"leaf": [17.0, -19.0, 1.7, -30, 28],
 	"turf": [-1.2, -1.0, 1.7, 20, -40],
 	"high": [-20, 60, 60, -8, -14],
+	"town": [330, -66, 1.7, -14, 1],
+	"town_street": [347, -128, 1.7, -8, 3],
+	"town_green": [357, -176, 1.7, -120, 2],
+	"town_end": [340, -252, 1.7, 192, 2],
+	"town_lane": [374, -186, 1.7, -88, 3],
+	"town_high": [300, -80, 45, -35, -22],
+	"town_from_start": [0, 0, 1.7, -63, 2],
 	"red_way": [-14, -150, 1.7, -8, 4],
 	"red_gate": [4, -330, 1.7, -2, 14],
 	"red_fog": [0, -452, 1.7, -22, 4],
@@ -91,6 +102,9 @@ var things: Things
 var walker: Walker
 var menu: Menu
 var day: Day
+var town: Town  # houses one can enter, with all that is in them (town/)
+var town_hands: TownHands  # E opens doors, lids, shutters
+var seen := Vector3()  # where the eye is
 var net: Session
 var friends: Friends
 var voice: Voice
@@ -99,6 +113,7 @@ var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
 var words: Words
+var hom: Hom
 
 
 func _init() -> void:
@@ -107,7 +122,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest") or args.has("hom")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -199,6 +214,15 @@ func view(n: String) -> Array:
 		v[0] += by.x
 		v[1] += by.z
 	return v
+
+
+func has_view(n: String) -> bool:  # a name of VIEWS, or five numbers
+	return VIEWS.has(n) or numbers(n, 5)
+
+
+static func numbers(n: String, many: int) -> bool:
+	var q := n.split(":")
+	return q.size() == many and Array(q).all(func(k: String) -> bool: return k.is_valid_float())
 
 
 func add(n: String, type: int, v: Variant) -> void:
@@ -359,6 +383,14 @@ func _wave(k: int, n: int, u: float, v: float, part := 1) -> float:
 
 
 func _ready() -> void:
+	if picturing and args.has("views"):  # an unknown one stops the run at once: it would stand idle and hold up everybody else
+		var unknown := Array((args.views as String).split(",")).filter(func(w: String) -> bool: return not has_view(w.get_slice("@", 0)))
+		if not unknown.is_empty():
+			printerr("unknown views: ", ", ".join(unknown))
+			set_process(false)
+			set_physics_process(false)
+			get_tree().quit(2)
+			return
 	# the loading picture has to be on the screen before the long work begins
 	if not picturing:
 		menu = Menu.new(self)
@@ -440,9 +472,12 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("devtest"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("devtest") or args.has("hom"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
+	if args.get("town", "1") != "0":  # --town 0: the land without its town, to compare
+		var all := homes()
+		town = Settle.begin(self, outer, all.houses, all.paths)  # its houses are put together beside all that follows
 	if not args.has("bare"):
 		meadow = Meadow.new()
 		add_child(meadow)
@@ -462,6 +497,8 @@ func _ready() -> void:
 	flora = Flora.new(self)
 	inner.add_child(flora)
 	flora.setup()
+	if town:
+		town.finish()
 	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("pics"):
@@ -491,6 +528,8 @@ func _ready() -> void:
 		add_child(ritual)
 		words = Words.new(self)
 		add_child(words)
+		hom = Hom.new(self)
+		add_child(hom)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
@@ -507,6 +546,9 @@ func _ready() -> void:
 		elif args.has("words"):
 			set_meta("test", load("res://words/test.gd").new())
 			get_meta("test").run(self)
+		elif args.has("hom"):
+			set_meta("test", load("res://hom/test.gd").new())
+			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
 			get_meta("test").run(self)
@@ -520,6 +562,10 @@ func _ready() -> void:
 				if args.dev != "1":
 					dev.many(args.dev)
 		set_meta("home", true)
+
+
+func homes() -> Dictionary:  # which houses stand where, and the paths between them. town/test.gd has others
+	return read(Settle.LIST)
 
 
 var rest_ := -1
@@ -595,6 +641,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 		day.ahead = 0.0
 		if ritual:
 			ritual.again()
+		if hom:
+			hom.lay()
 	if words:
 		words.forget()
 	menu.away()
@@ -624,7 +672,7 @@ func warm() -> void:
 	# the red land and the island as well, or the step through the fog would stop for a moment
 	var home := walker.position
 	walker.set_physics_process(false)
-	var stops := [[OUT.x - 14.0, -150.0], [OUT.x + 4.0, -430.0], [red.fog[0], red.fog[1] - 126.0], [red.places[1][0], red.places[1][1]]]
+	var stops := [[354.0, -168.0], [OUT.x - 14.0, -150.0], [OUT.x + 4.0, -430.0], [red.fog[0], red.fog[1] - 126.0], [red.places[1][0], red.places[1][1]]]
 	for x: Array in stops:
 		walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
 		walker.reset_physics_interpolation()
@@ -641,6 +689,7 @@ func warm() -> void:
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	await words.warm()
+	await hom.warm()
 	walker.position = home
 	walker.reset_physics_interpolation()
 	walker.set_physics_process(true)
@@ -845,6 +894,9 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 		for t in (args.change as String).split("&"):
 			q[t.get_slice("=", 0)] = str_to_var(t.get_slice("=", 1).replace(";", ","))
 	Quality.put(self, v, q)
+	if town:
+		v.use_occlusion_culling = not args.has("see-all")  # what stands behind the walls of the houses is left out (town.gd, erect)
+		town.reach(1.0 if n == "high" else 0.8)
 
 
 func _process(dt: float) -> void:
@@ -867,6 +919,15 @@ func _process(dt: float) -> void:
 		if walker:
 			meadow.player = Vector2(walker.cam.position.x, walker.cam.position.z)
 			moved(walker.cam.position)
+	if town and day and not inside:
+		var feet: Array[Vector3] = []
+		if walker:
+			feet.append(walker.position)
+			if town_hands == null:
+				town_hands = TownHands.new(self, town)
+				add_child(town_hands)
+			town_hands.tick(dt)
+		town.tick(dt, seen, feet)
 
 
 func stage() -> Array:  # a hidden full-size picture with its own camera
@@ -984,7 +1045,9 @@ func measure() -> void:
 					]
 				)
 			)
-		for n: Node3D in hidden:
+		for n: Variant in hidden:
+			if not is_instance_valid(n):  # a part of a house that has been set up anew since
+				continue
 			n.visible = true
 			if n == meadow:
 				for i in meadow.shown:
@@ -993,6 +1056,9 @@ func measure() -> void:
 
 
 func pictures() -> void:
+	for k: Array in [["open", ["door", "cupboard", "lid"]], ["shutters", ["shutter"]], ["curtains", ["curtain"]]]:
+		if args.has(k[0]) and town:
+			town.leaves.open(float(args[k[0]]), k[1])
 	var s := stage()
 	var v: SubViewport = s[0]
 	var cam: Camera3D = s[1]
@@ -1032,6 +1098,9 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	enter_space(eye, last.x > 9e5)
 	share = share_at(eye.x, eye.z)
 	village.look(eye - IN)
+	if town and (picturing or eye.distance_to(seen) > 30.0):  # after a jump everything at once, on foot a little in each frame (town.tick)
+		town.look_in(eye, true)
+	seen = eye
 	if inside:
 		flora.near(p - Vector2(IN.x, IN.z))
 	if things:

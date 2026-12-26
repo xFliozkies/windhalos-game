@@ -253,7 +253,8 @@ SPOKEN = {
     "ren": "ren.png",
     "tur": "tur.png",
     "hos": "hos.png",
-}  # the word of the ritual, and those the player throws (game/words/words.gd)
+    "hom": "hom.png",
+}  # the word of the ritual, those the player throws (game/words/words.gd), and the one on the back of every hand (game/hom/)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
 )

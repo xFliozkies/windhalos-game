@@ -1,0 +1,22 @@
+{
+ "about": "All sizes of the houses, in metres. tools/town (Python) makes the pieces and the plans from it, kit.gd, rooms.gd, ways.gd, town.gd and the tests read it too. Change a number here, then build the pieces and the houses anew (tools/town/README.md).",
+ "cell": 2.4,
+ "storey": 3.6,
+ "foot": 1.3,
+ "light": 0.6,
+ "stone": [-0.25, 0.25],
+ "timber": [-0.05, 0.30],
+ "door": [-0.90, 0.90, 0.0, 3.0],
+ "leaf": [1.50, 2.86],
+ "window": [-0.60, 0.60, 1.10, 2.50],
+ "pair": 1.2,
+ "inner_door": [-0.65, 0.65, 0.0, 2.70],
+ "stairs": {"wide": 1.30, "run": 4.2, "steps": 18, "opening": [3.6, 1.5]},
+ "terrace": 1.4,
+ "flight": 1.86,
+ "beams": 1.2,
+ "hearth": 1.2,
+ "shed": 2.7,
+ "roofs": {"turf": [2, 3], "slate": [3, 4]},
+ "ways": {"main": 1.5, "other": 1.2}
+}

@@ -36,7 +36,8 @@ func setup(m: Node3D, at: Vector3) -> void:
 	floor_max_angle = deg_to_rad(50)
 	floor_constant_speed = true
 	safe_margin = 0.02
-	collision_mask = 1 | main.ROCK
+	collision_mask = 1 | main.ROCK | 4  # 4: things (hom/goods.gd)
+	platform_floor_layers = 1 | main.ROCK
 	cam.top_level = true
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cam.fov = 70
@@ -60,7 +61,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 		l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Enter  chat      V  microphone      Tab  players      Esc  menu"
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      F  store, hold: the void      Enter  chat      V  microphone      Tab  players      Esc  menu"
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42)
 	rate.position = Vector2(24, 18)
 	rate.visible = false
@@ -69,6 +70,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 
 
 var rooted := false  # during the ritual the feet stand still
+var at_hand := false  # something to use with E stands before the player (town/hands.gd): then E does not show their God Shard
 var held := true  # nobody walks behind the loading picture or behind the menu
 
 
@@ -294,13 +296,17 @@ func _process(dt: float) -> void:
 		main.ritual.tick(dt)
 	if main.words:
 		main.words.tick(dt)
+	if main.hom:
+		main.hom.tick(dt)
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
 	if mist > 0.0 or veil.visible:
 		var l: float = 0.12 + 0.88 * main.day.light
 		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
 		veil.visible = mist > 0.0
-	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
+	note.modulate.a = (
+		0.0 if held or main.menu.open or main.hom and main.hom.open > 0.0 else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
+	)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:
 		var w := get_window().size

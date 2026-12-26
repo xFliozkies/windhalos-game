@@ -7,6 +7,7 @@ const Walker := preload("res://walker.gd")
 const Menu := preload("res://menu.gd")
 const Village := preload("res://village.gd")
 const Things := preload("res://things.gd")
+const Settle := preload("res://town/settle.gd")
 var main: Node3D
 var crowd: Array[Dictionary] = []
 var args := {}
@@ -33,6 +34,9 @@ func _initialize() -> void:
 	main.args = {"tour": ""}
 	main.menu = Menu.new(main)
 	land()
+	main.look = main.read("res://look.json")
+	var town := Settle.begin(main, root, main.homes().houses)  # its walls are solid too
+	town.finish()
 	var r := RandomNumberGenerator.new()
 	r.seed = int(args.get("seed", "1"))
 	most = int(float(args.get("seconds", "30")) * 120)

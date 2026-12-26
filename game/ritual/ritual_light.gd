@@ -597,21 +597,21 @@ func show_word(x: float, stone: MeshInstance3D, left: Vector3, right: Vector3, e
 	for k: StringName in [&"word_map", &"veil_map"]:
 		_word_look.set_shader_parameter(k, (stone.material_override as ShaderMaterial).get_shader_parameter(k))
 	var goal: Transform3D = stone.word
-	goal.origin += goal.basis.z.normalized() * 0.02
+	goal.origin += goal.basis.z.normalized() * 0.008
 	var seat := (left + right) * 0.5 + Vector3.UP * 0.035
 	var away := (eye - seat).normalized()
 	var side := Vector3.UP.cross(away).normalized()
 	var high := 0.17 * _zoom_now() * (0.85 + 0.15 * smoothstep(Gestures.WRITES, Gestures.PUSHES, x))
 	var held := Transform3D(Basis(side * high * 140.0 / 240.0, away.cross(side) * high, away), seat)
 	var flies := x > Gestures.PUSHES
-	var landed := smoothstep(Gestures.STRIKES + 0.02, Gestures.STRIKES + 0.40, x)
+	var landed := smoothstep(Gestures.STRIKES + 0.02, Gestures.STRIKES + 0.26, x)  # its light goes over into the cut
 	for i in 4:
 		var u := clampf((x - i * 0.022 - Gestures.PUSHES) / (Gestures.STRIKES - Gestures.PUSHES), 0.0, 1.0)
-		var k := u * u * (0.45 + 0.55 * u)
+		var k := flown(u)
 		var a := held.basis.orthonormalized().get_rotation_quaternion().slerp(
 			goal.basis.orthonormalized().get_rotation_quaternion(), smoothstep(0.1, 1.0, u)
 		)
-		var size := held.basis.get_scale().lerp(goal.basis.get_scale(), pow(k, 0.8)) * (1.0 + 0.10 * landed)
+		var size := held.basis.get_scale().lerp(goal.basis.get_scale(), pow(k, 0.8))
 		var n := _words[i]
 		n.visible = i == 0 or flies and landed == 0.0
 		n.global_transform = Transform3D(Basis(a) * Basis.from_scale(Vector3(size.x, size.y, 1.0)), held.origin.lerp(goal.origin, k))
@@ -624,9 +624,14 @@ func show_word(x: float, stone: MeshInstance3D, left: Vector3, right: Vector3, e
 		_glow.visible = true
 		_glow.global_position = at
 		_shine.set_shader_parameter(&"before", 0.7 * hit)
-		_shine.set_shader_parameter(&"radius", lerpf(0.30 * _zoom_now(), 3.4, hit * hit))
-		_shine.set_shader_parameter(&"strength", (0.5 + 2.6 * hit) * (1.0 - landed))
+		_shine.set_shader_parameter(&"radius", lerpf(0.30 * _zoom_now(), 1.9, hit * hit))
+		_shine.set_shader_parameter(&"strength", (0.5 + 1.5 * hit) * (1.0 - landed) * (1.0 - landed))
 		_shine.set_shader_parameter(&"star", 0.5 * hit * (1.0 - landed))
+
+
+## Part of its way to the stone that the word has flown, u: part of the seconds of its flight
+static func flown(u: float) -> float:
+	return u * u * (0.45 + 0.55 * u)
 
 
 ## Before the ritual the hands make their seals: a light between them flashes up with each one. power: 0 to 1

@@ -26,6 +26,8 @@ class Fan:
 	var whole: Cast  # "take"
 	var small: Array[Cast] = []
 	var gone := 0  # so many have left
+	var cracked := false  # the word is heard falling apart
+	var spoken := false  # and the shout
 
 
 func _init(m: Node3D) -> void:
@@ -108,6 +110,9 @@ func shows(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector
 	c.words[0].visible = split < 1.0
 	c._lights(seat.lerp(hand, split), 0.30 * c._zoom(), 0.30 + 0.55 * c.charge, 0.0)
 	c.hums.position = seat.lerp(hand, split)
+	if not f.cracked and c.age > SPLITS - Cast.LEAD:  # the blow in the file is where it begins to break
+		f.cracked = true
+		_says(c, "take_splits", hand, 0.0)
 	for i in range(f.gone, FIVE):
 		var s := f.small[i]
 		var there := smoothstep(0.0, SETTLES, c.age - SPLITS - 0.02 * i + 0.04)
@@ -125,12 +130,18 @@ func shows(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector
 		var to: Array = coming[id]
 		to[3] += dt
 		var since: float = x - 2.5 if throws_ else to[3] - 0.5  # the hand of a friend is seen a little later than the message comes
+		if not f.spoken and since > 0.0:  # one shout for all five: it goes with the arm, from the first goal to the side of the last
+			f.spoken = true
+			var side: Vector3 = (to[0][4] - to[0][0]).normalized() * 1.2
+			var s := f.small[2]  # it lives longer than the hand is raised
+			_says(s, "take_spoken", hand - side, Cast.LEAD - LEAVES + minf(since, 0.1))
+			s.create_tween().tween_property(s.says, "position", hand + side, LEAVES + FIVE * APART)
 		while f.gone < FIVE and since > LEAVES + f.gone * APART:
 			var s := f.small[f.gone]
 			s.by = id
 			s.small = SMALL
-			s.hushed = f.gone > 0
-			s.tone = 1.22 + 0.07 * [0, 2, 1, 3, 1][f.gone]
+			s.breaks.stream = Cast.sounds["take_breaks_%d" % (f.gone + 1)]
+			s.tone = 0.94 + 0.05 * sin(to[0][0].x * 7.0 + to[0][0].z * 3.0)  # all five of a throw alike, the next throw a little different
 			s.fly(to[0][f.gone], to[1][f.gone], to[2])
 			s.long += f.gone * CRACKS
 			f.gone += 1
@@ -142,11 +153,19 @@ func shows(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector
 	return [seat.lerp(hand, split), c.shines() * (1.0 if id == 0 else 1.0 - 0.6 * split)]
 
 
+func _says(s: Cast, file: String, at: Vector3, from: float) -> void:
+	s.says.stream = Cast.sounds[file]
+	s.says.pitch_scale = 1.0
+	s.says.position = at
+	s.says.play(from)
+
+
 func _drops(f: Fan) -> void:  # put away before the throw
 	for i in range(f.gone, f.small.size()):
 		f.small[i].stop()
 	f.small.clear()
 	f.gone = 0
+	f.cracked = false
 
 
 func drop(id: int) -> void:

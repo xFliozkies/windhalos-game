@@ -51,6 +51,20 @@ void fragment() {
 		float wide = mix(3.4, 0.25, age * age), line = r + wild * 1.3 + fine * 0.35 - wide, w = max(0.13 + 0.10 * age, 1.6 * dot_);
 		light = light_color(0.25 + 0.5 * age) * exp(-sq(line / w)) * (0.9 + 1.9 * age) + glow_color * (0.85 * exp(-abs(line) / 0.45) + 1.6 * age * age * exp(-r / 0.8)) * smoothstep(4.4, 3.2, r);
 		light *= smoothstep(0.0, 0.15, age);
+	} else if (kind > 3.5) { // "taki" waits in the ground (later.gd): at first it still burns, then it only breathes
+		float unit = 2.3 * size / 240.0, px = max(dot_ / unit, 0.4), d = word_at(p.xz / unit, px);
+		float body = smoothstep(-px, px, d), halo = exp(min(d, 0.0) * 0.30) * step(-15.9, d);
+		float heat = exp(-age / 0.7), breath = 0.5 - 0.5 * cos(age * 1.7), hush = (0.42 + 0.75 * breath * breath) * smoothstep(0.0, 1.5, age);
+		float wild = textureLod(noise, p.xz / 1.7 + luck * 0.37, 1.0).r - 0.5, fine = textureLod(noise, p.xz / 0.5 + luck * 0.21, 1.0).g - 0.5, line = 0.0;
+		for (int i = 0; i < 6; i++) { // hairlines, no wider than a finger
+			float k = float(i), h = fract(sin(k * 12.99 + luck * 4.1) * 437.5), a = (k + 0.7 * h) / 6.0 * TAU, most = mix(0.8, 1.7, h) * smoothstep(0.0, 1.2, age);
+			vec2 to = vec2(cos(a), sin(a));
+			float along = dot(p.xz, to), across = dot(p.xz, vec2(-to.y, to.x)) + (wild * 0.8 + fine * 0.2) * smoothstep(0.1, 0.9, along);
+			float w = max(0.011, 0.6 * dot_);
+			line = max(line, exp(-sq(across / w)) * step(0.0, along) * smoothstep(most, most * 0.5, along) * min(1.0, 0.011 / (0.6 * dot_) + 0.35));
+		}
+		light = light_color(0.20 + 0.8 * heat) * body * (heat * 1.4 + hush * 0.8) + glow_color * halo * (0.5 * heat + 0.12 * hush) + light_color(0.15 + 0.5 * heat) * line * (heat + hush);
+		dark = max(max(0.86 * body, 0.70 * line), 0.38 * halo);
 	} else {
 		float unit = 2.3 * size / 240.0; // metres of one unit of the drawing
 		// "break": a moment after the blow the word itself breaks in two along a slanting crack, and the halves slide apart

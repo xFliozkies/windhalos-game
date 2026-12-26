@@ -67,6 +67,8 @@ const DOES := {
 	"stands": ["Stands before me", "person"],
 	"tak": ["Throws tak at me", "spark"],
 	"take": ["Throws take, five at once", "spark"],
+	"taki": ["Hides taki in the ground before me", "spark"],
+	"walks": ["Walks up to me", "person"],
 	"rin rag": ["Calls the storm on me", "bolt"],
 	"tak mor": ["Tears the land open", "shard"],
 	"rag mulu": ["Answers my blows", "shard"],
@@ -282,7 +284,7 @@ func _words() -> void:
 		"Skills",
 		"partner",
 		"a made-up second player before me",
-		["stands", "tak", "take", "rin rag", "tak mor", "rag mulu", "goes"],
+		["stands", "tak", "take", "taki", "rin rag", "tak mor", "rag mulu", "walks", "goes"],
 		act_partner
 	)
 
@@ -366,8 +368,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "take", "rin rag", "tak mor", "rag mulu"]:
-		return "The partner can: stands, tak, take, rin rag, tak mor, rag mulu, goes"
+	if not does in ["stands", "tak", "take", "taki", "rin rag", "tak mor", "rag mulu", "walks"]:
+		return "The partner can: stands, tak, take, taki, rin rag, tak mor, rag mulu, walks, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -421,6 +423,25 @@ func _partner(dt: float) -> void:
 				var end := from + (to + Vector3.UP * (chest.y - from.y) / away) * minf(away + 1.0, 24.0)
 				var hit: Array = main.words.meets(from, end, main.walker.position)
 				main.net.thrown.emit(PARTNER, hit[0] if hit else goal, hit[1] if hit else Vector3.UP, 0.7)
+	elif p.does == "walks":
+		var off: Vector3 = (main.walker.position - p.at) * Vector3(1, 0, 1)
+		p.turn = atan2(-off.x, -off.z)
+		if off.length() > 2.2 and p.speed == Vector3.ZERO:
+			p.at += off.normalized() * 3.2 * dt
+			p.at.y = main.ground_at(p.at.x, p.at.z)
+	elif p.does == "taki":
+		if x < Gestures.SEALED:
+			now = Gestures.LATER + maxf(x, 0.01)
+		elif x < 2.4:
+			now = Gestures.LATER + 1.0 + clampf((x - Gestures.SEALED) / 2.0, 0.02, 0.7)
+		elif x < 3.0:
+			now = Gestures.LATER + 2.5 + x - 2.4
+			if not p.did:
+				p.did = true
+				var goal: Vector3 = p.at.lerp(main.walker.position, 0.5)
+				goal.y = main.ground_at(goal.x, goal.z)
+				p.next = p.get("next", 0) + 1
+				main.net.waked.emit(PARTNER, [10, p.next, goal, main.words._even(goal, Vector3.UP), p.turn, main.time])
 	elif p.does == "take":
 		if x < Gestures.SEALED:
 			now = Gestures.MANY + maxf(x, 0.01)
@@ -500,6 +521,7 @@ func _partner(dt: float) -> void:
 				main.net.waked.emit(PARTNER, [g.BEGIN, main.time])
 			var s := x - Gestures.SEALS - 1.0
 			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
+	main.words.later.steps(PARTNER, p.at)
 	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
 
 

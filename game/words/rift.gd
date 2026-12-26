@@ -226,18 +226,8 @@ func tear(turn: float) -> void:  # the line is told: now the slabs are made read
 	if points.size() < 4:
 		return
 	var red: float = main.share_at(place.x, place.z)
-	var like: ShaderMaterial = main.mats.crag_wall if red > 0.5 else main.mats.cliff  # it is the stone of this land
 	for m: ShaderMaterial in [shine, gap]:
-		m.set_shader_parameter("broken", main.mats.cliff.get_shader_parameter("close_rock"))
-		m.set_shader_parameter("grain", main.mats.cliff.get_shader_parameter("grain"))
-		m.set_shader_parameter("pale", like.get_shader_parameter("pale"))
-		m.set_shader_parameter("pale_stone", like.get_shader_parameter("pale"))
-		m.set_shader_parameter("dark", like.get_shader_parameter("dark"))
-		m.set_shader_parameter("dark_stone", like.get_shader_parameter("dark"))
-		m.set_shader_parameter("rust", like.get_shader_parameter("rust"))
-		m.set_shader_parameter("soil", like.get_shader_parameter("dirt" if red > 0.5 else "soil"))
-		m.set_shader_parameter("green", like.get_shader_parameter("dirt" if red > 0.5 else "green"))
-		m.set_shader_parameter("gold", like.get_shader_parameter("dirt" if red > 0.5 else "gold"))
+		like_land(main, m, red)
 	shine.set_shader_parameter("line", gap.get_shader_parameter("line"))
 	shine.set_shader_parameter("ends", gap.get_shader_parameter("ends"))
 	var r := RandomNumberGenerator.new()
@@ -291,6 +281,20 @@ func tear(turn: float) -> void:  # the line is told: now the slabs are made read
 				}
 			)
 			where += EVERY * r.randf_range(0.8, 1.25) * lerpf(1.0, 0.8, where / last)
+
+
+static func like_land(main_: Node3D, m: ShaderMaterial, red: float) -> void:  # it is the stone of this land
+	var like: ShaderMaterial = main_.mats.crag_wall if red > 0.5 else main_.mats.cliff
+	m.set_shader_parameter("broken", main_.mats.cliff.get_shader_parameter("close_rock"))
+	m.set_shader_parameter("grain", main_.mats.cliff.get_shader_parameter("grain"))
+	m.set_shader_parameter("pale", like.get_shader_parameter("pale"))
+	m.set_shader_parameter("pale_stone", like.get_shader_parameter("pale"))
+	m.set_shader_parameter("dark", like.get_shader_parameter("dark"))
+	m.set_shader_parameter("dark_stone", like.get_shader_parameter("dark"))
+	m.set_shader_parameter("rust", like.get_shader_parameter("rust"))
+	m.set_shader_parameter("soil", like.get_shader_parameter("dirt" if red > 0.5 else "soil"))
+	m.set_shader_parameter("green", like.get_shader_parameter("dirt" if red > 0.5 else "green"))
+	m.set_shader_parameter("gold", like.get_shader_parameter("dirt" if red > 0.5 else "gold"))
 
 
 func leaves(id: int, c: Cast) -> void:  # "tak" goes into the ground before their feet

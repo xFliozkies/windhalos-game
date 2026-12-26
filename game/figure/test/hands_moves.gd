@@ -90,6 +90,17 @@ func _initialize() -> void:
 					grave(g.MANY + 2.5, 0.0, 0.62)
 				ready_(dice.randf_range(0.0, 0.3))
 			hold("away", dice.randf_range(0.1, 0.5))
+	if "taki" in OS.get_cmdline_user_args():  # "taki": whole, let go early and late, one after the other, and put away
+		out.clear()
+		for i in 8:
+			grave(g.LATER, 0.0, g.SEALED)
+			ready_(dice.randf_range(0.0, 0.3))
+			for k in i % 3 + 1:
+				grave(g.LATER + 1.0, 0.01, [0.1, 0.45, 1.0][(i + k) % 3])
+				if i < 6:
+					grave(g.LATER + 2.5, 0.0, 0.62)
+				ready_(dice.randf_range(0.0, 0.3))
+			hold("away", dice.randf_range(0.1, 0.5))
 	seals(0.0, 0.6)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())

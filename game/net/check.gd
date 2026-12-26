@@ -93,7 +93,16 @@ func five(at: Vector3, many_: int) -> Array:  # "take"
 
 
 func good_graves() -> Array:  # "tak mor" and "rag mulu" as the game sends them
-	return [[3, place(1), 1.0, 5, 1234.5], [4, 1.0], [6, 1234.5], [8, 1, 4, 3, place(1)], [7], five(place(1), 5)]
+	return [
+		[3, place(1), 1.0, 5, 1234.5],
+		[4, 1.0],
+		[6, 1234.5],
+		[8, 1, 4, 3, place(1)],
+		[7],
+		five(place(1), 5),
+		[10, 1, place(1), Vector3.UP, 0.5, 1234.5],
+		[11, 3, 1, 1234.5]
+	]
 
 
 func bad_graves() -> Array:  # another time, a splinter that is not there, caught far away, something missing
@@ -105,6 +114,9 @@ func bad_graves() -> Array:  # another time, a splinter that is not there, caugh
 		[8, 1, 4],
 		[7, 1],
 		five(place(3), 4),
+		[10, 1, place(3), Vector3.UP, 0.5, 900.0],
+		[10, 1, Vector3(0, 0, -900), Vector3.UP, 0.5, 1234.5],
+		[11, 3, 1, INF],
 		five(Vector3(0, 0, -900), 5)
 	]
 

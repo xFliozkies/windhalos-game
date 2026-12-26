@@ -19,6 +19,8 @@ func run(m: Node3D) -> void:
 		await friend()
 	if "body" in part:
 		await body()
+	if "later" in part:
+		await later()
 	if "sweep" in part:
 		await sweep()
 	if "take" in part:
@@ -407,6 +409,153 @@ func take() -> void:  # "take" with a real mouse, then against a made-up player,
 	await wait(1.4)
 	ok("the one in the middle pushes the partner %.1f m" % they.distance_to(d.partner.at), they.distance_to(d.partner.at) > 0.5)
 	await theirs(d)
+
+
+func hides(t := 1.0) -> void:  # one "taki", with a real mouse
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(t)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.9)
+
+
+func later() -> void:  # "taki": planted, stepped on by a partner, theirs by this player, escaped, struck. Also --at-red 1, --night 1
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	var l: Node3D = main.words.later
+	if main.args.has("theirs"):
+		main.dev.run("hour 10")
+		await later_theirs(d)
+		return
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -22)
+	else:
+		put(0, 4, 0, -22)
+	main.dev.run("hour 22" if main.args.has("night") else "hour 10")
+	await wait(0.6)
+	await word("taki")
+	while main.words.gather == 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.25, 0.44, 0.60]:
+		while main.words.gather < t:
+			await main.get_tree().process_frame
+		await shot("later-0-seal-%04.2f" % t)
+	await wait(0.6)
+	ok("ready: %.1f" % main.words.state(), main.words.state() == 3.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	await main.get_tree().process_frame
+	for t: float in [0.3, 0.9]:
+		while main.words.held_for < t:
+			await main.get_tree().process_frame
+		await shot("later-1-holds-%04.2f" % t)
+	click(MOUSE_BUTTON_LEFT, false)
+	while l.traps.is_empty():
+		await main.get_tree().process_frame
+	var t: RefCounted = l.traps[0]
+	for x: float in [0.08, 0.2, 0.3, 0.45, 0.9, 1.9, 3.6]:
+		while main.time - t.born < x:
+			await main.get_tree().process_frame
+		await shot("later-2-%04.2f" % x)
+	print("WORDS taki lies %.1f m away" % w.position.distance_to(t.at))
+	var stood := w.position
+	w.position = t.at + Vector3.UP * 0.1
+	await wait(0.5)
+	ok("the own feet do not set it off", t.sprung < 0.0)
+	w.position = stood
+	w.velocity = Vector3.ZERO
+	await wait(0.3)
+	d.act_partner("walks")
+	d.partner.at = t.at + (t.at - stood).normalized() * 4.0
+	var last := 0.0
+	while t.sprung < 0.0 and last < 5.0:
+		last += main.get_process_delta_time()
+		await main.get_tree().process_frame
+	ok("the partner sets it off", t.sprung >= 0.0)
+	var high := 0.0
+	var ground: float = d.partner.at.y
+	var pictures := [0.2, 0.40, 0.48, 0.53, 0.60, 0.72, 0.9, 1.4, 2.4]
+	while main.time - t.sprung < 2.6:
+		await main.get_tree().process_frame
+		high = maxf(high, d.partner.at.y - ground)
+		if pictures and main.time - t.sprung > pictures[0]:
+			await shot("later-3-%04.2f" % pictures.pop_front())
+	ok("they fly %.1f m up" % high, high > 0.8)
+	ok("the slabs stand", l.bursts.any(func(b: RefCounted) -> bool: return b.began >= 0.0 and not b.shapes[0].disabled))
+	d.act_partner("goes")
+	await wait(6.0)
+	await shot("later-3-sinks")
+	await wait(3.0)
+	ok(
+		"and are gone again",
+		l.bursts.all(func(b: RefCounted) -> bool: return b.began < 0.0 and b.shapes[0].disabled) and l.traps.is_empty()
+	)
+	if main.args.has("at-red") or main.args.has("night"):
+		return
+	for i in 4:
+		w.turn += 0.5
+		await hides(0.25)
+	await wait(0.2)
+	ok("never more than three: %d" % l.traps.size(), l.traps.size() == 3)
+	w.tilt = 1.0
+	await hides(0.4)
+	ok("in the sky there is no ground for it: %d" % l.traps.size(), l.traps.size() == 3)
+	await wait(1.0)
+	var foot: Vector3 = l.traps[0].at
+	main.words.knocks(foot + Vector3(1, 0, 0), 2.0, 0.0, 0.0, 0.0, 1, 0)
+	await wait(0.8)
+	ok("the blow of another word sets one off: %d left" % l.traps.size(), l.traps.size() <= 2)
+	await later_theirs(d)
+
+
+func later_theirs(d: Node) -> void:
+	var w: CharacterBody3D = main.walker
+	var l: Node3D = main.words.later
+	var t: RefCounted
+	var stood := Vector3.ZERO
+	var last := 0.0
+	var high := 0.0
+	var pictures := []
+	main.words.forget()
+	await wait(0.3)
+	put(0, 4, 0, -14)
+	d.act_partner("taki")
+	for x: float in [1.8, 2.5, 2.62]:
+		while d.partner.since < x:
+			await main.get_tree().process_frame
+		await shot("later-4-partner-%04.2f" % x)
+	await wait(2.4)
+	await shot("later-4-theirs")
+	t = l.traps[0]
+	stood = t.at
+	w.position = t.at + Vector3(0.6, 0.1, 0.6)
+	last = 0.0
+	high = 0.0
+	pictures = [0.3, 0.48, 0.55, 0.7, 1.0]
+	while last < 2.2:
+		last += main.get_process_delta_time()
+		await main.get_tree().process_frame
+		high = maxf(high, w.position.y - stood.y)
+		if pictures and t.sprung >= 0.0 and main.time - t.sprung > pictures[0]:
+			await shot("later-5-me-%04.2f" % pictures.pop_front())
+	ok(
+		"theirs throws me %.1f m up and %.1f m away" % [high, stood.distance_to(w.position)],
+		high > 1.2 and stood.distance_to(w.position) > 2.0
+	)
+	d.act_partner("goes")
+	main.words.forget()
+	d.act_partner("taki")
+	await wait(4.6)
+	t = l.traps[0]
+	w.position = t.at + Vector3(1.3, 0.1, 0)
+	while t.sprung < 0.0:
+		await main.get_tree().process_frame
+	stood = w.position
+	last = 0.0
+	while last < 1.2:  # as fast as they run
+		last += main.get_process_delta_time()
+		w.velocity = Vector3(7.0, w.velocity.y, 0)
+		await main.get_tree().process_frame
+	print("WORDS whoever runs at once is %.1f m away, stun %.2f" % [t.at.distance_to(w.position), main.words.stun])
+	d.act_partner("goes")
 
 
 func sweep() -> void:  # "take" as a film: --write-movie FILE.avi --fixed-fps 60 -- --words DIR --part sweep

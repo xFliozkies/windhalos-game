@@ -1,4 +1,4 @@
-"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), in game/sound/words/.
+"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), and of the light words "take" (many.gd) and "taki" (later.gd), in game/sound/words/.
 Everything is worked out here, nothing downloaded: fire, stone, earth, a throat, a heart, a little glass. About a minute, the same result every time.
 uv run --with numpy --with scipy tools/word_sounds.py [FOLDER]
 
@@ -188,6 +188,7 @@ MOUTH = {  # how a throat colors a tone
     "m": ((250, 90, 1.0), (620, 160, 0.16), (1900, 300, 0.03)),
     "u": ((330, 90, 1.0), (720, 120, 0.42), (2250, 300, 0.07), (3000, 400, 0.04)),
     "a": ((680, 150, 1.0), (1120, 180, 0.75), (2500, 330, 0.24), (3300, 420, 0.14), (4300, 700, 0.06)),
+    "e": ((480, 110, 1.0), (1750, 220, 0.50), (2450, 320, 0.28), (3400, 450, 0.10)),
 }
 
 
@@ -586,6 +587,262 @@ def ward_joins():
     save("ward_joins", warm(unit(near(x, 0.12)), 1.5), -13.5, less=5)
 
 
+# ---- "take"
+def tap(f, hard=1.0):  # a fingertip, or a knuckle: skin and bone on something firm
+    x = air(0.06, 500, 3800, 1) * fall(0.06, 0.0045, 0.0003) * 1.5 * hard
+    t = clock(0.06)
+    return x + np.sin(2 * np.pi * np.cumsum(f * (1 + 0.5 * np.exp(-t / 0.006))) / R) * fall(0.06, 0.013, 0.0006) * 0.8
+
+
+def small_fire(sec, top):  # it lights up on a fingertip
+    n = int(sec * R)
+    return moving(n, bend((0, 380), (0.15, top), (1, 420)), 0.6) * hill(sec, 0.022, 1.0, 2.2) * np.clip(1 + 0.4 * drift(n, 24), 0.1, 2)
+
+
+def take_seal():  # five fingertips stand on the palm, almost at once, and the light is in them
+    seed(1201)
+    x = blank(0.55)
+    add(x, moving(int(0.13 * R), bend((0, 400), (1, 1200)), 0.7) * hill(0.13, 0.09, 1.5, 1.2), 0.0, 0.30)  # the hand comes
+    for late, f, much in ((0.0, 190, 0.8), (0.009, 235, 0.7), (0.017, 210, 0.9), (0.026, 260, 0.65), (0.038, 170, 1.0)):
+        add(x, tap(f), LEAD - 0.012 + late, much)
+    add(x, small_fire(0.38, 950), LEAD + 0.03, 0.55)
+    save("take_seal", warm(unit(near(x, 0.12)), 1.3), -23.5, less=4)
+
+
+def take_splits():  # at LEAD the written word breaks into five, dry as a clay tablet. Then five small fires, quickly one after the other, each a little higher
+    seed(1202)
+    x = blank(0.85)
+    add(x, air(0.06, 1200, 7500) * fall(0.06, 0.005, 0.0003), LEAD, 1.1)
+    add(x, rock(290, 0.25, 0.20, 0.9, 3200), LEAD, 0.8)
+    for i in range(4):
+        add(x, rock(r.uniform(420, 760), 0.12, 0.09, 0.9, 4200), LEAD + 0.016 * (i + 1) * r.uniform(0.7, 1.3), 0.32)
+    for i in range(5):
+        at = LEAD + (0.08, 0.125, 0.168, 0.21, 0.25)[i]
+        add(x, small_fire(0.26, 800 * 1.16**i), at, 0.62)
+        add(x, sub(0.12, 210 + 22 * i, 120 + 14 * i, 0.02, 0.022), at + 0.008, 0.22)
+    save("take_splits", warm(unit(near(x, 0.12)), 1.3), -19.0, less=4)
+
+
+def take_holds():  # a loop of 4 s, five small fires on five fingers: each flutters by itself, and a closed throat hums under them, thinner than that of "tak". The game makes it louder and higher
+    seed(1203)
+    sec = 4.0
+    n = int(sec * R)
+    t = np.arange(n) / R
+    x = np.zeros(n)
+    for i in range(5):
+        fire_ = shape(r.standard_normal(n), band(330 * 1.22**i, 900 * 1.22**i, 2))
+        x += fire_ / fire_.std() * np.clip(0.62 + 0.30 * drift(n, 9 + 1.5 * i) + 0.22 * drift(n, 23), 0.06, 2.2) * 0.9**i
+    x /= x.std()
+    for f, much in ((note(0, 3), 1.0), (note(7, 3), 0.7), (note(0, 4), 0.4)):
+        p = 2 * np.pi * (np.round(f * sec) * t / sec + 0.03 * drift(n, 1.5))  # whole turns: the end meets the beginning
+        hum = shape(sum(np.sin(h * p + 0.6 * h * h) / h**1.1 for h in range(1, 16)), peaks(*MOUTH["m"]))
+        x += hum / hum.std() * 0.55 * much
+    save("take_holds", x, -20.5, loop=True)
+
+
+def take_spoken():  # "take!", short, the tongue twice, and round it the arm that sweeps: the air is cut for 0.35 s, and is brightest in the middle. many.gd moves it from the left to the right
+    seed(1204)
+    x = blank(0.85)
+    n = int(0.46 * R)
+    add(x, moving(n, bend((0, 420), (0.45, 2100), (1, 520)), 0.65) * hill(0.46, 0.20, 1.6, 1.7), LEAD - 0.05, 0.95)
+    add(x, flames(0.46, 260, 2400, 1.2)[:n] * hill(0.46, 0.18, 1.4, 1.8), LEAD - 0.04, 0.55)
+    add(x, air(0.05, 2200, 7500) * fall(0.05, 0.008), LEAD - 0.02, 1.2)  # t
+    for at, sec, mouth, much, lift in ((0.0, 0.135, "a", 1.0, 1.0), (0.185, 0.15, "e", 0.80, 1.10)):
+        t = clock(sec)
+        v = voice(
+            [(note(0, 2), 0.6), (note(0, 3), 1.0), (note(7, 3), 0.45)],
+            sec,
+            [(0, mouth), (sec, mouth)],
+            4,
+            0.8,
+            0.14,
+            lift * (1 + 0.10 * np.exp(-t / 0.04) - 0.10 * t / sec),
+        )
+        add(x, v * np.clip(t / 0.007, 0, 1) * np.clip((sec - t) / 0.03, 0, 1), LEAD + at, 1.05 * much)
+    add(x, air(0.05, 1100, 3800) * fall(0.05, 0.009), LEAD + 0.170, 1.1)  # k
+    add(x, sub(0.25, 140, 80, 0.03, 0.05), LEAD, 0.35)
+    save("take_spoken", warm(unit(near(x, 0.15)), 1.5), -17.5, less=5)
+
+
+def take_breaks(k):
+    """Five knuckles on five stones: dry, short, each with a tone of its own (D, F, C, G, and a low D), so that five in 0.4 s are a figure and not a rattle.
+    Nothing rings longer than the gap to the next one, and little is deep: only the last has weight. The tips are low, so that several players at once do not clip."""
+    seed(1210 + k)
+    last = k == 5
+    f = note((0, 3, -2, 5, 0)[k - 1], 4 if not last else 3)
+    x = blank(0.8)
+    add(x, air(0.05, 900, 7000) * fall(0.05, 0.0050, 0.0008), LEAD, 1.0)
+    add(x, tap(f * 0.9), LEAD, 0.8)
+    add(x, rock(f, 0.30, 0.13 if not last else 0.26, 0.9, 2600), LEAD, 1.0)
+    add(x, rock(f * 2.4, 0.12, 0.05, 0.6, 5000), LEAD + 0.003, 0.35)
+    add(x, small_fire(0.20, 1100), LEAD + 0.004, 0.32)
+    add(x, crumbs(0.22 if not last else 0.45, lambda u: 60 * (1 - u) ** 2, 900, 3600), LEAD + 0.02, 0.10)
+    if last:
+        add(x, sub(0.4, 125, 62, 0.03, 0.075), LEAD, 0.75)
+        x = valley(x, 0.7, 0.14)
+    save(f"take_breaks_{k}", warm(unit(x), 1.9), -21.5 if not last else -19.5, less=5, keep_to=-42)
+
+
+# ---- "taki"
+BREATH = 2 * np.pi / 1.7  # seconds from one breath in the ground to the next: kind 4 in scar.gdshader
+
+
+def muffled(x, top):  # something lies on it
+    return shape(np.r_[x, np.zeros(R // 10)], lambda f: 1 / np.sqrt(1 + (f / top) ** 4))[: len(x)]
+
+
+def taki_seal():  # a palm is laid on a hand, soft and wide, and the small fire between them is shut in: it has no height any more
+    seed(1301)
+    x = blank(0.60)
+    add(x, moving(int(0.12 * R), bend((0, 300), (1, 800)), 0.7) * hill(0.12, 0.09, 1.5, 1.2), 0.0, 0.25)  # the hand comes
+    add(x, air(0.16, 160, 1300, 1) * fall(0.16, 0.022, 0.005), LEAD - 0.006, 1.5)
+    add(x, sub(0.2, 170, 105, 0.02, 0.035), LEAD - 0.004, 0.65)
+    open_ = small_fire(0.42, 1300)
+    shut = np.clip((clock(0.42) - 0.0) / 0.07, 0, 1)
+    add(x, open_ * (1 - shut) + 1.6 * muffled(open_, 330) * shut, LEAD - 0.045, 0.8)
+    save("taki_seal", warm(unit(near(x, 0.10)), 1.3), -23.5, less=4)
+
+
+def taki_holds():  # a loop of 4 s: a fire under a palm. All of it is dark, and at uneven moments it pushes against the hand. The game makes it louder and higher
+    seed(1302)
+    sec = 4.0
+    n = int(sec * R)
+    t = np.arange(n) / R
+    x = flames(sec, 90, 620, 1.1)
+    x = shape(x, lambda f: 1 / np.sqrt(1 + (f / 520) ** 6))
+    x /= x.std()
+    push = np.zeros(n)
+    for at in (0.12, 0.71, 1.08, 1.93, 2.36, 2.58, 3.41):
+        push += np.exp(-0.5 * ((((t - at + sec / 2) % sec) - sec / 2) / 0.055) ** 2) * r.uniform(0.7, 1.2)
+    x *= 0.62 + 0.85 * push
+    for f, much in ((note(0, 2), 0.8), (note(0, 3), 1.0), (note(7, 3), 0.55)):
+        p = 2 * np.pi * (np.round(f * sec) * t / sec + 0.03 * drift(n, 1.5))  # whole turns: the end meets the beginning
+        hum = shape(sum(np.sin(h * p + 0.6 * h * h) / h**1.1 for h in range(1, 12)), peaks((250, 90, 1.0), (560, 140, 0.20)))
+        x += hum / hum.std() * 0.55 * much * (0.75 + 0.6 * push)
+    save("taki_holds", x, -20.5, loop=True)
+
+
+GROUND = 0.30  # FALLS in later.gd
+
+
+def taki_planted():
+    """It begins when the palm lets go. The word is spoken on the way down, "ta-", and is in the ground at GROUND: a hand's weight on earth, a few crumbs.
+    The rest of it, "-ki", is heard through the earth only, sinks, and is gone before the breathing begins."""
+    seed(1303)
+    x = blank(1.05)
+    n = int(0.30 * R)
+    add(x, moving(n, bend((0, 500), (0.7, 1300), (1, 700)), 0.7) * hill(0.30, 0.25, 1.6, 1.0), 0.0, 0.55)
+    sec = 0.27
+    t = clock(sec)
+    v = voice(
+        [(note(0, 2), 0.7), (note(0, 3), 1.0), (note(7, 3), 0.4)],
+        sec,
+        [(0, "a"), (0.15, "a"), (0.27, "u")],
+        5,
+        0.8,
+        0.14,
+        1 - 0.12 * t / sec,
+    )
+    add(x, v * np.clip(t / 0.010, 0, 1) * np.clip((sec - t) / 0.05, 0, 1), 0.035, 0.55)
+    add(x, air(0.05, 2000, 6000) * fall(0.05, 0.007), 0.020, 0.6)  # t
+    add(x, sub(0.4, 130, 62, 0.03, 0.07), GROUND, 0.95)
+    add(x, air(0.25, 130, 900, 1) * fall(0.25, 0.035, 0.003), GROUND, 1.7)
+    add(x, crumbs(0.40, lambda u: 90 * (1 - u) ** 2, 350, 1900, 0.8), GROUND + 0.015, 0.22)
+    sec = 0.62
+    t = clock(sec)
+    v = voice(
+        [(note(0, 2), 1.0), (note(0, 3), 0.9), (note(7, 2), 0.5)], sec, [(0, "e"), (0.2, "u"), (0.6, "m")], 5, 0.7, 0.05, 1 - 0.30 * t / sec
+    )
+    add(x, muffled(v, 300) * hill(sec, 0.05, 1, 1.8), GROUND + 0.05, 1.0)
+    save("taki_planted", warm(unit(near(x, 0.08)), 1.4), -18.5, less=4)
+
+
+def taki_waits():
+    """A loop of two breaths. The light in the ground is brightest in the middle of a breath and dark at its ends, and so is this: air drawn in through earth until the light is full, then let go, lower.
+    The game begins it at the age of the light, so that eye and ear are told the same."""
+    seed(1304)
+    x = np.zeros(int(round(2 * BREATH * R)))
+    for i in range(2):
+        n = int(BREATH * R)
+        u = np.arange(n) / n
+        full = 0.5 - 0.5 * np.cos(2 * np.pi * u)
+        one = moving(n, bend((0, 210), (0.48, 520), (0.56, 400), (1, 170)), 0.55) * full**1.7 * np.clip(1 + 0.16 * drift(n, 9), 0.3, 1.7)
+        throat = voice(
+            [(note(0, 2), 1.0), (note(0, 3), 0.8), (note(7, 2), 0.4)],
+            n / R,
+            [(0, "m"), (BREATH / 2, "u"), (BREATH, "m")],
+            5,
+            0.8,
+            0.12,
+            0.94 + 0.08 * full,
+        )
+        one += 0.55 * throat[:n] * full**2.4
+        add(one, crumbs(1.3, lambda v: 9, 500, 2300, 0.8), 0.45 + 0.1 * i, 0.055)  # the earth over it lifts a little
+        add(x, one, i * BREATH)
+    save("taki_waits", x, -25.0, loop=True)
+
+
+def taki_hush():  # 0.45 s, HUSH in later.gd. The breath is caught: a hair of stone cracks, all air is sucked in, faster and higher, and it stops a blink before the shout
+    seed(1305)
+    x = blank(0.45)
+    add(x, rock(620, 0.10, 0.07, 0.9, 4200), 0.004, 0.55)
+    add(x, air(0.04, 1500, 7000) * fall(0.04, 0.004, 0.0004), 0.004, 0.7)
+    sec = 0.43
+    n = int(sec * R)
+    u = np.arange(n) / n
+    add(x, moving(n, bend((0, 330), (0.6, 1100), (1, 3000)), 0.55) * (0.10 + 0.90 * u**1.3), 0.0, 1.0)
+    v = voice([(note(0, 3), 1.0), (note(7, 3), 0.6)], sec, [(0, "m"), (0.2, "u"), (0.42, "e")], 5, 0.5, 0.25, 0.80 + 0.55 * u**1.6)
+    add(x, v[:n] * u**1.2, 0.0, 0.34)
+    save("taki_hush", warm(unit(x), 1.4), -18.0, less=3)
+
+
+def taki_breaks(k):
+    """The ending breaks off, and what is left is "tak!", shouted up out of the ground at LEAD. RISE (0.24 s) later six slabs stand, one after the other, and what lay on them comes down."""
+    seed(1310 + k)
+    f = note((0, 3, -2, 1)[k - 1], 1) * 1.2
+    x = blank(2.3)
+    add(x, rock(f * 13, 0.12, 0.08, 0.9, 5000), LEAD - 0.035, 0.50)  # -i
+    sec = 0.20
+    t = clock(sec)
+    v = voice(
+        [(note(0, 2), 0.9), (note(0, 3), 1.0), (note(7, 3), 0.5)],
+        sec,
+        [(0, "a"), (sec, "a")],
+        6,
+        1.0,
+        0.16,
+        (1 + 0.16 * np.exp(-t / 0.03) - 0.12 * t / sec) * r.uniform(0.96, 1.04),
+    )
+    add(x, v * np.clip(t / 0.005, 0, 1) * np.clip((sec - t) / 0.03, 0, 1), LEAD, 0.95)
+    add(x, air(0.06, 1000, 4200) * fall(0.06, 0.010), LEAD + sec, 1.0)  # k
+    add(x, sub(1.0, 135, 42, 0.05, 0.19), LEAD, 1.15)
+    add(x, rock(f * 2, 0.8, 0.7, 0.9, 1500), LEAD, 0.90)
+    add(x, air(0.3, 200, 2600, 1) * fall(0.3, 0.050, 0.002), LEAD, 1.6)  # earth is thrown up
+    add(x, moving(int(0.7 * R), bend((0, 420), (0.2, 1500), (1, 260)), 0.8) * hill(0.7, 0.11, 1.0, 2.4), LEAD, 0.75)  # and fire
+    add(x, grinds(0.30, lambda u: np.clip(u / 0.1, 0, 1) * (1 - 0.5 * u), 70, r.uniform(0.75, 0.95)), LEAD + 0.01, 0.8)
+    for i in range(6):
+        add(x, rock(f * r.uniform(1.6, 3.4), 0.5, 0.45, 0.9, 1300), LEAD + 0.24 + 0.024 * i + r.uniform(0, 0.014), r.uniform(0.28, 0.45))
+    add(x, crumbs(1.5, lambda u: 85 * (1 - u) ** 1.6, 320, 2600), LEAD + 0.30, 0.20)
+    for _ in range(4):  # and single clods
+        add(x, rock(r.uniform(120, 240), 0.3, 0.22, 0.9, 1000), LEAD + r.uniform(0.55, 1.25), r.uniform(0.12, 0.28))
+    save(f"taki_breaks_{k}", warm(unit(valley(x, 1.4, 0.20, 1500)), 1.8), -14.0, less=6, keep_to=-44)
+
+
+def taki_sinks():  # from STANDS on, 2.2 s for each slab and 0.13 s from one to the next: they rub down into the earth and one by one it closes over them
+    seed(1306)
+    sec = 2.85
+    n = int(sec * R)
+    u = np.arange(n) / n
+    force = np.interp(u, [0, 0.12, 0.40, 0.70, 1], [0, 0.45, 1, 0.75, 0]) * np.clip(0.75 + 0.25 * drift(n, 1.6), 0.2, 1.4)
+    x = grinds(sec, lambda v: np.interp(v, u, force), 24, 0.85)
+    x += moving(n, bend((0, 260), (0.4, 420), (1, 190)), 0.8) * force * 0.5
+    add(x, crumbs(sec - 0.3, lambda v: 30 * np.sin(np.pi * np.clip(v, 0, 1)) + 2, 350, 2000), 0.1, 0.13)
+    x = np.r_[x, blank(0.25)]
+    for i in range(6):
+        add(x, rock(r.uniform(75, 130), 0.3, 0.3, 0.8, 700), 1.95 + 0.13 * i + r.uniform(0, 0.04), r.uniform(0.16, 0.30))
+    save("taki_sinks", warm(unit(near(x, 0.10)), 4.0), -20.0, less=5, keep_to=-46)
+
+
 # ---- "tak mor"
 def rift_tak():  # the first word goes into the ground: earth takes it. Turf and soil, no crack of stone yet
     seed(1050)
@@ -689,10 +946,24 @@ if __name__ == "__main__":
         ward_passes(i)
     for i in range(1, 5):
         rift_slab(i)
+    take_seal()
+    take_splits()
+    take_holds()
+    take_spoken()
+    for i in range(1, 6):
+        take_breaks(i)
+    taki_seal()
+    taki_holds()
+    taki_planted()
+    taki_waits()
+    taki_hush()
+    for i in range(1, 5):
+        taki_breaks(i)
+    taki_sinks()
     for i in range(1, 3):
         rift_sinks(i)
     for path in sorted(OUT.glob("*.wav")):
-        if path.name.startswith(("ward_", "rift_", "tak_breaks", "tak_spoken", "rag_breaks", "rag_spoken")):
+        if path.name.startswith(("ward_", "rift_", "tak", "rag_breaks", "rag_spoken")):
             with wave.open(str(path)) as f:
                 y = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
             p = np.abs(np.fft.rfft(y)) ** 2

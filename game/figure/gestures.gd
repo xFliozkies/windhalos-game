@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "take", "rin_rag", "tak_mor", "rag_mulu"]:
+	for word: String in ["mul", "tak", "take", "taki", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= LATER:
+		_later(x - LATER)
+		return
 	if x >= MANY:
 		_many(x - MANY)
 		return
@@ -465,6 +468,32 @@ func _many(y: float) -> void:
 	pose("grasp")
 	_strain = 0.2
 	right.push = Vector3(0.05, -0.05, 0.0) * (1.0 - smoothstep(0.36, 0.62, s))
+
+
+# "taki", it will break (words/later.gd). The same order as "take"
+const LATER := 60.0
+
+
+func _later(y: float) -> void:
+	if y < SEALED:
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "taki")
+		return
+	var right := both[1]
+	if y < 2.4:  # the palm hangs over the land and holds it down: it wants out
+		var c := clampf(y - 1.0, 0.0, 1.0)
+		pose("bury")
+		_strain = 0.15 + 0.65 * c * c
+		right.push = Vector3(0.0, 0.028 * c, 0.030 * c)
+		return
+	var s := y - 2.5
+	if s < 0.42:  # and presses it in
+		pose("buried")
+		_strain = 0.35
+		right.push = Vector3(0.0, -0.035, -0.015) * _blow(s - 0.16, 0.10, 0.14)
+		return
+	pose("grasp")
+	_strain = 0.15
+	right.push = Vector3(0.02, -0.05, 0.0) * (1.0 - smoothstep(0.42, 0.62, s))
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

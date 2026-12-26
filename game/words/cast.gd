@@ -61,15 +61,21 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "take", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
+	for n: String in ["tak", "take", "taki", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
 	chips = _chips()
-	for n: String in ["tak_holds", "tak_spoken", "tak_breaks"]:
+	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take" and "taki": tools/word_sounds.py
+	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
+	for i in 5:
+		files.append("take_breaks_%d" % (i + 1))
+	for i in 4:
+		files.append("taki_breaks_%d" % (i + 1))
+	for n: String in files:
 		var w := AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
-		if n == "tak_holds":
+		if n.ends_with("_holds") or n == "taki_waits":
 			var raw := w.data
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			@warning_ignore("integer_division")
@@ -176,6 +182,8 @@ func take(own_: bool, which := "tak") -> void:
 	tone = 1.0
 	hushed = false
 	burns(false)
+	hums.stream = sounds[which + "_holds"] if which in ["take", "taki"] else sounds.tak_holds
+	breaks.stream = sounds.tak_breaks
 	if which != name_:
 		name_ = which
 		paint.set_shader_parameter(&"word_map", pictures[which])
@@ -248,7 +256,7 @@ func wait(now: float, seat: Vector3, dt: float) -> void:
 	if now >= Gestures.GATHERS:
 		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
 		if y > 0.45 - LEAD and not sealed and y < 0.6:
-			says.stream = sounds.seal_1
+			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki"] else sounds.seal_1
 			says.pitch_scale = 1.0
 			says.position = seat
 			says.play()

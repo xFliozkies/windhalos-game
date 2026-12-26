@@ -16,6 +16,7 @@ uniform vec3 glow_color : source_color = vec3(1.0, 0.72, 0.36);
 uniform vec4 line[64];
 uniform float ends = 60.0;
 uniform float strength = 0.0;
+uniform float clods = 0.6; // how far crumbs of earth are scattered over the broken stone
 varying vec3 at;
 varying vec3 flat_;
 varying vec3 world;
@@ -67,7 +68,7 @@ void fragment() {
 	c = mix(c, rust, smoothstep(0.52, 0.78, wide.g + (fine.r - 0.5) * 0.3) * 0.5);
 	c *= 0.80 + 0.35 * clamp(tone.y + 0.5, 0.0, 1.0);
 	// the old meadow on it, torn off at its rim; under it a hand's breadth of dark earth
-	float rag = (fine.g - 0.5) * 0.7 + (wide.b - 0.5) * 0.5, sod = smoothstep(0.42, 0.52, turf + rag * 0.6), earth = smoothstep(0.16, 0.34, turf + rag * 0.6);
+	float rag = (fine.g - 0.5) * 0.7 + (wide.b - 0.5) * 0.5, sod = smoothstep(0.42, 0.52, turf + rag * 0.6), earth = smoothstep(0.16, 0.34, turf + rag * clods);
 	vec3 meadow = mix(green, gold, texture(noise, world.xz / 5.0).r) * (0.55 + 0.75 * fine.b);
 	c = mix(c, soil * (0.40 + 0.5 * fine.r), max(earth, 1.0 - smoothstep(0.05, 0.85, at.y + rag * 0.9)) * 0.9);
 	c = mix(c, meadow, sod);

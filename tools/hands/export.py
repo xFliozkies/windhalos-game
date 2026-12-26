@@ -16,6 +16,8 @@ LOOSE = {
     "heart": (40, 60),
     "fan": (90, 130),
     "swept": (210, 230),
+    "bury": (80, 120),
+    "buried": (150, 170),
 }  # stiffness of arm and fingers, 1/s2
 
 

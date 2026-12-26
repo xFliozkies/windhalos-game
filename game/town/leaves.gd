@@ -141,14 +141,14 @@ func loose(d: Dictionary, now: Transform3D) -> void:
 			var m := kit.piece_mesh(d.leaf, l, [Kit.OUT, Kit.IN] if l < 2 else [Kit.OUT, Kit.IN, Kit.PANES])
 			if m:
 				var e: Node3D = town.named(town.node(m, Transform3D(), one.look, node), "loose%d" % l)
-				one.lit_as.call(e)
-				one.dress.call(e, 10 + l if d.indoors else l, 11 + l if d.indoors else l + 1, d.at.origin)
+				town.lit_as(one, e)
+				town.dress(one, e, 10 + l if d.indoors else l, 11 + l if d.indoors else l + 1, d.at.origin)
 		var panes := kit.piece_mesh(d.leaf, 0, [Kit.PANES])
 		if panes:  # from near one looks through them, as through every window
-			one.dress.call(town.node(panes, Transform3D(), town.glass, node), 0, 5, d.at.origin)
+			town.dress(one, town.node(panes, Transform3D(), town.glass, node), 0, 5, d.at.origin)
 			var far: Node3D = town.named(town.node(kit.piece_mesh(d.leaf, 1, [Kit.PANES]), Transform3D(), one.look, node), "loose")
-			one.lit_as.call(far)
-			one.dress.call(far, 5, 2, d.at.origin)
+			town.lit_as(one, far)
+			town.dress(one, far, 5, 2, d.at.origin)
 		node.visible = not d.indoors or one.get("shown", false)
 		one.loose[d.index] = [node, d]
 		mask(one, d.index, true)

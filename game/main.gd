@@ -915,7 +915,8 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 			q[t.get_slice("=", 0)] = str_to_var(t.get_slice("=", 1).replace(";", ","))
 	Quality.put(self, v, q)
 	if town:
-		v.use_occlusion_culling = not args.has("see-all")  # what stands behind the walls of the houses is left out (town.gd, erect)
+		# leaving out what stands behind the walls of the houses (town.gd, erect) costs more than it saves, in the town as well; --hide-behind 1 to measure it again
+		v.use_occlusion_culling = args.has("hide-behind")
 		town.reach(1.0 if n == "high" else 0.8)
 
 

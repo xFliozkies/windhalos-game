@@ -119,6 +119,12 @@ func _build() -> void:
 	list.gui_input.connect(_mouse)
 
 
+func _exit_tree() -> void:  # never opened: its parts hang nowhere yet, and nobody else would free them
+	if font == null:
+		for n: Control in [root, plate, line, list]:
+			n.free()
+
+
 func begin(text := "") -> void:
 	if font == null:
 		_build()

@@ -237,26 +237,12 @@ func erect(one: Dictionary) -> void:
 	one.gone = Vector4i()
 	one.loose = {}  # leaves that stand otherwise than in the plan (leaves.gd)
 	one.ratio = ratio
-	one.dress = func(e: GeometryInstance3D, from: int, to: int, middle: Vector3) -> void:
-		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		e.set_instance_shader_parameter("own", one.own)
-		e.set_instance_shader_parameter("gone", one.gone)
-		var q := [e, from, to, middle]
-		one.parts.append(q)
-		e.tree_exiting.connect(func() -> void: one.parts.erase(q))
-		spread(one, q)
-	one.lit_as = func(e: GeometryInstance3D) -> void:
-		e.set_instance_shader_parameter("wash", ratio)
-		e.set_instance_shader_parameter("home", Vector4(at.origin.x, at.origin.y, at.origin.z, at.basis.get_euler().y))
-		e.set_instance_shader_parameter("ajar", one.ajar)
-		one.lit.append(e)
-		e.tree_exiting.connect(func() -> void: one.lit.erase(e))
 	for q: Array in [[b.shell[2][0], look, "shell2"], [one.front.shell[2][0], look, "front2"], [b.lawn[2][0], grass, "lawn2"]]:
 		if q[0]:
 			var e := named(node(q[0], at, q[1]), q[2])
 			if q[1] == look:
-				one.lit_as.call(e)
-			one.dress.call(e, 2, 3, at.origin)
+				lit_as(one, e)
+			dress(one, e, 2, 3, at.origin)
 	one.middle = []  # its sections, as long as somebody is near
 	one.near = []
 	one.inside = []
@@ -292,14 +278,34 @@ func erect(one: Dictionary) -> void:
 	reach(how)
 
 
+# Functions of the town, not kept in the house: what is kept in a house and holds the house itself is never freed
+func dress(one: Dictionary, e: GeometryInstance3D, from: int, to: int, middle_: Vector3) -> void:
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	e.set_instance_shader_parameter("own", one.own)
+	e.set_instance_shader_parameter("gone", one.gone)
+	var q := [e, from, to, middle_]
+	one.parts.append(q)
+	e.tree_exiting.connect(func() -> void: one.parts.erase(q))
+	spread(one, q)
+
+
+func lit_as(one: Dictionary, e: GeometryInstance3D) -> void:
+	var at: Transform3D = one.at
+	e.set_instance_shader_parameter("wash", one.ratio)
+	e.set_instance_shader_parameter("home", Vector4(at.origin.x, at.origin.y, at.origin.z, at.basis.get_euler().y))
+	e.set_instance_shader_parameter("ajar", one.ajar)
+	one.lit.append(e)
+	e.tree_exiting.connect(func() -> void: one.lit.erase(e))
+
+
 func put_up(one: Dictionary, list: Array, mat: Material, part: String, from: int, to: int, middles_: Array) -> Array:
 	var r := []
 	for i in list.size():
 		if list[i]:
 			var e := named(node(list[i], one.at, mat), part)
 			if mat == one.look:
-				one.lit_as.call(e)
-			one.dress.call(e, from, to, one.at * (middles_[i] as Vector3))
+				lit_as(one, e)
+			dress(one, e, from, to, one.at * (middles_[i] as Vector3))
 			r.append(e)
 	return r
 
@@ -536,11 +542,11 @@ func set_up(one: Dictionary, number: int) -> void:
 	var at: Transform3D = one.at * (q[1] as Transform3D)
 	var big: float = (whole.get_aabb() as AABB).size.length()
 	var marks := [-2.0, clampf(5.0 + 4.0 * big, 6.0, 14.0) * how, clampf(14.0 + 14.0 * big, 16.0, 46.0) * how]  # small things change and go sooner
-	var dress := func(into: Node3D, all: Array, there: Transform3D) -> Array:
+	var dressed := func(into: Node3D, all: Array, there: Transform3D) -> Array:
 		var r := []
 		for l in 2 if all[0] else 0:
 			var e := named(node(all[l], there, one.look, into), "things%d" % l)
-			one.lit_as.call(e)
+			lit_as(one, e)
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			e.set_instance_shader_parameter("own", one.own)
 			e.set_instance_shader_parameter("heart", at.origin)
@@ -554,8 +560,8 @@ func set_up(one: Dictionary, number: int) -> void:
 			e.visibility_range_end = b * 1.08 + r_
 			r.append(e)
 		return r
-	g.append_array(dress.call(self, shapes_, at))
-	g.append_array(leaves.of_thing(one, number, q[0], at, dress, w[4]))
+	g.append_array(dressed.call(self, shapes_, at))
+	g.append_array(leaves.of_thing(one, number, q[0], at, dressed, w[4]))
 	for e: Node3D in g:
 		e.set_meta("free", q[3])
 		e.visible = q[3] or one.get("shown", false)
@@ -616,3 +622,18 @@ func light(eye: Vector3) -> void:  # the lanterns nearest to the eye light walls
 			look.set_shader_parameter("lamps", v)
 		main.mats.ground.set_shader_parameter("lamps", v)
 	RenderingServer.global_shader_parameter_set("lamps_mid", Vector4(eye.x, eye.y, eye.z, burns * 0.8) if there else Vector4())
+
+
+func _exit_tree() -> void:  # doors, lids and shutters know their house and the house knows them: such a circle has to be opened, or nothing of the houses is freed
+	for n: String in jobs:
+		WorkerThreadPool.wait_for_task_completion(jobs[n])
+	jobs.clear()
+	for one in waiting:
+		WorkerThreadPool.wait_for_task_completion(one.job)
+	waiting.clear()
+	for one in standing:
+		for d: Dictionary in one.doors + one.leaves + one.shutters:
+			d.clear()
+		one.clear()
+	standing.clear()
+	seen.clear()

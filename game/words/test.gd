@@ -229,6 +229,19 @@ func friend() -> void:
 		if marks and t > marks[0]:
 			await shot("friend-%04.2f" % marks.pop_front())
 	ok("the word of a friend flies and strikes", flying().size() >= 1)
+	var w: CharacterBody3D = main.walker
+	for q: Array in [[1.2, true], [6.0, false]]:  # and one that strikes beside this player
+		await wait(1.2)
+		var stood: Vector3 = w.position
+		var far := stood + Vector3(q[0], 0, 0)
+		far.y = main.ground_at(far.x, far.z)
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(0, 0, 1), 1.0)
+		await wait(0.2)
+		main.net.thrown.emit(2, far, Vector3.UP, 1.0)
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(0, 0, 1), 1.2)
+		await wait(1.6)
+		var went := stood.distance_to(w.position)
+		ok("tak %.1f m away pushes this player %.1f m" % [q[0], went], went > 0.8 and went < 6.0 if q[1] else went < 0.1)
 	main.friends.drop(2)
 
 
@@ -389,7 +402,7 @@ func rules() -> void:  # aiming, blows, breaking off, a second storm
 	var foot := await bolt("", 0.25)
 	await wait(0.4)
 	ok(
-		"a bolt %.1f m away throws its own caller %.1f m, blow %.2f" % [at.distance_to(foot), at.distance_to(w.position), k.stun],
+		"a bolt %.1f m away throws its own caller %.1f m, blow %.2f" % [at.distance_to(foot), at.distance_to(w.position), main.words.stun],
 		at.distance_to(foot) < 3.6 and at.distance_to(w.position) > 2.0
 	)
 	w.tilt = -0.10
@@ -457,7 +470,10 @@ func rules() -> void:  # aiming, blows, breaking off, a second storm
 	await wait(0.95)
 	press(KEY_W, false)
 	press(KEY_SHIFT, false)
-	ok("whoever runs when the ground glows gets away %.1f m, blow %.2f" % [at.distance_to(w.position), k.stun], k.stun == 0.0)
+	ok(
+		"whoever runs when the ground glows gets away %.1f m, blow %.2f" % [at.distance_to(w.position), main.words.stun],
+		main.words.stun == 0.0
+	)
 	main.net.players.erase(7)
 	k.forget()
 

@@ -43,6 +43,9 @@ var held := {}  # player: the word in their hands. The own one is 0
 var coming := {}  # player: [goal, normal, power, seconds], a throw that waits until their palm is seen to throw
 var mark := MeshInstance3D.new()
 var luck := RandomNumberGenerator.new()
+var stun := 0.0  # up to 1 after a word has knocked this player, and it fades: the eye shakes, the world sounds dull
+var dull := AudioEffectLowPassFilter.new()
+var dull_at := 0
 
 
 func _init(m: Node3D) -> void:
@@ -52,6 +55,9 @@ func _init(m: Node3D) -> void:
 
 func _ready() -> void:
 	Cast.prepare(main)
+	dull_at = AudioServer.get_bus_effect_count(0)
+	AudioServer.add_bus_effect(0, dull)
+	AudioServer.set_bus_effect_enabled(0, dull_at, false)
 	for i in POOL:
 		var c := Cast.new()
 		c.main = main
@@ -67,6 +73,32 @@ func _ready() -> void:
 	mark.visible = false
 	add_child(mark)
 	main.net.thrown.connect(func(id: int, goal: Vector3, normal: Vector3, power: float) -> void: coming[id] = [goal, normal, power, 0.0])
+
+
+# A word has struck at foot. Each computer asks only for its own player, whoever has thrown it, them too. least and most: metres a second at the rim and in the middle. -> it has hit
+func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int) -> bool:
+	var w: CharacterBody3D = main.walker
+	if w.held or main.within(w.position) != main.within(foot):
+		return false
+	var off: Vector3 = w.position - foot
+	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, not only the feet
+	var near := 1.0 - off.length() / reaches
+	if near <= 0.0:
+		return false
+	off.y = 0.0
+	var to := off.normalized() if off.length() > 0.2 else Vector3(sin(seed_), 0, cos(seed_))
+	w.velocity = to * lerpf(least, most, near) + Vector3.UP * up * (0.55 + 0.45 * near)
+	w.thrown = 0.12
+	stun = maxf(stun, clampf(most / 16.0, 0.0, 1.0) * (0.55 + 0.45 * near))
+	charge = 0.0  # and the word in their hands goes out
+	wake.aims = 0.0
+	return true
+
+
+func shakes() -> Vector3:  # of the eye, metres
+	var by: Vector3 = wake.shakes()
+	var t: float = main.time
+	return by + Vector3(sin(t * 79.0), sin(t * 91.0 + 1.0), 0.6 * sin(t * 67.0)) * 0.10 * stun * stun
 
 
 func state() -> float:
@@ -260,6 +292,9 @@ func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3
 
 
 func _process(dt: float) -> void:
+	stun = maxf(stun - dt / 1.6, 0.0)
+	dull.cutoff_hz = lerpf(20000.0, 500.0, smoothstep(0.25, 0.75, stun))
+	AudioServer.set_bus_effect_enabled(0, dull_at, stun > 0.25)
 	for id: int in coming.keys():  # somebody throws whom we do not see: nobody holds the word, it only strikes
 		if id != 0 and not (main.friends.all.has(id) and main.friends.all[id].node.visible):
 			coming.erase(id)

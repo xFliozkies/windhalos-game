@@ -362,6 +362,7 @@ func step(dt: float) -> void:
 		burst.set_instance_shader_parameter(&"size", size)
 		burst.set_instance_shader_parameter(&"red", main.share_at(goal.x, goal.z))
 		if not quiet:
+			main.words.knocks(goal, 1.6 + 0.9 * power, 3.0, 4.0 + 3.0 * power, 3.4, int(goal.x * 7.0))  # a push, no more: the storm is what throws people
 			breaks.position = goal
 			breaks.pitch_scale = 1.12 - 0.17 * power
 			breaks.volume_db = lerpf(-5.0, 0.0, power)

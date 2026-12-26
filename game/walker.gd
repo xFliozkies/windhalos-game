@@ -285,7 +285,7 @@ func _process(dt: float) -> void:
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
 	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
-		var by: Vector3 = main.words.wake.shakes()
+		var by: Vector3 = main.words.shakes()
 		cam.position += cam.basis * by * 0.35
 		cam.rotation += Vector3(by.y, by.x, by.z) * 0.10
 	if main.me:

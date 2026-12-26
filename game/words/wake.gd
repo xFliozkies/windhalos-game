@@ -48,14 +48,11 @@ var asked := 0  # so many have been thrown
 var felt := 0.0  # how much of it this eye sees: 0 far off or in the other space
 var tired := {}  # player: main.time from which on their hands are stone
 var told := false  # they have thrown a bolt: no more hint (ritual/ritual.gd)
-var stun := 0.0  # 1 after a bolt has thrown this player, and it fades
 var stiff := 0.0  # seconds that they still show their stone hands
 var y := 0.0  # what the own hands do, see _call() in figure/gestures.gd
 var held := {}  # player: the word in their hands
 var sealed := {}  # player: so many of their seals have sounded
 var aimed := false
-var dull: AudioEffectLowPassFilter  # what one hears after a blow
-var dull_at := 0
 var played := {}  # what has been heard of this storm
 var scars: Array[Dictionary] = []
 var trail := MeshInstance3D.new()
@@ -82,10 +79,6 @@ func _ready() -> void:
 		var most := AudioEffectHardLimiter.new()
 		most.ceiling_db = -2.0
 		AudioServer.add_bus_effect(n, most)
-	dull = AudioEffectLowPassFilter.new()
-	dull_at = AudioServer.get_bus_effect_count(0)
-	AudioServer.add_bus_effect(0, dull)
-	AudioServer.set_bus_effect_enabled(0, dull_at, false)
 	if sounds.is_empty():
 		for i in 5:
 			sounds["seal_%d" % (i + 1)] = AudioStreamWAV.load_from_file("res://sound/ritual/seal_%d.wav" % (i + 1))
@@ -220,7 +213,7 @@ func shakes() -> Vector3:
 		var x: float = s - strikes[i].at
 		if x > 0.0 and x < 1.5:
 			much += (0.20 if i == BOLTS else 0.15) * exp(-x / 0.17) * exp(-eye.distance_to(strikes[i].foot) / 45.0)
-	much = minf(much + 0.10 * stun * stun, 0.22)
+	much = minf(much, 0.22)
 	return Vector3(sin(s * 83.0) + 0.5 * sin(s * 131.0), sin(s * 97.0 + 1.0) + 0.5 * sin(s * 149.0), 0.6 * sin(s * 71.0 + 2.0)) * much
 
 
@@ -353,7 +346,6 @@ func clear() -> void:
 func forget() -> void:  # another world, or this one begins anew
 	clear()
 	tired.clear()
-	stun = 0.0
 	y = 0.0
 	stiff = 0.0
 
@@ -671,11 +663,6 @@ func _deck(at: Vector3, high: float) -> float:  # how high the cloud hangs there
 
 
 func _process(dt: float) -> void:
-	stun = maxf(stun - dt / 1.6, 0.0)
-	if dull:
-		var hz := lerpf(20000.0, 500.0, smoothstep(0.0, 0.7, stun))
-		dull.cutoff_hz = hz
-		AudioServer.set_bus_effect_enabled(0, dull_at, stun > 0.0)
 	if began < 0.0:
 		return
 	var s := since()
@@ -768,17 +755,7 @@ func _hits(s: float) -> void:  # each computer decides for its own player
 		q.done = true
 		if s > q.at + 0.5 or w.held:
 			continue
-		var off: Vector3 = w.position - q.foot
-		var near := 1.0 - off.length() / HURTS
-		if near <= 0.0 or main.within(w.position) != main.within(q.foot):
-			continue
-		off.y = 0.0
-		var to := off.normalized() if off.length() > 0.2 else Vector3(sin(seed_ + i), 0, cos(seed_ + i))
-		w.velocity = to * (7.0 + 9.0 * near) + Vector3.UP * (4.0 + 3.5 * near)
-		w.thrown = 0.12
-		stun = 0.55 + 0.45 * near
-		main.words.charge = 0.0  # and the word in their hands goes out
-		aims = 0.0
+		main.words.knocks(q.foot, HURTS, 7.0, 16.0, 7.5, seed_ + i)
 
 
 func land(i: int, foot: Vector3, when: float) -> void:  # bolt i will strike there

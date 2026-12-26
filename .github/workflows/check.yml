@@ -25,6 +25,7 @@ jobs:
       - run: uv run play.py setup
       - run: uv run play.py check
       - run: uv run play.py friends
+      - run: uv run play.py remembrance
       - name: a copy of the world is made, starts by itself and leaves the original alone
         shell: bash
         run: |

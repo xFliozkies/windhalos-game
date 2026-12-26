@@ -9,6 +9,8 @@ signal joined(id: int)
 signal left(id: int)
 signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float)  # rite, word: see pose
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
+signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
+signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
@@ -19,13 +21,15 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 108
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD }
+const PROTOCOL := 109
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, QUEST_ACT, QUEST_STATE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
 const SOUND := 163
 const LONGEST := 160
+const ACT_MOST := 200
+const QUEST_MOST := 2048
 const TICK := 0.05
 const QUIET := 15000
 const ROW := 31
@@ -432,6 +436,10 @@ func take(from: String, b: PackedByteArray) -> void:
 				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
 					everybody(bytes(WORD, [who] + v))
 					thrown.emit(who, v[0], v[1], v[2])
+			QUEST_ACT:
+				var v: Variant = read(b) if often(who, "quest", 10) and b.size() <= ACT_MOST else null
+				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
+					quest_acted.emit(who, v[0], v[1])
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -497,6 +505,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
 				thrown.emit(v[0], v[1], v[2], v[3])
+		QUEST_STATE:
+			var v: Variant = read(b)
+			if state == "visiting" and b.size() <= QUEST_MOST and v is Dictionary:
+				quest_told.emit(v)
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
@@ -519,6 +531,20 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 		send(way_out(), bytes(WORD, [goal, normal, power]))
 	elif together():
 		everybody(bytes(WORD, [me, goal, normal, power]))
+
+
+func quest_act(action: String, args: Dictionary) -> void:  # a guest to the host, at most ten a second
+	if state == "visiting":
+		send(way_out(), bytes(QUEST_ACT, [action, args]))
+
+
+func quest_tell(id: int, news: Dictionary) -> void:  # the host to one guest
+	var b := bytes(QUEST_STATE, news)
+	if state != "hosting" or b.size() > QUEST_MOST:
+		return
+	for k: String in links:
+		if links[k] == id:
+			send(k, b)
 
 
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody

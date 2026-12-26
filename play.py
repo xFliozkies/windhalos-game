@@ -9,6 +9,7 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again: only the parts whose scripts have changed (land all: every part from the beginning)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
+uv run play.py remembrance  the quest of the desert without a picture: its rules, saving and playing together
 uv run play.py materials    does everything people made say what it is made of, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
@@ -550,6 +551,31 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
     os.execve(command[0], command, env)
 
 
+def remembrance() -> None:
+    """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once."""
+    tests = sorted((GAME / "remembrance").glob("test_*.gd"))
+
+    def one(test: Path) -> tuple[str, bool]:
+        command = [str(engine()), "--headless", "--path", str(GAME), "--script", f"res://remembrance/{test.name}"]
+        began = time.time()
+        try:
+            r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+            text, good = r.stdout.decode("utf-8", "replace"), r.returncode == 0
+        except subprocess.TimeoutExpired as e:
+            text, good = (e.stdout or b"").decode("utf-8", "replace") + "\nIt did not come to an end.", False
+        good = good and "SCRIPT ERROR" not in text  # the engine goes on after an error in a script and may still end with 0
+        return f"---- {test.name}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
+
+    with ThreadPoolExecutor(8) as light, ThreadPoolExecutor(2) as heavy:
+        runs = [(heavy if "# needs the land" in t.read_text(encoding="utf-8") else light).submit(one, t) for t in tests]
+        done = [f.result() for f in runs]
+    for text, _ in done:
+        print(text, flush=True)
+    if not done or not all(good for _, good in done):
+        sys.exit("Remembrance has faults.")
+    print("All good.")
+
+
 def package() -> None:
     """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project."""
     setup()
@@ -599,7 +625,7 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "remembrance"):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
@@ -623,6 +649,8 @@ def main() -> None:
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
+    if word == "remembrance":
+        return remembrance()
     test = [
         "--position",
         "40,40",

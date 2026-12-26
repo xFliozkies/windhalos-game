@@ -111,6 +111,9 @@
 	"murals": ["spring", "kingdom", "fracture", "burial"],
 	"plates": ["moon", "star", "sun", "water"],
 	"echoes_each": 3,
+	"script_made": {
+		"statue": {"what": "statue without a name in the hall, four of them; STAND-IN: the figure of the game in limestone", "made_of": {"limestone slab": 24}}
+	},
 	"hold_seconds": 1.2,
 	"shard_slots": 7,
 	"seconds": {

@@ -13,16 +13,17 @@ extends Node3D
 #     near(eye, way)  the thing one stands at and looks at, or {}. The common one chooses from "offers", which is nearly always enough
 #     tick(dt)        each frame while one is in its space
 #     leave()         one has just left its space
-# and has: quest, main, space (2 the desert, 3 the sanctuary; it counts from the middle of that space), jobs, offers, put(), dark
+# and has: quest, main, space (2 the desert, 3 the sanctuary; it counts from the middle of that space), look (of the kit), shell, jobs, offers, put(), dark
+# A room under the sand is a part too, see Room in sanctuary.gd.
 # An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing,
 #     "thick": how far before "at" the thing itself may begin, 0.4 if nothing is said}
 #
 # For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until F lets go. Angles and other things that glide go to do() when the hand lets go:
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
-const PARTS := ["desert", "sanctuary"]
+const PARTS := ["desert", "sanctuary", "hall", "echo", "trial"]
 const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people"] + PARTS
-const BUDGET := 2000
+const BUDGET := 1000
 const VAULT := 3  # the number of the sanctuary among the spaces, see space_at() in main.gd
 static var spoken := false
 var main: Node3D
@@ -44,6 +45,7 @@ var kept := {}  # key of a line -> Callable: what one has heard and seen, to be 
 var held := 0  # the longest time the main thread was needed at once, microseconds
 var dark := 0.0  # on the way through a dark door
 var planned := false
+var plans := 0  # so many parts have said what they need
 var lamps_of := -1
 var was_in := -1
 
@@ -56,6 +58,8 @@ class Part:
 	var jobs: Array[Callable] = []
 	var offers: Array[Dictionary] = []
 	var dark := 0.0  # 0 to 1: how dark it is before the eye
+	var look := "desert"  # what its things wear, see LOOKS in kit.gd
+	var shell: Node3D = self  # what its things hang on
 
 	func plan() -> void:
 		pass
@@ -93,8 +97,9 @@ class Part:
 		return best
 
 	# a thing of the kit, with what one bumps into. at: from the middle of the space; turn: degrees; open: how much sky reaches it; far: from there on it is not drawn, 0: always
-	func put(thing: String, at: Vector3, turn := 0.0, solid := true, open := 1.0, far := 0.0) -> Node3D:
-		var m: Node3D = quest.kit.make(thing, "hall" if space == VAULT else "desert")
+	# size: larger or smaller than in the kit. Then only its body is solid, not a leaf or lid that turns
+	func put(thing: String, at: Vector3, turn := 0.0, solid := true, open := 1.0, far := 0.0, size := 1.0) -> Node3D:
+		var m: Node3D = quest.kit.make(thing, look)
 		if m == null:
 			return null
 		m.position = at
@@ -104,15 +109,31 @@ class Part:
 		if far > 0.0:
 			for e: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
 				e.visibility_range_end = far
-		add_child(m)
+		shell.add_child(m)
 		var shapes: Dictionary = quest.kit.solid(thing) if solid else {}
 		for part: String in shapes:
+			if size != 1.0 and part != "Body":
+				continue
 			var body := StaticBody3D.new()
 			body.collision_layer = main.ROCK
 			for q: Array in shapes[part]:
-				shape(body, q[0], q[1])
-			m.get_node(part).add_child(body)
+				shape(body, q[0] if size == 1.0 else resized(q[0], size), Transform3D(q[1].basis, q[1].origin * size))
+			if size == 1.0:
+				m.get_node(part).add_child(body)
+			else:  # beside it: the engine wants no shape on something that is stretched
+				body.transform = m.transform
+				shell.add_child(body)
+		m.scale = Vector3.ONE * size
 		return m
+
+	static func resized(s: Shape3D, by: float) -> Shape3D:
+		var out: Shape3D = s.duplicate()
+		if out is BoxShape3D:
+			out.size *= by
+		elif out is CylinderShape3D:
+			out.radius *= by
+			out.height *= by
+		return out
 
 	func night(at: Vector3, size: Vector2) -> Node3D:  # the black of a door that leads into another space, seen from both sides
 		var m := StandardMaterial3D.new()
@@ -125,7 +146,7 @@ class Part:
 		e.mesh = q
 		e.material_override = m
 		e.position = at + Vector3.UP * size.y * 0.5
-		add_child(e)
+		shell.add_child(e)
 		return e
 
 	func shape(body: StaticBody3D, s: Shape3D, at: Transform3D) -> void:
@@ -418,7 +439,7 @@ func warm() -> void:
 	var w: Node3D = main.walker
 	warming = true
 	for p: Part in parts:
-		p.follow({"seal_open": true})
+		p.follow({"seal_open": true, "hall_open": true, "echo_solved": true})
 		p.warm(true)
 	for q: Array in [
 		[place("archivist_door"), 0.0],
@@ -428,7 +449,13 @@ func warm() -> void:
 		[place("sun_dial") + Vector3(-3, 0, 6), -0.9],
 		[place("stair_top") + Vector3(0, 2, 1), 0.0],
 		[place("vestibule"), 0.0],
-		[place("vestibule"), PI]
+		[place("vestibule"), PI],
+		[place("hall_door") + Vector3(0, 0, 14), 0.0],
+		[place("mural_1") + Vector3(4, 0, 0), PI / 2.0],
+		[place("plates") + Vector3(0, 0, 9), 0.0],
+		[place("plates") + Vector3(0, 0, -6), PI],
+		[place("shards") + Vector3(0, 0, 6), 0.0],
+		[place("shards") + Vector3(0, 0, -4), PI]
 	]:
 		w.position = q[0]
 		w.turn = q[1]
@@ -491,10 +518,12 @@ func _answered(action: String, code: String) -> void:
 func _process(dt: float) -> void:
 	var began := Time.get_ticks_usec()
 	if not planned and kit.done and audio.done:
-		planned = true
-		for p: Part in parts:
-			p.plan()
+		parts[plans].plan()  # one in each picture
+		plans += 1
+		planned = plans == parts.size()
 	for p: Part in parts:
+		if not planned:
+			break
 		while not p.jobs.is_empty() and Time.get_ticks_usec() - began < BUDGET:
 			p.jobs.pop_front().call()
 	if not ready_():
@@ -506,7 +535,7 @@ func _process(dt: float) -> void:
 		p.visible = p.space == here
 		if p.space == here:
 			p.tick(dt)
-			to = p.dark
+			to = maxf(to, p.dark)
 		elif p.space == was_in:
 			p.leave()
 	was_in = here

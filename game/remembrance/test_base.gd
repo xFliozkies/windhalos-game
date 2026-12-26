@@ -440,6 +440,259 @@ class Tour:
 			)
 		)
 
+	# ---- under the sand
+	func under(x: float, z: float, to: Vector3, y := 0.0) -> void:  # stands there and looks at a point, both from the middle of the sanctuary
+		walker.position = main.SANCTUARY + Vector3(x, y + 0.03, z)
+		walker.velocity = Vector3.ZERO
+		walker.step_y = walker.position.y
+		walker.reset_physics_interpolation()
+		await main.get_tree().process_frame
+		await main.get_tree().process_frame
+		await look_at_(main.SANCTUARY + to)
+
+	func hall() -> void:
+		await begin("hall")
+		await under(0, 2.0, Vector3(0, 1.8, -20))
+		await shot("h0-from-the-vestibule")
+		slow = 0.0
+		await go(main.SANCTUARY + Vector3(0, 0, -6.0))
+		fresh("into the hall")
+		await look_at_(main.SANCTUARY + Vector3(0, 2.6, -28))
+		await shot("h1-hall")
+		await under(-3.5, -9.0, Vector3(10, 2.4, -15))
+		await shot("h2-paintings")
+		await under(3.5, -9.0, Vector3(-9, 2.0, -14))
+		await shot("h3-statues")
+		await under(0, -24.0, Vector3(0, 3.0, -4))
+		await shot("h4-back")
+		await under(0, -11.0, Vector3(0, 8.5, -17))
+		await shot("h5-roof")
+		await under(7.7, -8.0, Vector3(9.6, 2.1, -8))
+		await tap(KEY_F)
+		await shot("h6-page")
+		await tap(KEY_F)
+		await wait(0.6)
+		await shot("h7-taken")
+		await under(-7.6, -8.0, Vector3(-9, 2.0, -8))
+		await shot("h8-statue-near")
+		var names: Array = quest.State.quest.murals
+		await under(8.0, -15.5, Vector3(9.6, 1.9, -13))
+		for i in 4:
+			if i == 3:
+				await under(1.0, -18.5, Vector3(0.0, 1.9, -28))
+			quest.do("swap_murals", {"mural": names[i], "slot": i})
+			await wait(0.15)
+			if i == 1:
+				await shot("h9-they-pass")
+		slow = 0.0
+		for k in 4:
+			await wait(1.2)
+			await shot("h10-scene%d" % k)
+		await under(0, -24.5, Vector3(0, 1.6, -40))
+		await wait(1.0)
+		await shot("h11-open")
+
+	func echo() -> void:
+		await begin("echo")
+		var part: Node3D = quest.parts[3]
+		await under(0.2, -26.5, Vector3(0, 1.7, -44))
+		slow = 0.0
+		await go(main.SANCTUARY + Vector3(0.2, 0, -34.5))
+		fresh("into the chamber")
+		await look_at_(main.SANCTUARY + Vector3(0, 1.8, -58))
+		await shot("i1-enter")
+		await under(7.0, -52.0, Vector3(-3, 2.4, -30))
+		await shot("i2-balcony")
+		await under(0, -31.6, Vector3(0, 0.6, -46), 2.6)
+		for i in 4:
+			await wait(1.35 if i else 0.9)
+			await shot("i3-shown%d" % i)
+		await under(-2.4, -31.2, Vector3(-2.9, 4.0, -32.9), 2.6)
+		await shot("i4-bell")
+		await under(-5.6, -36.6, Vector3(-8, 0.9, -36))
+		await shot("i5-bowl")
+		await under(-4.6, -39.4, Vector3(4.6, 0.6, -39.4), 0.15)
+		await wait(0.6)
+		await tap(KEY_F)
+		await under(4.6, -39.4, Vector3(-4.6, 1.0, -39.4), 0.15)
+		await wait(1.2)
+		await shot("i6-echo")
+		await under(-2.0, -37.6, Vector3(-4.6, 0.9, -39.4))
+		await shot("i7-echo-near")
+		await under(4.6, -39.4, Vector3(4.6, 0.6, -48.6), 0.15)
+		await wait(0.4)
+		await tap(KEY_F)
+		await under(4.6, -48.6, Vector3(0, 1.8, -57), 0.15)
+		await wait(0.4)
+		await tap(KEY_F)
+		await under(-4.6, -48.6, Vector3(1, 1.8, -57), 0.15)
+		await wait(2.0)
+		await shot("i8-solved")
+		tell("solved: %s" % fine(quest.snap.get("echo_solved", false)))
+		await under(0, -48.0, Vector3(0, 9.5, -43))
+		await shot("i9-roof")
+		await under(-9.0, -33.8, Vector3(-9.5, 1.4, -30.5))
+		await shot("i10-stair")
+
+	func trial() -> void:
+		await begin("trial")
+		var part: Node3D = quest.parts[4]
+		await under(0.2, -56.0, Vector3(0, 1.7, -80))
+		slow = 0.0
+		await go(main.SANCTUARY + Vector3(0.2, 0, -64.5))
+		fresh("into the trial")
+		await look_at_(main.SANCTUARY + Vector3(0, 2.6, -90))
+		await shot("j1-enter")
+		await under(0, -74.0, Vector3(0, 1.2, -87))
+		await shot("j2-middle")
+		await tap(KEY_J)
+		await shot("j2-journal")
+		await tap(KEY_J)
+		var it: int = part.slot_of(quest.snap.get("reflect_mask", 0))
+		var a: float = part.angle(it)
+		tell("the answer lies under %d" % it)
+		for q: Array in [["true", a], ["false", part.angle((it + 1) % 7)]]:
+			await under(sin(q[1]) * 4.5, -77.0 - cos(q[1]) * 4.5, Vector3(sin(q[1]) * 9.0, 0.5, -77.0 - cos(q[1]) * 9.0))
+			await shot("j3-%s" % q[0])
+			await under(sin(q[1]) * 7.0, -77.0 - cos(q[1]) * 7.0, Vector3(sin(q[1]) * 9.0, 0.6, -77.0 - cos(q[1]) * 9.0))
+			await shot("j4-%s-near" % q[0])
+		main.menu.kept.sign = true
+		await under(sin(a) * 3.5, -77.0 - cos(a) * 3.5, Vector3(sin(a) * 9.0, 0.6, -77.0 - cos(a) * 9.0))
+		await shot("j5-sign")
+		main.menu.kept.erase("sign")
+		var b: float = part.angle((it + 1) % 7)
+		await under(sin(b) * 6.6, -77.0 - cos(b) * 6.6, Vector3(sin(b) * 9.0, 1.1, -77.0 - cos(b) * 9.0))
+		await tap(KEY_F)
+		for k in 3:
+			await wait([0.1, 1.2, 2.2][k])
+			await shot("j6-sand%d" % k)
+		await under(-9.0, -66.0, Vector3(4, 2.0, -88))
+		await shot("j7-aside")
+		await under(0.6, -63.6, Vector3(2.0, 0.9, -65.0))
+		await shot("j8-whisper-stone")
+		await under(sin(a) * 6.6, -77.0 - cos(a) * 6.6, Vector3(sin(a) * 9.0, 1.4, -77.0 - cos(a) * 9.0))
+		await tap(KEY_F)
+		await under(0, -72.0, Vector3(0, 2.0, -88))
+		for k in 3:
+			await wait(1.6)
+			await shot("j9-found%d" % k)
+		tell("stage %s" % quest.snap.stage)
+
+	# Do the seven differ in nothing but the reflection? The world stands still, the true one is set beneath each of them in turn.
+	# From every place: without the reflection all pictures must be the same; with it only the place of the reflection may differ. And seen from the middle all seven are equally bright.
+	func mirage() -> void:
+		await begin("trial")
+		var part: Node3D = quest.parts[4]
+		main.menu.kept.calm = true
+		var run: Dictionary = quest.bridge.store.state.run_of(quest.bridge.store.token)
+		for l: CanvasLayer in [quest.hud, main.menu]:
+			l.offset = Vector2(9999, 0)
+		await under(0, -70, Vector3(0, 1, -86))
+		await wait(6.0)
+		var worst := 0.0
+		var beside := 0.0
+		var seen := 0
+		var noise := 0.0
+		for view: Array in [[0, -63.5, 0, 1.2, -86], [0, -77, 0, 1.0, -86], [-9, -68, 2, 1.0, -84], [8, -74, -6, 0.6, -82]]:
+			Engine.time_scale = 1.0
+			await under(view[0], view[1], Vector3(view[2], view[3], view[4]))
+			await wait(0.8)
+			Engine.time_scale = 0.0
+			var first: Image
+			for slot in 7:
+				run.true_pedestal = slot
+				quest.bridge.was = ""
+				part.mirage.layers = 0
+				var bare := await still_picture()
+				if first == null:
+					first = bare.duplicate()
+					noise = maxf(noise, most(first, await still_picture()))
+				if most(first, bare) > noise + 2.0:
+					first.save_png("%s/mirage-fault-a.png" % main.args["quest-tour"])
+					bare.save_png("%s/mirage-fault-b.png" % main.args["quest-tour"])
+					tell("FAULT here: from %s, slot %d" % [view, slot])
+				worst = maxf(worst, most(first, bare))
+				part.mirage.layers = 1
+				var with := await still_picture()
+				if part.slot_of(quest.snap.reflect_mask) != slot:
+					tell("FAULT the rules did not take slot %d" % slot)
+				var there := place_of(part, slot, bare.get_size())
+				if there.has_area():
+					var a: Image = with.get_region(there)
+					seen += 1 if most(a, bare.get_region(there)) > 12.0 else 0
+					with.fill_rect(there, Color.BLACK)
+					bare.fill_rect(there, Color.BLACK)
+				beside = maxf(beside, most(with, bare))
+		tell("two pictures of the same differ by %.0f of 255 at most" % noise)
+		tell("without the reflection, wherever the true one is: %.0f of 255: %s" % [worst, fine(worst <= noise + 2.0)])
+		tell("beside the reflection: %.0f of 255: %s" % [beside, fine(beside <= noise + 2.0)])
+		tell("the reflection was seen in %d of 28 pictures: %s" % [seen, fine(seen >= 20)])
+		# from the middle, one after the other, cut out: stone and platform
+		part.mirage.layers = 0
+		var light := []
+		for slot in 7:
+			Engine.time_scale = 1.0
+			var a: float = part.angle(slot)
+			await under(0, -77, Vector3(sin(a) * 9.0, 1.45, -77.0 - cos(a) * 9.0))
+			await wait(0.3)
+			Engine.time_scale = 0.0
+			var p := await still_picture()
+			var size := p.get_size()
+			var sum := 0.0
+			var many_ := 0
+			var all := p.get_region(Rect2i(size.x / 2 - 12, size.y / 2 - 26, 24, 52))
+			for y in all.get_height():
+				for x in all.get_width():
+					var c := all.get_pixel(x, y)
+					if c.r > 0.55:
+						sum += c.get_luminance()
+						many_ += 1
+			light.append([snappedf(sum / maxf(many_, 1), 0.001), many_])
+		var l: Array = light.map(func(q: Array) -> float: return q[0])
+		tell("the light of the seven, and how many points of the picture: %s" % [light])
+		tell("they differ by %.1f %%: %s" % [(l.max() / l.min() - 1.0) * 100.0, fine(l.max() / l.min() < 1.02)])
+		Engine.time_scale = 1.0
+		part.mirage.layers = 1
+
+	func still_picture() -> Image:  # the engine blends pictures one after the other: wait until nothing changes any more
+		for i in 14:
+			await RenderingServer.frame_post_draw
+		var p := main.get_viewport().get_texture().get_image()
+		p.convert(Image.FORMAT_RGB8)
+		return p
+
+	func most(a: Image, b: Image) -> float:
+		return a.compute_image_metrics(b, false).max
+
+	func place_of(part: Node3D, slot: int, whole: Vector2i) -> Rect2i:  # where the mirrored stone can be in the picture
+		var cam: Camera3D = walker.cam
+		var out := Rect2()
+		for i in 8:
+			var p: Vector3 = part.home(slot) + Vector3(0.36 if i & 1 else -0.36, 1.08 if i & 2 else -0.06, 0.36 if i & 4 else -0.36)
+			p.y = 0.12 - p.y
+			p += main.SANCTUARY
+			if cam.is_position_behind(p):
+				return Rect2i()
+			var q: Vector2 = cam.unproject_position(p) * (whole.y / main.get_viewport().get_visible_rect().size.y)
+			out = Rect2(q, Vector2.ZERO) if i == 0 else out.expand(q)
+		return Rect2i(out.grow(8.0)).intersection(Rect2i(Vector2i.ZERO, whole))
+
+	func rooms() -> void:  # what each room costs, at 1920 x 1080: --part rooms
+		main.get_window().size = Vector2i(1920, 1080)
+		await wait(1.0)
+		var port: RID = main.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(port, true)
+		await begin("hall")
+		await under(0, -5.5, Vector3(0, 2.0, -28))
+		await measure("the hall", port)
+		await begin("echo")
+		await under(0, -31.4, Vector3(0, 0.6, -46), 2.6)
+		quest.parts[3].begin_show()
+		await measure("the chamber from the balcony", port)
+		await begin("trial")
+		await under(0, -64.5, Vector3(0, 2.0, -88))
+		await measure("the trial", port)
+
 	func seal() -> void:
 		var top: Vector3 = quest.place("stair_top")
 		await stand(top + Vector3(0, 0, 3.4), 0.0, -18.0)

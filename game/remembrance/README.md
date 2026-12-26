@@ -31,14 +31,18 @@ The quest of the desert. This page is the contract between its parts; change it 
 | `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the arch with the seal and its stair. Its top lists them and explains how one gets below a land that has no hole |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
 | `people.gd` | the echoes one meets: two children with a hoop, and who goes ahead over the dunes. **Stand-ins:** the game's own figure in the look of a memory |
-| `sanctuary.gd` | the part below: so far only the vestibule |
+| `sanctuary.gd` | the part below: the vestibule, and class `Room`, what all rooms below share: walls, columns, doors, candles, water, who is sent outside |
+| `hall.gd` | stage 6, the Hall of Memories: four paintings in the wrong order. **Stand-ins:** the statues are the game's own figure in the limestone of the kit; what a real one would take stands in `quest.json`, `script_made` |
+| `echo.gd` | stage 7, the Echo Chamber: plates, echoes, balcony, bowl |
+| `trial.gd` | stage 8, the Trial of Mirages: seven stones and one answer in the water. **The next slice begins where it says FOR THE NEXT SLICE** |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
 | `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |
+| `test_halls.gd` | stages 6 to 8, played the same way, and walks across each room in many directions |
 
 
-Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of mirrors and dial), `remembrance_gust` (the sand of a called gust). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
+Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of mirrors and dial), `remembrance_gust` (the sand of a called gust). `remembrance_water` (the shallow water below; it reckons what it mirrors), `remembrance_mirage` (the one reflection, and the sign for whoever cannot see it), `remembrance_sand` (a false light that falls). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
 
 ## Stages 1 to 5
 | Stage | One does | Wrong | Again |
@@ -56,6 +60,21 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **Showing a clue** is the action `show_clue`: only the own run hears of it, each player once in three seconds.
 - **Little motion** (`quest.calm()`): no flying sand, no gliding camera, nobody runs; prints, echoes and the open stair come by a fade.
 - **A candle in a house of Veyrath** takes the place of the small fire furthest away while one is inside, because the shaders know only twelve (`guest` in `../dune.gd`).
+
+## Stages 6 to 8, below
+| Stage | One does | Wrong | Again |
+|---|---|---|---|
+| `hall` | F reads a painting, F again takes it, F before another place exchanges the two | nothing says which one is wrong; F at its own place puts it back | as often as one likes; after loading the door simply stands open |
+| `echo` | sees the order from the balcony, steps on the plates in that order; F on a plate leaves an echo, up to three; all four held for 1.2 seconds | a muffled note; what was right remains | the bell on the balcony shows it again; F on a plate with the own echo lets it go; the bowl stills everything |
+| `trial` | looks beneath seven equal lights and touches the one the water answers to | it falls to sand, shows two children and comes back | the whisper: at the stone by the door, and in the journal |
+| `guardian` | the true one waits before the rings (`REST_AT`) | | not built yet |
+
+- **A room is drawn** while one stands in it or next to it (`Room.shown()`). In a doorway to a room that is not drawn hangs a black `veil()`.
+- **Each room wears its own look of the kit** (`hall`, `vestibule`, `echo`, `trial`): its own twelve lamps, so no light jumps when one goes through a door. No engine light, no shadow, no reflection of the engine.
+- **The answer of the trial** is one mesh, `mirage`. Its place comes only from `reflect_mask`, which the rules send only to who stands in the room. The water shader mirrors walls, columns and candles and nothing else, on every setting the same. After a change there: `--quest-tour DIR --part mirage` on high and low; it sets the true one beneath each of the seven and compares the pictures.
+- **Whoever cannot see it** switches on a sign in the journal, only in this stage (`sign` in `menu.kept`): a star of light with a dark edge on the water, and a ringing from there with its line of text.
+- **Echoes** belong to who left them, stand where they were left, and go when their owner leaves the room or the world. They are not saved; how far the order was right is.
+- **Behind a shut door nobody stays:** who stands in a room the own run has not opened is set on the sand beside the seal (`follow()` in `sanctuary.gd`).
 
 - **To add a place:** put its things into `plan()` of its part, one small job each, and an entry into `offers` for what one can use. Nothing in `../main.gd` has to change.
 - **The sanctuary is the fourth space** (`SANCTUARY`, `VAULT_LINE` in `../main.gd`): floor at 0, no sky, no wind, no land. `main.space_at()` says 3 there. Its own light stands in `CLOSED` of `../day.gd`; the hour outside goes on. Arrays of the other spaces have no fourth entry.

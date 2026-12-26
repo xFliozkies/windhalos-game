@@ -136,6 +136,10 @@ func fresh() -> void:  # writes everything anew
 		for line: String in quest.kept:
 			right.add_child(button(tr(line), quest.kept[line], 23))
 		gap(right, 18)
+	if stage == "trial":  # for whoever cannot see what the water shows. Off, until somebody wants it
+		var on: bool = menu.wants("sign")
+		right.add_child(button(tr("SIGN_ON" if on else "SIGN_OFF"), sign_.bind(not on), 23))
+		gap(right, 18)
 	var others: Array = quest.companions()
 	if travels:
 		right.add_child(text(tr("JOURNAL_WITH") if not others.is_empty() else tr("JOURNAL_ALONE"), 23, soft, menu.thin))
@@ -156,6 +160,12 @@ func fresh() -> void:  # writes everything anew
 		foot.add_child(button(tr("DO_CLOSE"), close))
 	var first: Button = foot.get_child(1 if sure else 0)
 	first.grab_focus()
+
+
+func sign_(on: bool) -> void:
+	main.menu.kept.sign = on
+	main.menu.keep()
+	fresh()
 
 
 func question(on: bool) -> void:

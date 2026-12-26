@@ -3,13 +3,13 @@ extends Node
 #     var kit := Kit.new()    # once; add it to the scene
 #     kit.begin()    # then wait for "loaded"
 #     add_child(kit.make("Sun_Door"))    # its parts are its children: get_node("Swing").rotation.y = ...
-#     kit.make("Mural_Spring", "hall")    # in the light of the hall: kit.light("hall", {"lamps": ..., "shafts": ...})
+#     kit.make("Mural_Spring", "hall")    # in the light of a room below (hall, vestibule, echo, trial): kit.light("hall", {"lamps": ..., "shafts": ...})
 #     kit.make("Memory_Hoop", "memory")    # pale and translucent
 # The files hold only shape and color of a material by its name; the pictures stand here once. Nothing of this comes through the import of the editor.
 signal loaded
 const ON_CARD := "rendering/textures/vram_compression/compress_with_gpu"
 const DIR := "res://assets/remembrance/"
-const LOOKS := ["desert", "hall", "memory"]
+const LOOKS := ["desert", "hall", "vestibule", "echo", "trial", "memory"]  # each room below has its own lamps, so that no light ever jumps when one goes on
 const SURFACES := [
 	"Bronze", "Cedar", "Flagstone", "Indigo", "Lapis", "Leather", "Limestone", "Linen", "Papyrus", "Plaster", "Terracotta", "Turquoise"
 ]
@@ -149,10 +149,14 @@ func _shade() -> void:  # on a thread. The engine reads a shader only when someb
 		var s: Shader = load("res://shaders/%s.gdshader" % n)
 		s.get_shader_uniform_list()
 		_shaders.append(s)
-	for n: String in ["vision", "beam", "gust"]:
+	for n: String in ["vision", "beam", "gust", "water", "sand", "mirage"]:
 		var s: Shader = load("res://shaders/remembrance_%s.gdshader" % n)
 		s.get_shader_uniform_list()
 		_more.append(s)
+	_nothing = ShaderMaterial.new()
+	_nothing.shader = Shader.new()
+	_nothing.shader.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tVERTEX = vec3(0.0);\n}\n"
+	_nothing.shader.get_shader_uniform_list()
 
 
 # On a thread: packed for the graphics card, a quarter or less of the memory. Color and the three numbers 0.7 MB, relief 1.4 MB
@@ -217,7 +221,7 @@ func _surface(n: String, look: String) -> ShaderMaterial:
 	m.set_shader_parameter("shines", Vector3.ZERO if n == "Quartz" else Vector3(p.shines.r, p.shines.g, p.shines.b))
 	m.set_shader_parameter("takes", GLOWS.get(n, 0.05))
 	m.set_shader_parameter("crystal", 1.0 if n == "Quartz" else 0.0)
-	m.set_shader_parameter("hall", 1.0 if look == "hall" else 0.0)
+	m.set_shader_parameter("hall", 0.0 if look in ["desert", "memory"] else 1.0)
 	if look == "memory":  # first the depth alone, then the picture: so only its nearest surface shows, not the inside
 		m.next_pass = m.duplicate()
 		m.next_pass.set_shader_parameter("only_depth", 1.0)
@@ -251,10 +255,6 @@ func wear(model: Node3D, look: String) -> void:  # changes the look of something
 
 
 func without(model: Node3D, surface: String, gone: bool, look := "desert") -> void:  # takes one surface away, like the ink of a writing that is not yet to be read
-	if _nothing == null:
-		_nothing = ShaderMaterial.new()
-		_nothing.shader = Shader.new()
-		_nothing.shader.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tVERTEX = vec3(0.0);\n}\n"
 	var all: Array = model.find_children("*", "MeshInstance3D", true, false)
 	if model is MeshInstance3D:
 		all.append(model)
@@ -271,7 +271,8 @@ func tell(model: Node3D, what: StringName, value: Variant) -> void:
 
 
 # Everything of one look: "lamps" (12 Vector4: place, w a number of its own above 0; the desert has those of its villages, dune.gd),
-# and for the hall "shafts" (4: a point on the middle line, radius), "shaft_from", "shaft_color", "shaft_strong", "hall_up", "hall_down", "hall_air", "candle"
+# and for the rooms below "shafts" (4: a point on the middle line, radius), "shaft_from", "shaft_color", "shaft_strong", "hall_up", "hall_down", "hall_air", "candle",
+# "hall_box" (its walls: x, z to x, z) and "hall_high": where walls, floor and roof meet it is darker
 func light(look: String, values: Dictionary) -> void:
 	for m: ShaderMaterial in mats[look].values():
 		for k: String in values:

@@ -34,6 +34,9 @@ const LINES := {
 	"mirror": "SOUND_MIRROR",
 	"water": "SOUND_WATER",
 	"seal": "SOUND_SEAL",
+	"slide": "SOUND_SLIDE",
+	"whisper": "SOUND_WHISPER",
+	"answer": "SOUND_ANSWER",
 	"guardian": "SOUND_GUARDIAN",
 	"market": "SOUND_MARKET"
 }
@@ -52,6 +55,9 @@ var mix := {
 	"mirror": -7.0,
 	"water": 0.0,
 	"seal": -2.0,
+	"slide": -11.0,
+	"whisper": -10.0,
+	"answer": -7.0,
 	"guardian": -3.0,
 	"market": -13.0
 }
@@ -446,6 +452,30 @@ func _seal() -> PackedFloat32Array:
 	_rumble(w, 0.0, 4.4, 81, 1.0)
 	_thud(w, 0.02, 0.5)
 	_thud(w, 4.2, 0.9)
+	return w
+
+
+func _slide() -> PackedFloat32Array:  # a slab along a rail, and it stands
+	var w := _still(1.8)
+	_rumble(w, 0.05, 1.1, 71, 0.55)
+	_thud(w, 1.12, 0.5)
+	return w
+
+
+func _whisper() -> PackedFloat32Array:  # breath without a voice; nobody could say the words. They are written
+	var w := _still(4.2)
+	for i in 9:
+		var at := 0.15 + i * 0.36 + 0.12 * (i / 4)
+		var tone: float = [2100.0, 1300.0, 2600.0, 1700.0, 1100.0, 2300.0, 1500.0, 2800.0, 1200.0][i]
+		var breath := func(t: float) -> Vector3: return Vector3(0.7 * sin(minf(t / 0.32, 1.0) * PI) ** 2, tone * 0.7, tone * 1.5)
+		_blow(w, at, 0.32, 81 + i, breath)
+	return w
+
+
+func _answer() -> PackedFloat32Array:  # two low bowls under water, the second a little later
+	var w := _still(4.5)
+	for q: Array in [[0.0, 261.6, 0.5], [0.0, 523.9, 0.2], [0.55, 392.0, 0.4], [0.55, 785.5, 0.14]]:
+		_tone(w, q[0], q[1], q[2], 0.9, 0.05)
 	return w
 
 

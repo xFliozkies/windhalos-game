@@ -115,6 +115,10 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	await process_frame
 	await story()
+	await everybody_away()
+	await four_in_the_chamber()
+	await everybody_away()
+	await two_in_the_chamber()
 	for c: Node in root.get_children():
 		c.queue_free()
 	await process_frame
@@ -279,6 +283,75 @@ func story() -> void:
 		"the end of the world leaves the host's own run",
 		await until(func() -> bool: return Array(host.quest.snap.members) == [1]) and host.stage() == "kingdom"
 	)
+
+
+func everybody_away() -> void:
+	for p: Node in root.get_children():
+		if p is Player:
+			p.net.stop()
+			p.queue_free()
+	await pause(0.3)
+
+
+func party_at_the_chamber(names: Array) -> Array[Player]:  # they read the tablet together; then the run is set on to the chamber
+	host = player(names[0])
+	host.net.host(false, PORT)
+	var out: Array[Player] = [host]
+	await act(host, "examine_tablet", {}, "tablet")
+	for n: String in names.slice(1):
+		var p := await guest(n)
+		same("%s goes along" % n, await act(p, "examine_tablet", {}, "tablet"), "ok")
+		out.append(p)
+	var run: Dictionary = host.quest.store.state.run_of(host.quest.store.token)
+	run.merge({"stage": "echo", "oasis_seen": true, "seal_open": true, "murals": State.quest.murals.duplicate(), "hall_open": true}, true)
+	host.quest.store.state._touch(run)
+	await act(host, "show_clue", {"clue": "coord_147w_032n"})  # with some news the state goes out
+	ok("all are at the chamber", await until(func() -> bool: return out.all(func(p: Player) -> bool: return p.stage() == "echo")))
+	return out
+
+
+func echoes(p: Player) -> Array:
+	return p.quest.snap.plates.values().map(func(q: Dictionary) -> int: return q.echo)
+
+
+func four_in_the_chamber() -> void:
+	print("four in the chamber, no echo")
+	var party := await party_at_the_chamber(["Eli", "Fay", "Gus", "Hal"])
+	var names := ["moon", "star", "sun", "water"]
+	for i in 4:
+		same("%s is held" % names[i], await act(party[i], "step_plate", {"plate": names[i], "occupied": true}, "plate_" + names[i]), "ok")
+	same("nobody has left an echo", echoes(party[3]), [0, 0, 0, 0])
+	ok(
+		"four pairs of feet open the way",
+		await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "trial"))
+	)
+	same("each hears of it once", party.map(func(p: Player) -> int: return p.count("echo_solved")), [1, 1, 1, 1])
+
+
+func two_in_the_chamber() -> void:
+	print("two in the chamber, with echoes; one drops out in the middle")
+	var party := await party_at_the_chamber(["Ida", "Jon"])
+	var a := party[0]
+	var b := party[1]
+	await act(a, "step_plate", {"plate": "moon", "occupied": true}, "plate_moon")
+	same("one leaves an echo", await act(a, "leave_echo", {"plate": "moon"}), "ok")
+	await act(b, "step_plate", {"plate": "star", "occupied": true}, "plate_star")
+	same("the other too", await act(b, "leave_echo", {"plate": "star"}), "ok")
+	var both := [a.net.me, b.net.me, 0, 0]
+	ok("each sees whose they are", await until(func() -> bool: return echoes(a) == both and echoes(b) == both))
+	same("nobody lets go what is not theirs", [await act(b, "dismiss_echo", {"plate": "moon"}), echoes(a)], ["again", both])
+	b.net.stop()
+	ok("who drops out takes the echo along", await until(func() -> bool: return echoes(a) == [a.net.me, 0, 0, 0]))
+	same("what was right remains", a.quest.snap.echo_step, 2)
+	b.free()
+	b = await guest("Jon")
+	await until(func() -> bool: return b.stage() == "echo")
+	await act(b, "step_plate", {"plate": "star", "occupied": true}, "plate_star")
+	same("back again, and once more", await act(b, "leave_echo", {"plate": "star"}), "ok")
+	await act(a, "step_plate", {"plate": "sun", "occupied": true}, "plate_sun")
+	same("the last plate", await act(b, "step_plate", {"plate": "water", "occupied": true}, "plate_water"), "ok")
+	ok("two and two echoes open the way", await until(func() -> bool: return a.stage() == "trial" and b.stage() == "trial"))
+	same("the echoes are gone", echoes(b), [0, 0, 0, 0])
 
 
 func tokens_from(p: Player) -> int:  # how often the host has heard this token

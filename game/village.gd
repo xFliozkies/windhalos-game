@@ -4,6 +4,9 @@ extends Node3D
 const REACH := [14.0, 42.0, 150.0]  # metres at which a level hands over to the next, on the highest setting
 const LATER := 70.0  # ruins keep their second level longer: their third has no picture of its own
 const ENDS := 900.0
+# Words cut into the stone, see kirren/README.md: place and piece, then the part of its front that the picture covers, in metres from its own middle:
+# x from, height from, x to, height to (GATE in kirren/build.py)
+const CARVED := {"ruin-1 ruin_gate": Vector4(-3.3, 1.5, 3.3, 5.1)}
 var main: Node3D
 var list := {}
 var pieces := {}
@@ -22,6 +25,7 @@ func setup() -> void:
 	look.shader = load("res://shaders/building.gdshader")
 	look.set_shader_parameter("base", main.picture("res://assets/wrath/wrath_base.png"))
 	look.set_shader_parameter("relief", main.picture("res://assets/wrath/wrath_normal.png"))
+	look.set_shader_parameter("words", main.picture("res://assets/kirren/gate.png"))
 	main.mats.building = look
 	var plain := StandardMaterial3D.new()  # for the shadow only
 	for p: Dictionary in list.pieces:
@@ -35,6 +39,7 @@ func setup() -> void:
 			e.material_override = look
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			e.set_instance_shader_parameter("foot", p.foot)
+			e.set_instance_shader_parameter("carving", CARVED.get(p.site + " " + p.piece, Vector4()))
 			parts.append([e, l, p.piece.begins_with("ruin"), r, levels.size() - 1, small])
 		for l in [1, 2]:
 			var e := node(levels[l], at)

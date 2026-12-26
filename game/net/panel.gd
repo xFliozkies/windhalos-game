@@ -1,6 +1,7 @@
 extends CanvasLayer
-# What lies over the picture while playing together. Tab, held: who is here and their ping. Enter: chat. V: microphone. At the left below: messages.
+# What lies over the picture while playing together. Tab, held: who is here (net/players.gd). Enter: chat. V: microphone. At the left below: messages.
 const Friends := preload("res://net/friends.gd")
+const Players := preload("res://net/players.gd")
 const Session := preload("res://net/session.gd")
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color("#ffcf6b")
@@ -8,14 +9,11 @@ var main: Node3D
 var net: Node
 var friends: Node
 var voice: Node
-var list := PanelContainer.new()
-var grid := GridContainer.new()
-var title: Label
+var list: Players
 var log_ := VBoxContainer.new()
 var line := LineEdit.new()
 var mic := TextureRect.new()
 var hint: Label
-var due := 0.0
 
 
 func _init(m: Node3D, n: Node, f: Node, v: Node) -> void:
@@ -26,17 +24,6 @@ func _init(m: Node3D, n: Node, f: Node, v: Node) -> void:
 	layer = 45
 
 
-func box(a: float, pad: int) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.07, 0.10, 0.13, a)
-	s.set_corner_radius_all(6)
-	s.content_margin_left = pad
-	s.content_margin_right = pad
-	s.content_margin_top = pad * 0.6
-	s.content_margin_bottom = pad * 0.6
-	return s
-
-
 func text(t: String, size: int, c := INK) -> Label:
 	var l: Label = main.menu.label(t, size, Vector2.ZERO, c)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
@@ -44,23 +31,8 @@ func text(t: String, size: int, c := INK) -> Label:
 
 
 func _ready() -> void:
-	var middle := CenterContainer.new()
-	middle.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	middle.offset_top = 110
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(middle)
-	list.add_theme_stylebox_override("panel", box(0.80, 34))
-	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	middle.add_child(list)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	list.add_child(col)
-	title = text("", 28)
-	col.add_child(title)
-	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 8)
-	col.add_child(grid)
-	list.visible = false
+	list = Players.new(main, net, friends, voice)
+	add_child(list)
 	var left := VBoxContainer.new()
 	left.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	left.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -205,51 +177,4 @@ func _process(dt: float) -> void:
 		mic.modulate = s[1]
 		mic.scale = Vector2.ONE * (1.0 + 0.35 * voice.level if voice.speaking() else 1.0)
 	var want := playing() and not line.visible and Input.is_physical_key_pressed(KEY_TAB)
-	due -= dt
-	if want and (not list.visible or due <= 0.0):
-		due = 0.2
-		fill()
-	list.visible = want
-
-
-func fill() -> void:
-	for c in grid.get_children():
-		grid.remove_child(c)
-		c.queue_free()
-	var ids: Array = net.players.keys()
-	ids.sort()
-	var alone := ids.is_empty()
-	if alone:
-		ids = [0]
-	title.text = "You are alone here" if alone else "%d player%s" % [ids.size(), "" if ids.size() == 1 else "s"]
-	var blocks := clampi(ceili(ids.size() / 16.0), 1, 4)
-	grid.columns = blocks * 3
-	var shown := ids.slice(0, 64)
-	for id: int in shown:
-		var mine: bool = alone or id == net.me
-		var s: Array = Friends.show_sign(voice.flags() if mine else friends.flags_of(id))
-		var i := TextureRect.new()
-		i.texture = Friends.sign_(s[0])
-		i.modulate = s[1]
-		i.custom_minimum_size = Vector2(28, 28)
-		i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		i.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		grid.add_child(i)
-		var n := text(main.menu.player_name() if alone else net.players[id].name, 24, GOLD if mine else INK)
-		n.custom_minimum_size.x = 300
-		grid.add_child(n)
-		var ping: int = -1 if alone else net.players[id].ping
-		var p := text(
-			"host" if id == 1 else "" if alone else "..." if ping < 0 else "%d ms" % ping,
-			22,
-			(
-				Color(INK, 0.7)
-				if id == 1 or ping < 0
-				else Color("#a9d18e") if ping < 80 else Color("#f0c764") if ping < 160 else Color("#ee8a6a")
-			)
-		)
-		p.custom_minimum_size.x = 90
-		p.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		grid.add_child(p)
-	if ids.size() > 64:
-		title.text += ", 64 shown"
+	list.show_while(want, dt)

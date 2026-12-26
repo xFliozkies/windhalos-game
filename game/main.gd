@@ -23,6 +23,7 @@ const Friends := preload("net/friends.gd")
 const Figure := preload("figure/figure.gd")
 const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
+const Words := preload("words/words.gd")
 const Panel_ := preload("net/panel.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
@@ -66,6 +67,7 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"red_foot": [-30, -835, 1.7, -20, 16],
 	"red_over": [-330, -700, 150, -38, -4],
 	"red_ruin": [58, -699, 1.7, 46, 4],
+	"red_words": [26.5, -731.5, 1.7, 44, 12],
 	"red_hall": [-50, -776, 1.7, 65, 4],
 	"red_village": [-98, -1026, 1.7, 30, 6],
 	"red_old": [-52, -1322, 1.7, -72, 4],
@@ -119,6 +121,7 @@ var panel: Panel_
 var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
+var words: Words
 
 
 func _init() -> void:
@@ -127,7 +130,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -179,13 +182,14 @@ func _init() -> void:
 		"flash_color",
 		"flash_dir",
 		"charge_at",
-		"struck_at",
+		"sheet_at",
 		"lost_at",
 		"isle_set",
 		"lamps_mid",
 		"dune_gate"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
 
 var sheets := [{}, {}, {}]  # the maps the shaders read: outside, on the island, and in the desert. put_maps() changes them over
@@ -492,7 +496,7 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -536,6 +540,7 @@ func _ready() -> void:
 		# the sound designer's part
 		if ResourceLoader.exists("res://sounds.gd"):
 			add_child(load("res://sounds.gd").new(self))
+			add_child(load("res://storm_wind.gd").new(self))  # after it: it plays through its bus
 			menu.loudness(0.0)
 		WorkerThreadPool.wait_for_task_completion(body)
 		together()
@@ -544,6 +549,8 @@ func _ready() -> void:
 		WorkerThreadPool.wait_for_task_completion(rest_)
 		ritual = Ritual.new(self)
 		add_child(ritual)
+		words = Words.new(self)
+		add_child(words)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
@@ -554,6 +561,9 @@ func _ready() -> void:
 			tour()
 		elif args.has("rite"):
 			set_meta("test", load("res://ritual/test.gd").new())
+			get_meta("test").run(self)
+		elif args.has("words"):
+			set_meta("test", load("res://words/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("meet"):
 			set_meta("test", load("res://net/meet.gd").new())
@@ -588,7 +598,8 @@ func together() -> void:  # everything for playing with others, see net/session.
 			walker.turn,
 			Vector2(walker.velocity.x, walker.velocity.z).length(),
 			voice.flags() | (0 if walker.is_on_floor() else 4),
-			ritual.state() if ritual else Vector3.ZERO
+			ritual.state() if ritual else Vector3.ZERO,
+			words.state() if words else 0.0
 		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(
@@ -677,9 +688,10 @@ func warm() -> void:
 	walker.turn = 0.0
 	me.pose = "draw"
 	for x: float in [0.0, 0.5, 1.6, 5.0, 8.5, 11.0, 11.7, 13.0]:
-		ritual.t = x
+		ritual.t = x + ritual.LIGHT if x > 0.0 else 0.0
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
+	await words.warm()
 	walker.position = home
 	walker.reset_physics_interpolation()
 	walker.set_physics_process(true)

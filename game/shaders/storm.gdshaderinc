@@ -12,8 +12,9 @@ global uniform vec4 shard_light;
 global uniform vec4 flash_at;  // where the lightning stands, w: how bright it is at this moment
 global uniform vec4 flash_color;
 global uniform vec4 flash_dir;  // from the eye to it
-global uniform vec4 charge_at;  // x z: where light gathers inside the cloud before a strike, z: how much of it; w: the same for a flash that stays up there
-global uniform vec4 struck_at;  // x z: where it hit the ground last, z: seconds since then, w: how hard
+global uniform vec4 charge_at;  // x z: where light gathers inside the cloud before a strike, z: how much of it
+global uniform vec4 sheet_at;  // x z: where a flash stays up in the cloud, z: how bright it is
+global uniform mat4 struck_at;  // the last four strikes. x z: where it hit the ground, z: seconds since then, w: how hard
 
 global uniform vec4 isle_set;  // the island: its middle x z, how far it reaches; w: 1 while the eye is in its space
 global uniform vec4 lost_at;    // the place in the crack where one sees nothing: x, z, how far it reaches; w: height of the plain

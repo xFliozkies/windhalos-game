@@ -22,5 +22,5 @@ Outside a plain and a mountain range, split by one crack. In the crack the fog g
 
 Faults that came back until these stood in the code: a jump in the form gives saw teeth (faces go over into each other, `cells()`); points pulled onto an edge can fold the skin (`unfold()`); plates carved deeper than they are thick get holes (`slab()`); hours of the sun that jump from point to point tear the edge of the shade (`hours()`).
 
-Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_back`, `red_plain`, `red_foot`, `red_climb`, `red_shelf`, `red_side`, `red_behind`, `red_top`, `red_edge`, `red_over`, `red_far`, `red_ruin`, `red_hall`, `red_village`, `red_old`.
+Views for pictures: `red_way`, `red_gate`, `red_fog`, `red_reveal`, `red_back`, `red_plain`, `red_foot`, `red_climb`, `red_shelf`, `red_side`, `red_behind`, `red_top`, `red_edge`, `red_over`, `red_far`, `red_ruin`, `red_words`, `red_hall`, `red_village`, `red_old`.
 Also run `uv run play.py check --route 1 --many 4 --seconds 800` (all must come to the end of the way) and `uv run play.py check --many 60 --seconds 15 --at 2060,-488` (the change between the two spaces).

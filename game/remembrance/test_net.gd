@@ -200,6 +200,7 @@ func story() -> void:
 	var twin := player("Twin", "Bo")
 	twin.net.join("127.0.0.1", PORT)
 	await until(func() -> bool: return not twin.answers.is_empty())
+	await alone_in_the_sanctuary(a, c, other)
 	same("the same token twice at once is refused", twin.answers, [["hello", "in_use"]])
 	twin.quest.do("examine_tablet", {})
 	await until(func() -> bool: return twin.answers.size() > 1)
@@ -207,6 +208,7 @@ func story() -> void:
 
 	# nobody has heard too much
 	var secret := [host, a, b, c, other].map(func(p: Player) -> String: return p.quest.store.token)
+	secret.append_array(host.quest.tokens.values())
 	var heard := 0
 	var bad := []
 	for p: Player in [a, b, c, other, twin]:
@@ -217,7 +219,10 @@ func story() -> void:
 				if text.contains(w.to_ascii_buffer().hex_encode()):
 					bad.append([p.net.my_name, w])
 	same("in %d messages stands no token and nothing of the true shard" % heard, [bad, heard > 40], [[], true])
-	same("a token is sent once", [1, 1, 1], [a, c, other].map(func(p: Player) -> int: return tokens_from(p)))
+	var here_ := [a, c, other].map(func(p: Player) -> String: return host.quest.tokens[p.net.me])
+	same("the token for this world is sent once", here_.map(func(t: String) -> int: return heard_by_host(t)), [1, 1, 1])
+	same("the own secret never", secret.slice(1, 5).map(func(t: String) -> int: return heard_by_host(t)), [0, 0, 0, 0])
+	ok("and another world gets another", Store.token_for(a.quest.store.token, other.quest.store.world()) != here_[0])
 
 	# the seven shards: two in the same moment
 	await go(a, "shards")
@@ -354,6 +359,37 @@ func two_in_the_chamber() -> void:
 	same("the echoes are gone", echoes(b), [0, 0, 0, 0])
 
 
-func tokens_from(p: Player) -> int:  # how often the host has heard this token
-	var hex := p.quest.store.token.to_ascii_buffer().hex_encode()
+func heard_by_host(token: String) -> int:  # how often
+	var hex := token.to_ascii_buffer().hex_encode()
 	return host.net.raw.filter(func(m: PackedByteArray) -> bool: return m.hex_encode().contains(hex)).size()
+
+
+func voices(p: Player) -> int:
+	return p.net.raw.filter(func(m: PackedByteArray) -> bool: return m[0] == Session.VOICE).size()
+
+
+func alone_in_the_sanctuary(a: Player, c: Player, other: Player) -> void:  # found by the review of 2026-12-27
+	var sound := PackedByteArray()
+	sound.resize(Session.SOUND)
+	for p: Player in [a, c, other]:
+		await go(p, "mural_0")
+	for i in 5:
+		a.net.speak(sound)
+		await pause(0.03)
+	ok("in the sanctuary the own run hears one", await until(func() -> bool: return voices(c) > 0))
+	await pause(0.2)
+	same("another run does not even get the sound", voices(other), 0)
+	for p: Player in [a, c, other]:
+		await go(p, "azhara")
+	for i in 5:
+		a.net.speak(sound)
+		await pause(0.03)
+	ok("outside everybody hears everybody", await until(func() -> bool: return voices(other) > 0))
+
+	# a host that says more than it was asked
+	var n := other.answers.size()
+	host.net.quest_tell(other.net.me, {"answer": ["visit_kingdom", "ok"]})
+	host.net.quest_tell(other.net.me, {"world": "%032x" % 7})
+	await pause(0.3)
+	same("an answer to nothing is none", other.answers.size(), n)
+	same("nobody tells a second token", heard_by_host(Store.token_for(other.quest.store.token, "%032x" % 7)), 0)

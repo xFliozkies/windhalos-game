@@ -6,7 +6,7 @@ extends "res://remembrance/test_base.gd"
 const PLAYED := {
 	"whole": ["from_the_foot_of_the_stair_to_the_true_light"],
 	"hall": ["the_paintings_say_nothing", "wrong_ways_with_paintings", "the_door_stands_open_after_loading"],
-	"echo": ["the_balcony_shows_the_order", "an_echo_is_left_and_let_go", "saved_in_the_middle"],
+	"echo": ["the_balcony_shows_the_order", "an_echo_is_left_and_let_go", "saved_in_the_middle", "over_the_rail"],
 	"forgives": ["wrong_plates_and_the_bowl", "whoever_leaves_takes_the_echoes_along", "with_little_motion"],
 	"trial": ["false_lights", "the_true_one_waits"],
 	"sign": ["the_seven_are_the_same", "the_sign_is_asked_for", "nobody_stays_behind_a_shut_door"],
@@ -16,14 +16,6 @@ const NAMES := ["moon", "star", "sun", "water"]
 var hall: Node3D
 var echo: Node3D
 var trial: Node3D
-
-
-func chosen(which: String) -> Array:
-	var out := []
-	for p: String in PLAYED:
-		if which in ["", p]:
-			out.append_array(PLAYED[p].map(func(n: String) -> String: return "test_" + n))
-	return out
 
 
 func open_(file: String, stage := "") -> void:
@@ -474,6 +466,25 @@ func test_the_sign_is_asked_for() -> void:
 	main.menu.kept.erase("sign")
 	await frames(3)
 	ok("and off again", not trial.sign_.visible)
+
+
+func test_over_the_rail() -> void:  # asked by the QA of 2026-12-27: whoever jumps off the balcony, or tries to, is not stuck and not hurt
+	await open_("rail.json", "echo")
+	var down := 0
+	for x: float in [-7.0, -2.0, 3.0, 8.0]:
+		await stand(below(x, -31.0, 2.65))
+		press(KEY_SPACE, true)
+		await go(below(x, -39.0), 0.5, 5.0)
+		press(KEY_SPACE, false)
+		await frames(30)
+		var p: Vector3 = walker.position - main.SANCTUARY
+		print("    from x %.0f to %.2v" % [x, p])
+		down += 1 if p.y < 1.0 else 0
+		ok("stands on something", walker.is_on_floor() and p.y > -0.7 and p.y < 2.8)
+		if p.y > 1.0:
+			ok("still up there, and down by the stair", await way([[8.0 if x > 0.0 else 2.0, -31.2], [12.6, -31.0], [12.6, -34.6]]))
+		ok("and walks on", await go(below(0.0, -35.0), 0.6, 12.0))
+	print("    %d of 4 came over it" % down)
 
 
 func test_nobody_stays_behind_a_shut_door() -> void:

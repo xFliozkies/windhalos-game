@@ -1,13 +1,19 @@
 extends RefCounted
 # Keeps what is reached in Remembrance: the token that tells who comes back, the runs we have the say over, and what each player has reached.
 # Written to a second file first and then renamed. A file that cannot be read is put aside and never overwritten.
+# Two games may have the same file open: before writing each looks whether the other has written, and takes over what it finds there.
 const State := preload("state.gd")
 const Threads := preload("threads.gd")
+const MOST := 4 << 20  # bytes. 64 runs and 1000 players need less than a tenth of it
 var path: String
 var token := ""
 var state: State
 var task := -1  # the thread that writes
 var written := true
+var failed := 0  # so many times in a row it could not be written
+var known := ""  # hash of what lies in the file, as far as we know
+var theirs: State  # what another game has written there
+var their_token := ""
 var locked := false  # a file nobody can read could not be put aside either: then nothing is saved
 
 
@@ -31,17 +37,30 @@ static func is_token(v: Variant) -> bool:
 	return v is String and v.length() == 32 and v == v.to_lower() and v.is_valid_hex_number() and not v[0] in "+-"
 
 
+func world() -> String:  # the name of our world among those who host one: everybody may know it, and nobody finds the token by it
+	return token_for(token, "world")
+
+
+static func token_for(token_: String, world_: String) -> String:  # who we are in that world, and only there
+	return (token_ + " in " + world_).sha256_text().left(32)
+
+
+static func _good(d: Variant) -> bool:
+	return d is Dictionary and (d.get("v") is float or d.get("v") is int) and int(d.v) == State.VERSION and is_token(d.get("token"))
+
+
 func _open(file: String) -> bool:
-	if not FileAccess.file_exists(file):
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null or f.get_length() > MOST:
 		return false
+	var text := f.get_as_text()
+	f.close()
 	var json := JSON.new()  # unlike parse_string() it is silent about a damaged file
-	if json.parse(FileAccess.get_file_as_string(file)) != OK:
+	if json.parse(text) != OK or not _good(json.data):
 		return false
-	var d: Variant = json.data
-	if not d is Dictionary or not (d.get("v") is float or d.get("v") is int) or int(d.v) != State.VERSION or not is_token(d.get("token")):
-		return false
-	state = State.from_dict(d)
-	token = d.token
+	state = State.from_dict(json.data)
+	token = json.data.token
+	known = text.sha256_text()
 	return state != null
 
 
@@ -53,6 +72,11 @@ func _put_aside() -> void:
 		to += "-2"
 	locked = DirAccess.rename_absolute(path, to) != OK
 	push_warning("%s could not be read. %s" % [path, "Nothing is saved." if locked else "It lies now beside it: " + to])
+
+
+func look() -> void:  # each frame: has the thread done it?
+	if task >= 0 and WorkerThreadPool.is_task_completed(task):
+		finish()
 
 
 func save_soon() -> void:  # in a thread: the disk takes up to 10 ms, longer than a frame. Whoever uses it calls finish() at the end
@@ -68,25 +92,54 @@ func finish() -> void:
 		return
 	Threads.finish(task)
 	task = -1
-	if not written:
-		state.dirty = true
-		push_warning("%s could not be saved." % path)
+	_written()
 
 
 func save() -> bool:  # at once
 	finish()
 	if locked:
 		return false
-	_write(state.to_dict())
-	state.dirty = not written
+	for i in 3:  # once more for each game that has written meanwhile
+		state.dirty = false
+		_write(state.to_dict())
+		var again := theirs != null
+		_written()
+		if not again:
+			break
 	return written
 
 
-func _write(d: Dictionary) -> void:
+func _written() -> void:
+	if written:
+		failed = 0
+		return
+	state.dirty = true
+	if theirs != null:  # not a failure: the next writing holds both
+		state.join(theirs, their_token, token)
+		theirs = null
+		return
+	failed = mini(failed + 1, 16)
+	if failed == 1:
+		push_warning("%s could not be saved." % path)
+
+
+func _write(d: Dictionary) -> void:  # on a thread, or while none is at work
 	written = false
+	var there := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	if there != "" and there.length() <= MOST and there.sha256_text() != known:  # a second game on the same file has written since: what it has reached must not be lost
+		known = there.sha256_text()
+		var json := JSON.new()
+		if json.parse(there) == OK and _good(json.data):
+			theirs = State.from_dict(json.data)
+			their_token = json.data.token
+			if theirs != null:
+				return
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	var good := f.store_string(JSON.stringify({"v": State.VERSION, "token": token}.merged(d)))
+	var text := JSON.stringify({"v": State.VERSION, "token": token}.merged(d))
+	var good := f.store_string(text)
 	f.close()
 	written = good and DirAccess.rename_absolute(path + ".tmp", path) == OK
+	if written:
+		known = text.sha256_text()

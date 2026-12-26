@@ -31,14 +31,6 @@ class Spy:  # stands for the kingdom: only whether somebody was sent there
 		came += 1
 
 
-func chosen(which: String) -> Array:
-	var out := []
-	for p: String in PLAYED:
-		if which in ["", p]:
-			out.append_array(PLAYED[p].map(func(n: String) -> String: return "test_" + n))
-	return out
-
-
 func open_(file: String, stage := "") -> void:
 	await begin(file, stage)
 	trial = quest.get_node("trial")
@@ -201,6 +193,7 @@ func test_it_waits_until_there_is_room() -> void:  # set down where it wants to 
 # ---- little motion, no sound
 func test_with_little_motion_and_no_sound() -> void:
 	main.menu.kept.calm = true
+	await stand(at(SEAL, 156.0))  # not where the test before has ended: the scene would begin before one looks
 	await open_("calm.json", "guardian")
 	await until(func() -> bool: return quest.audio.done, 40.0)
 	quest.audio.streams.clear()  # nothing can be heard

@@ -1,14 +1,15 @@
 extends Node
 # Between the rules of Remembrance (state.gd) and the players: alone and as a host our own state machine decides, as a guest the one of the host.
 # The rest of the game asks with do() and hears by signals; it need not know who decides.
-# A guest says its token once, in the first message of a connection, and never where it stands: the session knows that.
+# A guest never says where it stands: the session knows that. It greets, hears which world this is, and says once its token for this world: no host learns the one of another.
 signal told(snap: Dictionary)  # how the own run stands now, see snapshot() in state.gd
 signal event(e: Dictionary)  # something has happened in the own run: {what, who: number of the player, ...}
 signal answered(action: String, code: String)  # to do(), see ACCEPTED in state.gd
 const State := preload("state.gd")
 const Store := preload("store.gd")
 const BEAT := 0.1  # seconds between two looks at who stands where
-const SAVE := 1.0  # seconds until a change is written
+const SAVE := 1.0  # seconds until a change is written, longer after each time it could not be
+const ANSWER := 10.0  # seconds a host may take to answer
 var net: Node
 var store: Store
 var snap := {}
@@ -17,6 +18,8 @@ var waiting := {}  # number of a guest whose token is still in use: {token, rewa
 var beat := 0.0
 var unsaved := 0.0
 var was := ""
+var asked := {}  # what we have asked a host: when, each time (ms). An answer to anything else is none
+var named := false  # this host has heard our token
 
 
 func _init(session: Node, path := "user://remembrance.json") -> void:
@@ -25,6 +28,19 @@ func _init(session: Node, path := "user://remembrance.json") -> void:
 	net.quest_acted.connect(_acted)
 	net.quest_told.connect(_hear)
 	net.left.connect(_left)
+	net.apart = apart
+
+
+func apart(a: int, b: int, at: Vector3) -> bool:  # host only. In the sanctuary everybody meets only those of the own run, like in main.gd, meets()
+	var o: Array = State.quest.spaces.sanctuary
+	if at.distance_to(Vector3(o[0], o[1], o[2])) > 1000.0:
+		return false
+	var run := run_with(a)
+	return run == "" or run != run_with(b)
+
+
+func run_with(id: int) -> String:
+	return store.state.member_of.get(store.token if id == net.me else tokens.get(id, ""), "")
 
 
 func has_shard() -> bool:
@@ -34,9 +50,22 @@ func has_shard() -> bool:
 # what the own player wants to do. Send an angle when the hand lets go, not while it turns: a host hears at most ten wishes a second
 func do(action: String, args := {}) -> void:
 	if net.state == "visiting":
-		net.quest_act(action, args)
+		ask(action, args)
 	else:
 		_decide(net.me, store.token, action, args)
+
+
+func ask(action: String, args: Dictionary) -> void:
+	asked.get_or_add(action, []).append(Time.get_ticks_msec())
+	net.quest_act(action, args)
+
+
+func was_asked(action: String) -> bool:  # each only once
+	var list: Array = asked.get(action, [])
+	while not list.is_empty():
+		if Time.get_ticks_msec() - list.pop_front() < ANSWER * 1000.0:
+			return true
+	return false
 
 
 func here() -> Dictionary:
@@ -78,6 +107,9 @@ func _spread(news: Dictionary, now: Dictionary, asked := 0, answer := []) -> voi
 
 
 func _hear(m: Dictionary) -> void:
+	if net.state == "visiting" and not named and Store.is_token(m.get("world")):  # only once, or a host could ask for the tokens of all worlds it knows
+		named = true
+		ask("hello", {"token": Store.token_for(store.token, m.world), "rewarded": has_shard()})
 	if m.has("now"):
 		var s := State.read_snapshot(m.now)
 		if not s.is_empty():
@@ -90,7 +122,7 @@ func _hear(m: Dictionary) -> void:
 			if e is Dictionary and e.get("what") is String and e.get("who") is int:
 				event.emit(e)
 	var a: Variant = m.get("answer")
-	if a is Array and a.size() == 2 and a[0] is String and a[1] is String:
+	if a is Array and a.size() == 2 and a[0] is String and a[1] is String and (net.state != "visiting" or was_asked(a[0])):
 		answered.emit(a[0], a[1])
 
 
@@ -98,6 +130,8 @@ func _hear(m: Dictionary) -> void:
 func _acted(id: int, action: String, args: Dictionary) -> void:
 	if tokens.has(id):
 		_decide(id, tokens[id], action, args)
+	elif action == "hello" and args.is_empty():
+		net.quest_tell(id, {"world": store.world()})
 	elif action != "hello" or waiting.has(id) or not Store.is_token(args.get("token")):
 		net.quest_tell(id, {"answer": [action.left(32), "stranger"]})
 	elif args.token == store.token or args.token in tokens.values():
@@ -128,9 +162,10 @@ func _left(id: int) -> void:
 
 
 func _process(dt: float) -> void:
+	store.look()
 	if store.state.dirty:
 		unsaved += dt
-		if unsaved > SAVE:
+		if unsaved > SAVE * mini(1 << store.failed, 64):
 			unsaved = 0.0
 			store.save_soon()
 	var visiting: bool = net.state == "visiting"
@@ -138,7 +173,9 @@ func _process(dt: float) -> void:
 		if visiting:  # from now on the host decides
 			store.state.apply(store.token, "disconnect", {}, {})
 			snap = {}
-			net.quest_act("hello", {"token": store.token, "rewarded": has_shard()})
+			asked = {}
+			named = false
+			net.quest_act("hello", {})
 		else:
 			_spread({}, here(), net.me)
 	was = net.state

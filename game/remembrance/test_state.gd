@@ -647,6 +647,96 @@ func test_a_damaged_file_is_put_aside() -> void:
 	clear()
 
 
+func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-27: the last one to write won
+	clear()
+	to_veyrath(A)
+	act(A, "examine_tablet", {}, "tablet")
+	put(file(), JSON.stringify({"v": 1, "token": A}.merged(q.to_dict())))
+	var one := Store.new(file())
+	var two := Store.new(file())
+	var run: String = one.state.member_of[A]
+	one.state._put(one.state._me(A).shards, "remembrance")
+	one.state.runs[run].stage = "oasis"
+	same("the first writes", one.save(), true)
+	two.state._put(two.state._me(A).clues, "time_1730")
+	two.state.apply(B, "examine_tablet", {}, {B: {"id": 2, "at": State.place("tablet")}})
+	two.save_soon()
+	two.finish()
+	same("the second finds it, in its thread, and has not written over it", [two.written, two.state.dirty, two.failed], [false, true, 0])
+	same("it writes both", two.save(), true)
+	for s: Store in [two, Store.new(file())]:
+		same(
+			"shard, clue, the stage that was further, and the other run",
+			[
+				s.state.has_shard(A, "remembrance"),
+				"time_1730" in s.state.players[A].clues,
+				s.state.run_of(A).stage,
+				s.state.member_of.has(B)
+			],
+			[true, true, "oasis", true]
+		)
+	one.state._put(one.state._me(A).clues, "order_moon_star_sun")
+	same("the first again", one.save(), true)
+	var s := Store.new(file())
+	same("nothing is lost on the way back", [s.state.players[A].clues.size() >= 2, s.state.member_of.size()], [true, 2])
+
+	clear()  # both began without a file: each has made up a token
+	one = Store.new(file())
+	two = Store.new(file())
+	one.state._put(one.state._me(one.token).shards, "remembrance")
+	one.save()
+	two.save()
+	s = Store.new(file())
+	same(
+		"two new games: the shard is there whoever wrote last",
+		[s.token == two.token, s.state.has_shard(s.token, "remembrance")],
+		[true, true]
+	)
+	clear()
+
+
+func test_a_file_too_large_is_not_read() -> void:
+	clear()
+	var f := FileAccess.open(file(), FileAccess.WRITE)
+	f.resize(Store.MOST + 1)
+	f.close()
+	Engine.print_error_messages = false
+	var s := Store.new(file())
+	Engine.print_error_messages = true
+	same("it lies beside, and one can play", [s.token.length(), s.save(), DirAccess.get_files_at(folder).size()], [32, true, 2])
+	clear()
+
+
+func test_a_disk_that_fails_for_a_while() -> void:
+	clear()
+	var s := Store.new(file())
+	s.path = folder.path_join("nowhere/remembrance.json")
+	Engine.print_error_messages = false
+	s.save_soon()
+	for i in 200:
+		s.look()
+		if s.task < 0:
+			break
+		OS.delay_msec(5)
+	Engine.print_error_messages = true
+	same("one hears of it without another change", [s.task, s.state.dirty, s.failed], [-1, true, 1])
+	s.path = file()
+	same("and it is written as soon as it goes again", [s.save(), s.failed, FileAccess.file_exists(file())], [true, 0, true])
+	clear()
+
+
+func test_a_thousand_visitors() -> void:
+	act(A, "examine_tablet", {}, "tablet")
+	for i in State.MOST_PLAYERS + 50:
+		var t := "%032x" % i
+		q.apply(t, "hello", {"rewarded": true}, {A: here[A], t: {"id": 2}})
+	same(
+		"the oldest make room, whoever is on the way stays",
+		[q.players.size(), q.players.has(A), q.players.has("%032x" % 0)],
+		[State.MOST_PLAYERS, true, false]
+	)
+
+
 func text_of(f: String) -> String:
 	return FileAccess.get_file_as_string(folder.path_join(f))
 

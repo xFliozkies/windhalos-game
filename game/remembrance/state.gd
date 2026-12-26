@@ -10,6 +10,7 @@ extends RefCounted
 # visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
 const VERSION := 1
 const MOST_RUNS := 64
+const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away and in no run makes room
 const MOST_NAMED := 32  # so many players of a run are named in a snapshot, or it would not fit into one message (session.gd, QUEST_MOST)
 const CLUE_REST := 3.0
 # from which stage of the run on a clue may be shown to the others: whoever knows it from an earlier journey does not give it away
@@ -151,6 +152,28 @@ func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host s
 		_put(me.finished, run.left(32))
 
 
+func join(other: RefCounted, from: String, to: String) -> void:  # what a second game with the same file has written. from: its token, to: ours, mostly the same. Nothing we have is taken away
+	for t: String in other.players:
+		var me := _me(to if t == from else t)
+		for k: String in me:
+			for what: String in other.players[t][k]:
+				_put(me[k], what)
+	for id: String in other.runs:
+		var run: Dictionary = other.runs[id]
+		run.members = run.members.map(func(t: String) -> String: return to if t == from else t)
+		if runs.has(id):
+			if quest.stages.find(run.stage) > quest.stages.find(runs[id].stage):  # the same run, and the other has come further
+				for k: String in run:
+					if not k in ["id", "members", "plates"]:
+						runs[id][k] = run[k]
+				_touch(runs[id])
+		elif runs.size() < MOST_RUNS and not run.members.any(func(t: String) -> bool: return member_of.has(t)):
+			runs[id] = run
+			for t: String in run.members:
+				member_of[t] = id
+			dirty = true
+
+
 func _put(list: Array, what: String) -> void:
 	if not what in list:
 		list.append(what)
@@ -256,6 +279,11 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 		return "stranger"
 	match action:
 		"hello":
+			if not players.has(token) and players.size() >= MOST_PLAYERS:
+				for t: String in players:
+					if not here.has(t) and not member_of.has(t):
+						players.erase(t)
+						break
 			if args.get("rewarded") is bool and args.rewarded:
 				_put(_me(token).shards, quest.shard)
 			if not run.is_empty():

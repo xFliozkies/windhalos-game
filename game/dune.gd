@@ -501,7 +501,7 @@ func reach(share: float) -> void:  # on the lower settings each level hands over
 
 
 func apply(l: Dictionary) -> void:  # look_dune.json
-	for n: String in ["rock", "rock_out", "building", "water", "ground", "ground_open", "plant", "cloth", "drift", "plume"]:
+	for n: String in ["rock", "rock_out", "building", "water", "ground", "ground_open", "ground_trail", "plant", "cloth", "drift", "plume"]:
 		tell(mats[n], l.ground)
 		tell(mats[n], l.get(n.get_slice("_", 0), {}))
 	for q: Array in melting:

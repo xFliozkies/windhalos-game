@@ -17,14 +17,6 @@ const Vision := preload("res://remembrance/vision.gd")
 var part: Node3D
 
 
-func chosen(which: String) -> Array:
-	var out := []
-	for p: String in PLAYED:
-		if which in ["", p]:
-			out.append_array(PLAYED[p].map(func(n: String) -> String: return "test_" + n))
-	return out
-
-
 func open_(file: String, stage := "") -> void:
 	await begin(file, stage)
 	part = quest.parts[0]

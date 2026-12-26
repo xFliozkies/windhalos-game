@@ -815,7 +815,7 @@ func _initialize() -> void:
 		ok("there is a quest.gd", false)
 	else:
 		world()
-		for n: String in chosen(" ".join(OS.get_cmdline_user_args())):
+		for n: String in chosen(OS.get_cmdline_user_args()):
 			print(n.trim_prefix("test_").replace("_", " "))
 			var began := Time.get_ticks_msec()
 			await call(n)
@@ -828,14 +828,26 @@ func _initialize() -> void:
 	quit(mini(fails, 1))
 
 
-func chosen(part: String) -> Array:  # "tablet": up to the stair, "stair": from there on, nothing: all
-	var out := []
+func parts() -> Dictionary:  # name of a part: its tests. A file says it in PLAYED; here: "tablet" up to the stair, "stair" from there on
+	var played: Dictionary = get_script().get_script_constant_map().get("PLAYED", {})
+	if not played.is_empty():
+		return played
+	var out := {"tablet": [], "stair": []}
 	var now := "tablet"
 	for m: Dictionary in get_script().get_script_method_list():
 		if m.name == "test_down_the_stair_and_up_again_twenty_times":
 			now = "stair"
-		if m.name.begins_with("test_") and part in ["", now]:
-			out.append(m.name)
+		if m.name.begins_with("test_"):
+			out[now].append(m.name.trim_prefix("test_"))
+	return out
+
+
+func chosen(which: PackedStringArray) -> Array:  # nothing: all. A part nobody knows is a fault, or a slip of the pen would look like a good test
+	var all := parts()
+	var out := []
+	for p: String in which if not which.is_empty() else all.keys():
+		ok("there is no part %s, only %s" % [p, ", ".join(all.keys())] if not all.has(p) else p, all.has(p))
+		out.append_array(all.get(p, []).map(func(n: String) -> String: return "test_" + n))
 	return out
 
 

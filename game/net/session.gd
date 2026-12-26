@@ -45,6 +45,7 @@ var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().
 # word: what the hands do with a word, _cast() in figure/gestures.gd
 var clock: Callable
 var pose: Callable
+var apart: Callable  # (id, id, where) -> bool: near each other and yet in two worlds of their own (remembrance/net_bridge.gd). The host sends no voice across
 signal clocked(time: float, ahead: float)
 # the invite code, and what to tell while there is none
 var code := ""
@@ -439,7 +440,7 @@ func take(from: String, b: PackedByteArray) -> void:
 					everybody(bytes(WORD, [who] + v))
 					thrown.emit(who, v[0], v[1], v[2])
 			QUEST_ACT:
-				var v: Variant = read(b) if often(who, "quest", 10) and b.size() <= ACT_MOST else null
+				var v: Variant = read(b) if b.size() <= ACT_MOST and often(who, "quest", 10) else null
 				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
 					quest_acted.emit(who, v[0], v[1])
 			PONG:
@@ -508,8 +509,8 @@ func take(from: String, b: PackedByteArray) -> void:
 			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
 				thrown.emit(v[0], v[1], v[2], v[3])
 		QUEST_STATE:
-			var v: Variant = read(b)
-			if state == "visiting" and b.size() <= QUEST_MOST and v is Dictionary:
+			var v: Variant = read(b) if state == "visiting" and b.size() <= QUEST_MOST else null
+			if v is Dictionary:
 				quest_told.emit(v)
 		TAKEN:
 			if state == "visiting" and not gray:
@@ -607,15 +608,19 @@ func spread(who: int, sound: PackedByteArray) -> void:  # a voice goes only to t
 	var from: Variant = pose.call()[0] if who == 1 else players[who].get("at")
 	if from == null:
 		return
-	if who != 1 and from.distance_to(pose.call()[0]) < EARSHOT:
+	if who != 1 and hears(who, 1, from, pose.call()[0]):
 		voiced.emit(who, sound)
 	var b := PackedByteArray([VOICE, 0, 0, 0, 0])
 	b.encode_u32(1, who)
 	b.append_array(sound)
 	for k: String in links:
 		var id: int = links[k]
-		if id > 0 and id != who and players[id].has("at") and from.distance_to(players[id].at) < EARSHOT:
+		if id > 0 and id != who and players[id].has("at") and hears(who, id, from, players[id].at):
 			send(k, b, false)
+
+
+func hears(who: int, id: int, from: Vector3, to: Vector3) -> bool:
+	return from.distance_to(to) < EARSHOT and not (apart.is_valid() and apart.call(who, id, from))
 
 
 func show_row(b: PackedByteArray, i: int) -> void:

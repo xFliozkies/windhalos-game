@@ -9,14 +9,6 @@ var city: Node3D
 var news := []
 
 
-func chosen(which: String) -> Array:
-	var out := []
-	for p: String in PLAYED:
-		if which in ["", p]:
-			out.append_array(PLAYED[p].map(func(n: String) -> String: return "test_" + n))
-	return out
-
-
 func open_(file: String, stage := "") -> void:
 	await begin(file, stage)
 	gift = quest.get_node("gift")

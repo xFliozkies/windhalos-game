@@ -83,6 +83,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Threads.over = true
 	if work >= 0:
 		Threads.finish(work)
 		work = -1
@@ -800,18 +801,13 @@ class Mason:
 
 	func build() -> void:
 		r.seed = 1447
-		ground()
-		gate()
-		fronts()
-		waterway()
-		bridge()
-		gardens()
-		dome()
-		aqueduct()
-		beyond()
-		dunes()
-		foliage()
+		for part: Callable in [ground, gate, fronts, waterway, bridge, gardens, dome, aqueduct, beyond, dunes, foliage]:
+			if Threads.over:  # whoever closes the game does not wait for a whole city
+				return
+			part.call()
 		for name_: String in chunks:
+			if Threads.over:
+				return
 			var mesh := ArrayMesh.new()
 			var made := []
 			for surface: String in chunks[name_]:

@@ -81,6 +81,7 @@ var held := 0  # the longest time the main thread was needed at once, microsecon
 var things := {}  # name -> list of parts: name, place, mesh. The mesh knows what its surfaces are made of
 var mats := {}  # look -> name of the surface -> ShaderMaterial
 var _pictures := {}
+var _nothing: ShaderMaterial  # no point of it can be seen, see without()
 var _plain := {}  # name of a surface -> tint, rough, metal, own light, as the kit has them
 var _shaders := []
 var _more := []  # shaders of the quest that are only kept, so that nobody has to wait when they are first asked for
@@ -247,6 +248,20 @@ func wear(model: Node3D, look: String) -> void:  # changes the look of something
 		for s in made.size():
 			e.set_surface_override_material(s, mats[look][made[s]])
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if look == "desert" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func without(model: Node3D, surface: String, gone: bool, look := "desert") -> void:  # takes one surface away, like the ink of a writing that is not yet to be read
+	if _nothing == null:
+		_nothing = ShaderMaterial.new()
+		_nothing.shader = Shader.new()
+		_nothing.shader.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tVERTEX = vec3(0.0);\n}\n"
+	var all: Array = model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D:
+		all.append(model)
+	for e: MeshInstance3D in all:
+		var at: int = e.mesh.get_meta("made", PackedStringArray()).find(surface)
+		if at >= 0:
+			e.set_surface_override_material(at, _nothing if gone else mats[look][surface])
 
 
 # One thing alone. "woken": Color, its alpha is how strong; gold takes most of it. "open": how much sky reaches it, about 0.3 in a house. "seen": a memory, 0 is gone

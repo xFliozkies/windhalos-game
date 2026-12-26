@@ -697,4 +697,11 @@ func test_a_clue_is_shown_only_to_the_own_run() -> void:
 	act(A, "show_clue", {"clue": "coord_147w_032n"})
 	gone(A)
 	come(A)
+	wait(3.2)
+	q.players[A].clues.append("time_1730")  # from an earlier journey
+	same("nor what this journey has not found yet", act(A, "show_clue", {"clue": "time_1730"}), "too_early")
+	q.run_of(A).stage = "dunes"
+	same("but as soon as it has", act(A, "show_clue", {"clue": "time_1730"}), "ok")
+	gone(A)
+	come(A)
 	same("going and coming back does not help", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")

@@ -12,6 +12,8 @@ const VERSION := 1
 const MOST_RUNS := 64
 const MOST_NAMED := 32  # so many players of a run are named in a snapshot, or it would not fit into one message (session.gd, QUEST_MOST)
 const CLUE_REST := 3.0
+# from which stage of the run on a clue may be shown to the others: whoever knows it from an earlier journey does not give it away
+const KNOWN := {"coord_147w_032n": "tablet", "time_1730": "dunes", "order_moon_star_sun": "oasis", "kingdom_remembered": "kingdom"}
 const SLOTS: Array[String] = ["left", "center", "right"]
 # accepted; everything else is a refusal
 const ACCEPTED: Array[String] = ["ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "wrong_time", "wrong_plate", "false_shard"]
@@ -371,10 +373,16 @@ func _leave(run: Dictionary, token: String, here: Dictionary) -> String:
 	return "ok"
 
 
+static func shows(stage: String, clue: String) -> bool:
+	return quest.stages.find(stage) >= quest.stages.find(KNOWN.get(clue, "kingdom"))
+
+
 func _show(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
 	var clue := _word(args, "clue", _me(token).clues)
 	if clue == "":
 		return "bad_args"
+	if not shows(run.stage, clue):
+		return "too_early"
 	if shown.has(token):
 		return "too_soon"
 	shown[token] = CLUE_REST

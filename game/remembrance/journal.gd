@@ -129,7 +129,7 @@ func fresh() -> void:  # writes everything anew
 		for c: String in clues:
 			var words := tr("CLUE_" + c.to_upper())
 			left.add_child(text(words, 24))
-			if not quest.companions().is_empty():
+			if not quest.companions().is_empty() and quest.State.shows(stage, c):
 				left.add_child(button(tr("DO_SHOW_CLUE"), quest.do.bind("show_clue", {"clue": c}), 21))
 	if not quest.kept.is_empty():
 		right.add_child(text(tr("JOURNAL_KEPT"), 23, soft, menu.thin))

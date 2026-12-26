@@ -358,6 +358,7 @@ func table() -> void:  # three pieces lie loose before the print of a tablet tha
 			if parts.print:
 				parts.print.transform = leans
 				kit.tell(parts.print, &"seen", 0.35)
+				kit.without(parts.print, "Ink", true, "memory")
 				add_child(parts.print)
 	)
 	var loose := {"left": [0.52, 0.4], "center": [-0.42, -0.15], "right": [0.08, 0.2]}  # not in their order
@@ -843,6 +844,7 @@ func follow(s: Dictionary) -> void:
 	for f: String in HOME:
 		if parts.get(f):
 			kit.tell(parts[f], &"woken", Color(1.0, 0.75, 0.35, 0.5 if is_whole() else 0.0))
+			kit.without(parts[f], "Ink", not is_whole())  # the hour can be read when all three are together, not before
 	for w: String in mirrors:
 		kit.tell(mirrors[w].of, &"woken", Color(1.0, 0.78, 0.42, 0.7 if latched(w) else 0.0))
 	keeps()

@@ -151,6 +151,12 @@ func test_three_pieces_in_three_houses() -> void:
 		if f == "center":
 			await open_("veyrath.json")
 			same("saved and loaded in between", quest.snap.fragments, {"left": "found", "center": "found", "right": "hidden"})
+			ok("the hour cannot be read on the piece alone", not inked())
+
+
+func inked() -> bool:  # does the middle piece show what is written on it?
+	var e: MeshInstance3D = part.parts.center
+	return e.get_surface_override_material(e.mesh.get_meta("made").find("Ink")) == quest.kit.mats.desert.Ink
 
 
 func test_the_table_of_the_elder() -> void:
@@ -187,6 +193,7 @@ func test_the_table_of_the_elder() -> void:
 	await use("it can be read again", slot.call("center"), "DO_READ")
 	await tap(KEY_F)
 	ok("and out again", await go(in_(h, 0.9, 1.5)) and await go(in_(h, 0.9, 5.5)))
+	ok("together they show the hour", await until(inked))
 
 
 func test_a_new_journey_begins_from_the_beginning() -> void:

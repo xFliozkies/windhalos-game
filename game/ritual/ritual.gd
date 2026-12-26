@@ -82,6 +82,7 @@ var told := 0.0
 var shown := 0.0
 var cut := 0.0  # of the word in the stone
 var hot := 0.0
+var calm := 0.0  # how strongly the stone sleeps while the word stands in it
 var hushed := 0.0  # dB by which the world is quieter
 var _crust: TriangleMesh
 var _crust_at := Vector3.ZERO
@@ -246,7 +247,7 @@ func _stone_shows(dt: float) -> void:  # the light it still has: what the one wh
 		if r.x > now.x and main.friends.all[id].node.position.distance_to(stone.global_position) < REACH + 4.0:
 			now = r
 	var gone: float = 1.0 if main.net.gray and not (taker and t > 0.0) else 0.0
-	var flare := maxf(Gestures.flare(now.x), 1.3 * Gestures.struck(now.x))
+	var flare := maxf(Gestures.flare(now.x), lerpf(0.7, 1.3, smoothstep(0.50, 0.78, now.x - Gestures.STRIKES)) * Gestures.struck(now.x))  # from LIGHT on as it always was
 	# the word: it is there at a blow, glows while the light runs out through it, and then it is a cold cut. Whoever lets go loses it again
 	var stands: bool = now.x >= Gestures.STRIKES or main.net.gray
 	if main.net.gray and stone.word == Transform3D.IDENTITY:  # they came later and have not seen it: the word stands on the side they come from
@@ -256,16 +257,29 @@ func _stone_shows(dt: float) -> void:  # the light it still has: what the one wh
 	var since: float = now.x - Gestures.STRIKES
 	var warm := 0.0
 	if now.x >= Gestures.STRIKES:
-		warm = 0.55 + 1.1 * exp(-since * 3.0)
+		warm = 0.55 + 1.1 * exp(-since * 3.0) + 0.9 * exp(-since * 20.0)
 		warm *= 1.0 - smoothstep(0.55, 1.0, RitualLight.drained(maxf(now.x - LIGHT, 0.0), int(now.z)))
-	hot = warm if warm > hot else move_toward(hot, warm, dt * 1.6)
-	stone.write(cut, hot)
+	if since >= 0.0 and since < 0.1 or warm < hot and since >= 0.0 and since < LIGHT - Gestures.STRIKES:
+		hot = warm  # the blow, and how it cools
+	else:
+		hot = move_toward(hot, warm, dt * 1.6)
+	# it sleeps: a ring of light has run through it, it is clearer, and it breathes slowly together with the word. All of this is gone when the light of the ritual begins
+	var sleeps: bool = now.x > Gestures.HELD + 0.002 and now.x <= Gestures.STANDS + 0.002 and not main.net.gray
+	calm = move_toward(calm, 1.0 if sleeps else 0.0, dt / (0.22 if sleeps or now.x > Gestures.STANDS else 0.7))
+	var flown := RitualLight.flown(clampf((now.x - Gestures.PUSHES) / (Gestures.STRIKES - Gestures.PUSHES), 0.0, 1.0))
+	if not stone.dyed:
+		stone.dye(WRATH)
+	stone.sleep(since if sleeps or now.x > Gestures.STANDS else 1.0, 5.5 * (1.0 - flown), calm, main.time)  # when the word goes out, everything fades where it is
+	stone.write(cut, hot * (1.0 + 0.25 * stone.slept * stone.breath(main.time - 0.5)))
+	var held := smoothstep(5.0, 5.13, now.x) * (1.0 - smoothstep(Gestures.STRIKES, Gestures.STRIKES + 0.1, now.x))  # just before the blow it holds its breath
 	now.x = maxf(now.x - LIGHT, 0.0)
 	if now.x > 0.0:
 		gone = maxf(gone, RitualLight.drained(now.x, int(now.z)))
 	stone.set_instance_shader_parameter("drain", gone)
-	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)) * (1.0 + 0.6 * flare))
-	stone.set_instance_shader_parameter("pulse", lerpf(0.35, RitualLight.breath(now.x, int(now.z)), smoothstep(0.0, 0.4, now.x)))
+	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)) * (1.0 + 0.6 * flare) * (1.0 - 0.17 * held))
+	stone.set_instance_shader_parameter(
+		"pulse", lerpf(0.35, RitualLight.breath(now.x, int(now.z)), smoothstep(0.0, 0.4, now.x)) + 0.25 * stone.slept
+	)
 	var left := 1.0 - gone
 	if absf(left - main.storm.left) > 0.002 or left != main.storm.left and left in [0.0, 1.0]:
 		main.storm.burn(left)

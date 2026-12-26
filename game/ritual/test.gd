@@ -1,5 +1,5 @@
 extends RefCounted
-# uv run play.py --rite DIR [--part body|mine|film|breaks|again|friend|cost]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
+# uv run play.py --rite DIR [--part body|mine|film|breaks|again|absorb|stands|friend|cost|strike|throw|smooth|price|sounds|oddsounds]: a player with real keys looks down at themself, jumps, takes the light of the stone; a made-up friend does the same beside them. Pictures go to DIR
 const Ritual := preload("ritual.gd")
 const G := Ritual.Gestures
 const MINE := 77  # the keys of this test. Others come from somebody who types while its window has the focus: then the test says nothing
@@ -122,7 +122,15 @@ func run(m: Node3D) -> void:
 	if "stands" in part:
 		await stands()
 	if "strike" in part:
-		await strike("strikes" in part)
+		await strike()
+	if "smooth" in part:
+		await smooth()
+	if "throw" in part:
+		await throw_film()
+	if "price" in part:
+		await price()
+	if "sounds" in part:
+		await sounds("odd" in part)
 	if "cost" in part:
 		await cost()
 	main.get_tree().quit()
@@ -344,6 +352,160 @@ func absorb() -> void:  # the rules of the word that absorbs
 	await wait(1.0)
 
 
+# The word strikes the stone and waits there. Start these three with the same step for every frame, then each run shows the same moments: GODOT --path game --fixed-fps 100 -- --rite DIR --part strike [--ahead SECONDS of the day]
+func throw_word() -> void:  # it hangs in the hands; from here on every run has the same clock
+	main.ritual.again()
+	main.ritual.holds = 0
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await wait(1.0)
+	await write_word()
+	main.time = 40.0
+	main.day.ahead = float(main.args.get("ahead", "0"))
+	await wait(1.0)
+
+
+func still(t: float) -> void:  # the world stands still at this second
+	while main.ritual.t < t - 0.015:
+		await main.get_tree().process_frame
+	Engine.time_scale = 0.0
+	await main.get_tree().process_frame
+	await main.get_tree().process_frame
+
+
+func from_sides(n: String) -> void:  # through the player's eyes, from the side at 5 and 15 m, from the front at 2 m, and from behind
+	var stone: MeshInstance3D = main.ritual.stone
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.fov = main.walker.cam.fov
+	cam.near = main.walker.cam.near
+	cam.far = main.walker.cam.far
+	var middle := stone.global_transform * Ritual.RitualLight.MIDDLE
+	var out: Vector3 = stone.word.basis.z if stone.word != Transform3D.IDENTITY else Vector3.BACK
+	out = (out * Vector3(1, 0, 1)).normalized()
+	await shot("strike-%s-eyes" % n)
+	for v: Array in [["side05", 55.0, 5.0], ["side15", 55.0, 15.0], ["front02", 12.0, 2.6], ["back06", 160.0, 6.0]]:
+		var at: Vector3 = middle + out.rotated(Vector3.UP, deg_to_rad(v[1])) * v[2]
+		at.y = maxf(main.ritual._ground(at.x, at.z) + 1.6, middle.y - 0.6)
+		cam.look_at_from_position(at, middle)
+		cam.make_current()
+		await main.get_tree().process_frame
+		await shot("strike-%s-%s" % [n, v[0]])
+	main.walker.cam.make_current()
+	cam.queue_free()
+	Engine.time_scale = 1.0
+
+
+func strike() -> void:
+	await throw_word()
+	click(MOUSE_BUTTON_LEFT, false)
+	for t: float in [4.62, 4.95, 5.12, 5.17, 5.22, 5.35, 5.50, G.STANDS]:
+		await still(t)
+		print("STRIKE wanted %.2f, is %.3f" % [t, main.ritual.t])
+		await from_sides("%.2f" % t)
+	for s: float in [2.0, 10.0]:
+		while main.ritual.stood < s:
+			await main.get_tree().process_frame
+		Engine.time_scale = 0.0
+		await main.get_tree().process_frame
+		await from_sides("5.70-after-%02d" % s)
+	click(MOUSE_BUTTON_LEFT, true)
+	for t: float in [5.80, 5.95, 6.10]:
+		await still(t)
+		print("STRIKE wanted %.2f, is %.3f" % [t, main.ritual.t])
+		await from_sides("%.2f" % t)
+
+
+func throw_film() -> void:  # ten seconds: written, held, thrown, asleep, and the second click. --side: seen from beside the player
+	main.ritual.again()
+	main.ritual.holds = 0
+	var p := stone_side()
+	put(p.x, p.z, 0, 4)
+	await word("mul")
+	while main.ritual.t < G.SEALS:
+		await main.get_tree().process_frame
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	if main.args.has("side"):
+		cam.fov = main.walker.cam.fov
+		cam.far = main.walker.cam.far
+		var middle: Vector3 = main.ritual.stone.global_transform * Ritual.RitualLight.MIDDLE
+		var at := middle + Vector3(4.2, 0.0, 3.4)
+		at.y = main.ritual._ground(at.x, at.z) + 1.7
+		cam.look_at_from_position(at, middle)
+		cam.make_current()
+	await wait(0.5)
+	print("STRIKE the film begins at picture %d" % Engine.get_process_frames())
+	click(MOUSE_BUTTON_LEFT, true)
+	await until(G.HELD)
+	await wait(0.6)
+	click(MOUSE_BUTTON_LEFT, false)
+	await until(G.STANDS)
+	await wait(5.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(2.4)
+
+
+func smooth() -> void:  # how much the picture changes from one frame to the next, while t stands still, goes on, runs back, and the word goes out
+	await throw_word()
+	var log := FileAccess.open(dir + "/smooth.csv", FileAccess.WRITE)
+	log.store_line("clock,t,mean,most,cut,hot")
+	click(MOUSE_BUTTON_LEFT, false)
+	var old := PackedByteArray()
+	for i in 1300:
+		if i == 300:
+			click(MOUSE_BUTTON_LEFT, true)
+		if i == 420:
+			click(MOUSE_BUTTON_LEFT, false)
+		if i == 800:
+			word("pan")
+		await RenderingServer.frame_post_draw
+		var im: Image = main.get_viewport().get_texture().get_image()
+		im = im.get_region(Rect2i(im.get_width() / 4, 0, im.get_width() / 2, im.get_height() * 3 / 4))
+		im.convert(Image.FORMAT_L8)
+		im.resize(64, 54, Image.INTERPOLATE_TRILINEAR)
+		var now := im.get_data()
+		var sum := 0.0
+		var most := 0
+		for k in now.size():
+			sum += now[k]
+			if old.size():
+				most = maxi(most, absi(now[k] - old[k]))
+		old = now
+		log.store_line("%.3f,%.3f,%.3f,%d,%.3f,%.3f" % [main.time, main.ritual.t, sum / now.size(), most, main.ritual.cut, main.ritual.hot])
+		await main.get_tree().process_frame
+
+
+func price() -> void:  # milliseconds on the card while the word flies, strikes and waits. The world stands still at each second
+	var id: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(id, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await throw_word()
+	click(MOUSE_BUTTON_LEFT, false)
+	for t: float in [4.62, 5.12, 5.18, 5.25, 5.35, 5.50, G.STANDS]:
+		await still(t)
+		for near: bool in [false, true]:
+			var cam := Camera3D.new()
+			main.add_child(cam)
+			if near:  # the stone fills the picture
+				cam.fov = main.walker.cam.fov
+				cam.far = main.walker.cam.far
+				var middle: Vector3 = main.ritual.stone.global_transform * Ritual.RitualLight.MIDDLE
+				var out: Vector3 = main.ritual.stone.word.basis.z.normalized()
+				cam.look_at_from_position(middle + out * 2.2, middle)
+				cam.make_current()
+			var all := []
+			for i in 170:
+				await main.get_tree().process_frame
+				if i >= 10:
+					all.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+			all.sort()
+			print("PRICE t %.2f %-9s card %.3f ms, slow tenth %.3f" % [t, "near" if near else "eyes", all[80], all[144]])
+			main.walker.cam.make_current()
+			cam.queue_free()
+		Engine.time_scale = 1.0
+
+
 func stands() -> void:  # wherever one comes to rest near the stone, the word can be thrown
 	var w: CharacterBody3D = main.walker
 	var p := stone_side()
@@ -387,7 +549,7 @@ func film(long: float, held: int) -> void:  # nothing but the ritual, to be film
 	await wait(4.5)
 
 
-func strike(odd: bool) -> void:  # only the word, for its sound, filmed like film() but without a picture: written, held, thrown, waiting, put away. odd (--part strikes): let go early, thrown at once. strike.csv says which t each picture had
+func sounds(odd: bool) -> void:  # only the word, for its sound, filmed like film() but without a picture: written, held, thrown, waiting, put away. odd (--part oddsounds): let go early, thrown at once. strike.csv says which t each picture had
 	var log_ := FileAccess.open(dir + "/strike.csv", FileAccess.WRITE)
 	var note := func() -> void: log_.store_line("%d,%.4f" % [Engine.get_process_frames(), main.ritual.t])
 	var says := func(what: String) -> void: print("STRIKE %.2f s: %s" % [Engine.get_process_frames() / 60.0, what])

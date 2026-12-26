@@ -18,7 +18,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py --tour DIR` | walks by itself, tries the menu and all three settings, reports position and slow pictures. DIR must exist |
 | `uv run play.py --shards 1` | begins with one God Shard absorbed: the wheel of words works at once |
 | `uv run play.py --rite DIR --part absorb` | **the rules of absorbing:** wheel, seals, word, throw, second click, letting go. All must pass. "a real key came in": somebody typed into its window, run it again |
-| `--rite DIR --part strike` or `strikes` | the word is written, held, thrown, stands and is put away, or the odd cases: to film light and sound of this moment |
+| the same with `--part strike`, `throw`, `smooth`, `price` | the word strikes the stone: pictures from five sides, a film of ten seconds (`--side`), every frame as a number, milliseconds |
+| the same with `--part sounds`, `oddsounds` | the word for its sound, filmed: written, held, thrown, put away; let go early, thrown at once |
 | `uv run play.py --words DIR --part limits,throw,friend,cost` | **after every change in `words/`:** a player with a real mouse picks, seals, charges and throws "tak"; all must pass. Pictures go to DIR, which must exist |
 | `uv run play.py --rite DIR --part body,mine,again,friend,cost` | the own body from above, the ritual with real keys, the ritual of a friend, and what it all costs. Pictures go to DIR, which must exist |
 | `GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --rite DIR --part film` | films the ritual with its sound; `--part breaks`: let go too early |

@@ -261,7 +261,7 @@ func tear(turn: float) -> void:  # the line is told: now the slabs are made read
 			add_child(node)
 			var shape := CollisionShape3D.new()
 			var hull := ConvexPolygonShape3D.new()
-			var corners: PackedVector3Array = kinds[k][1]
+			var corners: PackedVector3Array = kinds[k][1].duplicate()  # the array itself is shared by all
 			for j in corners.size():
 				corners[j] *= small  # physics does not like a body that is scaled
 			hull.points = corners

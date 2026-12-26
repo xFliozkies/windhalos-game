@@ -715,6 +715,29 @@ func torn() -> void:
 		price.append(all[30])
 		main.words.forget()
 	print("COST rift: card %.2f ms with, %.2f ms without" % price)
+	for round_ in 3:  # after many of them the slabs are as solid as at first
+		main.words.forget()
+		g.begin(2, Vector3(0, main.ground_at(0, 4), 4), 0.0, 5, main.time)
+		g.tear(0.0)
+		g.began = main.time - 5.0
+		await wait(0.3)
+	var best := {}
+	for q: Dictionary in g.slabs:
+		if best.is_empty() or q.tall > best.tall:
+			best = q
+	var ray := PhysicsRayQueryParameters3D.create(best.at * Vector3(0, 6, 0), best.at * Vector3(0, 0.2, 0), main.ROCK)
+	var hit: Dictionary = g.get_world_3d().direct_space_state.intersect_ray(ray)
+	ok(
+		"a slab is solid: hit %.1f m over its foot, it is %.1f m tall" % [hit.position.y - best.at.origin.y if hit else 0.0, best.tall],
+		hit and hit.position.y - best.at.origin.y > 0.5 * best.tall
+	)
+	w.position = best.at * Vector3(0, best.tall + 0.4, 0)
+	w.velocity = Vector3.ZERO
+	await wait(0.4)
+	ok(
+		"and one can stand on it, %.1f m over the ground" % (w.position.y - main.ground_at(w.position.x, w.position.z)),
+		w.position.y - main.ground_at(w.position.x, w.position.z) > 0.8
+	)
 
 
 # --part undo: breaking off, two at the same time, hands of stone, walking up the gap

@@ -80,7 +80,7 @@ void fragment() {
 		dark = 0.80 * earth;
 		float heat = exp(-max(age - q.x / 26.0, 0.0) / 7.0), after = exp(-max(age - q.x / 26.0, 0.0) / 0.35);
 		light += (mix(dark_stone * 0.5, vec3(0.105, 0.075, 0.055), 0.7) * (0.45 + 1.1 * clods) * day_tint.rgb) * dark;
-		light += glow_color * (0.30 * heat + 0.8 * after) * exp(-max(abs(q.y) - w, 0.0) / 0.30) * low * (1.0 - closes);
+		light += glow_color * (0.30 * heat + 0.8 * after) * exp(-max(abs(q.y) - w, 0.0) / 0.30) * low * (1.0 - closes) * smoothstep(0.0, 1.0, q.x) * smoothstep(0.0, 1.0, ends - q.x);
 		// where the eye's way meets the ground beside the middle; blades that stand in the gap are gone with it
 		vec3 g = seen;
 		if (over > 0.0 && dir.y < -0.02)

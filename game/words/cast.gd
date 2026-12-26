@@ -370,7 +370,7 @@ func step(dt: float) -> void:
 			breaks.pitch_scale = 1.12 - 0.17 * power
 			breaks.volume_db = lerpf(-5.0, 0.0, power)
 			breaks.play(LEAD - 0.01)
-	_lights(foot, 3.6 * size, 2.6 * dims * exp(-after / 0.16), 0.5 * exp(-after / 0.07), 0.6)
+	_lights(foot, 3.6 * size * (0.35 + 0.65 * dims), 2.6 * dims * exp(-after / 0.16), 0.5 * dims * exp(-after / 0.07), 0.6)
 	scar.visible = after < LASTS
 	scar.set_instance_shader_parameter(&"age", after)
 	scar.set_instance_shader_parameter(&"strength", 1.0 - smoothstep(LASTS * 0.55, LASTS, after))

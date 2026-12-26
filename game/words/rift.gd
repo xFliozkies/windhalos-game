@@ -288,7 +288,7 @@ func leaves(id: int, c: Cast) -> void:  # "tak" goes into the ground before thei
 		c.stop()
 		return
 	c.quiet = true  # it pushes nobody
-	c.dims = 0.30
+	c.dims = 0.14
 	var at := place + way * 2.3
 	at.y = main.ground_at(at.x, at.z)
 	c.fly(at, main.words._even(at, Vector3.UP), 0.75)

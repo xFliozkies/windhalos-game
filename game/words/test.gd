@@ -33,6 +33,8 @@ func run(m: Node3D) -> void:
 		await rift()
 	if "gap" in part:
 		await gap()
+	if "undo" in part:
+		await undo()
 	if "torn" in part:
 		await torn()
 	if "cost" in part:
@@ -73,24 +75,24 @@ func limits() -> void:
 	await wait(0.3)
 	click(MOUSE_BUTTON_LEFT, false)
 	ok("empty hands throw nothing", w.charge == 0.0 and flying().is_empty())
-	scroll(-1)
-	scroll(-1)
+	scroll()
+	scroll()
 	await wait(0.2)
 	ok("a word one passes makes no seal", w.chosen == "tak" and w.gather == 0.0)
-	scroll()
-	scroll()
+	scroll(-1)
+	scroll(-1)
 	await wait(0.6)
 	ok("and back at empty hands nothing happens", w.chosen == "pan" and w.gather == 0.0)
-	scroll(-1)
-	scroll(-1)
+	scroll()
+	scroll()
 	await wait(0.65)
 	ok("the wheel stands still: the seal begins, %.2f s" % w.gather, w.gather > 0.15 and w.gather < 0.45)
-	scroll()
-	scroll()
+	scroll(-1)
+	scroll(-1)
 	await wait(0.5)
 	ok("turned on in the middle of it: the hands go back", w.gather == 0.0 and w.state() == 0.0)
-	scroll(-1)
-	scroll(-1)
+	scroll()
+	scroll()
 	await wait(1.3)
 	ok("ready: %.1f" % w.state(), w.state() == 3.0)
 	click(MOUSE_BUTTON_LEFT, true)
@@ -138,7 +140,7 @@ func limits() -> void:
 	ok("after the throws it is still ready", w.state() == 3.0)
 	click(MOUSE_BUTTON_LEFT, true)
 	await wait(0.5)
-	scroll(-1)
+	scroll()
 	await wait(0.2)
 	click(MOUSE_BUTTON_LEFT, false)
 	ok("the wheel puts a charged word out", w.charge == 0.0)
@@ -165,8 +167,8 @@ func throws() -> void:
 		put(q[1], q[2], q[3], q[4])
 		await wait(1.0)
 		if q[0] == "meadow":
-			scroll(-1)
-			scroll(-1)
+			scroll()
+			scroll()
 			for t: float in [0.2, 0.55, 0.78, 0.9, 1.0, 1.1, 1.6]:
 				while main.words.turned < t:
 					await main.get_tree().process_frame
@@ -667,25 +669,30 @@ func rift() -> void:
 	ok("nothing is left of it", g.began < 0.0 and g.slabs.is_empty())
 
 
-# --part torn: whom it hits, climbing, breaking off, two at the same time, the price on the card
+# --part torn: whom it hits, the price on the card
 func torn() -> void:
 	var g: Node3D = main.words.graves[0]
 	var w: CharacterBody3D = main.walker
 	main.net.players[2] = {"name": "Mara", "ping": 0}
 	for q: Array in [[0.4, true], [2.0, true], [4.6, false]]:
 		main.words.forget()
-		put(q[0], -16, 180, -5)
-		await wait(0.6)
+		put(0, -30, 180, -5)
+		await wait(0.3)
 		var from := Vector3(0, main.ground_at(0, 4), 4)
 		main.net.waked.emit(2, [g.BEGIN, from, 0.0, 5, main.time])
 		await wait(1.7)
 		main.net.waked.emit(2, [g.TEAR, 0.0])
+		var to: Vector3 = (g.points[18] - g.points[14]).normalized()
+		var spot: Vector3 = g.points[16] + to.cross(Vector3.UP) * float(q[0])
+		put(spot.x, spot.z, 180, -5)
 		var stood := w.position
 		var high := 0.0
-		for i in 90:
+		var shown := false
+		while g.since() < g.arrives(16) + 0.9:
 			await main.get_tree().process_frame
 			high = maxf(high, w.position.y - stood.y)
-			if i == 60:
+			if not shown and g.since() > g.arrives(16) + 0.3:
+				shown = true
 				await shot("torn-hit-%.1f" % q[0])
 		await wait(1.2)
 		var went := Vector2(w.position.x - stood.x, w.position.z - stood.z).length()
@@ -708,6 +715,14 @@ func torn() -> void:
 		price.append(all[30])
 		main.words.forget()
 	print("COST rift: card %.2f ms with, %.2f ms without" % price)
+
+
+# --part undo: breaking off, two at the same time, hands of stone, walking up the gap
+func undo() -> void:
+	var g: Node3D = main.words.graves[0]
+	var w: CharacterBody3D = main.walker
+	main.net.players[2] = {"name": "Mara", "ping": 0}
+	put(0, 4, 0, -8)
 	main.words.wake.forget()
 	await word("tak mor")
 	await wait(4.6)

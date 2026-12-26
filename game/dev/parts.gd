@@ -90,7 +90,6 @@ var partner := {}  # {at, speed, turn, does, since}: a made-up second player, to
 var changed := {}  # look file: {section: {key: value}}, not saved yet
 var times := PackedFloat32Array()  # milliseconds of the last frames
 var speaker := AudioStreamPlayer.new()
-var shape: MeshInstance3D  # the ring that shows how far a blow reaches
 
 
 func _init(d: CanvasLayer) -> void:
@@ -371,7 +370,6 @@ func act_partner(does: String) -> String:
 
 
 func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int) -> void:  # a word of anybody: the partner feels it as a player would
-	_ring(foot, reaches)
 	if partner.is_empty() or only >= 0 and only != PARTNER:
 		return
 	var off: Vector3 = partner.at - foot
@@ -385,28 +383,6 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 			(off.normalized() if off.length() > 0.2 else Vector3.RIGHT) * lerpf(least, most, near) + Vector3.UP * up * (0.55 + 0.45 * near)
 		)
 		dev.say("The partner is hit, %.1f m from the middle" % off.length())
-
-
-func _ring(foot: Vector3, reaches: float) -> void:  # how far the blow reached, while there is a partner
-	if partner.is_empty():
-		return
-	if shape == null:
-		shape = MeshInstance3D.new()
-		var t := TorusMesh.new()
-		t.inner_radius = 0.985
-		t.outer_radius = 1.0
-		t.rings = 64
-		shape.mesh = t
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color(1.0, 0.85, 0.4)
-		m.no_depth_test = true
-		shape.material_override = m
-		shape.top_level = true
-		add_child(shape)
-	shape.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * reaches), foot + Vector3.UP * 0.2)
-	shape.visible = true
-	get_tree().create_timer(2.5).timeout.connect(func() -> void: shape.visible = false)
 
 
 func _partner(dt: float) -> void:

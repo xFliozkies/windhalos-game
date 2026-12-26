@@ -222,7 +222,8 @@ func _draw() -> void:
 	var says := "%s, %s" % [hour(), "nobody else is here" if many == 1 else "%d players" % many]
 	if many > MOST:
 		says += ", %d shown" % MOST
-	write(self, says, 25.0, 62.0, 17, Color(INK, 0.86), thin)
+	var x := 25.0 + write(self, main.day.clock(), 25.0, 62.0, 20, INK, font) + 10.0  # the time in this world, to the minute
+	write(self, says, x, 62.0, 17, Color(INK, 0.86), thin)
 	if lonely() and net.state == "alone":
 		write(self, "Esc opens the menu. There you can let others in.", 24.0, size.y - 22.0, 16, Color(INK, 0.72), thin)
 

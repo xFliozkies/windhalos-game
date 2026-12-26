@@ -16,6 +16,7 @@ const FALLS := 0.30  # seconds from the palm into the ground
 const ARMS := 1.2  # after so long it is awake
 const NEAR := 1.5  # metres
 const HUSH := 0.45
+const HARMS := 30.0  # health in the middle of it (life/life.gd)
 const HURTS := 3.0  # metres
 const SLABS := 6
 const RISE := 0.24
@@ -227,7 +228,7 @@ func _spring(t: Trap) -> void:
 	main.net.wake([SPRINGS, main.net.me if t.id == 0 else t.id, t.index, t.sprung])
 
 
-func _struck(foot: Vector3, reaches: float, _least: float, _most: float, _up: float, by: int, only: int) -> void:
+func _struck(foot: Vector3, reaches: float, _least: float, _most: float, _up: float, by: int, only: int, _harm: float) -> void:
 	if by != 0 or only >= 0:  # whoever threw that word says so for everybody
 		return
 	for t in traps:
@@ -356,7 +357,7 @@ func _breaks(t: Trap) -> void:
 	b.says.volume_db = -9.0 * bursts.filter(func(q: Burst) -> bool: return q != b and q.began >= 0.0 and b.began - q.began < 0.25).size()  # one blow can set off all three
 	b.says.max_db = b.says.volume_db  # near the ear only this limit counts
 	b.says.play(Cast.LEAD - 0.02)
-	main.words.knocks(t.at, HURTS, 4.0, 7.5, 8.0, t.index, t.id)
+	main.words.knocks(t.at, HURTS, 4.0, 7.5, 8.0, t.index, t.id, -1, HARMS)
 
 
 func _plain(m: ShaderMaterial, red: float) -> void:  # small slabs among the grey stones of the meadow: as grey as they are, and hardly any crumbs

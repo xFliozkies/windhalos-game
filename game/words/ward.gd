@@ -17,6 +17,7 @@ const JOINS := 1.35  # seconds until they are one again
 const GUARDS := 8.0  # metres round whoever carries it
 const HOLDS := 0.28  # seconds a word holds the blow
 const LOCKS := 0.30  # before it strikes its goal stands still: whoever runs or jumps then is not hit fully
+const HARMS := 20.0  # health in the middle of it (life/life.gd)
 const HITS := 2.4
 const WORDS := ["rag", "mulu", "sen", "lir", "rin", "gar", "tak", "tur", "hos"]  # Wrath does not sleep: it sees, hears, wakes, burns, breaks, returns, kills
 # The way of each of them; the same numbers go into ward_ring.gdshader. Where it begins, how fast it goes round (below 0: the other way), metres from the body, metres above the feet
@@ -396,7 +397,7 @@ class Shell:
 		if not q.hit:
 			q.hit = true
 			if after < 0.5:
-				main.words.knocks(q.goal - Vector3.UP * 0.9, HITS, 5.0, 10.0, 4.6, i, id, q.by)
+				main.words.knocks(q.goal - Vector3.UP * 0.9, HITS, 5.0, 10.0, 4.6, i, id, q.by, HARMS)
 				_struck(q)
 			burst[k].global_transform = Transform3D(Basis(Vector3.UP, i * 1.7), foot + Vector3.UP * 0.2)
 			burst[k].set_instance_shader_parameter(&"size", 1.35)

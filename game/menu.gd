@@ -30,6 +30,7 @@ var bus := -1
 var typing := false
 var sheets := {}
 var at_home := false
+var fights_: Array[Button] = []  # whether players can hurt each other: when a world is opened, and later
 var now := ""
 var who: LineEdit
 var to: LineEdit
@@ -55,6 +56,7 @@ func _init(m: Node3D) -> void:
 		or m.args.has("rite")
 		or m.args.has("words")
 		or m.args.has("devtest")
+		or m.args.has("life")
 		or m.args.has("hom")
 	)
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
@@ -296,7 +298,20 @@ func hosting(p: Control) -> void:
 			700
 		)
 	)
-	put(p, "Back", 700, back)
+	harm(p, 676)
+	put(p, "Back", 760, back)
+
+
+func harm(p: Control, y: float) -> void:  # the host decides whether players can hurt each other
+	var b := put(p, "", y, turn_harm)
+	fights_.append(b)
+
+
+func turn_harm() -> void:
+	main.net.fights = not main.net.fights
+	kept.fights = main.net.fights
+	keep()
+	fresh()
 
 
 func joining(p: Control) -> void:
@@ -336,16 +351,17 @@ func world(p: Control) -> void:
 			copy.text = "Copied"
 	)
 	opened = put(p, "Let others in", 500, show_sheet.bind("host"))
-	put(p, "Settings", 580, show_sheet.bind("settings"))
+	harm(p, 560)
+	put(p, "Settings", 620, show_sheet.bind("settings"))
 	put(
 		p,
 		"Back to the main menu",
-		640,
+		680,
 		func() -> void:
 			main.net.stop()
 			show_home()
 	)
-	put(p, "Leave the game", 720, func() -> void: get_tree().quit())
+	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
 
 
 func dashed(c: String) -> String:
@@ -374,6 +390,7 @@ func back() -> void:
 
 func open_world(for_all: bool) -> void:  # from the main menu it begins a new day; out of a world one walks alone it goes on
 	main.net.my_name = player_name()
+	main.net.fights = kept.get("fights", true)
 	main.net.host(true, main.net.PORT, for_all)
 	if at_home:
 		main.play()
@@ -416,6 +433,9 @@ func fresh() -> void:  # what the pages say about the present world
 	var n: Node = main.net
 	copy.visible = n.state == "hosting" and n.code != ""
 	opened.visible = n.state == "alone"
+	for b in fights_:
+		b.text = "Players can hurt each other:  %s" % ("yes" if n.fights else "no")
+		b.visible = b.get_parent() != sheets.world or n.state == "hosting"
 	if now != "world":
 		copy.text = "Copy the invite code"
 	spot.text = (
@@ -611,6 +631,7 @@ func show_home(why := "") -> void:  # the main menu, the land behind it
 	if music:
 		music.rise()
 	main.walker.held = true
+	main.net.fights = kept.get("fights", true)
 	word.text = why
 	show_menu("home")
 	var w: Node3D = main.walker

@@ -11,6 +11,9 @@ const FAST := 58.0  # metres a second
 const LASTS := 9.0  # seconds until nothing is left of it in the ground
 const SKY := {"rin": 0.95}  # words that are thrown into the sky: seconds until they are in the clouds
 const SPAN := 9.0  # metres, the box in which scar.gdshader looks for the ground: wide enough for the longest crack
+const HARMS := 20.0  # health a full "tak" costs in its middle (life/life.gd)
+const HARMS_LEAST := 12.0  # thrown at once
+const HARMS_SMALL := 8.0  # each of the five of "take"
 const LEAD := 0.10  # every blow in the sound files comes so many seconds after the beginning
 static var box := BoxMesh.new()
 static var chips := ArrayMesh.new()
@@ -415,7 +418,9 @@ func step(dt: float) -> void:
 				(4.0 + 3.0 * power) * sqrt(small),
 				3.4 * sqrt(small),
 				int(goal.x * 7.0),
-				by
+				by,
+				-1,
+				HARMS_SMALL if small < 0.8 else lerpf(HARMS_LEAST, HARMS, power)
 			)  # a push, no more: the storm is what throws people
 			breaks.position = goal
 			breaks.pitch_scale = (1.12 - 0.17 * power) * tone

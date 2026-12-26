@@ -25,6 +25,7 @@ const STONE := 20.0  # seconds
 const OMEN := 0.9  # so long before a bolt the ground tells where: whoever starts to run at once gets out of it
 const HISS := 0.62  # and so long before it one hears it
 const REACH := 1800.0  # metres round the caller: so far the cloud is whole
+const HARMS := 35.0  # health in the middle of it (life/life.gd)
 const HURTS := 3.6  # metres round a bolt in which it throws people off their feet
 const AWAY := 620.0  # metres before the caller stands the word in the clouds
 const HIGH := 390.0  # the clouds of a wheel of its own, before the hands haul
@@ -750,7 +751,7 @@ func _hits(s: float) -> void:  # each computer decides for its own player
 		q.done = true
 		if s > q.at + 0.5 or w.held:
 			continue
-		main.words.knocks(q.foot, HURTS, 7.0, 16.0, 7.5, seed_ + i, caller)
+		main.words.knocks(q.foot, HURTS, 7.0, 16.0, 7.5, seed_ + i, caller, -1, HARMS)
 
 
 func land(i: int, foot: Vector3, when: float) -> void:  # bolt i will strike there

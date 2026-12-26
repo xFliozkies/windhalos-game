@@ -3,7 +3,7 @@ extends Node3D
 # Hold: the word burns between the hands, and a thin line on the ground shows where the fire will run and how far, up to TO metres. Let go: the arm throws the word low over the land, and stays stretched out.
 # While the word flies, its way bends to where they look (TURNS). Its strokes come apart and turn into fire, and behind it stands a closed wall, higher than a man: nobody sees through it.
 # It follows the land and ends at water, at walls and at edges that are too high. It burns BURNS seconds. Whoever touches it catches fire and burns ALIGHT seconds (director: it burns, it does not push).
-# The answers: walk round it, wait, or go through it behind "taku"; water puts the fire out. There is no health in the game yet: whoever builds it asks burns_now().
+# The answers: walk round it, wait, or go through it behind "taku"; water puts the fire out. What it costs: BURNS in life/life.gd.
 # A player has MANY at most: the oldest one goes out. Hidden "taki" that it reaches are set off.
 # Told is the beginning, then the way, piece by piece, as it is led, and who has caught fire (net/session.gd, WAKE): each computer asks only for the feet of its own player. The hands count from Gestures.FIRES.
 enum { BURN = 15, LEADS, CATCHES }
@@ -88,6 +88,7 @@ class Blaze:
 class Torch:  # a player who burns
 	var since := 0.0  # when they caught fire
 	var until := 0.0
+	var by := -1  # whose fire
 	var sheets: Array[MeshInstance3D] = []
 	var says := AudioStreamPlayer3D.new()  # how it catches
 	var hums := AudioStreamPlayer3D.new()
@@ -265,7 +266,7 @@ func heard(id: int, v: Array) -> void:
 		_catches_fire(id)
 
 
-func burns_now(id: int) -> bool:  # 0 is this player. For the health they will have one day
+func burns_now(id: int) -> bool:  # 0 is this player. It costs health (life/life.gd)
 	return alight.has(id) and main.time < alight[id].until
 
 
@@ -551,10 +552,10 @@ func steps(victim: int, feet: Vector3) -> void:
 			continue
 		if victim == 0:
 			main.net.wake([CATCHES])
-		_catches_fire(victim)
+		_catches_fire(victim, b.id)
 
 
-func _catches_fire(id: int) -> void:
+func _catches_fire(id: int, by := -1) -> void:
 	var t: Torch = alight.get(id)
 	if t == null:
 		t = Torch.new()
@@ -587,6 +588,7 @@ func _catches_fire(id: int) -> void:
 		t.says.play(Cast.LEAD - 0.02)
 		t.hums.stream = Cast.sounds.gar_burning
 	t.until = main.time + ALIGHT
+	t.by = by
 
 
 static var _flame: ShaderMaterial
@@ -622,6 +624,10 @@ func _burns(id: int) -> void:
 	t.hums.volume_db = linear_to_db(maxf(minf(much, 1.0), 0.0001))
 	if not t.hums.playing:
 		t.hums.play()
+
+
+func puts_out(id: int) -> void:
+	_out(id)
 
 
 func _out(id: int) -> void:

@@ -135,6 +135,7 @@ func prepare(both: Array) -> void:  # on the render thread
 	tell()
 
 
+var hills := 1.0  # 1: blades behind a hill are not sown. 0 only to compare
 var combed := Vector3.ZERO  # x, z of a place from which the blades lean away, and how strongly
 
 
@@ -278,7 +279,7 @@ func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float, 
 	var tell_ := func(list: int, at: Array) -> void:
 		var b := base.to_byte_array()
 		b.append_array(PackedInt32Array(at).to_byte_array())
-		b.append_array(PackedFloat32Array([p.x, p.y, turned, 0.0]).to_byte_array())
+		b.append_array(PackedFloat32Array([p.x, p.y, turned, hills]).to_byte_array())
 		rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[0])

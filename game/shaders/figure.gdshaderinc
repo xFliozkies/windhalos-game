@@ -26,7 +26,7 @@ varying float seen;
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    seen = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
 #ifdef OWN
     hides = PROJECTION_MATRIX[3][3] > 0.5 ? 0.0 : bare * max(forearm, COLOR.r);  // the picture of the sun has no perspective
 #endif

@@ -26,7 +26,7 @@ void vertex() {
     world = w;
     veil = air(w, eye);
     power = strength(foot) * (1.0 - recolor);
-    seen = sunlit(textureLod(fine_sun, on(fine_map, foot.xz), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, foot.xz), 0.0).ra);
     VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
     if (level.x <= 0.0 || level.y >= 1.0) VERTEX = vec3(0.0);
 }

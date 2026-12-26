@@ -91,6 +91,10 @@ func _lie(p: Vector3) -> Vector3:
 	return eyes * (p * size + near + Vector3(0, 0, _back))
 
 
+func tip(finger: int) -> Vector3:
+	return _lie(gestures.tip(finger))
+
+
 func hollow(side: int) -> Vector3:  # where held light lies, in the space of the skeleton
 	return _lie(gestures.hollow(side))
 

@@ -10,6 +10,8 @@ game/assets/kirren/Kirren.ttf   the font. Type Kirren in Latin letters, "rag mul
 game/assets/kirren/gate.png     the words on the gate of the red land: how far each point lies inside a stroke (128 = its edge)
 game/assets/kirren/spoken.png   the word that the hands push into a God Shard, alone and whole, made the same way
 game/assets/kirren/tak.png      the word that the player throws, the same
+game/assets/kirren/rin.png, rag.png   the two words that call the storm, the same
+game/assets/kirren/sen.png, lir.png, gar.png, ren.png, tur.png, hos.png   with those above, the words that keep watch round the player (game/words/ward.gd), the same
 kirren/signs.svg                the table of signs for README.md
 It also checks that every word in README.md can be spoken, stands there only once, and becomes exactly one glyph in the font.
 """
@@ -235,7 +237,23 @@ def gate():
 
 
 # The word of the ritual. The gate says that Wrath does not sleep, and the hands answer: sleep!
-SPOKEN = {"mul": "spoken.png", "tak": "tak.png"}  # the word of the ritual, and those the player throws (game/words/words.gd)
+SPOKEN = {
+    "mul": "spoken.png",
+    "tak": "tak.png",
+    "take": "take.png",
+    "taki": "taki.png",
+    "taku": "taku.png",
+    "rin": "rin.png",
+    "rag": "rag.png",
+    "mor": "mor.png",
+    "mulu": "mulu.png",
+    "sen": "sen.png",
+    "lir": "lir.png",
+    "gar": "gar.png",
+    "ren": "ren.png",
+    "tur": "tur.png",
+    "hos": "hos.png",
+}  # the word of the ritual, and those the player throws (game/words/words.gd)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
 )
@@ -247,9 +265,13 @@ def spoken(text, file):
     wide, high = (100 + 2 * AROUND) * dots, (200 + 2 * AROUND) * dots
     img = Image.new("L", (wide * fine, high * fine))
     draw = ImageDraw.Draw(img)
-    for stroke in word(text):
-        for ring, hole in rings(outline([stroke])):
-            draw.polygon([((x + AROUND) * dots * fine, (y + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255)
+    all_ = [r for stroke in word(text) for r in rings(outline([stroke]))]
+    size = min(1, 200 / max(y for ring, _ in all_ for _, y in ring))  # an ending hangs below the foot: the whole word becomes smaller
+    left = 50 * (1 - size)
+    for ring, hole in all_:
+        draw.polygon(
+            [((x * size + left + AROUND) * dots * fine, (y * size + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255
+        )
     inside = np.asarray(img) > 127
     far = distance_transform_edt(inside) - distance_transform_edt(~inside)
     far = far.reshape(high, fine, wide, fine).mean((1, 3)) / (dots * fine)

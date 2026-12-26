@@ -48,7 +48,7 @@ var public_list := []
 func _init(m: Node3D) -> void:
 	main = m
 	layer = 50
-	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite") or m.args.has("words")
+	testing = m.picturing or m.args.has("tour") or m.args.has("meet") or m.args.has("rite") or m.args.has("words") or m.args.has("devtest")
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")
 	if not testing and FileAccess.file_exists(KEEP):

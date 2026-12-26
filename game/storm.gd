@@ -2,6 +2,7 @@ extends Node3D
 # The storm over the heart of the red land: hands dust, shard light and lightning to the shaders (shaders/storm.gdshaderinc), draws the bolt, plays the thunder.
 # When and where it strikes follows from the time alone, and the host's time holds for everybody: all players see the same lightning.
 const SLOT := 3.0  # seconds; in most of them it strikes once
+const CALLED := 3  # and so many that a player has called (words/wake.gd): theirs lie in the world, not in the space of the island
 const LANES := 4  # so many strikes can be on their way at once: while one marks the ground, the next ones come. Each has its own bolt and its own dust
 const APART := 1.3  # never two strikes closer together than this: the land must not flicker, that hurts eyes
 const NEAR := 34.0  # they hit so far from the shard
@@ -28,6 +29,9 @@ var heart := Vector3.ZERO  # in the space of the island. Everything here counts 
 var shift := Vector3.ZERO  # and from outside one sees it so much farther on
 var high := 230.0
 var lanes: Array[Dictionary] = []
+var called: Array[Dictionary] = []
+var wake: Node3D  # the storm a player has called, or nothing
+var back := 1.0  # after a called storm the wheel of the red land comes back slowly
 var shard_look := ShaderMaterial.new()
 const GodShard := preload("ritual/god_shard.gd")
 var shard := GodShard.new()
@@ -45,31 +49,9 @@ func _init(m: Node3D) -> void:
 	var s: Array = main.red.storm
 	heart = Vector3(s[0], s[2], s[1])
 	for i in LANES:
-		var bolt := MeshInstance3D.new()
-		var bolt_look := ShaderMaterial.new()
-		bolt_look.shader = load("res://shaders/bolt.gdshader")
-		bolt.material_override = bolt_look
-		bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bolt.visible = false
-		add_child(bolt)
-		var burst := MeshInstance3D.new()
-		var burst_look := ShaderMaterial.new()
-		burst_look.shader = load("res://shaders/burst.gdshader")
-		specks(burst, burst_look, 16, 54)
-		# slot: which one it plays; drawn: which one the bolt in the scene belongs to
-		lanes.append(
-			{
-				"bolt": bolt,
-				"bolt_look": bolt_look,
-				"burst": burst,
-				"burst_look": burst_look,
-				"slot": -1,
-				"drawn": -2,
-				"struck": {},
-				"since": -99.0,
-				"heard": false
-			}
-		)
+		lanes.append(lane())
+	for i in CALLED:
+		called.append(lane(true))
 	var grit_look := ShaderMaterial.new()
 	grit_look.shader = load("res://shaders/grit.gdshader")
 	specks(grit, grit_look, 0, 900)
@@ -85,6 +67,34 @@ func _init(m: Node3D) -> void:
 			p.attenuation_filter_cutoff_hz = 20500.0
 			add_child(p)
 			ears.append(p)
+
+
+func lane(called_ := false) -> Dictionary:  # one bolt and its dust, used again and again
+	var bolt := MeshInstance3D.new()
+	var bolt_look := ShaderMaterial.new()
+	bolt_look.shader = load("res://shaders/bolt.gdshader")
+	bolt.material_override = bolt_look
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.visible = false
+	add_child(bolt)
+	var burst := MeshInstance3D.new()
+	var burst_look := ShaderMaterial.new()
+	burst_look.shader = load("res://shaders/burst.gdshader")
+	burst_look.set_shader_parameter("close", 2.6 if called_ else 1.0)
+	specks(burst, burst_look, 16, 54)
+	# slot: which one it plays; drawn: which one the bolt in the scene belongs to
+	return {
+		"bolt": bolt,
+		"bolt_look": bolt_look,
+		"burst": burst,
+		"burst_look": burst_look,
+		"called": called_,
+		"slot": -1,
+		"drawn": -2,
+		"struck": {},
+		"since": -99.0,
+		"heard": false
+	}
 
 
 func enter(by: Vector3) -> void:  # the eye has changed over to the other space
@@ -165,12 +175,13 @@ func _process(_dt: float) -> void:
 	for w: Array in waiting.duplicate():
 		if Time.get_ticks_msec() >= w[0]:
 			waiting.erase(w)
-			sound(w[1], w[2])
+			sound(w[1], w[2], w[3])
 
 
 func look(from: Vector3) -> void:
 	eye = from - shift
 	put("storm", Vector4(heart.x + shift.x, heart.z + shift.z, heart.y, main.share))
+	wheel()
 	grit.visible = main.share > 0.0 or first > 0
 	var t: float = main.time
 	if main.args.has("strike"):  # for pictures: slot 3 or another one, held at the moment --since, in seconds
@@ -193,47 +204,69 @@ func look(from: Vector3) -> void:
 			if not l.struck.is_empty():  # another core draws it, long before it is needed
 				WorkerThreadPool.add_task(prepare.bind(i, mine, l.struck))
 		l.since = t - mine * SLOT - l.struck.at if not l.struck.is_empty() else -99.0
+		if wake and wake.rules(t - l.since):  # two storms do not strike at once
+			l.since = -99.0
 	moments(t)
+
+
+func wheel() -> void:  # the great wheel of cloud: over the shard, or where a player has called one
+	var sky: ShaderMaterial = main.mats.sky
+	var theirs: bool = wake != null and wake.sky(sky)
+	back = 0.0 if theirs else minf(back + get_process_delta_time() / 3.0, 1.0)
+	if theirs:
+		return
+	sky.set_shader_parameter("wheel_at", Vector4(heart.x + shift.x, heart.z + shift.z, heart.y, main.share * back))
+	sky.set_shader_parameter("wheel_light", Vector3(fire.r, fire.g, fire.b) * left)
 
 
 func moments(t: float) -> void:  # all strikes that are on their way, and what they are together
 	var land := 0.0  # the land is lit by the brightest one
-	var flash := heart
+	var flash := heart + shift
+	var tall := high
 	var gather := 0.0
-	var over := heart
+	var over := heart + shift
 	var calm := 1.0  # a flash up in the cloud waits until no strike is near
 	var marks := Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO)
 	first = maxi(first - 1, 0)
-	for i in LANES:
-		var l := lanes[i]
+	for l: Dictionary in lanes + called:
+		var i := lanes.find(l) if not l.called else -1
 		var since: float = l.since
-		var light := moment(l)
+		var light := moment(l) * Vector2(1.0 if l.called else main.share, 1.0)
 		if light.x > land:
 			land = light.x
-			flash = l.struck.foot
+			flash = place_of(l)
+			tall = l.struck.tall if l.called else heart.y + high - flash.y
 		if light.y > gather:
 			gather = light.y
-			over = l.struck.foot
+			over = place_of(l)
 		calm *= smoothstep(0.1, 0.5, -since) if since < 0.0 else smoothstep(0.5, 1.1, since)
-		if since >= 0.0:
+		if since >= 0.0 and i >= 0:
 			marks[i] = Vector4(l.struck.foot.x + shift.x, l.struck.foot.z + shift.z, since, l.struck.power)
-	var middle := flash + Vector3.UP * (heart.y + high - flash.y) * 0.45
-	put("flash_at", Vector4(middle.x + shift.x, middle.y, middle.z + shift.z, land * main.share))
-	var d := (middle + Vector3.UP * 80.0 - eye).normalized()
+	if wake:
+		marks = wake.marks(marks)
+	var middle := flash + Vector3.UP * tall * 0.45
+	put("flash_at", Vector4(middle.x, middle.y, middle.z, land))
+	var d := (middle + Vector3.UP * 80.0 - eye - shift).normalized()
 	put("flash_dir", Vector4(d.x, d.y, d.z, 0))
 	RenderingServer.global_shader_parameter_set("struck_at", marks)
-	put("charge_at", Vector4(over.x + shift.x, over.z + shift.z, gather, 0.0))
+	put("charge_at", Vector4(over.x, over.z, gather, 0.0))
 	var up := sheet(t)
 	put("sheet_at", Vector4(up.x + shift.x, up.y + shift.z, up.z * calm, 0.0))
 	tint()
 
 
+func place_of(l: Dictionary) -> Vector3:
+	return l.struck.foot + (Vector3.ZERO if l.called else shift)
+
+
 func moment(l: Dictionary) -> Vector2:  # one strike: its bolt, its dust, its thunder. x: how much light it throws on the land, y: how much gathers in the cloud
 	var since: float = l.since
 	var struck: Dictionary = l.struck
-	if since >= 0.0 and since < LONG and not l.heard and main.share > 0.02 and not main.args.has("strike"):
+	if since >= 0.0 and since < LONG and not l.heard and (l.called or main.share > 0.02) and not main.args.has("strike"):
 		l.heard = true
-		waiting.append([Time.get_ticks_msec() + int(struck.foot.distance_to(eye) / 343.0 * 1000.0), struck.foot, struck.seed])
+		waiting.append(
+			[Time.get_ticks_msec() + int(place_of(l).distance_to(eye + shift) / 343.0 * 1000.0), place_of(l), struck.seed, l.called]
+		)
 	var power := 0.0
 	var land := 0.0
 	var ember := 0.0
@@ -253,7 +286,7 @@ func moment(l: Dictionary) -> Vector2:  # one strike: its bolt, its dust, its th
 		land = minf(since / 0.015 + 0.3, 1.0) * exp(-since / 0.15) + 0.28 * exp(-pow((since - last - 0.05) / 0.06, 2.0))
 	var k: float = struck.get("power", 0.0)
 	var warm: bool = first > 0 and not main.picturing
-	var near: bool = main.share > 0.25
+	var near: bool = l.called or main.share > 0.25
 	l.bolt.visible = near and l.drawn == l.slot and since > -FEEL and since < LONG or warm
 	l.burst.visible = near and since >= 0.0 and since < DUST or warm
 	if l.bolt.visible:
@@ -262,7 +295,7 @@ func moment(l: Dictionary) -> Vector2:  # one strike: its bolt, its dust, its th
 		l.bolt_look.set_shader_parameter("ember", ember)
 	if l.burst.visible:
 		l.burst_look.set_shader_parameter("age", clampf(since, 0.0, DUST))
-		l.burst.position = struck.foot + shift if not struck.is_empty() else heart + shift
+		l.burst.position = place_of(l) if not struck.is_empty() else heart + shift
 	return Vector2(land * k, gather * k)
 
 
@@ -286,8 +319,8 @@ func tint() -> void:  # the dust is as bright as the day
 	put("dust_color", Vector4(dusty.r * l, dusty.g * l, dusty.b * l, takes))
 
 
-func deck(r: float) -> float:  # how high over the heart the cloud hangs so far from it, a little inside it: roof() in shaders/sky.gdshader
-	return high + 62.0 + 400.0 * (1.0 - exp(-r * r / 3.2e6)) + 210.0 * exp(-pow(r / 185.0, 2.6))
+func deck(r: float, over_ := high) -> float:  # how high over the heart the cloud hangs so far from it, a little inside it: roof() in shaders/sky.gdshader
+	return over_ + 62.0 + 400.0 * (1.0 - exp(-r * r / 3.2e6)) + 210.0 * exp(-pow(r / 185.0, 2.6))
 
 
 func prepare(i: int, slot: int, what: Dictionary) -> void:  # on another core
@@ -295,7 +328,7 @@ func prepare(i: int, slot: int, what: Dictionary) -> void:  # on another core
 
 
 func hang(i: int, slot: int, s: Array) -> void:
-	var l := lanes[i]
+	var l: Dictionary = (lanes + called)[i]  # the called ones come after the others
 	if l.slot != slot:
 		return
 	var m := ArrayMesh.new()
@@ -338,7 +371,7 @@ func draw(what: Dictionary) -> Array:
 				u.append(Vector2(0.5 + 0.5 * sin(k * 0.9 + luck * 30.0) * sin(k * 0.37 + luck * 9.0), 0.0))
 		return p
 	var foot: Vector3 = what.foot
-	var tall := heart.y + deck(Vector2(foot.x - heart.x, foot.z - heart.z).length()) - foot.y
+	var tall: float = what.get("tall", heart.y + deck(Vector2(foot.x - heart.x, foot.z - heart.z).length()) - foot.y)
 	var top := foot + Vector3(r.randf_range(-50, 50), tall, r.randf_range(-50, 50))
 	var trunk: PackedVector3Array = way.call(top, foot, 7, 0.058, 1.0, 1.0, 0.0, 1.0)
 	for i in 9:
@@ -483,14 +516,16 @@ var ear := 0
 var take := 0
 
 
-func sound(at: Vector3, seed_: int) -> void:
+func sound(at: Vector3, seed_: int, called_ := false) -> void:  # at: in the world
 	if ears.is_empty():
 		return
 	ear = (ear + 1) % ears.size()
 	var p := ears[ear]
 	take = (take + 1 + seed_ % (TAKES - 1)) % TAKES  # never the same one twice in a row
-	var d := at.distance_to(eye)
-	if AudioServer.get_bus_index("World") >= 0:
+	var d := at.distance_to(eye + shift)
+	if called_:
+		p.bus = wake.BUS
+	elif AudioServer.get_bus_index("World") >= 0:
 		if AudioServer.get_bus_index("Thunder") < 0:  # claps that fall together must not overload the mix; a single one is left as it is
 			var n := AudioServer.bus_count
 			AudioServer.add_bus()
@@ -501,9 +536,9 @@ func sound(at: Vector3, seed_: int) -> void:
 			AudioServer.add_bus_effect(n, most)
 		p.bus = "Thunder"
 	p.stream = thunder[take]
-	p.position = shift + eye + (at - eye).normalized() * 40.0
+	p.position = shift + eye + (at - eye - shift).normalized() * 40.0
 	p.unit_size = 40.0
-	p.volume_db = -3.0 - 14.0 * smoothstep(80.0, 1200.0, d) + linear_to_db(maxf(main.share, 0.001))
+	p.volume_db = -3.0 - 14.0 * smoothstep(80.0, 1200.0, d) + linear_to_db(1.0 if called_ else maxf(main.share, 0.001))
 	p.attenuation_filter_cutoff_hz = lerpf(9000.0, 700.0, smoothstep(60.0, 900.0, d))
 	p.pitch_scale = 0.92 + 0.16 * float(seed_ % 97) / 97.0
 	p.play()

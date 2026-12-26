@@ -155,6 +155,11 @@ static func calm(c: Color, most: float) -> Color:
 
 
 func color() -> void:
+	view(main, paint, size, HEAD)
+
+
+# The land and the sky of this hour behind the letters. Also for other plates (dev/palette.gd)
+static func view(main: Node3D, paint: ShaderMaterial, size: Vector2, head: float) -> void:
 	var a: float = main.day.angle
 	var red: float = main.share
 	var s: Dictionary = main.day.at(a, 0)
@@ -166,7 +171,7 @@ func color() -> void:
 	var air: Color = get_.call("air_near")
 	tell.call("size", size / ZOOM)
 	tell.call("margin", MARGIN / ZOOM)
-	tell.call("head", HEAD / ZOOM)
+	tell.call("head", head / ZOOM)
 	tell.call("sky_top", calm(get_.call("sky_45"), 0.13))
 	tell.call("sky_low", calm(get_.call("sky_low"), 0.30))
 	tell.call("far", calm(air, 0.11))
@@ -178,7 +183,7 @@ func color() -> void:
 	)
 	tell.call("rim", INK.lerp(GOLD, 0.5))
 	# it rises and sets behind the hills, and goes over the right half only, the left belongs to the letters
-	tell.call("lamp", Vector2(size.x - 38.0 - 210.0 * (1.0 - part), HEAD - 7.0 - 72.0 * sin(part * PI)) / ZOOM)
+	tell.call("lamp", Vector2(size.x - 38.0 - 210.0 * (1.0 - part), head - 7.0 - 72.0 * sin(part * PI)) / ZOOM)
 	tell.call("moon", 0.0 if by_sun else 1.0)
 	tell.call("stars", lerpf(s.stars, t.stars, red))
 	tell.call("red", smoothstep(0.35, 0.65, red))

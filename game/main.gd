@@ -22,6 +22,7 @@ const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
 const Panel_ := preload("net/panel.gd")
+const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
 	"start": [0, 0, 1.7, 0, 0],
@@ -73,6 +74,7 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 var look := {}  # look.json, the highland; look_red.json, the red land
 var look_red := {}
 var args := {}
+var dev: Dev
 var place := {}  # data/highland/place.json
 var red := {}  # data/red/place.json, moved to where the island lies
 var height := PackedFloat32Array()  # of the land outside
@@ -105,7 +107,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -162,6 +164,7 @@ func _init() -> void:
 		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("shouts", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
 
@@ -327,6 +330,7 @@ func gust_at(x: float, z: float) -> float:
 			+ (f - 0.5) * 0.5
 		)
 		* look.wind.strength
+		* blow
 	)
 
 
@@ -436,7 +440,7 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("devtest"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -492,6 +496,8 @@ func _ready() -> void:
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		menu.begin()
+		dev = Dev.new(self)  # F1: the tool for developers
+		add_child(dev)
 		if args.has("tour"):
 			walker.begin()
 			tour()
@@ -501,11 +507,18 @@ func _ready() -> void:
 		elif args.has("words"):
 			set_meta("test", load("res://words/test.gd").new())
 			get_meta("test").run(self)
+		elif args.has("devtest"):
+			set_meta("test", load("res://dev/test.gd").new())
+			get_meta("test").run(self)
 		elif args.has("meet"):
 			set_meta("test", load("res://net/meet.gd").new())
 			get_meta("test").run(self)
 		else:
 			menu.show_home()
+			if args.has("dev"):
+				play()
+				if args.dev != "1":
+					dev.many(args.dev)
 		set_meta("home", true)
 
 
@@ -582,6 +595,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 		day.ahead = 0.0
 		if ritual:
 			ritual.again()
+	if words:
+		words.forget()
 	menu.away()
 	walker.begin()
 
@@ -845,9 +860,10 @@ func _process(dt: float) -> void:
 		behind -= behind * k
 	if day:
 		day.tell(time)
-	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, look.wind.strength, time))
+	var blows: float = look.wind.strength * blow
+	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, blows, time))
 	if meadow:
-		meadow.wind = Vector4(look.wind.x, look.wind.z, look.wind.strength, time)
+		meadow.wind = Vector4(look.wind.x, look.wind.z, blows, time)
 		if walker:
 			meadow.player = Vector2(walker.cam.position.x, walker.cam.position.z)
 			moved(walker.cam.position)
@@ -1008,6 +1024,7 @@ func pictures() -> void:
 
 
 var last := Vector2(1e6, 1e6)
+var blow := 1.0  # how hard the wind blows: a storm that is called holds its breath first (words/wake.gd)
 
 
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye

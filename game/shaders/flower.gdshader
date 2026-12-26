@@ -17,6 +17,8 @@ void vertex() {
     float gust = textureLod(noise, (root.xz - wind.xy * wind.w * 5.5) / 83.0, 2.0).g - 0.45;
     vec2 way = vec2(c, s) * 0.05 + wind.xy * (0.05 + gust * 0.10) * wind.z +
                vec2(sin(wind.w * 3.1 + own * 40.0), cos(wind.w * 2.7 + own * 31.0)) * 0.008;
+    if (shouts[0].w > 0.0)
+        way += shouted(root.xz).xy * high * size * 0.9;
     vec3 p = root + vec3(way.x * t * t, high * t * size, way.y * t * t);
     vec3 v = VERTEX;
     float wide = max(1.0, d * 0.0014 * 1.5 / 0.046);

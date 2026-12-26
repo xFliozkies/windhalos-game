@@ -59,6 +59,11 @@ func show_word(list_: Array, chosen: int, means: String) -> void:
 	under.text = means
 
 
+func say(text: String) -> void:  # only a line below the word that stands there
+	left = STAYS
+	under.text = text
+
+
 func _process(dt: float) -> void:
 	left -= dt
 	row.modulate.a = move_toward(row.modulate.a, 1.0 if left > 0.0 else 0.0, dt * (9.0 if left > 0.0 else 3.0))
@@ -72,6 +77,9 @@ func _process(dt: float) -> void:
 		var off := k - place
 		var near := maxf(1.0 - absf(off), 0.0)
 		signs[i].text = list[posmod(k, list.size())]
-		signs[i].position = Vector2(off * FAR - 120.0, 100.0)
+		var wide := signs[i].get_minimum_size().x  # two words stand beside each other and need more room
+		signs[i].size.x = maxf(240.0, wide)
+		signs[i].pivot_offset.x = signs[i].size.x * 0.5
+		signs[i].position = Vector2(off * FAR - signs[i].size.x * 0.5, 100.0)
 		signs[i].scale = Vector2.ONE * (0.55 + 0.45 * near)
 		signs[i].modulate.a = (0.28 + 0.72 * near) * clampf(2.0 - absf(off), 0.0, 1.0)

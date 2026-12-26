@@ -8,6 +8,7 @@ var plain: Array[Color] = []  # the light of the approved afternoon in both
 var angle := 0.0
 var ahead := 0.0
 var light := 1.0
+var gloom := 0.0  # a storm that a player has called takes the light away: the land lies in that of the red land, and darker (words/wake.gd)
 var told := Vector3.UP
 var fixed := -1.0
 const EAST := Vector3(1, 0, 0)
@@ -89,12 +90,15 @@ func at(a: float, land: int) -> Dictionary:
 
 func tell(seconds: float) -> void:
 	angle = angle_at(seconds)
-	var share: float = main.share
+	var share: float = lerpf(main.share, 1.0, gloom)
 	var s := at(angle, 0 if share < 1.0 else 1)
 	if share > 0.0 and share < 1.0:
 		var t := at(angle, 1)
 		for n: String in s:
 			s[n] = lerp(s[n], t[n], share)
+	if gloom > 0.0:
+		for n: String in ["sun", "shade", "bounce", "air_near", "air_far", "sky_low", "sky_10", "sky_25", "sky_45", "sky_top"]:
+			s[n] = s[n] * (1.0 - (0.75 if n == "sun" else 0.38) * gloom)
 	var by_sun := angle < 180.0
 	var a := angle if by_sun else angle - 180.0
 	var d := way(a)

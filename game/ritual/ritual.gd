@@ -189,6 +189,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 	if t > 0.0 and t == long and not hold:
 		t = 0.0
 		holds += 1
+		main.life.heals()  # melted anew, it has no cracks
 		taker = false
 		s = RitualLight.OWN
 		told = 0.0
@@ -343,4 +344,4 @@ func _say(dt: float, hold: bool, long: float) -> void:
 		hint.text = text
 	var free: bool = not main.walker.held and not main.menu.open
 	shown = move_toward(shown, 1.0 if text != "" and free else 0.0, dt * 2.5)
-	hint.modulate.a = shown
+	hint.modulate.a = shown * (1.0 - main.life.own.shows if main.life else 1.0)  # the shard in the chest beats there

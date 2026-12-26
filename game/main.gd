@@ -21,6 +21,7 @@ const Figure := preload("figure/figure.gd")
 const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
+const Life := preload("life/life.gd")
 const Panel_ := preload("net/panel.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
@@ -99,6 +100,7 @@ var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
 var words: Words
+var life: Life  # health
 
 
 func _init() -> void:
@@ -107,7 +109,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest") or args.has("life")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -373,7 +375,11 @@ func _ready() -> void:
 	if not picturing:  # beside everything else
 		pattern = Figure.new()
 		body = WorkerThreadPool.add_task(pattern.read.bind("res://assets/figure/character.glb", load("res://shaders/figure.gdshader")))
-		rest_ = WorkerThreadPool.add_task(Ritual.prepare)
+		rest_ = WorkerThreadPool.add_task(
+			func() -> void:
+				Ritual.prepare()
+				Life.prepare()
+		)
 	place_spaces()
 	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
 		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -440,7 +446,7 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("devtest"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("devtest") or args.has("life"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -491,6 +497,8 @@ func _ready() -> void:
 		add_child(ritual)
 		words = Words.new(self)
 		add_child(words)
+		life = Life.new(self)
+		add_child(life)
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
@@ -506,6 +514,9 @@ func _ready() -> void:
 			get_meta("test").run(self)
 		elif args.has("words"):
 			set_meta("test", load("res://words/test.gd").new())
+			get_meta("test").run(self)
+		elif args.has("life"):
+			set_meta("test", load("res://life/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
@@ -548,7 +559,8 @@ func together() -> void:  # everything for playing with others, see net/session.
 			Vector2(walker.velocity.x, walker.velocity.z).length(),
 			voice.flags() | (0 if walker.is_on_floor() else 4),
 			ritual.state() if ritual else Vector3.ZERO,
-			words.state() if words else 0.0
+			words.state() if words else 0.0,
+			life.tells() if life else 100
 		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(
@@ -576,7 +588,7 @@ func enter() -> void:  # we have come into the world of another
 	was = net.state
 
 
-func play(id := 1) -> void:  # stands at the starting place, guests round the host
+func stand(id: int) -> void:  # at the starting place, guests round the host. Also whoever wakes up after death (life/life.gd)
 	var a := id * 2.4
 	var r := 0.0 if id == 1 else 1.3 + 0.12 * (id % 12)
 	var x := cos(a) * r
@@ -589,7 +601,12 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	walker.step_y = walker.position.y
 	walker.turn = 0.0
 	walker.tilt = 0.0
+	walker.thrown = 0.0
 	walker.reset_physics_interpolation()
+
+
+func play(id := 1) -> void:
+	stand(id)
 	if id == 1:
 		time = 0.0
 		day.ahead = 0.0
@@ -597,6 +614,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 			ritual.again()
 	if words:
 		words.forget()
+	if life:
+		life.forget()
 	menu.away()
 	walker.begin()
 
@@ -641,6 +660,7 @@ func warm() -> void:
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	await words.warm()
+	await life.warm()
 	walker.position = home
 	walker.reset_physics_interpolation()
 	walker.set_physics_process(true)

@@ -17,6 +17,7 @@ const POOL := 5
 const WORDS := 12
 const HIGH := 2.4  # metres, the ring
 const LEAST := 4.5  # metres a second, at the end of its way
+const HARMS := 5.0  # health in the middle of it (life/life.gd)
 const MOST := 10.0
 static var band: ArrayMesh
 var main: Node3D
@@ -311,9 +312,9 @@ func reaches(q: Shout, s: float, victim: int, feet: Vector3) -> void:
 	if main.words.guard.catches(victim, foot, q.id, MOST) or main.words.ward.catches(victim, foot, q.id):
 		return
 	if victim == 0:
-		main.words.knocks(foot, q.full + 2.0, LEAST, MOST, 3.4, int(q.born * 7.0), q.id, 0)
+		main.words.knocks(foot, q.full + 2.0, LEAST, MOST, 3.4, int(q.born * 7.0), q.id, 0, HARMS)
 	else:
-		main.words.struck.emit(foot, q.full + 2.0, LEAST, MOST, 3.4, q.id, victim)
+		main.words.struck.emit(foot, q.full + 2.0, LEAST, MOST, 3.4, q.id, victim, HARMS)
 
 
 func _shut(from: Vector3, to: Vector3) -> bool:  # a rock or a wall stands between them, as high as the chest

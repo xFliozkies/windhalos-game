@@ -288,6 +288,10 @@ func _process(dt: float) -> void:
 		var by: Vector3 = main.words.shakes()
 		cam.position += cam.basis * by * 0.35
 		cam.rotation += Vector3(by.y, by.x, by.z) * 0.10
+	if main.life:
+		var down: Vector3 = main.life.sinks()
+		cam.position.y -= down.x
+		cam.rotation += Vector3(down.y, 0, down.z)
 	if main.me:
 		main.me.tick(dt)
 	if main.ritual:
@@ -300,7 +304,11 @@ func _process(dt: float) -> void:
 		var l: float = 0.12 + 0.88 * main.day.light
 		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
 		veil.visible = mist > 0.0
-	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
+	note.modulate.a = (
+		0.0
+		if held or main.menu.open
+		else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0) * (1.0 - main.life.own.shows if main.life else 1.0)
+	)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:
 		var w := get_window().size

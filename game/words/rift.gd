@@ -18,6 +18,7 @@ const RISE := 0.42  # seconds
 const STANDS := 20.0  # then they sink
 const SINKS := 5.0
 const GONE := 30.0
+const HARMS := 45.0  # health in the middle of it (life/life.gd)
 const HURTS := 3.0  # metres beside the line
 const PUFFS := 14
 const FILES := [
@@ -479,7 +480,7 @@ func _hits(s: float) -> void:
 		return
 	hit = true
 	if s < arrives(best) + 0.4:
-		main.words.knocks(points[best], HURTS, 6.0, 11.0, 9.0, seed_ + best, caller)
+		main.words.knocks(points[best], HURTS, 6.0, 11.0, 9.0, seed_ + best, caller, -1, HARMS)
 
 
 func _sounds(s: float, last: float) -> void:

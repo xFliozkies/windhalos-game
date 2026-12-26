@@ -7,7 +7,13 @@ const PARTNER := 99
 const FIRST := ["go", "give", "hour", "fly", "partner", "fps"]
 # the headings of the rest, and the drawing of a command that has none of its own (palette.gd, ICONS)
 const GROUPS := {
-	"Moving": "pin", "Time and wind": "clock", "Skills": "shard", "Colors and light": "drop", "Sound": "sound", "Testing": "curve"
+	"Moving": "pin",
+	"Time and wind": "clock",
+	"Skills": "shard",
+	"Health": "shard",
+	"Colors and light": "drop",
+	"Sound": "sound",
+	"Testing": "curve"
 }
 const SHOWN := {  # command: title, drawing, other words somebody might write for it
 	"go": ["Go to a place", "pin", "teleport tp travel place map position move"],
@@ -111,6 +117,7 @@ func _ready() -> void:
 	_go()
 	_sky()
 	_words()
+	_life()
 	_look()
 	_sound()
 	_measure()
@@ -292,6 +299,42 @@ func _words() -> void:
 	)
 
 
+func _life() -> void:
+	dev.number("Health", "health", "of 100, at 0 my shard shatters", 0, 100, func() -> float: return main.life.health, main.life.becomes)
+	dev.number("Health", "hurt", "as a blow of so much", 0, 100, func() -> float: return 0.0, func(v: float) -> void: main.life.hurts(v))
+	dev.number(
+		"Health",
+		"danger",
+		"how fast my shard beats, -1: by itself",
+		-1,
+		1,
+		func() -> float: return main.life.says_danger,
+		func(v: float) -> void: main.life.says_danger = v
+	)
+	dev.number(
+		"Health",
+		"partner health",
+		"of the made-up second player",
+		0,
+		100,
+		func() -> float: return partner.life if partner else 0.0,
+		func(v: float) -> String:
+			if partner.is_empty():
+				return "No partner here:  partner stands"
+			partner.life = v
+			partner.rest = 0.0
+			return "Partner: %d" % v
+	)
+	dev.toggle("Health", "unhurt", "nothing hurts me", func() -> bool: return main.life.safe, func(on: bool) -> void: main.life.safe = on)
+	dev.toggle(
+		"Health",
+		"fights",
+		"players can hurt each other",
+		func() -> bool: return main.net.fights,
+		func(on: bool) -> void: main.net.fights = on
+	)
+
+
 func skills() -> Array:  # those that must be won
 	return main.words.LIST.keys().filter(func(n: String) -> bool: return main.words.LIST[n][1] > 0)
 
@@ -370,7 +413,7 @@ func act_partner(does: String) -> String:
 		var at := w.position + to * 7.0
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
-		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
+		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI, "life": 100.0, "rest": 99.0, "home": at}
 	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "ren", "rin rag", "tak mor", "rag mulu", "walks"]:
 		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, walks, goes"
 	partner.does = does
@@ -379,7 +422,7 @@ func act_partner(does: String) -> String:
 	return "partner " + does
 
 
-func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int) -> void:  # a word of anybody: the partner feels it as a player would
+func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int, harm: float) -> void:  # a word of anybody: the partner feels it as a player would
 	if partner.is_empty() or only >= 0 and only != PARTNER:
 		return
 	var off: Vector3 = partner.at - foot
@@ -393,12 +436,33 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 		partner.speed = (
 			(off.normalized() if off.length() > 0.2 else Vector3.RIGHT) * lerpf(least, most, near) + Vector3.UP * up * (0.55 + 0.45 * near)
 		)
-		dev.say("The partner is hit, %.1f m from the middle" % off.length())
+		_partner_hurt(main.life.by_distance(harm, near), by)
+		dev.say("The partner is hit, %.1f m from the middle, health %d" % [off.length(), ceili(partner.life)])
+
+
+func _partner_hurt(much: float, by: int) -> void:
+	if partner.life > 0.0 and by != PARTNER and main.net.fights or by == PARTNER:
+		partner.life = maxf(partner.life - much, 0.0)
+		partner.rest = 0.0
 
 
 func _partner(dt: float) -> void:
 	var p := partner
 	p.since += dt
+	p.rest += dt
+	if p.life <= 0.0:  # their shard shatters, and they wake up where they first stood
+		if p.rest > main.life.WAKES:
+			p.life = 100.0
+			p.at = p.home
+			p.speed = Vector3.ZERO
+			p.does = "stands"
+		else:
+			main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0, Vector3(0, 0, 1), 0.0, 0)
+			return
+	if main.words.fire.burns_now(PARTNER):
+		_partner_hurt(main.life.BURNS * dt, main.words.fire.alight[PARTNER].by)
+	elif p.rest > main.life.RESTS:
+		p.life = minf(p.life + main.life.HEALS * dt, 100.0)
 	var under: float = main.ground_at(p.at.x, p.at.z)
 	if p.speed != Vector3.ZERO:
 		p.speed.y -= 13.0 * dt
@@ -592,7 +656,9 @@ func _partner(dt: float) -> void:
 	main.words.fire.steps(PARTNER, p.at)
 	for q: RefCounted in main.words.voice.all:
 		main.words.voice.reaches(q, main.time - q.born - main.words.voice.GASP, PARTNER, p.at)
-	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
+	main.friends.moved(
+		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life)
+	)
 
 
 # ---- Look: the values of look.json, live

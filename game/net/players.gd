@@ -225,6 +225,8 @@ func _draw() -> void:
 	write(self, fit(title(), font, 27, wide * 0.55), 24.0, 36.0, 27, INK, font)
 	var many: int = maxi(net.players.size(), 1)
 	var says := "%s, %s" % [hour(), "nobody else is here" if many == 1 else "%d players" % many]
+	if main.life and main.ritual.holds > 0:
+		says += ", my health %d" % main.life.tells()
 	if many > MOST:
 		says += ", %d shown" % MOST
 	var x := 25.0 + write(self, main.day.clock(), 25.0, 62.0, 20, INK, font) + 10.0  # the time in this world, to the minute

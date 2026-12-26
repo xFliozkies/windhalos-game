@@ -44,7 +44,7 @@ func one(n: String) -> Node:
 	root.add_child(s)
 	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
-	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37]
+	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37, 40 + k]
 	s.problem.connect(func(t: String) -> void: print("problem: ", t))
 	return s
 
@@ -58,9 +58,14 @@ func enter(to: String) -> void:
 	var s := one("Mara")
 	guests.append(s)
 	s.moved.connect(
-		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float) -> void:
+		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float, life: int) -> void:
 			seen[[s.get_instance_id(), id]] = at
-			if rite.is_equal_approx(Vector3(rite.z * 1.5, 2.3, rite.z)) and rite.z > 0.0 and is_equal_approx(word, 0.37):
+			if (
+				rite.is_equal_approx(Vector3(rite.z * 1.5, 2.3, rite.z))
+				and rite.z > 0.0
+				and is_equal_approx(word, 0.37)
+				and life == 40 + int(rite.z)
+			):
 				rites += 1
 			out += 1
 	)
@@ -184,8 +189,9 @@ func _process(_dt: float) -> bool:
 			pings.min() >= 0 and guests[0].players.values().all(func(p: Dictionary) -> bool: return p.ping >= 0)
 		)
 		ok("the clock of the host arrives", clocks >= many)
-		ok("the ritual of another player arrives whole: %d of %d" % [rites, out], rites > 0 and rites >= out * 0.9)
+		ok("the ritual and the health of another player arrive whole: %d of %d" % [rites, out], rites > 0 and rites >= out * 0.9)
 		guests[1].take_light()
+		host.fights = false
 		chats.clear()
 		voices.clear()
 		words.clear()
@@ -206,7 +212,7 @@ func _process(_dt: float) -> bool:
 		stranger.join(host.code if args.has("code") else "127.0.0.1", 24890)
 		step = 9
 		began = Time.get_ticks_msec()
-	elif step == 9 and t > 1.0 and (refused != "" or t > 20.0):
+	elif step == 9 and t > 2.5 and (refused != "" or t > 20.0):
 		ok("a player with another land stays out: %s" % refused, refused.contains("other-world") and host.players.size() == many + 1)
 		ok("chat reaches all: %s" % [chats.slice(0, 1)], chats.size() == many and chats[0][1] == "Hello there")
 		var threw: int = guests[0].me
@@ -227,6 +233,7 @@ func _process(_dt: float) -> bool:
 		)
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
 		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))
+		ok("the host lets nobody hurt each other, everybody knows it", guests.all(func(g: Node) -> bool: return not g.fights))
 		guests[0].stop()
 		step = 2
 		began = Time.get_ticks_msec()

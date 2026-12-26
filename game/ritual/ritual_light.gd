@@ -89,6 +89,10 @@ var _materials: Array[ShaderMaterial] = []
 var _skin: ShaderMaterial
 var _glass: ShaderMaterial
 var _new: ShaderMaterial
+var _worn: ShaderMaterial  # and as they carry it: it can be cracked (life/life.gd)
+var wound := 0.0  # how badly, 0 to 1
+var fresh := 0.0
+var pulse := 0.0  # its beat, while they are hurt or in danger
 var _parts: ShaderMaterial
 var _front: ShaderMaterial
 var _shine: ShaderMaterial
@@ -201,6 +205,8 @@ func _ready() -> void:
 	_front = _material("piece", 1)
 	_front.set_shader_parameter(&"only", 2)
 	_new = _material("crystal", 1)
+	_worn = _material("../life/heart", 1)
+	_worn.set_shader_parameter(&"whole", 0.0)
 	_shine = _material("glow", 2)
 	_line = _material("trail", 2)
 	_new.set_shader_parameter(&"whole", 0.0)
@@ -281,7 +287,7 @@ func begin(stone: MeshInstance3D, eye: Vector3, left: Vector3, right: Vector3, h
 	_deep = _exit - _face * 0.75 * stone.global_basis.get_scale().y / 1.25
 	var veil: Variant = (stone.material_override as ShaderMaterial).get_shader_parameter(&"veil_map")
 	_skin.set_shader_parameter(&"veil_map", veil)
-	for m: ShaderMaterial in [_glass, _new, _parts, _front]:
+	for m: ShaderMaterial in [_glass, _new, _worn, _parts, _front]:
 		m.set_shader_parameter(&"veil_map", veil)
 	stone.material_overlay = _skin
 	_settled = false
@@ -542,6 +548,7 @@ func show_at(t: float, clock: float, left: Vector3, right: Vector3, eye: Vector3
 	var calls := _bump(t, 3.15, 0.16) + _bump(t, ARRIVES + 0.05, 0.16) if further else 0.0  # it calls, the stone answers, then both beat
 	calls *= smoothstep(OWN - 0.4, OWN - 0.1, s)
 	var own := _put_own(s, clock, seat, eye, grown, TURNS * smoothstep(FIRST_LANDS, MELTS, t), calls)
+	_carried(further and t < MELTS)
 	_own.visible = t > MELTS or further and t < OPENS + 0.75 and s > WITHIN + 0.02
 	_pieces.visible = t > (OPENS if further else TIMES.x) and wave < 1.05
 	_near.visible = further and _pieces.visible
@@ -665,9 +672,21 @@ func show_own(s: float, clock: float, left: Vector3, right: Vector3, eye: Vector
 	for n: Node3D in get_children():
 		n.visible = n in [_own, _glow, _lamp]
 	_tell(&"wave", 1.12)
-	_new.set_shader_parameter(&"reach", 1.0)
+	_carried(true)
 	_put_own(s, clock, seat_of(left, right), eye, size_of(_holds), 0.0, 0.0)
 	_own.visible = s > WITHIN + 0.02
+
+
+## The shard they carry in the chest, with its cracks; or the one that is just being made of light.
+func _carried(yes: bool) -> void:
+	var glass: Mesh = load("res://life/glass.gd").made() if yes else _made.solid
+	if _own.mesh != glass:
+		_own.mesh = glass
+		_own.material_override = _worn if yes else _new
+	if yes:
+		_own.set_instance_shader_parameter(&"wound", wound)
+		_own.set_instance_shader_parameter(&"fresh", fresh)
+		_own.set_instance_shader_parameter(&"beat", pulse)
 
 
 ## Between the hands it lies, turned like the large one. From there it comes close, its point toward the player, and sinks into the chest; outward it is the same way.
@@ -686,8 +705,9 @@ func _put_own(s: float, clock: float, seat: Vector3, eye: Vector3, grown: float,
 	_own.global_transform = Transform3D(own, place - own * MIDDLE)
 	var beat := 0.5 + 0.5 * sin(clock * 2.6)
 	var inside := beats(s)
-	_new.set_shader_parameter(&"heart", 0.85 + 0.3 * beat + 0.8 * calls + 0.6 * x)
-	_new.set_shader_parameter(&"there", 1.0 - smoothstep(0.80, 1.0, x))
+	for m: ShaderMaterial in [_new, _worn]:
+		m.set_shader_parameter(&"heart", 0.85 + 0.3 * beat + 0.8 * calls + 0.6 * x)
+		m.set_shader_parameter(&"there", 1.0 - smoothstep(0.80, 1.0, x))
 	_glow.global_position = place
 	_shine.set_shader_parameter(&"before", 0.09 * _zoom)
 	_shine.set_shader_parameter(&"radius", 0.30 * _zoom * grown)

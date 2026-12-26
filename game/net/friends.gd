@@ -87,11 +87,12 @@ func body(id: int) -> Dictionary:
 		"rite": null,
 		"now": Vector3.ZERO,
 		"word": 0.0,
+		"life": 100.0,  # health, 0: their shard shatters (life/life.gd)
 		"casts": false
 	}
 
 
-func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0) -> void:
+func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0, life := 100) -> void:
 	if not all.has(id):
 		all[id] = body(id)
 		names()
@@ -111,6 +112,7 @@ func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: 
 		f.rows.clear()
 	f.last = now
 	f.flags = flags
+	f.life = float(life)
 	f.rows.append([stamp, at, turn, flags, rite, word])
 	if f.rows.size() > 24:
 		f.rows.pop_front()
@@ -183,7 +185,7 @@ func _process(dt: float) -> void:
 		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
 		var l: Label3D = f.label
 		var s: Sprite3D = f.mic
-		var near := d < 130.0
+		var near: bool = d < 130.0 and f.life > 0.0
 		l.visible = near
 		s.visible = near
 		if not near:

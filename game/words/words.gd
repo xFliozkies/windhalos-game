@@ -5,7 +5,7 @@ extends Node3D
 # Hold the left mouse button: the word writes itself between the hands, and a mark on the ground runs outward and shows how far it will fly. The right button as well: faster, but the word shakes and flies less straight.
 # Let go: the palm throws it. It never leaves by itself. The throw is nothing but a thrust (_cast() in figure/gestures.gd).
 # One number says what the hands do (_cast()). It goes over the network with the place; where the word strikes is a message of its own (net/session.gd, WORD).
-signal struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int)  # any word, before it is asked whom it hits
+signal struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int, harm: float)  # any word, before it is asked whom it hits
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
@@ -123,9 +123,9 @@ func _ready() -> void:
 
 
 # A word has struck at foot. Each computer asks only for its own player, whoever has thrown it, them too. least and most: metres a second at the rim and in the middle.
-# by: who has done it, 0 this player, -1 nobody: "rag mulu" answers them (ward.gd). only: such an answer, it hits nobody else. -> it has hit
-func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int, by := -1, only := -1) -> bool:
-	struck.emit(foot, reaches, least, most, up, by, only)
+# by: who has done it, 0 this player, -1 nobody: "rag mulu" answers them (ward.gd). only: such an answer, it hits nobody else. harm: what it costs in its middle, of 100 (life/life.gd). -> it has hit
+func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int, by := -1, only := -1, harm := 0.0) -> bool:
+	struck.emit(foot, reaches, least, most, up, by, only, harm)
 	if only > 0:
 		return false
 	var w: CharacterBody3D = main.walker
@@ -146,6 +146,8 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 	charge = 0.0  # and the word in their hands goes out
 	guard.lowers()
 	wake.aims = 0.0
+	if harm > 0.0:
+		main.life.strikes(main.life.by_distance(harm, near), by)
 	return true
 
 
@@ -153,7 +155,7 @@ func hushes() -> float:  # dB by which the world is quieter
 	var out: float = minf(wake.hushes(), voice.hushes())
 	for g in graves:
 		out = minf(out, g.hushes())
-	return out
+	return minf(out, main.life.hushes()) if main.life else out
 
 
 func forget() -> void:  # another world, or this one begins anew
@@ -164,6 +166,24 @@ func forget() -> void:  # another world, or this one begins anew
 	voice.forget()
 	for g in graves:
 		g.forget()
+
+
+func ends_with(id: int) -> void:  # this player has died: what they carried on their body is gone, and they will wake up with fresh hands. What stands in the land goes on
+	fire.puts_out(id)
+	ward.end(id)
+	wake.tired.erase(id)
+	if id != 0:
+		return
+	guard.lowers()
+	gather = 0.0
+	charge = 0.0
+	since = -1.0
+	wants = false
+	stun = 0.0
+	wake.y = 0.0
+	wake.aims = 0.0
+	for g in graves:
+		g.y = 0.0
 
 
 func shakes() -> Vector3:  # of the eye, metres

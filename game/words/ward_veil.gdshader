@@ -9,6 +9,8 @@ instance uniform float dark = 0.0; // 0 to 1
 instance uniform float wave = -1.0; // metres it has run; below 0: none
 instance uniform float force = 0.0;
 instance uniform float beats = -1.0; // the same for the beat of the heart in the ground
+instance uniform float told = -1.0; // "ren" (voice.gd): a line on the ground so far out, for whoever is about to speak
+instance uniform float tells = 0.0;
 instance uniform float ember = 0.0; // how red the ground glows under them
 
 void fragment() {
@@ -29,6 +31,10 @@ void fragment() {
 			float front = exp(-sq(at / thick)), behind = step(at, 0.0) * exp(at / (0.7 + 0.07 * wave));
 			light += (light_color(0.35 + 0.5 * force) * front * 1.6 + glow_color * behind * (0.55 + 0.7 * fine)) * force * (1.0 - near_);
 			shade = max(shade, 0.55 * behind * force * (1.0 - near_));
+		}
+		if (told > 0.0) {
+			float thick = 0.05 + 0.007 * far, at = flat_ + wild * 0.18 - told;
+			light += light_color(0.10) * (exp(-sq(at / thick)) * 0.75 + 0.16 * exp(-abs(at) / (thick * 5.0))) * tells * (0.7 + 0.8 * fine) * (1.0 - near_) * smoothstep(5.0, 2.5, abs(from.y));
 		}
 		if (beats > 0.0) {
 			float at = flat_ + wild * 0.9 + fine * 0.25 - beats;

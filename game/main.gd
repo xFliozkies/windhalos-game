@@ -164,6 +164,7 @@ func _init() -> void:
 		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("shouts", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
 

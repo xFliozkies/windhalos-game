@@ -21,6 +21,10 @@ func run(m: Node3D) -> void:
 		await body()
 	if "later" in part:
 		await later()
+	if "loud" in part:
+		await loud()
+	if "voice" in part:
+		await voices()
 	if "crossed" in part:
 		await crossed()
 	if "flame" in part:
@@ -706,6 +710,142 @@ func fires() -> void:  # "gar" with a real mouse: the line, the fire, who may pa
 	ok("then they are out", not f.alight.has(d.PARTNER))
 	d.act_partner("goes")
 	main.words.forget()
+
+
+func voices() -> void:  # "ren" with a real mouse: seal, breath, shout, the ring; whom it reaches, and what holds it off. Also --at-red 1, --night 1, --quality low
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	var v: Node3D = main.words.voice
+	var red: bool = main.args.has("at-red")
+	if red:
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -8)
+	else:
+		put(0, 4, 0, -8)
+	main.dev.run("hour 22" if main.args.has("night") else "hour 10")
+	await wait(0.6)
+	d.act_partner("stands")
+	await wait(0.3)
+	await word("ren")
+	while main.words.gather == 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.30, 0.45, 0.60]:
+		while main.words.gather < t:
+			await main.get_tree().process_frame
+		await shot("voice-0-seal-%04.2f" % t)
+	while main.words.state() != 3.0:
+		await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, true)
+	await main.get_tree().process_frame
+	for t: float in [0.4, 1.2, 2.4]:
+		while main.words.held_for < t:
+			await main.get_tree().process_frame
+		await shot("voice-1-breath-%04.2f" % t)
+	var they: Vector3 = d.partner.at
+	var stood := w.position
+	click(MOUSE_BUTTON_LEFT, false)
+	var q := await shouting()
+	for t: float in [0.10, 0.20, 0.27, 0.32, 0.38, 0.46, 0.56, 0.70, 0.90, 1.30]:
+		while main.time - q.born < t:
+			await main.get_tree().process_frame
+		await shot("voice-2-%04.2f" % t)
+	await wait(0.6)
+	ok("full it goes %.1f m" % q.full, q.full > 13.9)
+	ok("the partner is thrown back %.1f m" % they.distance_to(d.partner.at), they.distance_to(d.partner.at) > 1.0)
+	ok("it does not move the one who shouts", stood.distance_to(w.position) < 0.1)
+	d.act_partner("goes")
+	d.act_partner("ren")
+	for t: float in [0.45, 1.6, 2.7, 3.06, 3.14, 3.24, 3.36, 3.6]:
+		while d.partner.since < t:
+			await main.get_tree().process_frame
+		if t == 2.7:
+			stood = w.position
+		await shot("voice-3-partner-%04.2f" % t)
+	await wait(0.6)
+	ok("theirs throws me back %.1f m" % stood.distance_to(w.position), stood.distance_to(w.position) > 1.0)
+	d.act_partner("goes")
+	await wait(1.6)
+	ok("nothing is left of it", v.all.all(func(o: RefCounted) -> bool: return o.born < 0.0 and not o.ring.visible))
+	if red or main.args.has("night") or main.args.has("quality"):
+		return
+	put(0, 4, 0, -8)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.4)
+	click(MOUSE_BUTTON_LEFT, false)
+	q = await shouting()
+	ok("let go early it goes %.1f m" % q.full, q.full < 8.0)
+	await wait(1.5)
+	var id: int = d.PARTNER
+	var ahead := Vector3(-sin(w.turn), 0, -cos(w.turn))
+	for far: float in [8.0, 13.0]:
+		stood = w.position
+		var at := stood + ahead * far
+		at.y = main.ground_at(at.x, at.z)
+		main.net.waked.emit(id, [18, at, 0.0, 12.0, main.time])
+		await wait(1.6)
+		ok("from %.0f m of 12: %.1f m" % [far, stood.distance_to(w.position)], (stood.distance_to(w.position) > 0.5) == (far < 12.0))
+	main.words.later._plant(0, [10, 1, main.words._even(w.position + ahead * 4.0, Vector3.UP), Vector3.UP, 0.0, main.time - 3.0])
+	main.words.later.traps[-1].at = Vector3(
+		w.position.x + ahead.x * 4.0,
+		main.ground_at(w.position.x + ahead.x * 4.0, w.position.z + ahead.z * 4.0),
+		w.position.z + ahead.z * 4.0
+	)
+	v.throws(0.2)
+	await wait(0.9)
+	var traps: Array = main.words.later.traps
+	ok("it sets off a hidden word", traps.is_empty() or traps[0].sprung >= 0.0)
+	main.words.forget()
+	await wait(0.4)
+	put(0, 4, 0, -8)
+	await word("taku")
+	while main.words.state() != 3.0:
+		await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.6)
+	stood = w.position
+	var from := stood + ahead * 6.0
+	from.y = main.ground_at(from.x, from.z)
+	main.net.waked.emit(id, [18, from, 0.0, 12.0, main.time])
+	await wait(0.9)
+	ok(
+		"taku holds it off: %.1f m, load %.1f" % [stood.distance_to(w.position), main.words.guard.load_of(0)],
+		stood.distance_to(w.position) < 0.2
+	)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.6)
+	main.words.forget()
+
+
+func loud() -> void:  # what the shout of "ren" costs on the card, seen by whoever shouts and by whoever stands before them
+	var v: Node3D = main.words.voice
+	var id: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(id, true)
+	put(0, 4, 0, -8)
+	await wait(0.6)
+	var at: Vector3 = main.walker.position
+	for n: String in ["own", "other"]:
+		for many: int in [0, 1, 3, 0]:
+			var all := []
+			for i in 90:
+				for k in many:
+					if v.all[k].born < 0.0:
+						v._begin(98, [18, at + Vector3(k * 2.0, 0, 0 if n == "own" else -9), 0.0, 14.0, main.time])
+					v.all[k].hit[0] = true
+					v.all[k].born = main.time - v.GASP - 0.2
+				await main.get_tree().process_frame
+				all.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+			main.words.forget()
+			all = all.slice(20)
+			all.sort()
+			print("COST %s, %d shouts: card %.2f ms, slow tenth %.2f" % [n, many, all[35], all[63]])
+
+
+func shouting() -> RefCounted:  # the newest shout
+	while true:
+		for q: RefCounted in main.words.voice.all:
+			if q.born >= 0.0 and main.time - q.born < 0.15:
+				return q
+		await main.get_tree().process_frame
+	return null
 
 
 func crossed() -> void:  # two walls of "gar", one through the other and one behind the other, from four sides; --at-red 1, --night 1

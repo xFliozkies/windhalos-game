@@ -133,6 +133,18 @@ WANT = {
         wrist=[0.095, -0.120, -0.60], elbow=[0.28, -0.26, -0.26], fing=[-0.22, 0.10, -0.97], back=[0.30, 0.94, 0.05],
         at=F([-20, -6, 6, 6], [-2, -11, 10, 6], [-2, -3, 10, 6], [0, 5, 12, 7], [3, 13, 14, 9]), cup=0,
         left=dict(wrist=[0.215, -0.215, -0.40], elbow=[0.34, -0.42, -0.18], fing=[-0.40, 0.55, -0.70], back=[0.55, 0.70, 0.35], at=F([-6, 4, 10, 10], [20, -3, 26, 15], [24, 0, 30, 17], [28, 3, 32, 18], [32, 6, 32, 18]), cup=6)),
+    # "ren", speak! Its only seal: both hands are cupped to an open mouth, the fingertips meet above, the thumbs below
+    "mouth": dict(
+        wrist=[0.092, -0.150, -0.41], elbow=[0.29, -0.35, -0.22], fing=[0.02, 0.86, -0.50], back=[0.96, 0.10, 0.22],
+        at=F([-16, 0, 6, 8], [36, -3, 42, 24], [36, 0, 42, 24], [36, 3, 42, 24], [37, 7, 42, 24]), cup=3, touch=["index", "middle"], mirror=True),
+    # the breath is drawn in: both palms before the chest, turned to the land
+    "breath": dict(
+        wrist=[0.140, -0.165, -0.375], elbow=[0.33, -0.36, -0.12], fing=[-0.22, 0.93, -0.28], back=[0.16, 0.26, 0.95],
+        at=F([-22, -6, 5, 5], [14, -9, 24, 14], [15, -2, 24, 14], [17, 5, 25, 14], [20, 13, 26, 15]), cup=1, touch=[], mirror=True),
+    # and both palms push the voice out over the land
+    "shout": dict(
+        wrist=[0.120, -0.120, -0.590], elbow=[0.27, -0.30, -0.28], fing=[0.10, 0.97, 0.12], back=[0.10, -0.14, 0.98],
+        at=F([-22, -4, 5, 5], [-5, -12, 10, 6], [-6, -3, 8, 5], [-4, 7, 10, 6], [-1, 17, 13, 8]), cup=1, touch=[], mirror=True),
     # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
     "sky": dict(
         wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],

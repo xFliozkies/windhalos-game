@@ -20,7 +20,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 114
+const PROTOCOL := 115
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -446,7 +446,7 @@ func take(from: String, b: PackedByteArray) -> void:
 					and (v[0] != 10 or v[2].distance_to(players[who].at) < 24.0 and absf(v[5] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 11 or absf(v[3] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 13 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
-					and (v[0] != 15 or v[1].distance_to(players[who].at) < 12.0 and absf(v[4] - float(clock.call()[0])) < 3.0)
+					and (not v[0] in [15, 18] or v[1].distance_to(players[who].at) < 12.0 and absf(v[4] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 16 or Array(v[2]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < 60.0))
 					and often(who, "wake", 20)
 				):
@@ -552,6 +552,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 # "taki" (words/later.gd): [10, its number, where, normal, which way they look, when], [11, whose, its number, when it was set off]: this one comes from whoever stepped on it
 # "taku" (words/guard.gd): [12, how strong the blow was that it caught, out of which direction], [13, goals, normals, power] let go, up to four, or [14] it broke
 # "gar" (words/fire.gd): [15, where it begins, which way it runs, how far it may come, when], then again and again, as they lead it, [16, number of the next point, the points of its way, how long it is at the end, -1 before that], or [17]: this player has caught fire
+# "ren" (words/voice.gd): [18, where they stand, which way they look, how far it goes, when]
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false
@@ -637,7 +638,7 @@ static func a_wake(v: Variant) -> bool:
 			)
 		11:
 			return v.size() == 4 and v[1] is int and v[2] is int and v[3] is float and is_finite(v[3]) and v[3] >= 0.0
-		15:
+		15, 18:
 			return (
 				v.size() == 5
 				and v[1] is Vector3

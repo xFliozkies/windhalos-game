@@ -61,18 +61,20 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "take", "taki", "taku", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
+	for n: String in ["tak", "take", "taki", "taku", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "ren", "tur", "hos"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
 	chips = _chips()
-	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku" and "gar": tools/word_sounds.py
+	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku", "gar" and "ren": tools/word_sounds.py
 	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
 	files += ["taku_seal", "taku_rises", "taku_holds", "taku_warns", "taku_opens", "taku_leaves", "taku_fails"]
 	files += ["gar_seal", "gar_holds", "gar_lashed", "gar_runs", "gar_burns", "gar_burning", "gar_dies"]
+	files += ["ren_seal", "ren_holds", "ren_shout"]
 	for i in 3:
 		files.append("gar_touches_%d" % (i + 1))
+		files.append("ren_passes_%d" % (i + 1))
 		files.append("taku_catches_%d" % (i + 1))
 	for i in 5:
 		files.append("take_breaks_%d" % (i + 1))
@@ -187,7 +189,7 @@ func take(own_: bool, which := "tak") -> void:
 	tone = 1.0
 	hushed = false
 	burns(false)
-	hums.stream = sounds[which + "_holds"] if which in ["take", "taki", "taku", "gar"] else sounds.tak_holds
+	hums.stream = sounds[which + "_holds"] if which in ["take", "taki", "taku", "gar", "ren"] else sounds.tak_holds
 	breaks.stream = sounds.tak_breaks
 	breaks.max_db = 0.0
 	says.unit_size = 1.5
@@ -267,7 +269,7 @@ func wait(now: float, seat: Vector3, dt: float) -> void:
 	if now >= Gestures.GATHERS:
 		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
 		if y > 0.45 - LEAD and not sealed and y < 0.6:
-			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki", "taku", "gar"] else sounds.seal_1
+			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki", "taku", "gar", "ren"] else sounds.seal_1
 			says.pitch_scale = 1.0
 			says.position = seat
 			says.play()

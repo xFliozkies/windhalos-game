@@ -45,6 +45,12 @@ void vertex() {
     vec3 a = three(INSTANCE_CUSTOM.x), b = three(INSTANCE_CUSTOM.y), c = three(INSTANCE_CUSTOM.z), e = three(INSTANCE_CUSTOM.w);
     float old = a.x, near_path = b.y, small = c.z, keep = e.z;
     bool is_straw = b.x > 0.4, ear = b.x > 0.7, bleached = b.x > 0.6 && !ear || b.x > 0.9;
+    if (shouts[0].w > 0.0) {
+        vec3 press = shouted(root.xz);
+        float long = length(p2);
+        p1 += vec3(press.x, 0.0, press.y) * long * 0.30;
+        p2 = normalize(p2 + vec3(press.x, -0.55 * abs(press.z), press.y) * long * 1.5) * long;
+    }
     vec3 eye = CAMERA_POSITION_WORLD;
     float d = distance(root, eye);
     vec3 p = root + 2.0 * t * (1.0 - t) * p1 + t * t * p2, along = normalize((1.0 - t) * p1 + t * (p2 - p1));

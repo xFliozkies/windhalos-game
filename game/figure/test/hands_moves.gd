@@ -103,6 +103,17 @@ func _initialize() -> void:
 					grave(g.KEEPS + (3.5 if i % 3 == 2 else 2.5), 0.01, 0.62)
 				ready_(dice.randf_range(0.0, 0.3))
 			hold("away", dice.randf_range(0.1, 0.5))
+	if "ren" in OS.get_cmdline_user_args():  # "ren": let go early and late, one after the other, and put away
+		out.clear()
+		for i in 8:
+			grave(g.VOICES, 0.0, g.SEALED)
+			ready_(dice.randf_range(0.0, 0.3))
+			for k in i % 3 + 1:
+				grave(g.VOICES + 1.0, 0.01, [0.1, 0.45, 1.0][(i + k) % 3])
+				if i < 6:
+					grave(g.VOICES + 2.5, 0.0, g.SPOKEN)
+				ready_(dice.randf_range(0.0, 0.3))
+			hold("away", dice.randf_range(0.1, 0.5))
 	if "gar" in OS.get_cmdline_user_args():  # "gar": the same, and scrolled away in the middle of the seal
 		out.clear()
 		for i in 8:

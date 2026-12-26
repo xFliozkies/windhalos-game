@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "take", "taki", "taku", "gar", "rin_rag", "tak_mor", "rag_mulu"]:
+	for word: String in ["mul", "tak", "take", "taki", "taku", "gar", "ren", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= VOICES:
+		_voice(x - VOICES)
+		return
 	if x >= FIRES:
 		_burns(x - FIRES)
 		return
@@ -577,6 +580,43 @@ func _burns(y: float) -> void:
 	pose("grasp")
 	_strain = 0.15
 	right.push = Vector3(0.02, -0.05, 0.0) * (1.0 - smoothstep(GUIDES + 0.02, 0.62, s))
+
+
+# "ren", speak! (words/voice.gd). The same order as "take"
+const VOICES := 80.0
+const SPOKEN := 0.78  # seconds from letting go until the hands are free again
+
+
+func _voice(y: float) -> void:
+	if y < SEALED:
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "ren")
+		return
+	if y < 2.4:  # the breath: both palms are drawn to the chest, and the chest rises
+		var c := clampf(y - 1.0, 0.0, 1.0)
+		pose("breath")
+		_strain = 0.15 + 0.60 * c * c
+		for h in both:
+			h.push = Vector3(0.012 * c, 0.020 * c, 0.045 * c)
+		return
+	var s := y - 2.5
+	if s < 0.17:  # the last gasp
+		pose("breath")
+		_strain = 0.8
+		for h in both:
+			h.push = Vector3(0.0, 0.030, 0.075)
+		return
+	if s < 0.56:  # and out
+		pose("shout")
+		_strain = 0.5
+		var blow := _blow(s - 0.27, 0.05, 0.13)
+		for h in both:
+			h.push = Vector3(0.012, 0.012, 0.030) * blow
+			h.open = 0.35
+		return
+	pose("grasp")
+	_strain = 0.15
+	for h in both:
+		h.push = Vector3(0.04, -0.05, 0.0) * (1.0 - smoothstep(0.56, SPOKEN, s))
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

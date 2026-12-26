@@ -38,6 +38,7 @@ WORDS = {
         ("struck", 0.45, 0.46),
         ("grasp", 0.74, 0.76),
     ],  # it does not run back: one stroke, and through
+    "ren": [("away", 0.0, 0.0), ("mouth", 0.45, 0.45)],
     "rin_rag": [
         ("away", 0.0, 0.0),
         ("sky", 0.50, 0.70),
@@ -105,6 +106,7 @@ DOCK = {
     "horns": [[0.045, 0, 0]] * 2,
     "land": [[0.055, 0, 0]] * 2,
     "eye": [[0.050, 0, 0]] * 2,
+    "mouth": [[0.050, 0, 0]] * 2,
 }
 
 

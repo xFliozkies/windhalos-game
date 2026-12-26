@@ -32,6 +32,8 @@ void vertex() {
     float own = COLOR.g * 6.283;
     float gust = textureLod(noise, (q - wind.xy * wind.w * 5.5) / 83.0, 2.0).g - 0.45;
     w.xz += (wind.xy * gust * 0.10 + vec2(sin(wind.w * 2.3 + own + q.x), cos(wind.w * 1.9 + own * 1.7 + q.y)) * 0.012) * COLOR.r * wind.z;
+    if (shouts[0].w > 0.0)
+        w.xz += shouted(q).xy * COLOR.r * 0.28;
     dome = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
     data = COLOR;
     tone = fract(dot(root.xz, vec2(0.731, 0.417)));

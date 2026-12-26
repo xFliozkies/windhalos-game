@@ -51,6 +51,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | `taki` | break-to-come | It will break. **The player hides it in the ground, and it breaks under the feet of others** (`game/words/later.gd`) |
 | `taku` | break-not | Do not break! **The player holds it before them like a shield**; let go, the "not" falls off, and it flies back as `tak` (`game/words/guard.gd`) |
 | `gar` | burn | Burn! **The player draws a wall of fire over the land with it** (`game/words/fire.gd`) |
+| `ren` | speak | Speak! **The player shouts it, and the voice throws back everybody round them** (`game/words/voice.gd`) |
 | `rin rag` | wake wrath | Wake, Wrath! **The player calls a storm with it** (`game/words/wake.gd`): "rin" flies into the sky, "rag" stands in the clouds |
 | `tak mor` | break land | Break the land! **The player tears the ground open with it** (`game/words/rift.gd`): "tak" goes into the ground, "mor" runs along it |
 | `* taka. hale mal.` | (silence) break-done. wind-many remember | God broke. The winds remember. |

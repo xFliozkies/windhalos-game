@@ -12,12 +12,18 @@ var locked := false  # a file nobody can read could not be put aside either: the
 
 func _init(file: String) -> void:
 	path = file
-	# the second file is whole if the first is gone: the game broke off between the two
-	if not _open(path) and not (not FileAccess.file_exists(path) and _open(path + ".tmp")):
-		_put_aside()
-		token = Crypto.new().generate_random_bytes(16).hex_encode()
-		state = State.new()
-		state.dirty = true
+	if _open(path):
+		return
+	# the second file may still be whole: the game broke off between the two, or the first was damaged
+	var second := _open(path + ".tmp")
+	_put_aside()
+	if second:
+		if not locked and DirAccess.rename_absolute(path + ".tmp", path) != OK:  # at once, or the next writing would begin by emptying the only good one
+			state.dirty = true
+		return
+	token = Crypto.new().generate_random_bytes(16).hex_encode()
+	state = State.new()
+	state.dirty = true
 
 
 static func is_token(v: Variant) -> bool:

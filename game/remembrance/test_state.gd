@@ -633,6 +633,17 @@ func test_a_damaged_file_is_put_aside() -> void:
 		[Store.new(file()).token, Store.new(file()).state.run_of(A).stage],
 		[A, "hall"]
 	)
+	for broken: String in ["", good.left(good.length() * 95 / 100)]:  # found by the QA of 2026-12-26
+		clear()
+		put(file(), broken)
+		put(file() + ".tmp", good)
+		Engine.print_error_messages = false
+		var s := Store.new(file())
+		Engine.print_error_messages = true
+		same("a broken file with a whole second one loses nothing", [s.token, s.state.run_of(A).stage], [A, "hall"])
+		var aside := Array(DirAccess.get_files_at(folder)).filter(func(f: String) -> bool: return f.contains("damaged"))
+		same("and the broken one lies beside", aside.map(func(f: String) -> String: return text_of(f)), [broken])
+		same("the whole one has taken its place at once", Store.new(file()).token, A)
 	clear()
 
 

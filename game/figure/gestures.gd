@@ -33,7 +33,8 @@ const CRUSH := 11.05
 const ONE := 11.52  # it is one: a blow
 static var rig := {}
 static var poses := {}
-static var series := PackedFloat32Array()
+static var books := {}  # word: the moments of its seals. Every word has at least one seal that no other has (tools/hands/motion.py)
+static var series := PackedFloat32Array()  # the one the hands are making
 static var heads := PackedVector3Array()
 static var parents := PackedInt32Array()
 static var half := PackedInt32Array()
@@ -92,7 +93,9 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	series = FileAccess.get_file_as_bytes("res://figure/seals.bin").to_float32_array()
+	for word: String in ["mul", "tak", "rin_rag"]:
+		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
+	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
 	for k: String in raw:
 		if raw[k] is Dictionary:
@@ -184,7 +187,7 @@ func _speak(x: float) -> void:
 
 
 # Words that the player throws (words/words.gd). x to 1: how far it is charged; 1 to 2: 1 + seconds since the palm began to throw; READY: the hands wait, low, so that one sees the land;
-# from GATHERS: GATHERS + seconds since they began the seals that make the word ready. A light word has one seal: the first of the series, and out of it the same way back until the hands are apart
+# from GATHERS: GATHERS + seconds since they began the seals that make the word ready. A light word has one seal, tak: the edge of one hand falls on the palm of the other. Out of it the same way back until the hands are apart
 const READY := 3.0
 const GATHERS := 4.0
 const LIFTS := 0.60  # the seal is held until then
@@ -194,9 +197,12 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= CALLS:
+		_call(x - CALLS)
+		return
 	if x >= GATHERS and x - GATHERS < SEALED:
 		var y := x - GATHERS
-		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE)
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "tak")
 		return
 	if x >= READY:
 		pose("press")
@@ -215,6 +221,107 @@ func _cast(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
 		h.open = 0.4 * blow
+
+
+# The gravest words, "rin rag", wake, Wrath! (words/wake.gd). From CALLS: seconds y of all five seals; at SEALS the hands wait, ready;
+# from SPEAKS the first word is written between them, one second; from RISES: seconds since the first thrust threw it into the sky. The moments of the sky hang on the same numbers
+const CALLS := 10.0
+const SPEAKS := 4.0
+const CALL_SERIES := [0.50, 1.05, 1.60, 2.15, 2.80]  # sky over earth, window, a fist on the palm, shard, horns
+const RISES := 6.0
+const HUSH := 1.0  # the world falls silent
+const GRIPS := 1.75  # the hands close on the air, high up
+const DRAGS := 2.1  # and haul the clouds down
+const SECOND := 3.5  # the second thrust: "rag"
+const DONE := 4.5  # and the hands sink
+const WIELDS := 16.0  # to 17: the lightning is theirs, and how far the hand is up that calls the next bolt
+const FALLS := 18.0  # and seconds since they let go: the hand comes down
+const SLAMS := 0.92  # here, a blink before the bolt
+const STIFF := 12.0  # the storm is over: they come up once more, and one sees them turn to stone
+
+
+func _wield(y: float) -> void:
+	pose("grasp")
+	var right := both[1]
+	var left := both[0]
+	if y < FALLS:
+		var up := clampf(y - WIELDS, 0.0, 1.0)
+		_strain = 0.15 + 0.45 * up
+		right.push = Vector3(0.045 + 0.02 * up, -0.055 + 0.165 * up, 0.01)
+		right.open = 0.15 - 0.45 * up
+		left.push = Vector3(0.035, -0.085 - 0.01 * up, 0.02)
+		left.open = 0.2
+		return
+	var s := y - FALLS
+	var fist := smoothstep(0.10, 0.60, s) * (1.0 - smoothstep(SLAMS, SLAMS + 0.12, s))  # it closes on the bolt, and pulls it down
+	var down := smoothstep(SLAMS - 0.14, SLAMS, s) * (1.0 - smoothstep(SLAMS + 0.12, 1.24, s))
+	_strain = 0.2 + 0.8 * fist
+	var blow := _blow(s - SLAMS - 0.10, 0.05, 0.14)
+	var rest := smoothstep(SLAMS + 0.12, 1.24, s)
+	right.push = Vector3(0.065 - 0.03 * down, lerpf(0.11 + 0.02 * fist, -0.055, rest) - 0.24 * down + 0.012 * blow, 0.01 - 0.075 * down)
+	right.open = -0.95 * fist + 0.9 * down
+	left.push = Vector3(0.035 + 0.01 * blow, -0.09, 0.02 + 0.015 * blow)
+	left.open = 0.2 + 0.3 * blow
+
+
+func _call(y: float) -> void:
+	if y >= WIELDS:
+		_wield(y)
+		return
+	if y >= STIFF:
+		pose("grasp")
+		_strain = 0.45 * (1.0 - smoothstep(STIFF, STIFF + 1.4, y))  # they tremble, slower and slower, and then nothing moves any more
+		for h in both:
+			h.push = Vector3(0.0, -0.015, 0.02)
+			h.open = 0.25
+		return
+	if y < SEALS - 0.002:
+		seal(y, "rin_rag")
+		return
+	if y < SPEAKS:
+		_cast(READY)
+		return
+	if y < RISES:
+		var w := y - SPEAKS
+		pose("press")
+		_strain = 0.35 + 0.4 * smoothstep(0.2, 1.0, w)
+		for h in both:
+			h.push = Vector3(0.014 * w, -0.045 * smoothstep(0.0, 0.8, w), 0.055 * w)  # they sink a little: a swing for the throw upward
+		return
+	var s := y - RISES
+	if s < 0.42:  # up
+		pose("push")
+		_strain = 0.3
+		var blow := _blow(s - 0.08, 0.07, 0.15)
+		for h in both:
+			h.push = Vector3(0.012, 0.105 * smoothstep(0.0, 0.10, s), 0.02 * blow)
+			h.open = 0.75
+		return
+	if s < SECOND:
+		pose("grasp")
+		var grip := smoothstep(GRIPS, GRIPS + 0.2, s)
+		var haul := smoothstep(DRAGS, SECOND - 0.15, s)
+		var up := lerpf(0.02, 0.125, smoothstep(1.15, GRIPS, s))
+		_strain = lerpf(0.12, 1.0, grip)
+		for i in 2:
+			var h := both[i]
+			var turns := 0.5 + 0.5 * sin(s * 9.0 + PI * i)  # hand over hand it gives way, never evenly
+			h.push = Vector3(0.022 * grip - 0.018 * haul, up - (0.185 + 0.018 * turns) * haul, 0.040 * haul + 0.012 * grip * turns)
+			h.open = lerpf(0.35, -0.95, grip)
+		return
+	if s < SECOND + 0.40:
+		pose("push")
+		_strain = 0.4
+		var blow := _blow(s - SECOND - 0.09, 0.06, 0.16)
+		for h in both:
+			h.push = Vector3(0.012 * blow, 0.055 + 0.01 * blow, 0.034 * blow)
+			h.open = 0.55
+		return
+	pose("grasp" if s < DONE else "away")
+	if s < DONE:
+		_strain = 0.5 * (1.0 - smoothstep(SECOND + 0.4, DONE, s))
+		for h in both:
+			h.push = Vector3(0.0, -0.06 * smoothstep(SECOND + 0.4, DONE, s), 0.0)
 
 
 # How strongly the seal of a word glows, y seconds after the hands began
@@ -269,10 +376,10 @@ func _struggle(t: float, holds: int) -> void:
 
 
 # How strongly the last seal still glows: up at once when it closes, then it fades. Each one is stronger than the one before
-static func flare(x: float) -> float:
+static func flare(x: float, times := SERIES) -> float:
 	var out := 0.0
-	for i in SERIES.size():
-		var since: float = x - SERIES[i]
+	for i in times.size():
+		var since: float = x - times[i]
 		if since > -0.05:
 			out = maxf(out, (0.45 + 0.11 * i) * smoothstep(-0.05, 0.03, since) * exp(-maxf(since, 0.0) * 3.4))
 	out = maxf(out, 0.9 * smoothstep(2.85, 3.12, x))  # the hands pull, and tear it open
@@ -286,7 +393,10 @@ static func struck(x: float) -> float:
 
 
 # The series, x seconds after it has begun. It may stop at any moment and run back: every moment was tested by itself
-func seal(x: float) -> void:
+func seal(x: float, word := "mul") -> void:
+	if series != books[word]:
+		series = books[word]
+		_clip = false
 	if not _clip:
 		_into = 0.0 if x < 0.2 or x > 3.4 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
 	_clip = true
@@ -310,7 +420,7 @@ func seal(x: float) -> void:
 			h.to[f] = Vector4(n.call(10 + 4 * f), n.call(11 + 4 * f), n.call(12 + 4 * f), n.call(13 + 4 * f))
 		h.to_cup = n.call(30)
 	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
-	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011
+	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011 * float(word == "mul")
 	if strain > 0.0:
 		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
 		for h in both:

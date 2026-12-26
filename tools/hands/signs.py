@@ -1,7 +1,7 @@
 """The poses of the ritual. What is wanted stands here; solve() finds the nearest pose in which nothing goes through anything and every joint stays in what a human hand can do.
 Written for a right hand (the left is its mirror): wrist, elbow in metres before the eyes; fing: where the fingers point; back: where the back of the hand looks.
 Fingers: [bend of the root, to the side (+ toward the little finger), middle joint, end joint]; thumb: [away from the fingers (-), forward out of the palm, middle, end].
-touch: these fingers meet those of the other hand."""
+touch: these fingers meet those of the other hand; meet: the hands touch somewhere."""
 
 import json
 import sys
@@ -35,6 +35,9 @@ def before(light, fing, back):  # the wrist of a hand whose hollow lies at this 
 
 
 CLAW = F([-16, 16, 22, 36], [6, -9, 46, 32], [3, -2, 42, 30], [8, 5, 46, 32], [15, 13, 48, 32])
+UNDER = dict(  # the left hand lies open, and something falls on it
+    wrist=[0.075, -0.165, -0.45], elbow=[0.32, -0.36, -0.22], fing=[-0.95, 0.15, -0.20], back=[0, -0.8, -0.6],
+    at=F([-10, -6, 8, 8], [4, -4, 8, 5], [4, -1, 8, 5], [5, 2, 8, 5], [6, 6, 9, 6]), cup=3)  # fmt: skip
 
 
 WANT = {
@@ -74,6 +77,23 @@ WANT = {
         wrist=[0.085, -0.19, -0.385], elbow=[0.30, -0.38, -0.25], fing=[-0.86, 0.46, -0.20], back=[0.12, -0.1, -0.98],
         at=F([-5, -5, 8, 8], [10, 0, 14, 8], [11, 0, 14, 8], [12, 0, 15, 9], [13, 0, 16, 10]), cup=8,
         left=dict(wrist=[0.10, -0.205, -0.315], elbow=[0.31, -0.40, -0.19])),
+    # "tak", break! Its only seal: the edge of one hand falls on the palm of the other. No other word has it
+    "chop": dict(
+        wrist=[0.075, -0.088, -0.354], elbow=[0.30, -0.31, -0.19], fing=[-0.30, 0.57, -0.76], back=[0.95, 0.18, -0.24],
+        at=F([8, -14, 6, 6], [2, 2, 6, 4], [2, 0, 6, 4], [2, -2, 6, 4], [2, -4, 6, 4]), cup=2, meet=True, left=UNDER),
+    # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
+    "sky": dict(
+        wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],
+        at=F([-8, 6, 10, 10], [8, -6, 12, 7], [9, -1, 12, 7], [10, 4, 13, 8], [12, 9, 14, 9]), cup=6,
+        left=dict(wrist=[0.095, -0.185, -0.43], elbow=[0.33, -0.38, -0.22], fing=[-0.96, 0.10, -0.18], back=[-0.08, -0.95, -0.30])),
+    # thunder: a fist on the palm
+    "drum": dict(
+        wrist=[0.060, -0.074, -0.367], elbow=[0.30, -0.30, -0.19], fing=[-0.30, 0.57, -0.76], back=[0.95, 0.18, -0.24],
+        at=F([27.7, 10.4, 22.4, 50], [79, 0, 62.7, 42], [78.6, 0.3, 53, 43], [82.7, 1.1, 54.2, 44], [76.9, -1, 83, 43]), cup=4, meet=True, left=UNDER),
+    # and the sign by which one knows it from afar: the horns of the storm
+    "horns": dict(
+        wrist=[0.105, -0.135, -0.41], elbow=[0.29, -0.35, -0.22], fing=[-0.10, 0.97, -0.20], back=[0.10, 0.22, 0.97],
+        at=F([-16, -8, 5, 5], [2, -6, 5, 3], [82, 0, 94, 46], [82, 0, 94, 46], [2, 13, 6, 4]), cup=2, touch=["thumb"], mirror=True),
     "away": dict(
         wrist=[0.23, -0.50, -0.30], elbow=[0.34, -0.72, -0.05], fing=[-0.12, 0.24, -0.96], back=[0.55, 0.8, 0.1],
         at=F([5, 0, 10, 10], [18, -2, 24, 14], [22, 0, 28, 16], [26, 3, 30, 17], [30, 6, 30, 17]), cup=6),
@@ -135,8 +155,11 @@ def solve(name, quiet=False):
             out.append(np.maximum(0.001 - s, 0) * 400)
             out.append([(v[a.b.of == FINGERS.index(f)].min() - GAP / 2) * 600 for f in want["touch"]])
         elif not mirror:
-            for d in between(*h):
+            ds = between(*h)
+            for d in ds:
                 out.append(np.maximum(d + GAP, 0) * 1500)
+            if want.get("meet"):
+                out.append([(max(ds[0].max(), ds[1].max()) + GAP * 1.5) * 500])
         return np.concatenate([np.atleast_1d(o) for o in out])
 
     x = np.clip(np.zeros(n * len(use)), lo + 1e-3, hi - 1e-3)

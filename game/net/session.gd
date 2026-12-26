@@ -8,6 +8,7 @@ signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
 signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float)  # rite, word: see pose
+signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
@@ -19,8 +20,8 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 108
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD }
+const PROTOCOL := 109
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -432,6 +433,17 @@ func take(from: String, b: PackedByteArray) -> void:
 				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
 					everybody(bytes(WORD, [who] + v))
 					thrown.emit(who, v[0], v[1], v[2])
+			WAKE:
+				var v: Variant = read(b)
+				if (
+					a_wake(v)
+					and players[who].has("at")
+					and (v[0] != 0 or absf(v[4] - float(clock.call()[0])) < 3.0)
+					and (v[0] == 2 or v[2 if v[0] else 1].distance_to(players[who].at) < (3600.0 if v[0] else 12.0))
+					and often(who, "wake", 4)
+				):
+					everybody(bytes(WAKE, [who] + v))
+					waked.emit(who, v)
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -497,6 +509,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
 				thrown.emit(v[0], v[1], v[2], v[3])
+		WAKE:
+			var v: Variant = read(b)
+			if v is Array and v.size() > 1 and v[0] is int and v[0] != me and players.has(v[0]) and a_wake(v.slice(1)):
+				waked.emit(v[0], v.slice(1))
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
@@ -519,6 +535,47 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 		send(way_out(), bytes(WORD, [goal, normal, power]))
 	elif together():
 		everybody(bytes(WORD, [me, goal, normal, power]))
+
+
+# [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2]
+static func a_wake(v: Variant) -> bool:
+	if not (v is Array and v.size() > 0 and v[0] is int):
+		return false
+	match v[0]:
+		0:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is int
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		1:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 0
+				and v[1] < 9
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and v[3] is float
+				and v[3] > 4.0
+				and v[3] < 17.0
+			)
+		2:
+			return v.size() == 1
+	return false
+
+
+func wake(v: Array) -> void:
+	if state == "visiting":
+		send(way_out(), bytes(WAKE, v))
+	elif together():
+		everybody(bytes(WAKE, [me] + v))
 
 
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody

@@ -327,6 +327,7 @@ func gust_at(x: float, z: float) -> float:
 			+ (f - 0.5) * 0.5
 		)
 		* look.wind.strength
+		* blow
 	)
 
 
@@ -582,6 +583,8 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 		day.ahead = 0.0
 		if ritual:
 			ritual.again()
+	if words:
+		words.wake.forget()
 	menu.away()
 	walker.begin()
 
@@ -845,9 +848,10 @@ func _process(dt: float) -> void:
 		behind -= behind * k
 	if day:
 		day.tell(time)
-	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, look.wind.strength, time))
+	var blows: float = look.wind.strength * blow
+	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, blows, time))
 	if meadow:
-		meadow.wind = Vector4(look.wind.x, look.wind.z, look.wind.strength, time)
+		meadow.wind = Vector4(look.wind.x, look.wind.z, blows, time)
 		if walker:
 			meadow.player = Vector2(walker.cam.position.x, walker.cam.position.z)
 			moved(walker.cam.position)
@@ -1008,6 +1012,7 @@ func pictures() -> void:
 
 
 var last := Vector2(1e6, 1e6)
+var blow := 1.0  # how hard the wind blows: a storm that is called holds its breath first (words/wake.gd)
 
 
 func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones nearest to the eye

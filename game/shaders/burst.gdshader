@@ -3,6 +3,8 @@ shader_type spatial;
 render_mode unshaded, blend_premul_alpha, cull_disabled, shadows_disabled, depth_draw_never;
 #include "air.gdshaderinc"
 uniform float age = 0.0;
+uniform float close = 1.0;  // finer grain for one that strikes beside the player
+uniform float red = 1.0;  // 0: earth of the highland
 varying vec4 veil;
 varying float crumb;
 varying float left;
@@ -44,9 +46,9 @@ void fragment() {
         ALBEDO = mix(shard_light.rgb * 1.5, vec3(1.6, 1.3, 1.5), left * left) * a * 2.0;
         ALPHA = 0.0;
     } else {
-        float n = texture(noise, UV * 0.11 + COLOR.rb).r * 0.6 + texture(noise, UV * 0.31 + COLOR.bg).r * 0.4;
+        float n = texture(noise, UV * 0.11 * close + COLOR.rb).r * 0.6 + texture(noise, UV * 0.31 * close + COLOR.bg).r * 0.4;
         float a = smoothstep(0.0, 0.75, (1.0 - r) * (0.35 + 1.3 * n)) * left * 0.75;
-        vec3 c = dust_color.rgb * vec3(1.15, 0.68, 0.62) * (0.80 + 0.5 * n) + flash_color.rgb * flash_at.w * 0.5;
+        vec3 c = mix(vec3(0.23, 0.19, 0.135) * day_tint.rgb, dust_color.rgb * vec3(1.15, 0.68, 0.62), red) * (0.80 + 0.5 * n) + flash_color.rgb * flash_at.w * mix(0.05, 0.5, red);
         c = mix(c, veil.rgb, veil.a);
         ALBEDO = c * a;
         ALPHA = a;

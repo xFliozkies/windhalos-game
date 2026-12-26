@@ -9,11 +9,12 @@ const STANDS := 0.10  # so many seconds it stands there whole
 const FALLS := 0.42  # then it breaks in two and is gone after so many
 const FAST := 58.0  # metres a second
 const LASTS := 9.0  # seconds until nothing is left of it in the ground
+const SKY := {"rin": 0.95}  # words that are thrown into the sky: seconds until they are in the clouds
 const SPAN := 9.0  # metres, the box in which scar.gdshader looks for the ground: wide enough for the longest crack
 const LEAD := 0.10  # every blow in the sound files comes so many seconds after the beginning
 static var box := BoxMesh.new()
 static var chips := ArrayMesh.new()
-static var word: Texture2D
+static var pictures := {}  # of the words
 static var veil: Texture2D
 static var sounds := {}
 var main: Node3D
@@ -31,6 +32,8 @@ var long := 0.2  # seconds of its flight
 var struck := false
 var sealed := false  # the sound of the seal has begun
 var words: Array[MeshInstance3D] = []
+var name_ := "tak"  # which word it is
+var paint: ShaderMaterial
 var glow := MeshInstance3D.new()
 var scar := MeshInstance3D.new()
 var burst := MeshInstance3D.new()
@@ -45,13 +48,14 @@ static func look(file: String, order: int) -> ShaderMaterial:
 	m.render_priority = order
 	for k: String in preload("../ritual/ritual.gd").WRATH:
 		m.set_shader_parameter(k, preload("../ritual/ritual.gd").WRATH[k])
-	m.set_shader_parameter(&"word_map", word)
+	m.set_shader_parameter(&"word_map", pictures.tak)
 	m.set_shader_parameter(&"veil_map", veil)
 	return m
 
 
 static func prepare(main_: Node3D) -> void:
-	word = main_.picture("res://assets/kirren/tak.png")
+	for n: String in ["tak", "rin"]:
+		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
@@ -119,7 +123,7 @@ static func laid(at: Vector3, out: Vector3, way: Vector3, size: float) -> Transf
 
 func _ready() -> void:
 	top_level = true
-	var paint := look("word", 2)
+	paint = look("word", 2)
 	var square := QuadMesh.new()
 	for i in 4:  # itself, and three weaker pictures of itself behind it
 		var n := MeshInstance3D.new()
@@ -156,8 +160,11 @@ func _ready() -> void:
 	breaks.stream = sounds.tak_breaks
 
 
-func take(own_: bool) -> void:
+func take(own_: bool, which := "tak") -> void:
 	stop()
+	if which != name_:
+		name_ = which
+		paint.set_shader_parameter(&"word_map", pictures[which])
 	phase = HELD
 	own = own_
 	charge = 0.0
@@ -221,6 +228,7 @@ func wait(now: float, seat: Vector3, dt: float) -> void:
 		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
 		if y > 0.45 - LEAD and not sealed and y < 0.6:
 			says.stream = sounds.seal_1
+			says.pitch_scale = 1.0
 			says.position = seat
 			says.play()
 			sealed = true
@@ -266,19 +274,44 @@ func fly(to: Vector3, out: Vector3, power_: float) -> void:
 	phase = FLIES
 	age = 0.0
 	struck = false
-	long = 0.05 + from.origin.distance_to(to) / FAST
+	long = SKY.get(name_, 0.05 + from.origin.distance_to(to) / FAST)
 	hums.stop()
 	if quiet:
 		return
+	if name_ != "tak":  # wake.gd speaks
+		return
 	says.stream = sounds.tak_spoken
+	says.pitch_scale = 1.0
 	says.position = from.origin
 	says.play(LEAD - 0.03)
+
+
+# Into the sky: it is flung out, gathers speed, and its light grows as it goes, so that one sees it to the end
+func _climb() -> void:
+	var u := age / long
+	if u >= 1.0:
+		stop()
+		return
+	var eye: Vector3 = main.walker.cam.global_position
+	for i in 4:
+		var v := clampf(u - i * 0.0035, 0.0, 1.0)
+		var at := from.origin.lerp(goal, pow(v, 2.3))
+		var tall := maxf(from.basis.get_scale().y, eye.distance_to(at) * 0.052) * (1.0 - 0.55 * u)
+		var away := (eye - at).normalized()
+		var side := Vector3.UP.cross(away).normalized()
+		var strength: float = [1.7, 0.6, 0.3, 0.15][i]
+		_shows(i, Transform3D(Basis(side * tall * 140.0 / 240.0, away.cross(side) * tall, away), at), 1.0, strength)
+	var there := words[0].global_position
+	_lights(there, maxf(0.5, eye.distance_to(there) * 0.075), 1.6, 1.2)
 
 
 func step(dt: float) -> void:
 	if phase == NONE or phase == HELD:
 		return
 	age += dt
+	if SKY.has(name_):
+		_climb()
+		return
 	var after := age - long
 	var size := lerpf(0.62, 1.0, power)
 	var way := (goal - from.origin).normalized()

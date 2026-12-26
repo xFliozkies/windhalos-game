@@ -19,6 +19,16 @@ func run(m: Node3D) -> void:
 		await friend()
 	if "film" in part:
 		await films()
+	if "storm" in part:
+		await storm()
+	if "near" in part:
+		await near()
+	if "price" in part:
+		await price()
+	if "ally" in part:
+		await ally()
+	if "rules" in part:
+		await rules()
 	if "cost" in part:
 		await costs()
 	main.get_tree().quit()
@@ -58,17 +68,22 @@ func limits() -> void:
 	click(MOUSE_BUTTON_LEFT, false)
 	ok("empty hands throw nothing", w.charge == 0.0 and flying().is_empty())
 	scroll(-1)
+	scroll(-1)
 	await wait(0.2)
 	ok("a word one passes makes no seal", w.chosen == "tak" and w.gather == 0.0)
+	scroll()
 	scroll()
 	await wait(0.6)
 	ok("and back at empty hands nothing happens", w.chosen == "pan" and w.gather == 0.0)
 	scroll(-1)
+	scroll(-1)
 	await wait(0.65)
 	ok("the wheel stands still: the seal begins, %.2f s" % w.gather, w.gather > 0.15 and w.gather < 0.45)
 	scroll()
+	scroll()
 	await wait(0.5)
 	ok("turned on in the middle of it: the hands go back", w.gather == 0.0 and w.state() == 0.0)
+	scroll(-1)
 	scroll(-1)
 	await wait(1.3)
 	ok("ready: %.1f" % w.state(), w.state() == 3.0)
@@ -144,6 +159,7 @@ func throws() -> void:
 		put(q[1], q[2], q[3], q[4])
 		await wait(1.0)
 		if q[0] == "meadow":
+			scroll(-1)
 			scroll(-1)
 			for t: float in [0.2, 0.55, 0.78, 0.9, 1.0, 1.1, 1.6]:
 				while main.words.turned < t:
@@ -225,7 +241,7 @@ func films() -> void:  # GODOT --path game --write-movie FILE.avi --fixed-fps 60
 		put(q[0], q[1], q[2], q[3])
 		await wait(1.2)
 		if main.words.chosen == "pan":
-			scroll(-1)
+			await word("tak")
 			await wait(1.9)
 		for c: Array in q[4]:
 			click(MOUSE_BUTTON_LEFT, true)
@@ -265,3 +281,314 @@ func costs() -> void:
 				await shot("cost-six")
 			for c: Node3D in main.words.pool:
 				c.stop()
+
+
+# --part storm: "rin rag" with a real mouse, its rules, and pictures of every moment. --at-red 1: on the island
+func storm() -> void:
+	var w: Node3D = main.words
+	var k: Node3D = w.wake
+	var red: bool = main.args.has("at-red")
+	if red:
+		put(main.storm.heart.x + 30, main.storm.heart.z + 120, 0, 10)
+	else:
+		put(0, 4, 0, 8)
+	await wait(1.0)
+	await word("rin rag")
+	await wait(0.25)
+	await shot("storm-00-wheel")
+	for t: float in [0.50, 1.05, 1.60, 2.15, 2.80]:
+		while k.y < t:
+			await main.get_tree().process_frame
+		await shot("storm-01-seal-%04.2f" % t)
+	await wait(1.6)
+	ok("after five seals it is ready: %.2f" % k.y, absf(k.y - 3.6) < 0.001 and k.idle())
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.9)
+	await shot("storm-02-rin")
+	ok("it waits as long as the button is held", k.idle())
+	click(MOUSE_BUTTON_LEFT, false)
+	while k.since() < 0.0:
+		await main.get_tree().process_frame
+	var marks := [0.06, 0.2, 0.45, 0.8, 1.0, 1.4, 1.9, 2.4, 2.9, 3.3, 3.56, 3.65, 3.9, 4.2]
+	for t: float in marks:
+		while k.since() < t:
+			await main.get_tree().process_frame
+		await shot("storm-03-%05.2f" % t)
+	await at_moment(4.7)
+	ok("now the lightning is theirs", k.wields() and k.y >= 16.0)
+	await shot("storm-04-hands")
+	var far := [-0.16, -0.05, 0.0]
+	for i in 3:
+		main.walker.tilt = far[i]
+		var foot := await bolt("storm-04-%d" % i)
+		ok(
+			"bolt %d strikes %.0f m away, %.1f m beside what they looked at" % [i, main.walker.position.distance_to(foot), beside(foot)],
+			beside(foot) < maxf(2.0, main.walker.position.distance_to(foot) * 0.05)
+		)
+	main.walker.tilt = -0.05
+	await at_moment(k.LAST + 0.1)
+	ok("the last one comes by itself where they look: %.1f m beside it" % beside(k.strikes[k.BOLTS].foot), k.strikes.has(k.BOLTS))
+	await shot("storm-04-last")
+	for t: float in [17.0, 18.0, 19.5, 21.0, 24.0]:
+		while k.since() < t:
+			await main.get_tree().process_frame
+		await shot("storm-05-%05.2f" % t)
+		if t == 21.0:
+			scroll()
+			await wait(0.1)
+			ok("the hands are stone and take no word", w.chosen == "pan" and k.heavy())
+			await shot("storm-05-stone")
+	while k.stone_of(0) > 0.0 or k.began >= 0.0:
+		await main.get_tree().process_frame
+	await wait(0.3)
+	await shot("storm-06-after")
+	ok("everything is as before: wind %.2f, gloom %.2f" % [main.blow, main.day.gloom], main.blow == 1.0 and main.day.gloom == 0.0)
+
+
+func beside(foot: Vector3) -> float:  # metres between a place and the way they look
+	var cam: Camera3D = main.walker.cam
+	var d := foot - cam.global_position
+	return (d + cam.global_basis.z * d.dot(-cam.global_basis.z)).length()
+
+
+func bolt(name_ := "", holds := 0.5) -> Vector3:  # aims, lets go, waits for the blow
+	var k: Node3D = main.words.wake
+	while k.falls >= 0.0:
+		await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(holds)
+	if name_:
+		await shot(name_ + "-0-aims")
+	var i: int = k.asked
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.2)
+	if not k.strikes.has(i):
+		print("WORDS no bolt: spot %s, y %.2f, asked %d, storm %.2f" % [k.spot, k.y, k.asked, k.since()])
+		return Vector3.INF
+	for t: float in [-0.4, -0.1, 0.02, 0.12, 0.5]:
+		await at_moment(k.strikes[i].at + t)
+		if name_:
+			await shot("%s-1-%04.2f" % [name_, t + 1.0])
+	return k.strikes[i].foot
+
+
+func rules() -> void:  # aiming, blows, breaking off, a second storm
+	var k: Node3D = main.words.wake
+	var w: CharacterBody3D = main.walker
+	put(0, 4, 0, -10)
+	await word("tak")
+	while main.words.gather < 0.5:
+		await main.get_tree().process_frame
+	await shot("rules-seal-of-tak")
+	main.words.away()
+	await wait(0.6)
+	put(0, 4, 0, -52)
+	await call_storm()
+	await at_moment(4.6)
+	var at: Vector3 = w.position
+	var foot := await bolt("", 0.25)
+	await wait(0.4)
+	ok(
+		"a bolt %.1f m away throws its own caller %.1f m, blow %.2f" % [at.distance_to(foot), at.distance_to(w.position), k.stun],
+		at.distance_to(foot) < 3.6 and at.distance_to(w.position) > 2.0
+	)
+	w.tilt = -0.10
+	await wait(0.6)
+	at = w.position
+	foot = await bolt("", 0.25)
+	await wait(0.3)
+	ok("one %.1f m away does not" % at.distance_to(foot), at.distance_to(foot) > 3.6 and at.distance_to(w.position) < 0.1)
+	w.tilt = 1.2
+	var n: int = k.asked
+	foot = await bolt("", 0.2)
+	ok("nothing to strike in the empty sky, and no bolt is lost", foot == Vector3.INF and k.asked == n)
+	w.tilt = -0.10
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.3)
+	main.menu.open = true
+	await wait(0.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	main.menu.open = false
+	await wait(0.2)
+	ok("the menu lets no bolt go: %d, %d, aims %.2f, y %.2f" % [n, k.asked, k.aims, k.y], k.asked == n)
+	await word("tak")
+	await wait(1.2)
+	ok("another word in the middle of the storm: %s, storm %.1f" % [main.words.made, k.since()], main.words.state() == 3.0 and k.wields())
+	await word("rin rag")
+	await wait(0.6)
+	ok("and back: the storm still obeys, without seals", k.y >= 16.0)
+	k.forget()
+	main.walker.tilt = 0.0
+	main.words.away()
+	await wait(0.5)
+	await call_storm()
+	while k.since() < 2.6:
+		await main.get_tree().process_frame
+	scroll()
+	await wait(0.2)
+	ok("turned on before the second thrust it breaks off", k.broken < 3.5 and k.y == 0.0 and not k.heavy() and k.stone_of(0) == 0.0)
+	await shot("rules-broken")
+	await wait(2.6)
+	ok("and nothing is left of it", k.began < 0.0 and k.strikes.is_empty() and main.blow == 1.0)
+	put(0, 4, 0, 0)
+	main.net.players[7] = {"name": "Mara", "ping": 0}
+	k.heard(7, [0, w.position, 0.0, 5, main.time - 5.0])
+	await word("rin rag")
+	await wait(4.4)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(1.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.2)
+	ok("never two storms at once", k.caller == 7)
+	k.heard(8, [1, 0, w.position, k.since() + 1.0])
+	ok("only its caller says where it strikes", k.strikes.is_empty())
+	at = w.position
+	k.heard(7, [1, 0, at + Vector3(1.5, 0, 0), k.since() + 1.0])
+	k.heard(7, [1, 1, at, k.since() + 1.2])
+	ok("two bolts at once are refused", k.strikes.size() == 1)
+	await wait(1.6)
+	ok("the bolt of another player throws this one %.1f m" % at.distance_to(w.position), at.distance_to(w.position) > 2.0)
+	await wait(2.5)
+	at = w.position
+	k.heard(7, [1, 2, at, k.since() + 1.0])
+	await wait(0.35)  # they see it
+	press(KEY_W, true)
+	press(KEY_SHIFT, true)
+	await wait(0.95)
+	press(KEY_W, false)
+	press(KEY_SHIFT, false)
+	ok("whoever runs when the ground glows gets away %.1f m, blow %.2f" % [at.distance_to(w.position), k.stun], k.stun == 0.0)
+	main.net.players.erase(7)
+	k.forget()
+
+
+func call_storm() -> void:
+	await word("rin rag")
+	await wait(4.4)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(1.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	while main.words.wake.since() < 0.0:
+		await main.get_tree().process_frame
+
+
+func at_moment(t: float) -> void:
+	while main.words.wake.since() < t:
+		await main.get_tree().process_frame
+
+
+func near() -> void:  # --part near: one bolt nine metres away, the word in the clouds, ash and stone hands; --at-red 1: on the island
+	var k: Node3D = main.words.wake
+	if main.args.has("at-red"):
+		put(-20, -800 + main.IN.z, -8, 6)
+	else:
+		put(0, 4, 0, 0)
+	if main.args.has("night"):
+		main.day.ahead = 60.0 * 18.0
+	await wait(1.0)
+	var to := Vector3(-sin(main.walker.turn), 0, -cos(main.walker.turn))
+	k.begin(0, main.walker.position, to, 5, main.time - 0.7)
+	await at_moment(3.45)
+	await shot("near-0-3.45")
+	await at_moment(3.75)
+	await shot("near-0-3.75")
+	var spot: Vector3 = main.walker.position + to * 9.0
+	spot.y = main.ground_at(spot.x, spot.z)
+	main.walker.tilt = -0.12
+	await at_moment(5.0)
+	k.land(0, spot, k.since() + 1.0)
+	var when: float = k.strikes[0].at
+	for t: float in [-0.45, -0.25, -0.06, 0.015, 0.1, 0.25, 0.6, 1.2]:
+		await at_moment(when + t)
+		await shot("near-1-%05.3f" % (t + 1.0))
+	main.walker.tilt = 0.0
+	main.time += 15.2 - k.since()
+	await at_moment(16.3)
+	await shot("near-2-last")
+	for t: float in [17.0, 18.0, 19.2, 20.6, 22.3]:
+		await at_moment(t)
+		await shot("near-3-%05.2f" % t)
+	main.time += 6.0
+	await wait(3.5)
+	scroll()
+	await wait(0.8)
+	await shot("near-4-refuses")
+
+
+func ally() -> void:  # a made-up friend calls the storm
+	put(2.4, 3.4, 50, 3)
+	main.net.players[2] = {"name": "Mara", "ping": 0}
+	var k: Node3D = main.words.wake
+	var at := Vector3(0, main.ground_at(0, 0), 0)
+	var x := 0.0
+	var marks := [1.2, 2.3, 4.7, 6.2, 7.0, 8.2, 9.0, 9.7, 10.2]
+	await wait(0.4)
+	while x < 10.6:
+		var before := x
+		x += main.get_process_delta_time()
+		if x > 3.7 and x < 4.0:
+			x = 4.0
+		if x > 5.0 and x < 6.0:
+			x = 6.0
+		if before < 6.0 and x >= 6.0:
+			main.net.waked.emit(2, [0, at, PI, 9, main.time])
+		if k.began >= 0.0 and k.caller == 2:
+			x = 6.0 + k.since()
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(0, 0, 1), 10.0 + x if x < 10.5 else 0.0)
+		await main.get_tree().process_frame
+		if marks and x > marks[0]:
+			await shot("ally-%05.2f" % marks.pop_front())
+	k.heard(2, [1, 0, at + Vector3(4, 0, -9), k.since() + 1.25])
+	ok("the storm of a friend strikes where they say", k.strikes.has(0))
+	x = 0.0
+	marks = [0.45, 1.0, 1.14, 1.3]
+	while x < 1.75:  # her hand rises, and comes down with the bolt
+		x += main.get_process_delta_time()
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(0, 0, 1), 26.0 + minf(x * 4.0, 0.99) if x < 0.5 else 27.5 + x)
+		await main.get_tree().process_frame
+		if marks and x > marks[0]:
+			await shot("ally-wields-%04.2f" % marks.pop_front())
+	main.time += 15.0
+	await wait(1.5)
+	main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(0, 0, 1), 0.0)
+	await wait(0.2)
+	await shot("ally-stone")
+	main.friends.drop(2)
+	k.forget()
+
+
+func price() -> void:  # milliseconds on the card before, during and after the storm, and the longest frame of it
+	var id: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(id, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	put(0, 4, 0, 6)
+	await wait(1.5)
+	var k: Node3D = main.words.wake
+	for turn in 2:
+		for q: Array in [["before", 0.0, 2.0], ["cloud comes", 0.0, 3.5], ["hunt", 4.0, 12.0], ["ash", 17.0, 20.0]]:
+			if q[0] == "cloud comes":
+				k.begin(0, main.walker.position, Vector3(0, 0, -1), 5, main.time)
+			elif q[0] != "before" and k.since() < q[1]:
+				main.time += q[1] - k.since() if q[0] == "ash" else 0.0
+			var card := []
+			var frames := []
+			var began: float = main.time
+			var was := Time.get_ticks_usec()
+			while main.time - began < q[2] - q[1]:
+				await main.get_tree().process_frame
+				var now := Time.get_ticks_usec()
+				frames.append((now - was) / 1000.0)
+				was = now
+				card.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+				if q[0] == "hunt" and k.asked < 6 and k.since() > 4.5 + k.asked * 1.3:
+					k.asked += 1
+					k.land(k.asked - 1, main.walker.position + Vector3(3.0 * k.asked - 10.0, 0, -14), k.since() + 1.05)
+			card.sort()
+			frames.sort()
+			print(
+				(
+					"COST %-12s card %.2f ms, slow tenth %.2f; frame %.2f, longest %.1f"
+					% [q[0], card[card.size() / 2], card[card.size() * 9 / 10], frames[frames.size() / 2], frames[-1]]
+				)
+			)
+		k.forget()

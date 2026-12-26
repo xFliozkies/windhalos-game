@@ -174,6 +174,12 @@ func own(shader: Shader) -> void:  # this one is the player's own body: hat and 
 	hold.add_child(lid)
 
 
+func turn_to_stone(much: float) -> void:  # the hands, after the gravest words (words/wake.gd)
+	for i in parts():
+		if i.get_meta("kind") == "hands":
+			i.set_instance_shader_parameter("stony", much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:  # the light between the hands falls on the clothes
 	for i in parts():
 		i.set_instance_shader_parameter("held_at", Vector4(at.x, at.y, at.z, power))

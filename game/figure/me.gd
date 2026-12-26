@@ -58,6 +58,11 @@ func palms() -> Array[Vector3]:
 	return [hands.hollow(-1, walker.cam), hands.hollow(1, walker.cam)]
 
 
+func turn_to_stone(much: float) -> void:
+	figure.turn_to_stone(much)
+	hands.turn_to_stone(much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:
 	figure.shine(at, power, color)
 	hands.shine(at, power, color)

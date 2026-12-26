@@ -168,7 +168,9 @@ func _process(dt: float) -> void:
 		var x: Vector3 = a[4]
 		var y: Vector3 = b[4]
 		f.now = Vector3(lerpf(x.x, y.x, k) if absf(x.x - y.x) < 1.0 else y.x, lerpf(x.y, y.y, k) if absf(x.y - y.y) < 1.0 else y.y, y.z)
-		f.word = lerpf(a[5], b[5], k) if ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 else b[5]
+		var calls: bool = a[5] >= 10.0 and b[5] >= 10.0 and absf(a[5] - b[5]) < 0.6  # the numbers of figure/gestures.gd
+		var same: bool = ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 and maxf(a[5], b[5]) < 10.0
+		f.word = lerpf(a[5], b[5], k) if calls or same else b[5]
 		var way: Vector3 = (
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
@@ -210,6 +212,9 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		return
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
+	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
+		f.stony = true
+		b.turn_to_stone(main.words.wake.stone_of(id))
 	if main.words and not busy and (f.word > 0.0 or f.casts):
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)

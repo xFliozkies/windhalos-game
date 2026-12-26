@@ -97,6 +97,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		rate.visible = not rate.visible
 
 
+var thrown := 0.0  # seconds in which a blow lifts them off the ground (words/wake.gd)
 var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
@@ -119,11 +120,14 @@ func _physics_process(dt: float) -> void:
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
 	var want := way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(
-		want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (1.0 if is_on_floor() else 0.25)
+		want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (0.0 if thrown > 0.0 else (1.0 if is_on_floor() else 0.25))
 	)
 	velocity.x = now.x
 	velocity.z = now.y
-	if is_on_floor():
+	thrown = maxf(thrown - dt, 0.0)
+	if thrown > 0.0:
+		velocity.y -= 13.0 * dt
+	elif is_on_floor():
 		if key(KEY_SPACE) > 0.0 and not rooted:
 			velocity.y = JUMP
 			jumped.emit()
@@ -280,6 +284,10 @@ func _process(dt: float) -> void:
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
+	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
+		var by: Vector3 = main.words.wake.shakes()
+		cam.position += cam.basis * by * 0.35
+		cam.rotation += Vector3(by.y, by.x, by.z) * 0.10
 	if main.me:
 		main.me.tick(dt)
 	if main.ritual:

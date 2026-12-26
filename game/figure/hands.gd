@@ -123,6 +123,11 @@ func hollow(side: int, cam: Camera3D) -> Vector3:  # the place in the world wher
 	return cam.global_transform * Vector3(p.x * k, p.y * k, p.z)
 
 
+func turn_to_stone(much: float) -> void:
+	for i in 2:  # hands come first, then sleeves and cuffs
+		pieces[i].set_instance_shader_parameter("stony", much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:
 	for m in pieces:
 		m.set_instance_shader_parameter("held_at", Vector4(at.x, at.y, at.z, power))

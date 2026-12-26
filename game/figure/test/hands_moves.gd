@@ -50,10 +50,47 @@ func _initialize() -> void:
 				cast([0.14, 0.3, 1.0][(i + k) % 3])
 			ready_(dice.randf_range(0.0, 0.4))
 		hold(["away", "away", "heart"][dice.randi() % 3], dice.randf_range(0.0, 0.5))
+	if "call" in OS.get_cmdline_user_args():  # only the gravest words
+		out.clear()
+	for i in 6:  # "rin rag" (words/wake.gd): whole, broken off somewhere, and the hands of stone
+		call_(0.0, g.SEALS)
+		call_(g.SEALS, g.SPEAKS - 0.1)
+		call_(g.SPEAKS, g.SPEAKS + [0.35, 1.0, 1.0][i % 3])
+		if i == 3:  # the seals put away again, somewhere
+			hold("away", 0.5)
+			undone(dice.randf_range(0.6, 3.3))
+		call_(g.RISES, g.RISES + (g.DONE if i < 3 else dice.randf_range(0.1, 3.4)))
+		if i < 3:  # the lightning
+			for k in 2:
+				call_(g.WIELDS, g.WIELDS + 0.01)
+				for n in roundi(dice.randf_range(0.1, 0.7) * FPS):
+					g.follow("cast", g.CALLS + g.WIELDS + minf(n / FPS / 0.22, 0.99))
+					note(n % 3 == 0)
+				call_(g.FALLS, g.FALLS + 1.25)
+		hold("away", dice.randf_range(0.1, 0.6))
+		if i < 3:
+			call_(g.STIFF, g.STIFF + 2.0)
+			hold("away", 0.5)
 	seals(0.0, 0.6)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())
 	quit()
+
+
+func undone(x: float) -> void:
+	call_(0.0, x)
+	while x > 0.0:
+		x -= 3.2 / FPS
+		g.follow("cast", g.CALLS + maxf(x, 0.001))
+		note()
+
+
+func call_(from: float, to: float) -> void:
+	var x := from
+	while x < to:
+		x += 1.0 / FPS
+		g.follow("cast", g.CALLS + minf(x, to))
+		note(fposmod(x, 0.1 if from == 0.0 else 0.04) < 1.0 / FPS)
 
 
 func throw_word() -> void:  # written, held for a while, let go

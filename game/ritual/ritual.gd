@@ -300,6 +300,8 @@ func _hush(dt: float) -> void:
 		to = -10.0
 		if t > Gestures.TEARS and t < Gestures.STRIKES and t != Gestures.HELD or t > one - 0.6 and t < one:
 			to = -26.0
+	if main.words:
+		to = minf(to, main.words.wake.hushes())
 	hushed = move_toward(hushed, to, dt * (70.0 if to < hushed else 12.0))
 	if hushed != AudioServer.get_bus_volume_db(i):
 		AudioServer.set_bus_volume_db(i, hushed)
@@ -321,6 +323,8 @@ func _say(dt: float, hold: bool, long: float) -> void:
 	var text := ""
 	if t == long:
 		text = "Let go"
+	elif main.words and main.words.wake.y >= Gestures.WIELDS and not main.words.wake.told:
+		text = "Hold the left mouse button and look: there the lightning strikes"
 	elif t == 0.0 and s == 0.0 and can_take():
 		text = "Turn the mouse wheel to the word mul, sleep!"
 	elif t == Gestures.SEALS and s == 0.0 and can_take():

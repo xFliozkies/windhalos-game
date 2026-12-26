@@ -11,6 +11,7 @@ uniform float fluff = 0.0;  // fine fibres that catch the sky along the outline
 uniform float bright = 1.0;  // the straw hat has dark gaps between its white strands: from afar only a little more light makes it white
 uniform float crisp = 0.0;  // the picture one step finer than usual at a distance, for writing
 instance uniform vec4 held_at = vec4(0.0);  // light between the hands (ritual.gd): its place in the world, w: how strong. No real light
+instance uniform float stony = 0.0;  // 0 to 1: the hands have turned to gray stone (words/wake.gd). It creeps up from the fingertips
 instance uniform vec3 held_color : source_color = vec3(1.0);
 #ifdef OWN
 instance uniform float bare = 0.0;  // 1: the forearms are not drawn, the hands before the eyes take their place. Their shadow stays
@@ -51,6 +52,14 @@ void fragment() {
     float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
     ALBEDO = min(texture(base, UV, -crisp).rgb * bright, vec3(0.92));
     ROUGHNESS = clamp(o.g, 0.08, 1.0);
+    if (stony > 0.0) {
+        vec2 grain = vec2(textureLod(noise, UV * 1.7, 0.0).r, textureLod(noise, UV * 2.3 + 0.3, 0.0).g);
+        float there = smoothstep(0.0, 0.25, stony * 1.25 - grain.x), seam = 1.0 - smoothstep(0.004, 0.018, abs(grain.x - 0.5));  // few cracks, and the skin still shows in the relief
+        float worn = dot(ALBEDO, vec3(0.3, 0.5, 0.2)) / max(dot(textureLod(base, UV, 5.0).rgb * bright, vec3(0.3, 0.5, 0.2)), 0.02);
+        ALBEDO = mix(ALBEDO, vec3(0.185, 0.176, 0.172) * clamp(worn, 0.5, 1.4) * (0.85 + 0.3 * grain.y) * (1.0 - 0.75 * seam), there);
+        ROUGHNESS = mix(ROUGHNESS, 0.92, there);
+        NORMAL = normalize(NORMAL + (TANGENT * (grain.y - 0.5) + BINORMAL * (grain.x - 0.5)) * 0.12 * there);
+    }
 #ifdef HANDS
     ROUGHNESS = max(ROUGHNESS, 0.52);  // this near, worn leather, not chrome
 #endif

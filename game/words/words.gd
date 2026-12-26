@@ -8,7 +8,13 @@ extends Node3D
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
-const LIST := {"pan": ["empty hands", 0], "mul": ["mul, sleep!  Absorb a God Shard", 0], "tak": ["tak, break!", 1]}  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
+const Wake := preload("wake.gd")
+const LIST := {
+	"pan": ["empty hands", 0],
+	"mul": ["mul, sleep!  Absorb a God Shard", 0],
+	"tak": ["tak, break!", 1],
+	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1]
+}  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once
 const TO := 42.0  # and the farthest
@@ -22,6 +28,7 @@ const POOL := 8  # so many can be in the air or in the ground at the same time
 var main: Node3D
 var known := false  # they have turned the wheel: no more hint
 var wheel: Wheel
+var wake: Wake  # "rin rag" is a storm and has a file of its own
 var chosen := "pan"
 var made := ""  # the word for which the hands have made, or are making, their seals
 var turned := 99.0  # seconds since the wheel moved
@@ -52,6 +59,8 @@ func _ready() -> void:
 		pool.append(c)
 	wheel = Wheel.new(main)
 	add_child(wheel)
+	wake = Wake.new(main)
+	add_child(wake)
 	mark.mesh = Cast.box
 	mark.material_override = Cast.look("scar", 1)
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -61,6 +70,8 @@ func _ready() -> void:
 
 
 func state() -> float:
+	if wake.y > 0.0:
+		return Gestures.CALLS + wake.y
 	if since >= 0.0:
 		return minf(1.0 + maxf(since, 0.01), 2.0)
 	if charge > 0.0:
@@ -77,6 +88,9 @@ func may() -> bool:
 func turn(by: int) -> void:  # the wheel
 	var r: Node3D = main.ritual
 	if r.t > Gestures.SEALS and r.t != Gestures.STANDS or r.s > 0.0 or not may():
+		return
+	if wake.heavy():
+		wake.refuses()
 		return
 	var mine: Array = LIST.keys().filter(func(n: String) -> bool: return r.holds >= LIST[n][1])
 	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]
@@ -123,6 +137,10 @@ func tick(dt: float) -> void:  # after the walker, the body and the ritual
 		charge = 0.0
 		since = -1.0
 		w.armed = false
+	if wake.tick(dt):
+		var lit := hold(0, state(), 0.0, main.me.palms(), w.cam.global_position, dt)
+		main.me.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
+		return
 	_seals(dt)
 	var down: bool = w.armed and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var ready_ := gather >= Gestures.SEALED and made == chosen
@@ -213,6 +231,8 @@ func _throw() -> void:
 
 # What one sees and hears of the word in somebody's hands, every frame. -> its light for the clothes: place, strength
 func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:
+	if now >= Gestures.CALLS or wake.held.has(id):
+		return wake.shows(id, now, palms, eye, dt)
 	var seat := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
 	var c: Cast = held.get(id)
 	if c == null and (now > 0.0 and now <= 1.0 or now > 2.0 or coming.has(id)):
@@ -263,6 +283,7 @@ func _free() -> Cast:
 
 
 func drop(id: int) -> void:
+	wake.drop(id)
 	coming.erase(id)
 	if held.has(id):
 		held[id].stop()
@@ -300,3 +321,4 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 		await RenderingServer.frame_post_draw
 	c.stop()
 	c.quiet = false
+	await wake.warm()

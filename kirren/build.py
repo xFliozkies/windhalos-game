@@ -10,6 +10,7 @@ game/assets/kirren/Kirren.ttf   the font. Type Kirren in Latin letters, "rag mul
 game/assets/kirren/gate.png     the words on the gate of the red land: how far each point lies inside a stroke (128 = its edge)
 game/assets/kirren/spoken.png   the word that the hands push into a God Shard, alone and whole, made the same way
 game/assets/kirren/tak.png      the word that the player throws, the same
+game/assets/kirren/rin.png, rag.png   the two words that call the storm, the same
 kirren/signs.svg                the table of signs for README.md
 It also checks that every word in README.md can be spoken, stands there only once, and becomes exactly one glyph in the font.
 """
@@ -235,7 +236,7 @@ def gate():
 
 
 # The word of the ritual. The gate says that Wrath does not sleep, and the hands answer: sleep!
-SPOKEN = {"mul": "spoken.png", "tak": "tak.png"}  # the word of the ritual, and those the player throws (game/words/words.gd)
+SPOKEN = {"mul": "spoken.png", "tak": "tak.png", "rin": "rin.png", "rag": "rag.png"}  # the word of the ritual, and those the player throws (game/words/words.gd)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
 )

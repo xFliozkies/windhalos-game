@@ -1,6 +1,6 @@
-"""The series of signs as one movement: game/figure/seals.bin. Every moment of it is asked: does any skin go through another? Where it would, the hands go round.
-motion.py          works it out, tests it and writes the file
-motion.py check    only tests the file the game plays, stored moments and those halfway between
+"""The series of signs of each word as one movement: game/figure/seals.bin ("mul", the ritual), seals_tak.bin, seals_rin_rag.bin. Every moment of it is asked: does any skin go through another? Where it would, the hands go round.
+motion.py WORD     (mul, tak or rin_rag) works it out, tests it and writes the file
+motion.py check    only tests the files the game plays, stored moments and those halfway between
 motion.py moves FILE   tests what the game itself did (game/figure/test/hands_moves.gd): springs, letting go, beginning again
 motion.py figure FILE  tests the hands on the figure that friends see (game/figure/test/figure_hands.gd)"""
 
@@ -15,18 +15,34 @@ from scipy.spatial.transform import Rotation, Slerp
 from signs import HERE, bodies, unpack
 
 RATE = 120
-LONG = 3.6  # as SEALS in game/figure/gestures.gd
 # second at which a sign closes, second at which the hands leave it. While they are on the way they keep a distance; the last piece is straight toward each other
-SERIES = [
-    ("away", 0.0, 0.0),
-    ("palms", 0.45, 0.84),
-    ("shard", 1.10, 1.44),
-    ("blades", 1.70, 1.98),
-    ("window", 2.25, 2.49),
-    ("hook", 2.75, 3.06),
-    ("grasp", 3.44, 3.6),
-]
-PATH = GAME / "figure" / "seals.bin"
+# Every word has at least one sign that no other word has: one must see in the hands what is coming
+# The last second is SEALS in game/figure/gestures.gd (for "tak" the moment its sign closes; from there it runs back)
+WORDS = {
+    "mul": [
+        ("away", 0.0, 0.0),
+        ("palms", 0.45, 0.84),
+        ("shard", 1.10, 1.44),
+        ("blades", 1.70, 1.98),
+        ("window", 2.25, 2.49),
+        ("hook", 2.75, 3.06),
+        ("grasp", 3.44, 3.6),
+    ],
+    "tak": [("away", 0.0, 0.0), ("chop", 0.45, 0.45)],
+    "rin_rag": [
+        ("away", 0.0, 0.0),
+        ("sky", 0.50, 0.70),
+        ("window", 1.05, 1.24),
+        ("drum", 1.60, 1.78),
+        ("shard", 2.15, 2.34),
+        ("horns", 2.80, 3.14),
+        ("grasp", 3.50, 3.6),
+    ],
+}
+
+
+def path(word):
+    return GAME / "figure" / ("seals.bin" if word == "mul" else f"seals_{word}.bin")
 
 
 def ease(u):  # from rest to rest without a jolt
@@ -50,21 +66,26 @@ DOCK = {
     "blades": [[0.0, 0, 0.030], [0.0, 0, -0.030]],
     "window": [[0.050, 0, 0]] * 2,
     "hook": [[0.0, 0, 0.055], [0.0, 0, -0.055]],
+    "chop": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
+    "drum": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
+    "sky": [[0.035, -0.020, 0], [0.035, 0.040, 0]],
+    "horns": [[0.045, 0, 0]] * 2,
 }
 
 
 # Fingers spread a little while they curl, as in life, or their roots rub: degrees to the side at the height of it, thumb to little finger
-FAN = {"shard": [0, 0, 0, 4.0, 11.0]}
+FAN = {"shard": [0, 0, 0, 4.0, 11.0], "horns": [0, -4.0, -3.0, 4.0, 4.0], "drum": [0, -4.0, 0, 4.0, 8.0], "drum shard": [0, 0, 0, 0, 0]}
 
 
-def wanted(poses):
-    n = int(LONG * RATE) + 1
+def wanted(poses, SERIES):
+    n = int(round(SERIES[-1][2] * RATE)) + 1
     out = np.zeros((n, 2, 31))
     for k in range(n):
         x = k / RATE
         i = max(j for j in range(len(SERIES)) if j == 0 or x >= SERIES[j - 1][2])
         if i == 0:
             i = 1
+        i = min(i, len(SERIES) - 1)
         (a, _, t0), (b, t1, _) = SERIES[i - 1], SERIES[i]
         for h in range(2):
             p, q = poses[a][h], poses[b][h]
@@ -82,7 +103,7 @@ def wanted(poses):
             for c in range(5):  # the little finger comes last
                 g = ease((u - (0.10 if a in DOCK else 0.0) - 0.015 * c) / 0.62)
                 r[10 + 4 * c : 14 + 4 * c] = p[10 + 4 * c : 14 + 4 * c] + (q[10 + 4 * c : 14 + 4 * c] - p[10 + 4 * c : 14 + 4 * c]) * g
-                r[11 + 4 * c] += FAN.get(b, [0] * 5)[c] * 4 * g * (1 - g)
+                r[11 + 4 * c] += FAN.get(a + " " + b, FAN.get(b, [0] * 5))[c] * 4 * g * (1 - g)
             r[30] = p[30] + (q[30] - p[30]) * f
             out[k, h] = r
     return out
@@ -146,8 +167,13 @@ if __name__ == "__main__":
         sys.exit(figure(sys.argv[2]))
     with ProcessPoolExecutor(6) as pool:
         if sys.argv[1:] == ["check"]:
-            rows = np.fromfile(PATH, np.float32).reshape(-1, 2, 31).astype(float)
-            report([middle(rows[k], rows[k + 1], u) for k in range(len(rows) - 1) for u in (0.0, 0.5)], pool, "the file of the game")
+            for word in WORDS:
+                rows = np.fromfile(path(word), np.float32).reshape(-1, 2, 31).astype(float)
+                report(
+                    [middle(rows[k], rows[k + 1], u) for k in range(len(rows) - 1) for u in (0.0, 0.5)],
+                    pool,
+                    f"the file of the game, {word}",
+                )
         elif sys.argv[1:2] == ["moves"]:
             each = 2 * (31 + 35 * 12)
             data = np.fromfile(sys.argv[2], np.float32).reshape(-1, each).astype(float)
@@ -169,10 +195,11 @@ if __name__ == "__main__":
                 print(f"  picture {k}  hands {res[k, 0]:.1f}  sleeves {res[k, 1]:.1f}  own {res[k, 2]:.1f}  cuts {int(res[k, 3])}")
         else:
             poses = {k: [as_row(q) for q in unpack(v)] for k, v in json.loads((HERE / "solved.json").read_text()).items()}
-            rows = wanted(poses)
+            word = sys.argv[1]
+            rows = wanted(poses, WORDS[word])
             res, bad = report(rows, pool, "first draft")
             for k in np.nonzero(bad)[0]:
                 x = k / RATE
                 print(f"  {x:.3f}  hands {res[k, 0]:.1f}  sleeves {res[k, 1]:.1f}  own {res[k, 2]:.1f}  cuts {int(res[k, 3])}")
-            rows.astype(np.float32).tofile(PATH)
+            rows.astype(np.float32).tofile(path(word))
             print("fastest place %.1f m/s" % (np.linalg.norm(np.diff(rows[:, :, :3], axis=0), axis=2).max() * RATE))

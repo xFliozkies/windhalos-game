@@ -66,6 +66,15 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
 uniform vec4 storm_dark : source_color;
 uniform vec4 storm_pale : source_color;
 uniform float storm_high = 230.0;
+// Where the wheel of cloud turns: x z, height of the ground below it, and how much of it there is. Over the red land the storm of the shard (storm.gd), elsewhere one that a player has called (words/wake.gd)
+uniform vec4 wheel_at = vec4(0.0);
+uniform vec3 wheel_light = vec3(0.0);  // what shines up into its middle
+uniform vec4 wheel_grown = vec4(0.0, 0.0, 1e7, 0.0);  // it grows from this place, x z, so many metres far; w: 0 to 1, how far it has torn open again
+uniform float wheel_wrath = 0.0;  // 0 to 1: brick red
+uniform vec4 kindled = vec4(0.0, 0.0, 1.0, 0.0);  // light inside the cloud: x z, how far it reaches, how strong
+uniform sampler2D word_map : hint_default_black, filter_linear_mipmap, repeat_disable;  // a word that stands in the cloud, lit from behind
+uniform vec4 word_at = vec4(0.0);  // where its caller stands, x z, and which way they look
+uniform vec4 word_lit = vec4(0.0);  // strength, how high the cloud hangs over the caller, 0 to 1 broken in two
 // THE STORM is one great wheel round the heart, to the horizon. Its clouds are not laid out in metres but in turns (angle) and in the logarithm of the distance:
 // there every spiral is a straight line, and turning or being sucked in is only a shift. So it can turn for hours and is never wound up,
 // and the farther out, the larger the clouds: from one's feet to ten miles away it is the same storm.
@@ -92,9 +101,29 @@ float deep(float r) {  // how much relief there is, in metres
 float roof(float r, float shaft) {  // the height over the heart from which the bellies hang: sunken in the middle, there a shaft goes up. deck() in storm.gd is the same
     return storm_high + 62.0 + 400.0 * (1.0 - exp(-r * r / 3.2e6)) + shaft * exp(-pow(r / 185.0, 2.6));
 }
+vec3 word_in(vec2 at, float px) {  // px: metres of a pixel
+    vec2 to = at - word_at.xy, way = word_at.zw;
+    // It lies in the clouds as a drawing lies on a street that is right from one place only: its caller sees it upright, from 15 to 36 degrees over the horizon
+    float ahead = dot(to, way);
+    if (ahead < 1.0)
+        return vec3(0.0);
+    const float LOW = 0.262, LONG = 0.366;
+    float unit = LONG / 240.0, away = length(vec2(ahead, word_lit.y));  // radians of one unit of the drawing
+    vec2 q = vec2(dot(to, vec2(-way.y, way.x)) / away, LOW + 0.5 * LONG - atan(word_lit.y, ahead)) / unit;
+    float split = q.y * 0.92 + q.x * 0.40 + 3.0 * sin(q.x * 0.11), side = split > 0.0 ? 1.0 : -1.0, broken = word_lit.z;
+    q -= side * broken * vec2(26.0, 34.0);
+    vec2 uv = q / vec2(140.0, 240.0) + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+        return vec3(0.0);
+    float soft = max(px * word_lit.y / (away * away) / unit, 1.6);  // cloud has no sharp edge
+    float d = (textureLod(word_map, uv, clamp(log2(soft * 2.0), 0.0, 5.0)).r * 255.0 - 128.0) / 127.0 * 16.0;
+    vec2 rim = min(uv, 1.0 - uv);
+    float body = smoothstep(-soft, soft, d), halo = exp(min(d, 0.0) * 0.16) * smoothstep(0.0, 0.10, min(rim.x, rim.y));
+    return (vec3(1.0, 0.42, 0.33) * body * 1.5 + vec3(0.85, 0.06, 0.05) * halo * 0.50) * word_lit.x;
+}
 vec4 swirl(vec3 d) {
-    float up = max(d.y, 0.004), flat_ = length(d.xz), low = storm.z + storm_high - 10.0 - eye_.y;
-    vec2 o = eye_.xz - storm.xy, mid = o + d.xz * (low + 90.0) / up;
+    float up = max(d.y, 0.004), flat_ = length(d.xz), low = wheel_at.z + storm_high - 10.0 - eye_.y;
+    vec2 o = eye_.xz - wheel_at.xy, mid = o + d.xz * (low + 90.0) / up;
     float px = max(length(dFdx(mid)), length(dFdy(mid)) * 0.35) / (length(mid) + 90.0);
     if (d.y < 0.004)
         return vec4(0.0);
@@ -106,7 +135,7 @@ vec4 swirl(vec3 d) {
     for (int i = 0; i < 20; i++) {
         q = o + d.xz * t;
         r = length(q);
-        float gap = roof(r, 210.0 * lean) - deep(r) * mix(0.45, bellies(wheel(q), lod + log2((r + 90.0) / (r + 6.0))), lean) + storm.z - eye_.y - d.y * t;
+        float gap = roof(r, 210.0 * lean) - deep(r) * mix(0.45, bellies(wheel(q), lod + log2((r + 90.0) / (r + 6.0))), lean) + wheel_at.z - eye_.y - d.y * t;
         t += gap / (up + flat_ * (0.12 + 0.55 * lean + 1.5 * exp(-pow(r / 270.0, 4.0))));
     }
     q = o + d.xz * t;
@@ -126,17 +155,24 @@ vec4 swirl(vec3 d) {
     vec3 day = mix(vec3(dot(day_tint.rgb, vec3(0.3, 0.5, 0.2))), day_tint.rgb, 0.25);  // at night gray, only a little blue
     vec3 c = mix(storm_dark.rgb * (1.0 - 0.60 * core), storm_pale.rgb, tone * (1.0 - 0.62 * core)) * day * mix(vec3(1.0), vec3(0.85, 0.42, 0.44), exp(-r / 240.0));  // blood in the middle, not pink
     // light inside the cloud shows its heaps: bright where it is thin, dark where it is thick
-    vec2 at = q + storm.xy;
+    c *= mix(vec3(1.0), vec3(0.92, 0.50, 0.46), wheel_wrath);
+    vec2 at = q + wheel_at.xy;
     float far = length(at - flash_at.xz), wait = length(at - charge_at.xy), up_there = length(at - sheet_at.xy), through = 0.10 + 1.5 * thin * thin;
     float turned_to = 0.55 + 0.9 * max(dot(n.xz, (flash_at.xz - at) / max(far, 1.0)), 0.0);
     c += flash_color.rgb * flash_at.w * (0.85 * exp(-far / 80.0) + 0.36 * exp(-far / 420.0) * turned_to) * through;
     c += flash_color.rgb * vec3(0.80, 0.80, 1.0) * (charge_at.z * exp(-wait / 60.0) + sheet_at.z * 0.42 * exp(-up_there / 230.0)) * through;
     // the shard shines up into the shaft and on every belly that looks at it
-    float height = d.y * t + eye_.y - storm.z;
+    float height = d.y * t + eye_.y - wheel_at.z;
     vec3 to = normalize(vec3(-q.x, -height, -q.y));
-    c += shard_light.rgb * (0.10 + 0.55 * max(dot(n, to), 0.0)) * (0.15 + 1.05 * thin) * exp(-r / 230.0) * 0.85;
+    c += wheel_light * (0.10 + 0.55 * max(dot(n, to), 0.0)) * (0.15 + 1.05 * thin) * exp(-r / 230.0) * 0.85;
+    if (kindled.w > 0.0)
+        c += wheel_light * kindled.w * exp(-length(at - kindled.xy) / kindled.z) * (0.10 + 1.6 * thin * thin);
+    if (word_lit.x > 0.0)
+        c += word_in(at, px * (r + 90.0)) * (0.55 + 0.75 * thin);
     // far out it tears open; at the horizon a strip of clear sky stays
     float from = mix(-0.40, 0.44, smoothstep(1800.0, 9000.0, r));
+    float begun = length(at - wheel_grown.xy) / max(wheel_grown.z, 1.0);  // a storm that is called runs outward from one place, its rim in rags
+    from = max(from, mix(-0.40, 1.15, smoothstep(0.45, 1.0, begun))) + 1.5 * wheel_grown.w;
     float a = smoothstep(from, from + 0.22, h + (heaps - 0.5) * 0.22) * smoothstep(0.012, 0.060, d.y);
     c = mix(c, mix(sky_low.rgb, sky_10.rgb, 0.5), 0.80 * (1.0 - exp(-t / 11000.0)));
     return vec4(c, a);
@@ -199,9 +235,11 @@ void fragment() {
         c += vec3(0.40, 0.52, 0.80) * (pow(m, 260.0) * 0.10 + pow(m, 2600.0) * 0.16) * shown;
         c = mix(c, face, disc * shown * (1.0 - veil * 0.45));
     }
-    if (storm.w > 0.0) {
+    if (wheel_at.w > 0.0) {
         vec4 s = swirl(d);
-        c = mix(c, s.rgb, s.a * storm.w);
+        c = mix(c, s.rgb, s.a * wheel_at.w);
+    }
+    if (storm.w > 0.0) {
         if (isle_set.w > 0.5 && d.y < 0.012)
             c = mix(c, sea(d), smoothstep(0.012, -0.004, d.y));
         vec4 fog = dust_seen(CAMERA_POSITION_WORLD, d, isle_set.w > 0.5 ? min(leaves_isle(d), d.y < 0.0 ? max((eye_.y + 20.0) / -d.y, 1.0) : 5000.0) : 5000.0, 1.0 - isle_set.w);

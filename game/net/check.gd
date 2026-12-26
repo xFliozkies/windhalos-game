@@ -19,6 +19,7 @@ var chats := []
 var rites := 0  # the ritual of another player arrives as it was sent
 var voices := {}
 var words := []
+var graves := []  # the gravest words (session.gd, WAKE)
 var stranger: Node  # has another land and must not come in
 var refused := ""
 
@@ -69,6 +70,7 @@ func enter(to: String) -> void:
 				clocks += 1
 	)
 	s.thrown.connect(func(id: int, goal: Vector3, _n: Vector3, power: float) -> void: words.append([id, goal, power]))
+	s.waked.connect(func(id: int, v: Array) -> void: graves.append([id, v]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
 	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
 	s.ended.connect(
@@ -79,6 +81,65 @@ func enter(to: String) -> void:
 				print("a guest was put out: ", why)
 	)
 	s.join(to, 24890)
+
+
+func five(at: Vector3, many_: int) -> Array:  # "take"
+	var goals := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in many_:
+		goals.append(at + Vector3(i, 0, -9))
+		normals.append(Vector3.UP)
+	return [9, goals, normals, 0.5]
+
+
+func good_graves() -> Array:  # "tak mor" and "rag mulu" as the game sends them
+	return [
+		[3, place(1), 1.0, 5, 1234.5],
+		[4, 1.0],
+		[6, 1234.5],
+		[8, 1, 4, 3, place(1)],
+		[7],
+		five(place(1), 5),
+		[10, 1, place(1), Vector3.UP, 0.5, 1234.5],
+		[11, 3, 1, 1234.5],
+		[12, 1.0, Vector3.RIGHT],
+		[13] + five(place(1), 3).slice(1),
+		[14],
+		[15, place(1), 0.5, 12.0, 1234.5],
+		[16, 1, PackedVector3Array([place(1), place(1) + Vector3(0, 0.2, -1)]), 1.7],
+		[17],
+		[18, place(1), 0.5, 14.0, 1234.5]
+	]
+
+
+func bad_graves() -> Array:  # another time, a splinter that is not there, caught far away, something missing
+	return [
+		[6, 1200.0],
+		[6, NAN],
+		[8, 1, 9, 3, place(3)],
+		[8, 1, 4, 3, Vector3(0, 0, -900)],
+		[8, 1, 4],
+		[7, 1],
+		five(place(3), 4),
+		[10, 1, place(3), Vector3.UP, 0.5, 900.0],
+		[10, 1, Vector3(0, 0, -900), Vector3.UP, 0.5, 1234.5],
+		[11, 3, 1, INF],
+		[12, 9.0, Vector3.RIGHT],
+		[12, 1.0, Vector3.ZERO],
+		[13] + five(place(3), 5).slice(1),
+		[13] + five(Vector3(0, 0, -900), 2).slice(1),
+		[14, 1],
+		[17, 1],
+		[18, place(3), 0.5, 40.0, 1234.5],
+		[18, Vector3(0, 0, -900), 0.5, 9.0, 1234.5],
+		[15, place(3), 0.5, 40.0, 1234.5],
+		[15, Vector3(0, 0, -900), 0.5, 9.0, 1234.5],
+		[15, place(3), 0.5, 9.0, 900.0],
+		[16, 1, PackedVector3Array([Vector3(0, NAN, 0)]), -1.0],
+		[16, 1, PackedVector3Array([Vector3(0, 0, -900)]), -1.0],
+		[16, 19, PackedVector3Array([place(3), place(3)]), -1.0],
+		five(Vector3(0, 0, -900), 5)
+	]
 
 
 func ok(what: String, good: bool) -> void:
@@ -128,8 +189,13 @@ func _process(_dt: float) -> bool:
 		chats.clear()
 		voices.clear()
 		words.clear()
+		graves.clear()
 		guests[0].throw(place(2) + Vector3(0, 0, -20), Vector3.UP, 0.5)
 		guests[0].throw(Vector3(0, 0, -900), Vector3.UP, 0.5)  # too far: the host does not pass it on
+		for w: Array in good_graves():
+			guests[0].wake(w)
+		for w: Array in bad_graves():
+			guests[2].wake(w)
 		guests[0].say("  Hello\nthere  ")
 		var v := PackedByteArray()
 		v.resize(163)
@@ -147,6 +213,17 @@ func _process(_dt: float) -> bool:
 		ok(
 			"a thrown word reaches all others, one too far reaches nobody: %d" % words.size(),
 			words.size() == many - 1 and words.all(func(w: Array) -> bool: return w[0] == threw and w[2] == 0.5)
+		)
+		var fair := good_graves()
+		var came := (
+			graves.filter(func(w: Array) -> bool: return w[0] == threw and fair.any(func(f: Array) -> bool: return f[0] == w[1][0])).size()
+		)
+		ok(
+			(
+				"the gravest words reach all others: %d of %d, wrong ones reach nobody: %d"
+				% [came, fair.size() * (many - 1), graves.size() - came]
+			),
+			came == fair.size() * (many - 1) and graves.size() == came
 		)
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
 		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))

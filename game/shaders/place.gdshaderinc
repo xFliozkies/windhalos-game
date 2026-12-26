@@ -35,6 +35,25 @@ float red_at(vec2 p) {  // 0: highland, 1: the red land. Everything that has a c
     float n = textureLod(noise, p / 71.0, 0.5).r * 0.6 + textureLod(noise, p / 23.0, 0.5).g * 0.4;  // it goes over in patches, not like a painted band
     return smoothstep(0.0, 1.0, clamp(w + (n - 0.5) * 6.0 * w * (1.0 - w), 0.0, 1.0));
 }
+global uniform mat4 shouts;  // "ren" (words/voice.gd), the last four: x z where, z: seconds since the shout, w: how far it goes; 0: none
+vec3 shouted(vec2 p) {  // x z: which way the plants are pressed there, z: how much, 0 to 1
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec4 q = shouts[i];
+        if (q.w <= 0.0)
+            break;
+        vec2 off = p - q.xy;
+        float d = length(off);
+        if (d >= q.w)
+            continue;
+        float s = q.z - 0.80 * (1.0 - sqrt(1.0 - d / q.w));  // ROLLS in voice.gd
+        if (s <= 0.0)
+            continue;
+        float much = smoothstep(0.0, 0.07, s) * exp(-max(s - 0.10, 0.0) / 0.42) * cos(min(s * 3.2, 7.0)) * (1.0 - 0.6 * d / q.w);
+        sum += vec3(off / max(d, 0.2), 1.0) * much;
+    }
+    return clamp(sum, vec3(-1.0), vec3(1.0));
+}
 float front(vec2 p) {
     return smoothstep(0.30, 0.70, textureLod(noise, (p - wind.xy * wind.w * 7.0) / 330.0, 2.0).r);
 }  // the wide slow gust that runs over the land: 0 calm, 1 it blows. The same in sow.glsl and in main.gd, gust_at

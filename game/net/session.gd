@@ -8,6 +8,7 @@ signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
 signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float)  # rite, word: see pose
+signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
@@ -19,8 +20,8 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 108
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD }
+const PROTOCOL := 115
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -432,6 +433,25 @@ func take(from: String, b: PackedByteArray) -> void:
 				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
 					everybody(bytes(WORD, [who] + v))
 					thrown.emit(who, v[0], v[1], v[2])
+			WAKE:
+				var v: Variant = read(b)
+				if (
+					a_wake(v)
+					and players[who].has("at")
+					and (not v[0] in [0, 3] or absf(v[4] - float(clock.call()[0])) < 3.0 and v[1].distance_to(players[who].at) < 12.0)
+					and (v[0] != 1 or v[2].distance_to(players[who].at) < 3600.0)
+					and (v[0] != 6 or absf(v[1] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 8 or v[4].distance_to(players[who].at) < 12.0)
+					and (v[0] != 9 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
+					and (v[0] != 10 or v[2].distance_to(players[who].at) < 24.0 and absf(v[5] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 11 or absf(v[3] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 13 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
+					and (not v[0] in [15, 18] or v[1].distance_to(players[who].at) < 12.0 and absf(v[4] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 16 or Array(v[2]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < 60.0))
+					and often(who, "wake", 20)
+				):
+					everybody(bytes(WAKE, [who] + v))
+					waked.emit(who, v)
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -497,6 +517,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
 				thrown.emit(v[0], v[1], v[2], v[3])
+		WAKE:
+			var v: Variant = read(b)
+			if v is Array and v.size() > 1 and v[0] is int and v[0] != me and players.has(v[0]) and a_wake(v.slice(1)):
+				waked.emit(v[0], v.slice(1))
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
@@ -519,6 +543,159 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 		send(way_out(), bytes(WORD, [goal, normal, power]))
 	elif together():
 		everybody(bytes(WORD, [me, goal, normal, power]))
+
+
+# The gravest words. The storm (words/wake.gd): [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2], broken off.
+# "tak mor" (words/rift.gd): [3, like 0], [4, which way it tears] or [5]
+# "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the word, who sent the blow, where it was caught]: this one comes from whoever would have been hit
+# "take" (words/many.gd): [9, five goals, five normals, power]
+# "taki" (words/later.gd): [10, its number, where, normal, which way they look, when], [11, whose, its number, when it was set off]: this one comes from whoever stepped on it
+# "taku" (words/guard.gd): [12, how strong the blow was that it caught, out of which direction], [13, goals, normals, power] let go, up to four, or [14] it broke
+# "gar" (words/fire.gd): [15, where it begins, which way it runs, how far it may come, when], then again and again, as they lead it, [16, number of the next point, the points of its way, how long it is at the end, -1 before that], or [17]: this player has caught fire
+# "ren" (words/voice.gd): [18, where they stand, which way they look, how far it goes, when]
+static func a_wake(v: Variant) -> bool:
+	if not (v is Array and v.size() > 0 and v[0] is int):
+		return false
+	match v[0]:
+		0:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is int
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		1:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 0
+				and v[1] < 9
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and v[3] is float
+				and v[3] > 4.0
+				and v[3] < 17.0
+			)
+		3:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is int
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		4:
+			return v.size() == 2 and v[1] is float and is_finite(v[1])
+		6:
+			return v.size() == 2 and v[1] is float and is_finite(v[1]) and v[1] >= 0.0
+		8:
+			return (
+				v.size() == 5
+				and v[1] is int
+				and v[2] is int
+				and v[2] >= 0
+				and v[2] < 9
+				and v[3] is int
+				and v[4] is Vector3
+				and v[4].is_finite()
+			)
+		9:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() == 5
+				and v[2].size() == 5
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
+			)
+		10:
+			return (
+				v.size() == 6
+				and v[1] is int
+				and v[2] is Vector3
+				and v[3] is Vector3
+				and v[4] is float
+				and v[5] is float
+				and v[2].is_finite()
+				and v[3].is_finite()
+				and absf(v[3].length() - 1.0) < 0.01
+				and is_finite(v[4])
+				and is_finite(v[5])
+				and v[5] >= 0.0
+			)
+		11:
+			return v.size() == 4 and v[1] is int and v[2] is int and v[3] is float and is_finite(v[3]) and v[3] >= 0.0
+		15, 18:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is float
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and v[3] >= 1.0
+				and v[3] <= 18.1
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		16:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 1
+				and v[2] is PackedVector3Array
+				and v[1] + v[2].size() <= 20
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and v[3] is float
+				and (v[3] == -1.0 or v[3] >= 0.0 and v[3] <= 19.0)
+			)
+		12:
+			return (
+				v.size() == 3
+				and v[1] is float
+				and v[1] >= 0.0
+				and v[1] <= 3.0
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and absf(v[2].length() - 1.0) < 0.01
+			)
+		13:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() <= 4
+				and v[2].size() == v[1].size()
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
+			)
+		2, 5, 7, 14, 17:
+			return v.size() == 1
+	return false
+
+
+func wake(v: Array) -> void:
+	if state == "visiting":
+		send(way_out(), bytes(WAKE, v))
+	elif together():
+		everybody(bytes(WAKE, [me] + v))
 
 
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody
@@ -601,7 +778,7 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b.decode_u16(i + 22) / 100.0,
 			b[i + 24],
 			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
-			b.decode_u16(i + 29) / 1000.0
+			b.decode_u16(i + 29) / 500.0  # the numbers of the hands go beyond 65 (figure/gestures.gd)
 		)
 
 
@@ -619,7 +796,7 @@ func my_row() -> PackedByteArray:
 	b.encode_u16(21, clampi(roundi(p[4].x * 1000.0), 0, 65535))
 	b[23] = clampi(roundi(p[4].y * 100.0), 0, 255)
 	b[24] = clampi(int(p[4].z), 0, 255)
-	b.encode_u16(25, clampi(ceili(p[5] * 1000.0), 0, 65535))
+	b.encode_u16(25, clampi(ceili(p[5] * 500.0), 0, 65535))
 	return b
 
 

@@ -10,6 +10,8 @@
  {"files": "assets/SOURCES.md", "kind": "text"},
  {"files": "figure/hands.bin", "kind": "body"},
  {"files": "figure/seals.bin", "kind": "body"},
+ {"files": "figure/seals_*.bin", "kind": "body"},
+ {"files": "assets/wrath/slabs.bin", "kind": "nature"},
  {"files": "assets/figure/character.glb", "kind": "made", "what": "the clothes of the figure: coat, stole, head cloth", "made_of": {"wool": 6, "linen": 3, "black dye": 5, "leather": 1, "cord": 1}},
  {"files": "assets/wrath/house_a.glb", "kind": "made", "what": "house, the largest", "made_of": {"red stone": 420, "red stone slab": 30, "red land wood": 10, "clay": 40, "rope": 12, "felt": 3}},
  {"files": "assets/wrath/house_b.glb", "kind": "made", "what": "house", "made_of": {"red stone": 340, "red stone slab": 24, "red land wood": 8, "clay": 30, "rope": 10, "felt": 2}},

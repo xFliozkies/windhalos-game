@@ -70,4 +70,4 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | names and axes of the bones | Godot Engine, `SkeletonProfileHumanoid` | MIT |
 | fine texture of hat, coat and stole | pictures made with Gemini for this game | |
 
-The body was sculpted for this game from the base mesh of MakeHuman. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).
+The body was sculpted for this game from the base mesh of MakeHuman. So were the bare hands: palm, back, nails and their creases are shaped and painted by scripts of our own; the rest of their skin picture belongs to that base mesh (CC0). The movement of the stole was worked out with the cloth simulation Newton (https://github.com/newton-physics/newton , Apache 2.0); only the result is in the game. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).

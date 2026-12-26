@@ -51,7 +51,7 @@ if __name__ == "__main__":
     s = Sleeve(glb, "Right", h)
     r = lambda a: np.round(np.asarray(a, float), 5).tolist()  # noqa: E731
     rig = {
-        "about": "Made by tools/hands/export.py out of the glove of the figure. Right hand, metres, wrist at 0, -z along the fingers, y out of the back of the hand",
+        "about": "Made by tools/hands/export.py out of the hand of the figure. Right hand, metres, wrist at 0, -z along the fingers, y out of the back of the hand",
         "names": NAMES, "parents": PARENT, "half": HALF, "heads": r(h.heads), "axes": {k: r(v) for k, v in h.axes.items()},
         "thumb": r(h.thumb[0]), "thumb_roll": THUMB_ROLL, "tips": {k: r(h.tips[k]) for k in FINGERS},
     }  # fmt: skip

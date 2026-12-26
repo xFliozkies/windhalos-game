@@ -20,6 +20,7 @@ const STRIKES := 5.17
 const STANDS := 5.7
 const LIGHT := 5.95  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
 const RATE := 120.0  # stored moments of the series in a second
+const ARC := 0.022  # metres before and behind the wrist where its bend begins and ends, as in tools/hands/model.py
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
 # The struggle with the light, in seconds t of the first ritual (ritual_light.gd; a further shard is SKIPS earlier, ritual_sound.gd has the same moments)
@@ -390,13 +391,13 @@ func _spring(h: Hand, dt: float) -> void:
 func _write(h: Hand) -> void:
 	var place := h.place + h.shake
 	var l := h.turn.inverse() * (place - h.elbow).normalized()
-	var bend := clampf(atan2(l.y, -l.z), -1.152, 0.960)  # the elbow is a wish: a wrist bends only so far
+	var bend := clampf(atan2(l.y, -l.z), -0.960, 0.960)  # the elbow is a wish: a wrist bends only so far
 	var side := clampf(asin(clampf(l.x, -1.0, 1.0)), -0.593, 0.384)
 	var fore := Quaternion(Vector3.FORWARD, Vector3(sin(side), cos(side) * sin(bend), -cos(side) * cos(bend)))
 	var b := h.bones
 	b[1] = Transform3D(Basis(h.turn), place)
 	b[0] = Transform3D(Basis(h.turn * fore), place - h.turn * fore * (heads[1] - heads[0]))
-	b[19] = Transform3D(Basis(h.turn * fore.slerp(Quaternion.IDENTITY, 0.5)), place)
+	b[19] = Transform3D(Basis(h.turn * fore.slerp(Quaternion.IDENTITY, 0.5)), place + h.turn * arc(fore))
 	b[11] = on(b, 11, Quaternion(Vector3.BACK, -deg_to_rad(h.cup * 0.45)))
 	b[15] = on(b, 15, Quaternion(Vector3.BACK, -deg_to_rad(h.cup)))
 	for k in 5:
@@ -420,6 +421,11 @@ func _write(h: Hand) -> void:
 			b[i] = Transform3D(Basis(Quaternion(q.x, -q.y, -q.z, q.w)), b[i].origin * Vector3(-1, 1, 1))
 
 
+# The wrist bends in an arc, not at one point: how far the middle of it lies beside the joint, in the frame of the hand
+static func arc(fore: Quaternion) -> Vector3:
+	return (fore * Vector3(0, 0, ARC) - Vector3(0, 0, ARC)) * 0.5
+
+
 static func on(b: Array[Transform3D], bone: int, turn: Quaternion, mirror := Vector3.ONE) -> Transform3D:
 	return b[parents[bone]] * Transform3D(Basis(turn), (heads[bone] - heads[parents[bone]]) * mirror)
 
@@ -429,7 +435,7 @@ func hollow(side: int) -> Vector3:  # a little over the palm, where held light l
 	return h.bones[1] * Vector3(0, -0.046, -0.064)
 
 
-# ---- how the arm of the figure (character.glb) lies on this rig. This rig was made out of the figure's own glove, so the joints are the same; only the fingers are straight here.
+# ---- how the arm of the figure (character.glb) lies on this rig. This rig was made out of the figure's own hand, so the joints are the same; only the fingers are straight here.
 const NAMES := {
 	"Hand": 1,
 	"ThumbMetacarpal": 2,

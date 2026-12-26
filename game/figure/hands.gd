@@ -1,5 +1,5 @@
 extends Node3D
-# The player's hands before their own eyes: a pair of its own, only for this view: the glove of the figure on a skeleton made out of it, and the end of its sleeve with the cuff (tools/hands).
+# The player's hands before their own eyes: a pair of its own, only for this view: the bare hand of the figure on a skeleton made out of it, and the end of its sleeve with the cuff (tools/hands).
 # They have their own field of view and never cut into walls. Friends see the arms of the figure instead (arms.gd).
 const Gestures := preload("gestures.gd")
 const Figure := preload("figure.gd")
@@ -8,12 +8,12 @@ var gestures: Gestures
 var bones := Skeleton3D.new()
 # So near the eyes black cloth needs a little light in it, otherwise it is a hole without folds
 const NEAR := {
-	"gloves": {"shine": 0.7, "bright": 1.3},
+	"hands": {"shine": 0.7, "bright": 1.3},
 	"coat": {"bright": 1.7, "fluff": 0.45, "shine": 0.6},
 	"cuffs": {"bright": 1.4, "fluff": 0.25, "shine": 0.7}
 }
-const KINDS := ["gloves", "coat", "cuffs"]  # in this order in the file
-static var _made: Array[ArrayMesh] = []  # glove right, left, sleeve right, left, cuff right, left
+const KINDS := ["hands", "coat", "cuffs"]  # in this order in the file
+static var _made: Array[ArrayMesh] = []  # hand right, left, sleeve right, left, cuff right, left
 
 var pieces: Array[MeshInstance3D] = []
 

@@ -91,7 +91,13 @@ def wanted(poses):
 def test(rows):  # one moment -> millimetres (positive: inside each other), number of cuts
     h = [bodies()[i].pose(*as_pose(rows[i])) for i in (0, 1)]
     d = between(*h)
-    return max(d[0].max(), d[1].max()) * 1e3, d[2].max() * 1e3, max(own(a).max() for a in h) * 1e3, through(*h)
+    return (
+        max(d[0].max(), d[1].max()) * 1e3,
+        d[2].max() * 1e3,
+        max(own(a)[a.b.of == 0].max() for a in h) * 1e3,
+        through(*h),
+        max(own(a)[a.b.of != 0].max() for a in h) * 1e3,
+    )
 
 
 def middle(a, b, u):  # as the game reads between two stored moments
@@ -102,17 +108,22 @@ def middle(a, b, u):  # as the game reads between two stored moments
     return r
 
 
-def report(rows, pool, name):
+# The hand is bare: in the fold at the root of the thumb skin presses against skin, as on a real hand. The other fingers touch themselves only in the crease of a bent joint
+FOLD, CREASE = 2.0, 0.25
+SWING = 3.3  # the fold for a moment, when springs carry the thumb beyond its goal; looked at from all sides
+
+
+def report(rows, pool, name, fold=FOLD):
     res = np.array(list(pool.map(test, rows, chunksize=6)))
-    bad = (res[:, 0] > 0) | (res[:, 1] > 0) | (res[:, 2] > 0.3) | (res[:, 3] > 0)
+    bad = (res[:, 0] > 0) | (res[:, 1] > 0) | (res[:, 2] > fold) | (res[:, 3] > 0) | (res[:, 4] > CREASE)
     print(
-        f"{name}: {len(rows)} moments, hands {res[:, 0].max():.2f} mm, sleeves {res[:, 1].max():.2f}, a hand in itself {res[:, 2].max():.2f}, cuts {int(res[:, 3].max())}, bad {bad.sum()}",
+        f"{name}: {len(rows)} moments, hands {res[:, 0].max():.2f} mm, sleeves {res[:, 1].max():.2f}, fold of the thumb {res[:, 2].max():.2f}, fingers into their own hand {res[:, 4].max():.2f}, cuts {int(res[:, 3].max())}, bad {bad.sum()}",
         flush=True,
     )
     return res, bad
 
 
-def figure(path):  # left and right glove, point by point as the game bent them
+def figure(path):  # left and right hand, point by point as the game bent them
     d, o, nets = open(path, "rb").read(), 4, []
     for _ in range(2):
         v, i = np.frombuffer(d, np.int32, 2, o)
@@ -153,7 +164,7 @@ if __name__ == "__main__":
                         np.abs(a.m[:, None] * a.r * a.m - b[h, :, :3].transpose(0, 2, 1)).max() * 0.05,
                     )
             print(f"bones of the game against bones of the test: {off * 1e3:.4f} mm")
-            res, bad = report(rows, pool, "what the game did")
+            res, bad = report(rows, pool, "what the game did", SWING)
             for k in np.nonzero(bad)[0][:30]:
                 print(f"  picture {k}  hands {res[k, 0]:.1f}  sleeves {res[k, 1]:.1f}  own {res[k, 2]:.1f}  cuts {int(res[k, 3])}")
         else:

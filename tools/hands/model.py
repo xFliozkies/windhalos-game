@@ -1,5 +1,6 @@
 """The hands before the player's own eyes, as mathematics: skeleton, skin and how they move. The game does the same sums (game/figure/gestures.gd).
-Everything is worked out from the glove of the figure itself: where its joints lie, which way they bend, which bone carries which point.
+Everything is worked out from the hand of the figure itself: where its joints lie, which way they bend, which bone carries which point.
+The seals were found and approved when it still wore a glove, 1 mm thicker: the axis of the thumb and the finger tips stay those of that time (hand_rig.json).
 Frame of a hand: metres, wrist at 0, -z along the middle finger, y out of the back of the hand, x to the little finger (right hand; the left is its mirror)."""
 
 import json
@@ -93,11 +94,15 @@ class Glb:
         return a, self.read(p["indices"]).reshape(-1, 3).astype(int), names, w, dict(zip(names, bind))
 
 
+# A wrist bends over two rows of small bones: metres before and behind the joint where the arc begins and ends. The same in game/figure/gestures.gd
+ARC = 0.022
+
+
 class Hand:
-    """The right hand, made of the glove of one side (the left one is mirrored first)"""
+    """The right hand, made of the hand of one side (the left one is mirrored first)"""
 
     def __init__(self, glb: Glb, side: str):
-        a, self.tris, names, w, bind = glb.piece("glove-" + side.lower())
+        a, self.tris, names, w, bind = glb.piece("hand-" + side.lower())
         m = np.array([1.0, 1, 1]) if side == "Right" else np.array([-1.0, 1, 1])
         self.mirror = m
         if side == "Left":
@@ -116,12 +121,12 @@ class Hand:
         self.carry()
         self.open()
 
-    # ---- joints and axes, and the angles in which the glove was made
+    # ---- joints and axes, and the angles in which the hand was made
     def skeleton(self, j, d):
         self.heads = np.zeros((19, 3))
         self.bound = {i: np.eye(3) for i in range(19)}  # turn of each bone in the pose it was made in, against its parent
         self.axes, self.tips = {}, {}
-        self.sewn = np.zeros((19, 3))  # places of the joints in the glove as it was made
+        self.sewn = np.zeros((19, 3))  # places of the joints in the hand as it was made
         for f in FINGERS[1:]:
             k = FIRST[FINGERS.index(f)]
             p = [j[n] for n in THEIRS[f]]
@@ -140,7 +145,7 @@ class Hand:
                 self.sewn[k + i] = p[i]
         self.heads[11] = self.sewn[11] = np.array([0.010, -0.004, -0.030])
         self.heads[15] = self.sewn[15] = np.array([0.022, -0.006, -0.026])
-        # The thumb. The glove's first joint lies half way up the bone; the real one is the saddle beside the wrist
+        # The thumb. The first joint of the file lies half way up the bone; the real one is the saddle beside the wrist
         p = [j[n] for n in THEIRS["thumb"]]
         dirs = [unit(p[1] - p[0]), unit(p[2] - p[1]), unit(d["ThumbDistal"])]
         p[0] = p[1] - dirs[0] * 0.047
@@ -166,8 +171,10 @@ class Hand:
             wide = -wide
         wide = swing(t, dirs[0]) @ wide
         self.axes["thumb"] = unit(wide - dirs[0] * (wide @ dirs[0]))
+        self.approved = json.loads((GAME / "figure/hand_rig.json").read_text())
+        self.axes["thumb"] = np.array(self.approved["axes"]["thumb"])
         self.heads[0] = [0, 0, 0.25]
-        self.fore = unit(j["Hand"] - j["LowerArm"])  # way of the forearm in the glove as it was made
+        self.fore = unit(j["Hand"] - j["LowerArm"])  # way of the forearm in the hand as it was made
         self.bound[1] = np.eye(3)
 
     # ---- which bone carries which point
@@ -238,7 +245,7 @@ class Hand:
         th = chain(2, 1, (0.020, 0.012, 0.0095))
         w = w * (1 - mine[:, None]) + th * mine[:, None]
         # the wrist
-        u = np.clip((0.024 - v[:, 2]) / 0.044, 0, 1)
+        u = np.clip((0.042 - v[:, 2]) / 0.072, 0, 1)
         u = u * u * (3 - 2 * u)
         one = np.zeros((n, COUNT))
         joint(one, u, 0, 1)
@@ -279,9 +286,10 @@ class Hand:
             q = PARENT[i]
             r[19 + n] = r[q] @ half(r[q].T @ r[i])
             p[19 + n] = p[i]
+        p[19] = p[1] + (r[1] @ [0, 0, -ARC] + r[0] @ [0, 0, ARC]) / 2  # the wrist bends in an arc, not at one point
         return r, p
 
-    def open(self):  # back from the pose in which the glove was made to the straight hand
+    def open(self):  # back from the pose in which the hand was made to the straight hand
         turns = {i: self.bound[i] for i in range(19)}
         turns[0] = swing(np.array([0, 0, -1.0]), self.fore)
         r, p = self.place(turns, self.heads)
@@ -296,6 +304,9 @@ class Hand:
             d = unit(self.heads[k] - self.heads[k - 1])
             m = self.w[:, k] > 0.7
             self.tips[f] = self.heads[k] + d * ((self.v[m] - self.heads[k]) @ d).max()
+            off = np.linalg.norm(self.tips[f] - self.approved["tips"][f])
+            assert off < 0.004, f"{f}: {off * 1000:.1f} mm from the finger with which the seals were approved"
+            self.tips[f] = np.array(self.approved["tips"][f])
 
 
 def fingers(axes, thumb, at, cup):

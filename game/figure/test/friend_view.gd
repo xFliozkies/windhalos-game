@@ -4,6 +4,7 @@ extends SceneTree
 const Figure := preload("res://figure/figure.gd")
 const Gestures := preload("res://figure/gestures.gd")
 const TIMES := [0.6, 1.2, 1.8, 2.4, 2.9, 3.5, 4.4, 4.6, 6.0, 9.0, 14.0, 17.0]
+const CAST := [1.05, 1.9, 2.5, 3.9, 4.05, 4.15, 4.4]
 const FROM := {"front": Vector3(0.45, 1.45, 1.75), "side": Vector3(-1.75, 1.45, 0.35), "over": Vector3(0.9, 1.9, -0.9)}
 
 
@@ -13,7 +14,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
-	root.size = Vector2i(560, 560)
+	root.size = Vector2i(900, 900)
 	var b := Figure.new()
 	b.read("res://assets/figure/character.glb", load("res://shaders/figure.gdshader"))
 	root.add_child(b)
@@ -22,7 +23,7 @@ func run() -> void:
 		var kind: String = m.get_meta("kind")
 		s.albedo_color = (
 			{
-				"gloves": Color(0.75, 0.55, 0.42),
+				"hands": Color(0.75, 0.55, 0.42),
 				"coat": Color(0.30, 0.33, 0.42),
 				"cuffs": Color(0.55, 0.60, 0.35),
 				"stole": Color(0.5, 0.5, 0.5)
@@ -62,4 +63,30 @@ func run() -> void:
 				await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/%s-%04.1f.png" % [a[0], n, t])
+	# a word that is thrown (words/words.gd): its seal, the hands wait, it is charged, the palm throws
+	x = 0.0
+	var marks := CAST.duplicate()
+	while marks:
+		x += 0.02
+		b.arms.gestures.follow("cast" if x > 0.6 else "away", thrown(x - 0.6))
+		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), true, 0.02)
+		if x < marks[0]:
+			continue
+		for n: String in FROM:
+			cam.look_at_from_position(FROM[n], Vector3(0, 1.38, 0.3))
+			for i in 3:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/%s-cast-%04.2f.png" % [a[0], n, marks[0]])
+		marks.pop_front()
 	quit()
+
+
+static func thrown(y: float) -> float:  # one whole throw as the number of Gestures._cast(), y seconds since the seal began
+	if y < Gestures.SEALED:
+		return Gestures.GATHERS + maxf(y, 0.0)
+	if y < 1.5:
+		return Gestures.READY
+	if y < 3.4:
+		return minf((y - 1.5) / 1.8, 1.0)
+	return 1.0 + y - 3.4 if y < 3.86 else Gestures.READY

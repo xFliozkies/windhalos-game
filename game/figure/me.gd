@@ -50,7 +50,7 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 	figure.gesture(cam.global_transform, pose != "away", dt)
 	var bare := 1.0 if hands.visible else 0.0
 	for i in figure.parts():
-		if i.get_meta("kind") in ["coat", "gloves", "cuffs"]:
+		if i.get_meta("kind") in ["coat", "hands", "cuffs"]:
 			i.set_instance_shader_parameter("bare", bare)
 
 

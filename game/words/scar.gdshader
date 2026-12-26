@@ -11,6 +11,7 @@ instance uniform float age = 0.0;
 instance uniform float strength = 1.0;
 instance uniform float size = 1.0;
 instance uniform float luck = 0.0;
+instance uniform float shrunk = 1.0; // the box itself is smaller, and everything in it
 varying mat4 into;
 
 void vertex() {
@@ -35,7 +36,7 @@ void fragment() {
 	float far = length(v.xyz / v.w);
 	inside *= 1.0 - smoothstep(0.35, 0.75, p.y); // it lies on the ground and the grass, not on the coat of whoever stands there
 	inside *= smoothstep(0.7, 1.3, far); // not on the own sleeves: they are drawn nearer than they are
-	float dot_ = 2.0 * far / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); // metres of a pixel
+	float dot_ = 2.0 * far / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * shrunk); // metres of a pixel
 	vec4 haze = air(there, CAMERA_POSITION_WORLD);
 	vec3 light = vec3(0.0);
 	float dark = 0.0;

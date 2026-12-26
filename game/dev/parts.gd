@@ -66,6 +66,7 @@ const PLACES := {  # their photographs: dev/places, made by --devtest DIR --part
 const DOES := {
 	"stands": ["Stands before me", "person"],
 	"tak": ["Throws tak at me", "spark"],
+	"take": ["Throws take, five at once", "spark"],
 	"rin rag": ["Calls the storm on me", "bolt"],
 	"tak mor": ["Tears the land open", "shard"],
 	"rag mulu": ["Answers my blows", "shard"],
@@ -278,7 +279,11 @@ func _words() -> void:
 	dev.act("Skills", "calm", "and hands of stone are hands again", func() -> void: main.words.forget())
 	dev.act("Skills", "fill the shard", "so that it can be absorbed again", func() -> void: main.ritual.again())
 	dev.pick(
-		"Skills", "partner", "a made-up second player before me", ["stands", "tak", "rin rag", "tak mor", "rag mulu", "goes"], act_partner
+		"Skills",
+		"partner",
+		"a made-up second player before me",
+		["stands", "tak", "take", "rin rag", "tak mor", "rag mulu", "goes"],
+		act_partner
 	)
 
 
@@ -318,7 +323,7 @@ func word(n: String) -> String:
 	w.chosen = n
 	w.turned = 99.0
 	w.known = true
-	if n == "tak":
+	if w.LIGHT.has(n):
 		w.made = n
 		w.gather = Gestures.SEALED
 	elif n == "rin rag":
@@ -361,8 +366,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "rin rag", "tak mor", "rag mulu"]:
-		return "The partner can: stands, tak, rin rag, tak mor, rag mulu, goes"
+	if not does in ["stands", "tak", "take", "rin rag", "tak mor", "rag mulu"]:
+		return "The partner can: stands, tak, take, rin rag, tak mor, rag mulu, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -416,6 +421,28 @@ func _partner(dt: float) -> void:
 				var end := from + (to + Vector3.UP * (chest.y - from.y) / away) * minf(away + 1.0, 24.0)
 				var hit: Array = main.words.meets(from, end, main.walker.position)
 				main.net.thrown.emit(PARTNER, hit[0] if hit else goal, hit[1] if hit else Vector3.UP, 0.7)
+	elif p.does == "take":
+		if x < Gestures.SEALED:
+			now = Gestures.MANY + maxf(x, 0.01)
+		elif x < 2.4:
+			now = Gestures.MANY + 1.0 + clampf((x - Gestures.SEALED) / 2.0, 0.02, 0.7)
+		elif x < 3.0:
+			now = Gestures.MANY + 2.5 + x - 2.4
+			if not p.did:
+				p.did = true
+				var goals := PackedVector3Array()
+				var normals := PackedVector3Array()
+				var from: Vector3 = p.at + Vector3.UP * 1.46
+				var away := maxf(((main.walker.position - p.at) * Vector3(1, 0, 1)).length(), 1.0)
+				for i in 5:
+					var way := to + to.cross(Vector3.UP) * (i - 2) * 0.135
+					var goal: Vector3 = p.at + way * (away + 1.5)
+					goal.y = main.ground_at(goal.x, goal.z)
+					var slope: float = (main.walker.position.y + 1.1 - from.y) / away
+					var hit: Array = main.words.meets(from, from + (way + Vector3.UP * slope) * (away + 1.0), main.walker.position)
+					goals.append(hit[0] if hit else goal)
+					normals.append(hit[1] if hit else Vector3.UP)
+				main.net.waked.emit(PARTNER, [9, goals, normals, 0.7])
 	elif p.does == "rin rag":
 		var k: Node3D = main.words.wake
 		if x < Gestures.SEALS:

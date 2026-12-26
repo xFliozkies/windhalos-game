@@ -19,6 +19,10 @@ func run(m: Node3D) -> void:
 		await friend()
 	if "body" in part:
 		await body()
+	if "sweep" in part:
+		await sweep()
+	if "take" in part:
+		await take()
 	if "film" in part:
 		await films()
 	if "storm" in part:
@@ -316,6 +320,140 @@ func body() -> void:  # "tak" stops at the first player in its way, here a made-
 		"theirs strikes me and pushes me %.1f m, away from them" % stood.distance_to(w.position),
 		stood.distance_to(w.position) > 0.8 and w.position.z > stood.z
 	)
+	d.act_partner("goes")
+
+
+func five_of(id: int) -> Array:
+	return main.words.pool.filter(func(c: Node3D) -> bool: return c.phase >= 2 and c.small < 1.0 and c.by == id)
+
+
+func take() -> void:  # "take" with a real mouse, then against a made-up player, and theirs against this one. Also --at-red 1, --night 1
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	if main.args.has("theirs"):
+		put(0, 4, 0, -4)
+		main.dev.run("hour 10")
+		await wait(0.5)
+		await theirs(d)
+		return
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -8)
+	else:
+		put(0, 4, 0, -8)
+	main.dev.run("hour 22" if main.args.has("night") else "hour 10")
+	await wait(0.6)
+	await word("take")
+	while main.words.gather == 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.25, 0.44, 0.60]:
+		while main.words.gather < t:
+			await main.get_tree().process_frame
+		await shot("take-0-seal-%04.2f" % t)
+	await wait(0.6)
+	ok("ready: %.1f" % main.words.state(), main.words.state() == 3.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	await main.get_tree().process_frame
+	for t: float in [0.22, 0.42, 0.52, 0.7, 1.1, 2.0]:
+		while main.words.held_for < t:
+			await main.get_tree().process_frame
+		await shot("take-1-holds-%04.2f" % t)
+	click(MOUSE_BUTTON_LEFT, false)
+	while main.words.since < 0.0:
+		await main.get_tree().process_frame
+	var began: float = main.time
+	var many_ := 0
+	var times := []
+	for t: float in [0.05, 0.12, 0.2, 0.3, 0.42, 0.52, 0.62, 0.72, 0.85, 1.1, 1.6, 4.0]:
+		while main.time < began + t:
+			await main.get_tree().process_frame
+		await shot("take-2-%04.2f" % t)
+	many_ = five_of(0).size()
+	ok("five fly: %d" % many_, many_ == 5)
+	times = five_of(0).map(func(c: Node3D) -> float: return c.long)
+	times.sort()
+	ok(
+		"they strike one after the other: %s" % [times.map(func(x: float) -> String: return "%.2f" % x)],
+		many_ == 5 and times[4] - times[0] > 0.15
+	)
+	ok("the hands are ready again: %.1f" % main.words.state(), main.words.state() == 3.0)
+	for i in 6:  # quickly, one after the other
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.10)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(1.1)
+	ok("six in a row: %d of the pool" % main.words.pool.size(), main.words.pool.size() <= main.words.POOL + 6)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.8)
+	scroll()
+	await wait(1.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	ok("the wheel puts it out", not main.words.many.held.has(0) and five_of(0).all(func(c: Node3D) -> bool: return c.phase != 1))
+	if main.args.has("at-red") or main.args.has("night"):
+		return
+	main.words.forget()
+	put(0, 4, 0, -4)
+	d.act_partner("stands")
+	await word("take")
+	await wait(1.4)
+	var they: Vector3 = d.partner.at
+	var chest: Vector3 = they + Vector3.UP * 1.1 - w.cam.global_position
+	w.tilt = atan2(chest.y, Vector2(chest.x, chest.z).length())
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(1.2)
+	await shot("take-3-aims")
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.45)
+	await shot("take-3-strikes")
+	await wait(1.4)
+	ok("the one in the middle pushes the partner %.1f m" % they.distance_to(d.partner.at), they.distance_to(d.partner.at) > 0.5)
+	await theirs(d)
+
+
+func sweep() -> void:  # "take" as a film: --write-movie FILE.avi --fixed-fps 60 -- --words DIR --part sweep
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	put(0, 4, 0, -14)
+	main.dev.run("hour 17")
+	await wait(1.0)
+	await word("take")
+	await wait(1.6)
+	for t: float in [1.5, 0.2, 0.2, 0.8]:
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(t)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(1.5)
+	d.act_partner("stands")
+	await wait(0.6)
+	var chest: Vector3 = d.partner.at + Vector3.UP * 1.1 - w.cam.global_position
+	w.tilt = atan2(chest.y, Vector2(chest.x, chest.z).length())
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(1.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(2.2)
+	d.act_partner("goes")
+	d.act_partner("take")
+	await wait(5.0)
+	d.act_partner("goes")
+	main.dev.run("hour 22")
+	put(0, 4, 0, -14)
+	await wait(1.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(1.6)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(3.0)
+
+
+func theirs(d: Node) -> void:
+	var w: CharacterBody3D = main.walker
+	d.act_partner("goes")
+	d.act_partner("take")
+	var stood := w.position
+	for t: float in [0.42, 1.6, 2.3, 2.48, 2.58, 2.68, 2.8, 2.95]:
+		while d.partner.since < t:
+			await main.get_tree().process_frame
+		await shot("take-4-partner-%04.2f" % t)
+	await wait(1.4)
+	ok("theirs push me %.1f m" % stood.distance_to(w.position), stood.distance_to(w.position) > 0.4)
 	d.act_partner("goes")
 
 

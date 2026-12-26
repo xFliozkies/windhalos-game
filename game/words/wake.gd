@@ -550,7 +550,7 @@ func aim() -> Vector3:  # what they look at: somebody, a rock, the land, as far 
 
 
 func _show_aim() -> void:  # the ring on the land, only for the eyes of the caller. As wide as the bolt is dangerous, and never too small to be seen
-	var ring: MeshInstance3D = main.words.mark
+	var ring: MeshInstance3D = main.words.marks[0]
 	ring.visible = false
 	if aims <= 0.0 or spot == Vector3.INF:
 		return
@@ -699,7 +699,7 @@ func _process(dt: float) -> void:
 		_show_aim()
 		aimed = true
 	elif aimed:  # the ring belongs to the other words again
-		main.words.mark.visible = false
+		main.words.marks[0].visible = false
 		aimed = false
 
 

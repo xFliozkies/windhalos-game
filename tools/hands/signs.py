@@ -6,6 +6,7 @@ touch: these fingers meet those of the other hand; meet: the hands touch somewhe
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_all_start_methods, get_context
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,20 @@ WANT = {
     "chop": dict(
         wrist=[0.075, -0.088, -0.354], elbow=[0.30, -0.31, -0.19], fing=[-0.30, 0.57, -0.76], back=[0.95, 0.18, -0.24],
         at=F([8, -14, 6, 6], [2, 2, 6, 4], [2, 0, 6, 4], [2, -2, 6, 4], [2, -4, 6, 4]), cup=2, meet=True, left=UNDER),
+    # "take", break, all of you! Its only seal: five fingertips stand on the palm of the other hand, one for each blow
+    "five": dict(
+        wrist=[0.062, 0.022, -0.375], elbow=[0.32, -0.10, -0.16], fing=[-0.45, -0.55, -0.70], back=[0.25, 0.70, -0.66],
+        at=F([-3, -8, 14, 20], [28, -10, 26, 14], [28, -2, 28, 15], [28, 6, 28, 15], [28, 15, 26, 14]), cup=3, meet=True, left=UNDER),
+    # then a small word stands on each fingertip, the hand drawn across to the other side
+    "fan": dict(
+        wrist=[0.105, -0.155, -0.44], elbow=[0.30, -0.36, -0.20], fing=[-0.30, 0.92, -0.20], back=[0.20, 0.18, 0.96],
+        at=F([-24, -6, 4, 4], [2, -12, 8, 5], [2, -3, 8, 5], [3, 7, 9, 5], [4, 17, 10, 6]), cup=0,
+        left=dict(wrist=[0.215, -0.215, -0.43], elbow=[0.34, -0.42, -0.20], fing=[-0.40, 0.55, -0.70], back=[0.55, 0.70, 0.35], at=F([-6, 4, 10, 10], [20, -3, 26, 15], [24, 0, 30, 17], [28, 3, 32, 18], [32, 6, 32, 18]), cup=6)),
+    # and the arm sweeps them out over the land
+    "swept": dict(
+        wrist=[0.285, -0.105, -0.53], elbow=[0.34, -0.34, -0.26], fing=[0.42, 0.66, -0.58], back=[-0.10, 0.62, 0.72],
+        at=F([-24, -8, 3, 3], [-6, -12, 5, 3], [-6, -3, 5, 3], [-5, 7, 6, 3], [-4, 18, 7, 4]), cup=0,
+        left=dict(wrist=[0.245, -0.235, -0.39], elbow=[0.35, -0.44, -0.18], fing=[-0.30, 0.50, -0.78], back=[0.60, 0.70, 0.30], at=F([-6, 4, 10, 10], [24, -3, 30, 17], [28, 0, 34, 19], [32, 3, 36, 20], [36, 6, 36, 20]), cup=6)),
     # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
     "sky": dict(
         wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],
@@ -137,7 +152,15 @@ def moved(first, x):  # x: how far from what is wanted, in units of what one giv
 GAP = 0.0006  # metres that stay free between skins
 
 
-def solve(name, quiet=False):
+COST = None  # of the pose that is being solved: the helpers of its pool have it from the moment they are born
+
+
+def ask(x):
+    return COST(x)
+
+
+def solve(name, quick=False):  # quick: one pose, its slopes worked out side by side
+    global COST
     want, both = WANT[name], bodies()
     mirror = "left" not in want
     use = [1] if mirror else [0, 1]
@@ -171,7 +194,27 @@ def solve(name, quiet=False):
         return np.concatenate([np.atleast_1d(o) for o in out])
 
     x = np.clip(np.zeros(n * len(use)), lo + 1e-3, hi - 1e-3)
-    r = least_squares(cost, x, bounds=(lo, hi), diff_step=2e-2, max_nfev=16, method="trf", x_scale=1.0)
+    COST = cost
+    pool = get_context("fork").Pool(6) if quick and "fork" in get_all_start_methods() else None
+
+    def slopes(x):
+        step = np.where(x >= 0, 1, -1) * 2e-2 * np.maximum(np.abs(x), 0.5)
+        step = np.where((x + step > hi) | (x + step < lo), -step, step)
+        all_ = np.array(pool.map(ask, [x] + [x + step * (np.arange(len(x)) == k) for k in range(len(x))], chunksize=2))
+        return (all_[1:] - all_[0]).T / step
+
+    r = least_squares(
+        cost,
+        x,
+        jac=slopes if pool else "2-point",
+        bounds=(lo, hi),
+        diff_step=None if pool else 2e-2,
+        max_nfev=16,
+        method="trf",
+        x_scale=1.0,
+    )
+    if pool:
+        pool.terminate()
     out = [moved(first[i], r.x[k * n : k * n + n]) for k, i in enumerate(use)]
     if mirror:
         out = [out[0], out[0]]
@@ -200,7 +243,7 @@ if __name__ == "__main__":
     path = HERE / "solved.json"
     done = json.loads(path.read_text()) if path.exists() else {}
     with ProcessPoolExecutor(6) as pool:
-        for name, q in pool.map(solve, names):
+        for name, q in [solve(names[0], True)] if len(names) == 1 else pool.map(solve, names):
             done[name] = pack(q)
             _, j = judge(q)
             print(f"{name:8s} " + "  ".join(f"{k} {v:.2f}" for k, v in j.items()), flush=True)

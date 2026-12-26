@@ -31,12 +31,16 @@ var goal := Vector3.ZERO
 var normal := Vector3.UP
 var long := 0.2  # seconds of its flight
 var struck := false
+var small := 1.0  # its size: "take" throws five small ones (many.gd)
+var tone := 1.0  # pitch of its blow
+var hushed := false  # it neither hums nor is spoken, one of the others does it
 var airy := false  # it struck a body: nothing stays in the ground
 var by := -1  # who has thrown it; 0 is this player
 var sealed := false  # the sound of the seal has begun
 var words: Array[MeshInstance3D] = []
 var name_ := "tak"  # which word it is
 var paint: ShaderMaterial
+var fire: ShaderMaterial  # or it burns, as the words of "rag mulu" do
 var glow := MeshInstance3D.new()
 var scar := MeshInstance3D.new()
 var burst := MeshInstance3D.new()
@@ -57,7 +61,7 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
+	for n: String in ["tak", "take", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
@@ -168,6 +172,10 @@ func take(own_: bool, which := "tak") -> void:
 	quiet = false
 	by = -1
 	dims = 1.0
+	small = 1.0
+	tone = 1.0
+	hushed = false
+	burns(false)
 	if which != name_:
 		name_ = which
 		paint.set_shader_parameter(&"word_map", pictures[which])
@@ -175,6 +183,13 @@ func take(own_: bool, which := "tak") -> void:
 	own = own_
 	charge = 0.0
 	glows = 0.0
+
+
+func burns(on: bool) -> void:
+	if on and fire == null:
+		fire = look("ward_word", 2)
+	for n in words:
+		n.material_override = fire if on else paint
 
 
 func stop() -> void:
@@ -254,7 +269,7 @@ func keep(now: float, shaky: float, seat: Vector3, eye: Vector3, dt: float) -> v
 	var away := (eye - seat).normalized()
 	var side := Vector3.UP.cross(away).normalized()
 	var z := _zoom()
-	var tall := HIGH * z * (0.72 + 0.28 * charge)
+	var tall := HIGH * small * z * (0.72 + 0.28 * charge)
 	# a hurried word does not hold still
 	var tremble := (0.0010 + 0.011 * minf(shaky, 1.0)) * z
 	var at := (
@@ -263,7 +278,7 @@ func keep(now: float, shaky: float, seat: Vector3, eye: Vector3, dt: float) -> v
 	from = Transform3D(Basis(side * tall * 140.0 / 240.0, away.cross(side) * tall, away), at)
 	_shows(0, from, smoothstep(0.02, 0.32, age), glows * (0.62 + 0.75 * charge))
 	_lights(at, 0.30 * z * (0.8 + 0.4 * charge), glows * (0.30 + 0.75 * charge), 0.0)
-	if quiet:
+	if quiet or hushed:
 		return
 	if not hums.playing and now > 0.0:
 		hums.play()
@@ -282,7 +297,7 @@ func fly(to: Vector3, out: Vector3, power_: float) -> void:
 	struck = false
 	long = SKY.get(name_, 0.05 + from.origin.distance_to(to) / FAST)
 	hums.stop()
-	if quiet:
+	if quiet or hushed:
 		return
 	if name_ != "tak":  # wake.gd speaks
 		return
@@ -323,7 +338,7 @@ func step(dt: float) -> void:
 	var way := (goal - from.origin).normalized()
 	var end := laid(goal, normal, way, 1.0)
 	# as a picture it stands upright; in the ground its height lies along -z
-	var tall := LARGE * size
+	var tall := LARGE * size * small
 	var last := Basis(end.basis.x * tall * 140.0 / 240.0, -end.basis.z * tall, end.basis.y)
 	var foot := goal + normal * 0.12
 	if normal.y > 0.6:  # on the ground it comes down standing, its face to whoever threw it, so that no grass hides it
@@ -352,7 +367,7 @@ func step(dt: float) -> void:
 			n.visible = false
 	if after < 0.0:
 		var fade := 1.0 if strikes else 1.0 - smoothstep(0.65, 1.0, age / long)
-		_lights(words[0].global_position, lerpf(0.4, 1.3, age / long), 0.9 * fade, 0.0, 0.2)
+		_lights(words[0].global_position, small * lerpf(0.4, 1.3, age / long), 0.9 * fade, 0.0, 0.2)
 		return
 	if not strikes:
 		stop()
@@ -363,20 +378,29 @@ func step(dt: float) -> void:
 		airy = main.words.in_air(goal)
 		if airy and goal.distance_to(main.walker.cam.global_position) < 2.0:  # this player is the one: hit, not blind
 			dims = minf(dims, 0.3)
-		scar.global_transform = end
+		scar.global_transform = Transform3D(end.basis * Basis.from_scale(Vector3.ONE * small), goal)
+		scar.set_instance_shader_parameter(&"shrunk", small)
 		scar.set_instance_shader_parameter(&"kind", 0.0)
 		scar.set_instance_shader_parameter(&"size", size)
 		scar.set_instance_shader_parameter(&"luck", fposmod(goal.x * 7.13 + goal.z * 3.71, 50.0))
 		burst.global_transform = Transform3D(end.basis, goal)
-		burst.set_instance_shader_parameter(&"size", size)
+		burst.set_instance_shader_parameter(&"size", size * sqrt(small))
 		burst.set_instance_shader_parameter(&"red", main.share_at(goal.x, goal.z))
 		if not quiet:
-			main.words.knocks(goal, 1.6 + 0.9 * power, 3.0, 4.0 + 3.0 * power, 3.4, int(goal.x * 7.0), by)  # a push, no more: the storm is what throws people
+			main.words.knocks(
+				goal,
+				(1.6 + 0.9 * power) * lerpf(0.5, 1.0, small),
+				3.0 * sqrt(small),
+				(4.0 + 3.0 * power) * sqrt(small),
+				3.4 * sqrt(small),
+				int(goal.x * 7.0),
+				by
+			)  # a push, no more: the storm is what throws people
 			breaks.position = goal
-			breaks.pitch_scale = 1.12 - 0.17 * power
-			breaks.volume_db = lerpf(-5.0, 0.0, power)
+			breaks.pitch_scale = (1.12 - 0.17 * power) * tone
+			breaks.volume_db = lerpf(-5.0, 0.0, power) + linear_to_db(lerpf(0.3, 1.0, small))
 			breaks.play(LEAD - 0.01)
-	_lights(foot, 3.6 * size * (0.35 + 0.65 * dims), 2.6 * dims * exp(-after / 0.16), 0.5 * dims * exp(-after / 0.07), 0.6)
+	_lights(foot, 3.6 * size * small * (0.35 + 0.65 * dims), 2.6 * dims * exp(-after / 0.16), 0.5 * dims * exp(-after / 0.07), 0.6)
 	scar.visible = after < LASTS and not airy
 	scar.set_instance_shader_parameter(&"age", after)
 	scar.set_instance_shader_parameter(&"strength", 1.0 - smoothstep(LASTS * 0.55, LASTS, after))

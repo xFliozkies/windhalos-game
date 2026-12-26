@@ -240,6 +240,7 @@ def gate():
 SPOKEN = {
     "mul": "spoken.png",
     "tak": "tak.png",
+    "take": "take.png",
     "rin": "rin.png",
     "rag": "rag.png",
     "mor": "mor.png",

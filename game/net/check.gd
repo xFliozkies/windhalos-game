@@ -83,12 +83,30 @@ func enter(to: String) -> void:
 	s.join(to, 24890)
 
 
+func five(at: Vector3, many_: int) -> Array:  # "take"
+	var goals := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in many_:
+		goals.append(at + Vector3(i, 0, -9))
+		normals.append(Vector3.UP)
+	return [9, goals, normals, 0.5]
+
+
 func good_graves() -> Array:  # "tak mor" and "rag mulu" as the game sends them
-	return [[3, place(1), 1.0, 5, 1234.5], [4, 1.0], [6, 1234.5], [8, 1, 4, 3, place(1)], [7]]
+	return [[3, place(1), 1.0, 5, 1234.5], [4, 1.0], [6, 1234.5], [8, 1, 4, 3, place(1)], [7], five(place(1), 5)]
 
 
 func bad_graves() -> Array:  # another time, a splinter that is not there, caught far away, something missing
-	return [[6, 1200.0], [6, NAN], [8, 1, 9, 3, place(3)], [8, 1, 4, 3, Vector3(0, 0, -900)], [8, 1, 4], [7, 1]]
+	return [
+		[6, 1200.0],
+		[6, NAN],
+		[8, 1, 9, 3, place(3)],
+		[8, 1, 4, 3, Vector3(0, 0, -900)],
+		[8, 1, 4],
+		[7, 1],
+		five(place(3), 4),
+		five(Vector3(0, 0, -900), 5)
+	]
 
 
 func ok(what: String, good: bool) -> void:

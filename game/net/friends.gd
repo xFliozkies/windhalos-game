@@ -223,6 +223,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		)
 		b.gesture(sees, f.word > 0.0, dt)
 		var hollows: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]
+		for k in 5:
+			hollows.append(b.skeleton.global_transform * b.arms.tip(k))
 		var lit: Array = main.words.hold(id, f.word, 0.0, hollows, sees.origin, dt)
 		b.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
 		return

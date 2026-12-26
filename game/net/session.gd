@@ -20,7 +20,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 109
+const PROTOCOL := 110
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -442,6 +442,7 @@ func take(from: String, b: PackedByteArray) -> void:
 					and (v[0] != 1 or v[2].distance_to(players[who].at) < 3600.0)
 					and (v[0] != 6 or absf(v[1] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 8 or v[4].distance_to(players[who].at) < 12.0)
+					and (v[0] != 9 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
 					and often(who, "wake", 6)
 				):
 					everybody(bytes(WAKE, [who] + v))
@@ -542,6 +543,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 # The gravest words. The storm (words/wake.gd): [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2], broken off.
 # "tak mor" (words/rift.gd): [3, like 0], [4, which way it tears] or [5]
 # "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the word, who sent the blow, where it was caught]: this one comes from whoever would have been hit
+# "take" (words/many.gd): [9, five goals, five normals, power]
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false
@@ -596,6 +598,19 @@ static func a_wake(v: Variant) -> bool:
 				and v[3] is int
 				and v[4] is Vector3
 				and v[4].is_finite()
+			)
+		9:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() == 5
+				and v[2].size() == 5
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
 			)
 		2, 5, 7:
 			return v.size() == 1

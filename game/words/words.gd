@@ -13,10 +13,13 @@ const Wake := preload("wake.gd")
 const Grave := preload("grave.gd")
 const Rift := preload("rift.gd")
 const Ward := preload("ward.gd")
+const Many := preload("many.gd")
+const LIGHT := {"tak": 0.0, "take": Gestures.MANY}  # the light words, one seal each: where the numbers of the hands begin
 const LIST := {
 	"pan": ["empty hands", 0],
 	"mul": ["mul, sleep!  Absorb a God Shard", 0],
 	"tak": ["tak, break!", 1],
+	"take": ["take, break, all of you!", 1],
 	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
 	"tak mor": ["tak mor, break the land!", 1],
 	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1]
@@ -28,16 +31,18 @@ const FULL := 2.2  # seconds until then
 const HURRY := 2.5  # with the right button so many times as fast
 const WRITTEN := 0.30  # seconds until the hands are up and the word is there. Whoever lets go earlier throws it at this moment
 const THROWN := 0.46  # seconds of the thrust
+const SWEEPS := 0.62  # and of the sweep of "take"
 const LEAVES := 0.05  # after so long the palm has it before it
 const SHAKES := 0.055  # radians: so far beside its goal a word can fly that was hurried from beginning to end
 const WIDE := 0.38  # metres: so far round its middle a body stops a word
 const TALL := 1.85
-const POOL := 8  # so many can be in the air or in the ground at the same time
+const POOL := 14  # so many can be in the air or in the ground at the same time
 var main: Node3D
 var known := false  # they have turned the wheel: no more hint
 var wheel: Wheel
 var wake: Wake  # "rin rag" is a storm and has a file of its own
 var ward: Ward
+var many: Many
 var graves: Array[Grave] = []  # the other gravest words, by rising base
 var given := {}  # words they may use without having won them (dev/parts.gd, "give")
 var chosen := "pan"
@@ -52,7 +57,7 @@ var wants := false  # let go before the word was written
 var pool: Array[Cast] = []
 var held := {}  # player: the word in their hands. The own one is 0
 var coming := {}  # player: [goal, normal, power, seconds], a throw that waits until their palm is seen to throw
-var mark := MeshInstance3D.new()
+var marks: Array[MeshInstance3D] = []
 var luck := RandomNumberGenerator.new()
 var stun := 0.0  # up to 1 after a word has knocked this player, and it fades: the eye shakes, the world sounds dull
 var dull := AudioEffectLowPassFilter.new()
@@ -78,15 +83,20 @@ func _ready() -> void:
 	add_child(wheel)
 	wake = Wake.new(main)
 	add_child(wake)
+	many = Many.new(main)
+	add_child(many)
 	ward = Ward.new(main)
 	for g: Grave in [Rift.new(main), ward]:
 		add_child(g)
 		graves.append(g)
-	mark.mesh = Cast.box
-	mark.material_override = Cast.look("scar", 1)
-	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mark.visible = false
-	add_child(mark)
+	for i in Many.FIVE:
+		var mark := MeshInstance3D.new()
+		mark.mesh = Cast.box
+		mark.material_override = Cast.look("scar", 1)
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.visible = false
+		add_child(mark)
+		marks.append(mark)
 	main.net.thrown.connect(func(id: int, goal: Vector3, normal: Vector3, power: float) -> void: coming[id] = [goal, normal, power, 0.0])
 
 
@@ -106,7 +116,9 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 		return false
 	off.y = 0.0
 	var to := off.normalized() if off.length() > 0.2 else Vector3(sin(seed_), 0, cos(seed_))
-	w.velocity = to * lerpf(least, most, near) + Vector3.UP * up * (0.55 + 0.45 * near)
+	var much := lerpf(least, most, near)
+	if w.thrown <= 0.0 or much > (w.velocity * Vector3(1, 0, 1)).length():  # of several blows at once the strongest counts, they do not cancel each other
+		w.velocity = to * much + Vector3.UP * up * (0.55 + 0.45 * near)
 	w.thrown = 0.12
 	stun = maxf(stun, clampf(most / 16.0, 0.0, 1.0) * (0.55 + 0.45 * near))
 	charge = 0.0  # and the word in their hands goes out
@@ -141,13 +153,14 @@ func state() -> float:
 	for g in graves:
 		if g.y > 0.0:
 			return g.state()
+	var base: float = LIGHT.get(made, 0.0)
 	if since >= 0.0:
-		return minf(1.0 + maxf(since, 0.01), 2.0)
+		return base + 2.5 + minf(maxf(since, 0.01), 0.8) if base > 0.0 else minf(1.0 + maxf(since, 0.01), 2.0)
 	if charge > 0.0:
-		return charge
+		return base + 1.0 + charge if base > 0.0 else charge
 	if gather >= Gestures.SEALED:
 		return Gestures.READY
-	return Gestures.GATHERS + gather if gather > 0.0 else 0.0
+	return (base if base > 0.0 else Gestures.GATHERS) + gather if gather > 0.0 else 0.0
 
 
 func may() -> bool:
@@ -197,7 +210,7 @@ func _seals(dt: float) -> void:  # the hands make the chosen word ready, or put 
 			gather = maxf(minf(gather, 0.45) - dt * 2.0, 0.0)
 		else:
 			gather += dt
-	elif chosen == "tak" and (gather > 0.0 or turned > PAUSE) and main.ritual.t == 0.0:
+	elif LIGHT.has(chosen) and (gather > 0.0 or turned > PAUSE) and main.ritual.t == 0.0:
 		made = chosen
 		gather = minf(gather + dt, Gestures.SEALED)
 
@@ -222,7 +235,7 @@ func tick(dt: float) -> void:  # after the walker, the body and the ritual
 	var ready_ := gather >= Gestures.SEALED and made == chosen
 	if since >= 0.0:
 		since += dt
-		if since > THROWN:
+		if since > (SWEEPS if made == "take" else THROWN):
 			since = -1.0
 	elif not ready_ or not may():  # another word, or the menu: this one goes out
 		w.armed = w.armed and down and may()  # whoever presses during the seals already begins as soon as it is ready
@@ -256,11 +269,11 @@ func tick(dt: float) -> void:  # after the walker, the body and the ritual
 	var light := hold(0, now, hurried, me.palms(), w.cam.global_position, dt)
 	if now > 0.0 or light[1] > 0.0:
 		me.shine(light[0], light[1], main.ritual.WRATH.glow_color)
-	_show_mark(charge > 0.0 and since < 0.0 and held_for > 0.12)
+	_show_marks(charge > 0.0 and since < 0.0 and held_for > 0.12)
 
 
 func reach() -> float:
-	return lerpf(FROM, TO, charge)
+	return many.reach(charge) if made == "take" else lerpf(FROM, TO, charge)
 
 
 # Where the way of a word meets a body that stands at feet. -> goal, normal, or nothing
@@ -306,12 +319,12 @@ func in_air(at: Vector3) -> bool:  # it struck a body: here is no ground that a 
 
 
 # Where a word strikes that is thrown now. -> goal, normal, whether there is anything to strike, and the feet of the player it strikes
-func aim(beside := Vector2.ZERO) -> Array:
+func aim(beside := Vector2.ZERO, far := reach()) -> Array:
 	var cam: Camera3D = main.walker.cam
 	var from := cam.global_position
 	var b := cam.global_basis
 	var way := (-b.z + b.x * beside.x + b.y * beside.y).normalized()
-	var end := from + way * reach()
+	var end := from + way * far
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(from, end, 1 | main.ROCK, [main.walker.get_rid()])
 	var hit := space.intersect_ray(ray)
@@ -321,7 +334,7 @@ func aim(beside := Vector2.ZERO) -> Array:
 	if hit:
 		return [hit.position, _even(hit.position, hit.normal), true]
 	ray.from = end  # nothing so near: at the end of its strength it falls on the ground there
-	ray.to = end + Vector3.DOWN * (2.5 + 0.25 * reach())
+	ray.to = end + Vector3.DOWN * (2.5 + 0.25 * far)
 	hit = space.intersect_ray(ray)
 	if hit:
 		return [hit.position, _even(hit.position, hit.normal), true]
@@ -342,9 +355,12 @@ func _even(at: Vector3, out: Vector3) -> Vector3:  # which way the place faces a
 
 func _throw() -> void:
 	var off := Vector2.from_angle(luck.randf() * TAU) * sqrt(luck.randf()) * SHAKES * clampf(hurried / maxf(charge, 0.01), 0.0, 1.0)
-	var to := aim(off)
-	coming[0] = [to[0], to[1], charge if to[2] else 0.0, 0.0]  # power 0: it goes out in the air
-	main.net.throw(to[0], to[1], coming[0][2])
+	if made == "take":
+		many.throws(charge, off * 0.6)
+	else:
+		var to := aim(off)
+		coming[0] = [to[0], to[1], charge if to[2] else 0.0, 0.0]  # power 0: it goes out in the air
+		main.net.throw(to[0], to[1], coming[0][2])
 	charge = 0.0
 	since = 0.0
 	wants = false
@@ -355,6 +371,8 @@ func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3
 	for g in graves:
 		if now >= g.base and now < g.base + Grave.SPAN or g.held.has(id):
 			return g.shows(id, now if now >= g.base and now < g.base + Grave.SPAN else 0.0, palms, eye, dt)
+	if now >= Gestures.MANY or many.held.has(id) or many.coming.has(id) or id == 0 and now == Gestures.READY and made == "take":
+		return many.shows(id, now, shaky, palms, eye, dt)
 	if now >= Gestures.CALLS or wake.held.has(id):
 		return wake.shows(id, now, palms, eye, dt)
 	var seat := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
@@ -391,6 +409,9 @@ func _process(dt: float) -> void:
 	for id: int in coming.keys():  # somebody throws whom we do not see: nobody holds the word, it only strikes
 		if id != 0 and not (main.friends.all.has(id) and main.friends.all[id].node.visible):
 			coming.erase(id)
+	for id: int in many.coming.keys():
+		if id != 0 and not (main.friends.all.has(id) and main.friends.all[id].node.visible):
+			many.drop(id)
 	for c in pool:
 		c.step(dt)
 
@@ -412,6 +433,7 @@ func _free() -> Cast:
 
 func drop(id: int) -> void:
 	wake.drop(id)
+	many.drop(id)
 	for g in graves:
 		g.drop(id)
 	coming.erase(id)
@@ -420,23 +442,26 @@ func drop(id: int) -> void:
 		held.erase(id)
 
 
-func _show_mark(on: bool) -> void:
-	mark.visible = false
+func _show_marks(on: bool) -> void:  # where it will strike; five for "take"
+	for m in marks:
+		m.visible = false
 	if not on:
 		return
-	var to := aim()
-	if not to[2]:
-		return
-	if to.size() > 3:  # somebody stands in its way: the mark lies round their feet
-		to[0] = to[3]
-		to[1] = Vector3.UP
-	mark.visible = true
-	mark.global_transform = Cast.laid(
-		to[0], to[1], to[0] - main.walker.cam.global_position, 1.0 + to[0].distance_to(main.walker.cam.global_position) * 0.022
-	)
-	mark.set_instance_shader_parameter(&"kind", 1.0)
-	mark.set_instance_shader_parameter(&"age", main.time)
-	mark.set_instance_shader_parameter(&"strength", smoothstep(0.12, 0.35, held_for) * (0.55 + 0.45 * charge))
+	var all := many.aims(charge) if made == "take" else [aim()]
+	for i in all.size():
+		var to: Array = all[i]
+		if not to[2]:
+			continue
+		var m := marks[i]
+		if to.size() > 3:  # somebody stands in its way: the mark lies round their feet
+			to[0] = to[3]
+			to[1] = Vector3.UP
+		m.visible = true
+		var eye: Vector3 = main.walker.cam.global_position
+		m.global_transform = Cast.laid(to[0], to[1], to[0] - eye, (1.0 + to[0].distance_to(eye) * 0.022) * (0.8 if all.size() > 1 else 1.0))
+		m.set_instance_shader_parameter(&"kind", 1.0)
+		m.set_instance_shader_parameter(&"age", main.time + i * 0.9)
+		m.set_instance_shader_parameter(&"strength", smoothstep(0.12, 0.35, held_for) * (0.55 + 0.45 * charge))
 
 
 func warm() -> void:  # behind the loading picture: every part of it is drawn once, or the first throw would stop the game for a moment

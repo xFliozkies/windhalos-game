@@ -54,8 +54,11 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 			i.set_instance_shader_parameter("bare", bare)
 
 
-func palms() -> Array[Vector3]:
-	return [hands.hollow(-1, walker.cam), hands.hollow(1, walker.cam)]
+func palms() -> Array[Vector3]:  # the hollows of both hands, then the fingertips of the right one
+	var out: Array[Vector3] = [hands.hollow(-1, walker.cam), hands.hollow(1, walker.cam)]
+	for k in 5:
+		out.append(hands.tip(k, walker.cam))
+	return out
 
 
 func turn_to_stone(much: float) -> void:

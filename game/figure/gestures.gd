@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "rin_rag", "tak_mor", "rag_mulu"]:
+	for word: String in ["mul", "tak", "take", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= MANY:
+		_many(x - MANY)
+		return
 	if x >= WARDS:
 		_ward(x - WARDS)
 		return
@@ -438,6 +441,32 @@ func _ward(y: float) -> void:
 			h.push = Vector3(0.115 * (1.0 - sink), -0.06 * sink, 0.0)
 
 
+# "take", break, all of you! (words/many.gd). From MANY: seconds of its seal, as with "tak"; 1 to 2: how far it is charged; from 2.5 the seconds since they began to sweep
+const MANY := 56.0
+
+
+func _many(y: float) -> void:
+	if y < SEALED:
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "take")
+		return
+	var right := both[1]
+	if y < 2.4:  # the hand is drawn across, and trembles more the fuller it is
+		var c := clampf(y - 1.0, 0.0, 1.0)
+		pose("fan")
+		_strain = 0.20 + 0.60 * c * c
+		right.push = Vector3(-0.022 * c, 0.010 * c, 0.045 * c)
+		return
+	var s := y - 2.5
+	if s < 0.36:
+		pose("swept")
+		_strain = 0.3
+		right.push = Vector3(0.035, 0.0, -0.02) * _blow(s - 0.06, 0.08, 0.12)
+		return
+	pose("grasp")
+	_strain = 0.2
+	right.push = Vector3(0.05, -0.05, 0.0) * (1.0 - smoothstep(0.36, 0.62, s))
+
+
 # How strongly the seal of a word glows, y seconds after the hands began
 static func spark(y: float) -> float:
 	return smoothstep(0.38, 0.46, y) * exp(-maxf(y - 0.46, 0.0) * 4.0)
@@ -652,6 +681,11 @@ static func arc(fore: Quaternion) -> Vector3:
 
 static func on(b: Array[Transform3D], bone: int, turn: Quaternion, mirror := Vector3.ONE) -> Transform3D:
 	return b[parents[bone]] * Transform3D(Basis(turn), (heads[bone] - heads[parents[bone]]) * mirror)
+
+
+func tip(k: int) -> Vector3:  # the end of finger k of the right hand, the thumb is 0. In the space of the eyes
+	var end: int = FIRST[k] + 2
+	return both[1].bones[end] * (tips[DIG[k]] - heads[end])
 
 
 func hollow(side: int) -> Vector3:  # a little over the palm, where held light lies. In the space of the eyes

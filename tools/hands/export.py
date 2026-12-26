@@ -14,6 +14,8 @@ LOOSE = {
     "press": (85, 130),
     "push": (240, 260),
     "heart": (40, 60),
+    "fan": (90, 130),
+    "swept": (210, 230),
 }  # stiffness of arm and fingers, 1/s2
 
 

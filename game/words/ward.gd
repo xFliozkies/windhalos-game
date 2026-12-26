@@ -46,9 +46,10 @@ const WHIMS: Array[Vector4] = [
 const TALL: Array[float] = [1.10, 0.84, 0.70, 0.62, 0.92, 0.80, 1.02, 0.74, 0.90]  # metres
 # tools/word_sounds.py. A blow comes Cast.LEAD after the beginning of its file
 const FILES := ["ward_sinks", "ward_crushed", "ward_opens", "ward_hums", "ward_flies", "ward_joins"]
-const TAKES := ["ward_catch", "ward_strikes"]  # three of each
-const PRESSES := 0.90  # seconds from the beginning of "ward_crushed" until the shard gives way
+const TAKES := ["ward_catch", "ward_strikes", "ward_passes"]  # three of each
+const PRESSES := 1.55  # seconds from the beginning of "ward_crushed" until the shard gives way
 const FLIES := 1.60  # in "ward_flies" the word strikes at this second: a shorter way begins later in it
+const PASSES := 0.45  # in "ward_passes" the word is nearest at this second
 static var sounds := {}
 static var shapes: Array[ArrayMesh] = []
 static var glasses: Array[ShaderMaterial] = []
@@ -84,8 +85,13 @@ class Shell:
 	var tail: Array[MeshInstance3D] = []
 	var glow: Array[MeshInstance3D] = []  # one for the hands and the body, three for blows
 	var burst: Array[MeshInstance3D] = []
-	var says: Array[AudioStreamPlayer3D] = []  # 0: the body; then three each for the blow that is caught, its flight, and where it strikes
+	var says: Array[AudioStreamPlayer3D] = []  # 0: the body; then three each for the blow that is caught, its flight, and where it strikes; two for words that go past the ear; the hands
 	var hums := AudioStreamPlayer3D.new()
+	var passing := [-1, -1]  # the words that are heard going past
+	var nears: Array[Vector2] = []  # of each word: how far it will be from the ear, the last two times it was asked
+	var asks := 0
+	var rests := 0.0  # until the next one may be heard
+	var passed := 0
 	var rite: Node3D
 	var word: Cast  # "mulu"
 	var sinks: Cast  # "rag"
@@ -129,7 +135,8 @@ class Shell:
 			glow.append(_part(q, Cast.look("glow", 2)))
 		for n: MeshInstance3D in tail + burst + glow + embers + ([ring] as Array[MeshInstance3D]):
 			n.custom_aabb = AABB(Vector3.ONE * -70.0, Vector3.ONE * 140.0)
-		for i in 10:
+		nears.resize(MANY)
+		for i in 13:
 			says.append(AudioStreamPlayer3D.new())
 		for p: AudioStreamPlayer3D in says + ([hums] as Array[AudioStreamPlayer3D]):
 			p.top_level = true
@@ -173,15 +180,39 @@ class Shell:
 		says[i].unit_size = near
 		says[i].play(maxf(from_, 0.0))
 
-	func _hum(at: Vector3, much: float) -> void:  # the glass that wheels, and the heart. It runs with the clock of the picture, so the heart is heard when the cracks in the skin glow
+	func _hum(at: Vector3, much: float) -> void:  # the words burn and murmur, and the heart. It runs with the clock of the picture, so the heart is heard when they burn up
 		if much < 0.004 or not ward.is_processing():
 			hums.stop()
 			return
 		hums.position = at
-		hums.volume_db = (-16.0 if id == 0 else -8.0) + linear_to_db(much) - 3.0 * spent.size() / MANY
+		hums.volume_db = (-6.0 if id == 0 else -3.0) + linear_to_db(much) - 4.0 * spent.size() / MANY
 		hums.max_db = hums.volume_db
 		if not hums.playing:
 			hums.play(fposmod(main.time, hums.stream.get_length()))
+
+	# A word that comes near the ear of whoever sits at this computer is heard going past, two at once at most. Three words are asked each frame where they will be PASSES seconds from now: that is when its sound is loudest
+	func _passes(s: float, dt: float) -> void:
+		var ear: Vector3 = main.walker.cam.global_position
+		var foot: Vector3 = ward.where(id)
+		for k in 2:
+			if says[10 + k].playing:
+				says[10 + k].position = foot + way(passing[k], s)
+		rests -= dt
+		if s < SECOND + 0.9 or s > ends - 0.6 or not ward.is_processing() or foot.distance_to(ear) > 7.0:
+			return
+		for n in 3:
+			var i := asks % MANY
+			asks += 1
+			var far := ear.distance_to(foot + way(i, s + PASSES))
+			var was := nears[i]
+			nears[i] = Vector2(was.y, far)
+			if was.y < was.x and was.y <= far and was.y < 3.2 and rests <= 0.0 and not spent.has(i) and not says[10 + passed % 2].playing:
+				var k := passed % 2
+				passed += 1
+				passing[k] = i
+				rests = 0.8 + 1.2 * fposmod(passed * 0.618, 1.0)
+				says[10 + k].pitch_scale = clampf(0.72 + 0.24 * absf(WAYS[i].y), 0.85, 1.15)
+				sound(10 + k, "ward_passes_%d" % (1 + passed % 3), foot + way(i, s), -6.0, 0.0, 2.0)
 
 	func once(what: String, now: bool) -> bool:
 		if not now or played.has(what):
@@ -446,13 +477,14 @@ class Shell:
 		if broken >= 0.0:
 			if once("breaks off", true):
 				says[0].stop()
+				says[12].stop()
 				hums.stop()
 			for n: MeshInstance3D in splinters + glow + embers + ([ring, veil] as Array[MeshInstance3D]):
 				n.visible = false
 			return
 		_world(s, foot, seat)
 		if once("crush", s > CRUSH - PRESSES and s < CRUSH + 0.3):
-			sound(0, "ward_crushed", seat, 0.0, s - CRUSH + PRESSES)
+			sound(12, "ward_crushed", seat, 0.0, s - CRUSH + PRESSES)
 		if s < CRUSH:
 			return
 		var bang := exp(-(s - CRUSH) / 0.16)
@@ -460,6 +492,7 @@ class Shell:
 		var home := smoothstep(ends, ends + JOINS, s)
 		var meets := foot + Vector3.UP * 1.44 + ahead * 0.62  # here they come together: whoever carries it sees it too
 		_hum(chest, opened * (1.0 - home))
+		_passes(s, dt)
 		if once("one", s > ends):
 			sound(0, "ward_joins", chest, 0.0, s - ends)
 		if s > ends + JOINS:  # it is one, and sinks into them
@@ -919,6 +952,16 @@ func shows(id: int, now: float, palms: Array[Vector3], eye: Vector3, dt: float) 
 
 func light(s: float) -> float:
 	return 0.55 * smoothstep(0.1, 1.4, s) * (1.0 - smoothstep(SECOND, DONE, s)) + 0.8 * exp(-absf(s - Shell.CRUSH) / 0.10)
+
+
+func hushes() -> float:  # the world holds its breath from the first word to the shout
+	var least := 0.0
+	for id: int in shells:
+		var s: Shell = shells[id]
+		if s.broken < 0.0 and s.since() > 0.3 and s.since() < SECOND:
+			var far := where(id).distance_to(main.walker.position)
+			least = minf(least, -26.0 if id == 0 else -12.0 * (1.0 - smoothstep(15.0, 60.0, far)))
+	return least
 
 
 func shakes() -> Vector3:

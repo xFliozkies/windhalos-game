@@ -1,5 +1,5 @@
 """Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), in game/sound/words/.
-Everything is worked out here, nothing downloaded: glass, stone, earth, a throat, a heart. About half a minute, the same result every time.
+Everything is worked out here, nothing downloaded: fire, stone, earth, a throat, a heart, a little glass. About a minute, the same result every time.
 uv run --with numpy --with scipy tools/word_sounds.py [FOLDER]
 
 Blows come LEAD seconds after the beginning of a file, as in all sounds of the words (cast.gd). The last number of save() is the loudness of the loudest 0.4 s, LUFS;
@@ -274,194 +274,316 @@ def seed(n):
 
 
 # ---- "rag mulu"
-def ward_sinks():  # 0 to 0.24 s: the word goes into their own chest. Its mouth is closed by the body, and the heart is struck, once
-    seed(1001)
-    x = blank(1.3)
-    sec = 0.26
+def flames(sec, lo, hi, wild=1.0):  # a large fire without wood: it beats and tears like cloth in a storm, nothing in it crackles. Circular
+    n = int(round(sec * R))
+    deep = shape(r.standard_normal(n), band(lo, (lo * hi) ** 0.5, 1))
+    high = shape(r.standard_normal(n), band((lo * hi) ** 0.5, hi, 1))
+    beats = np.clip(0.75 + wild * (0.32 * drift(n, 8) + 0.20 * drift(n, 17)), 0.08, 2.4)
+    tears = np.clip(0.55 + wild * (0.40 * drift(n, 13) + 0.28 * drift(n, 34)), 0.02, 2.6)
+    return deep / deep.std() * 0.30 * beats + high / high.std() * 0.20 * tears
+
+
+def catches_fire(sec, top=700):  # a word goes up in flames: the air is swallowed, then it stands
+    n = int(sec * R)
+    x = moving(n, bend((0, 160), (0.10, top), (0.4, top * 0.55), (1, 190)), 0.8) * hill(sec, 0.07, 1.3, 2.2)
+    x = x * np.clip(1 + 0.35 * drift(n, 14), 0.1, 2)
+    add(x, sub(0.5, 95, 50, 0.04, 0.09), 0.03, 0.55)
+    return x
+
+
+def heart(sec=0.6):  # one beat
+    return sub(sec, 92, 50, 0.04, 0.095) + 0.6 * air(sec, 80, 330, 1) * fall(sec, 0.045, 0.004)
+
+
+def ward_sinks():  # 0 to 0.24 s: the word goes into their own chest. Its mouth is closed by the body, and the heart is struck, once. Then all air is drawn away from the land
+    seed(1101)
+    x = blank(1.75)
+    sec = 0.27
     t = clock(sec)
     v = voice(
-        [(note(0, 2), 1.0), (note(7, 2), 0.5), (note(0, 3), 0.5)],
+        [(note(0, 2), 1.0), (note(7, 2), 0.5), (note(0, 3), 0.7)],
         sec,
-        [(0, "a"), (0.10, "a"), (0.24, "m")],
-        5,
-        0.8,
-        0.08,
+        [(0, "a"), (0.13, "a"), (0.25, "m")],
+        6,
+        0.9,
+        0.10,
         1 - 0.22 * t / sec,
     )
-    add(x, v * np.clip(t / 0.015, 0, 1) * np.clip((sec - t) / 0.05, 0, 1), 0, 0.75)
+    add(x, v * np.clip(t / 0.012, 0, 1) * np.clip((sec - t) / 0.04, 0, 1), 0, 0.95)
     n = int(sec * R)
-    add(x, moving(n, bend((0, 1500), (1, 190)), 0.6) * (np.arange(n) / n) ** 1.2 * np.clip((sec - t) / 0.02, 0, 1), 0, 0.6)
-    add(x, sub(0.9, 105, 48, 0.05, 0.17), 0.24, 1.25)
-    add(x, air(0.20, 90, 420, 1) * fall(0.20, 0.040, 0.003), 0.24, 1.6)
-    add(x, rock(note(0, 2), 0.7, 0.6, 0.3, 500), 0.245, 0.5)
-    save("ward_sinks", warm(unit(near(x, 0.12)), 1.8), -14.0, less=4)
+    add(x, moving(n, bend((0, 1700), (1, 200)), 0.6) * (np.arange(n) / n) ** 1.2 * np.clip((sec - t) / 0.02, 0, 1), 0, 0.55)
+    add(x, sub(0.9, 110, 48, 0.05, 0.17), 0.24, 1.05)
+    add(x, air(0.22, 110, 620, 1) * fall(0.22, 0.045, 0.002), 0.24, 1.7)
+    add(x, rock(note(0, 2), 0.7, 0.6, 0.5, 700), 0.242, 0.65)
+    n = int(1.35 * R)
+    add(x, moving(n, bend((0, 520), (1, 170)), 0.7) * hill(1.35, 0.30, 1.5, 1.6), 0.32, 0.16)
+    save("ward_sinks", warm(unit(near(x, 0.12)), 1.7), -13.5, less=5)
 
 
-def ward_crushed():  # it begins 0.90 s before the shard gives way: pressure, then a short, thick crack close to the face, and pieces between fingers
-    seed(1002)
-    x = blank(1.9)
-    add(x, presses(0.88, 7, 60, 900, 3400), 0, 0.30)
-    t = clock(0.9)
-    strain = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + 0.055 * (t / 0.9) ** 2)) / R + r.uniform(0, 6)) for f in (587, 622, 1245, 1870))
-    add(
-        x,
-        strain * (t / 0.9) ** 2.2 * (1 + 0.5 * np.sin(2 * np.pi * np.cumsum(17 + 22 * t) / R)) * np.clip((0.9 - t) / 0.01, 0, 1),
-        0,
-        0.045,
+PRESSES = 1.55  # the same in ward.gd
+
+
+def ward_crushed():
+    """It begins PRESSES seconds before the shard gives way. The land is dark and still: only their heart, hands that tremble under a force, embers drawn in. Everything climbs, and stops for a blink.
+    Then the glass breaks, the only glass in this word, and nine fires rage between the hands, held down, until they too are shut off: 0.6 s later the arms open, out of silence."""
+    seed(1102)
+    x = blank(PRESSES + 0.75)
+    n = int(PRESSES * R)
+    t = np.arange(n) / R
+    u = t / PRESSES
+    stops = np.clip((PRESSES - 0.055 - t) / 0.012, 0, 1)
+    for at, much in ((0.10, 0.60), (0.36, 0.38), (0.72, 0.80), (0.95, 0.55), (1.22, 1.0), (1.39, 0.8)):  # faster and faster
+        add(x, heart(0.32) * np.clip((0.32 - clock(0.32)) / 0.05, 0, 1), at, much * 0.85)
+    tremble = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(9 + 9 * u) / R)
+    strain = grinds(PRESSES, lambda v: 0.10 + 0.90 * v**1.7, 40, 0.75)
+    x[:n] += strain * tremble * stops * 0.55
+    climb = 1 + 0.50 * u**2
+    throat = voice(
+        [(note(0, 2), 1.0), (note(1, 2), 0.45), (note(0, 3), 0.55), (note(7, 3), 0.30)],
+        PRESSES,
+        [(0, "m"), (0.9, "m"), (PRESSES, "u")],
+        6,
+        0.6,
+        0.08,
+        climb,
     )
-    add(x, grinds(0.9, lambda u: u**1.6, 55, 0.35), 0, 0.20)
-    add(x, air(0.10, 900, 6500) * fall(0.10, 0.010), 0.9, 1.1)
-    for f in (740, 1108, 1661):
-        add(x, glass(f, 0.5, 0.20, 0.8, 0.9), 0.9 + r.uniform(0, 0.012), 0.42)
-    add(x, rock(note(5, 3), 0.4, 0.35, 0.5), 0.9, 0.6)
-    add(x, shards(0.55, 34, 1300, 5200, 3.0, 0.45), 0.905, 0.34)
-    save("ward_crushed", warm(unit(near(x, 0.18)), 1.5), -14.0, less=5)
+    x[:n] += throat * tremble * u**2.0 * stops * 0.70
+    x[:n] += moving(n, bend((0, 260), (0.6, 700), (1, 2600)), 0.6) * u**2.4 * stops * 0.75  # embers and air are drawn into the hands
+    ticks = presses(0.80, 6, 46, 800, 2600)
+    add(x, ticks[: int(0.74 * R)], PRESSES - 0.80, 0.24)
+    # it gives way
+    add(x, air(0.10, 800, 6500) * fall(0.10, 0.011), PRESSES, 1.4)
+    for f in (698, 1046, 1480):
+        add(x, glass(f, 0.35, 0.14, 0.8, 0.9), PRESSES + r.uniform(0, 0.010), 0.42)
+    add(x, rock(note(5, 2), 0.45, 0.40, 0.8, 1800), PRESSES, 0.9)
+    add(x, sub(0.4, 120, 55, 0.03, 0.09), PRESSES, 0.8)
+    add(x, shards(0.26, 26, 1200, 4600, 2.6, 0.30)[: int(0.5 * R)], PRESSES + 0.005, 0.32)
+    sec = 0.56
+    v = clock(sec) / sec
+    rage = flames(sec, 170, 2200, 1.3) * (0.35 + 0.65 * v) * np.clip(v / 0.12, 0, 1) * np.clip((1 - v) / 0.04, 0, 1)
+    add(x, rage, PRESSES + 0.03, 1.25)
+    save("ward_crushed", warm(unit(near(x, 0.12)), 1.5), -13.5, less=5)
 
 
-def ward_opens():  # the great moment. "mulu": two soft, wide syllables from below; heat goes out in all directions, and nine pieces begin to ring
-    seed(1003)
-    x = blank(3.0)
-    add(x, sub(1.4, 100, note(0, 1) * 1.1, 0.07, 0.36), LEAD, 1.0)
-    add(x, rock(note(0, 2), 1.2, 0.9, 0.5, 900), LEAD, 0.5)
-    sec = 1.35
+def ward_opens():
+    """The largest moment. A shout that has been held back: "mulu", from a throat as wide as the land. The blow, a wave of heat that runs away over the ground at 17 m/s, and one after the other nine words go up in flames."""
+    seed(1103)
+    x = blank(3.4)
+    add(x, air(0.16, 300, 5000, 1) * fall(0.16, 0.022, 0.0006), LEAD, 1.7)
+    add(x, sub(1.6, 115, note(0, 1) * 1.1, 0.07, 0.42), LEAD, 1.15)
+    add(x, rock(note(0, 1), 1.6, 1.1, 1.0, 1300), LEAD, 0.85)
+    sec = 1.55
     t = clock(sec)
-    say = np.interp(t, [0, 0.05, 0.40, 0.52, 0.64, 1.0, sec], [0, 0.55, 1, 0.45, 1, 0.75, 0])
+    say = np.interp(t, [0, 0.03, 0.12, 0.42, 0.54, 0.64, 0.95, sec], [0, 0.7, 1, 0.95, 0.50, 1, 0.75, 0])
     v = voice(
-        [(note(0, 1), 0.9), (note(0, 2), 1.0), (note(7, 2), 0.8), (note(0, 3), 0.6), (note(3, 3), 0.35)],
+        [(note(0, 1), 0.7), (note(0, 2), 1.0), (note(7, 2), 0.8), (note(0, 3), 0.9), (note(1, 3), 0.35), (note(7, 3), 0.4)],
         sec,
-        [(0, "m"), (0.10, "m"), (0.24, "u"), (0.46, "u"), (0.52, "m"), (0.60, "u"), (sec, "u")],
-        7,
-        0.7,
-        0.12,
-        1.0 + 0.05 * np.sin(np.pi * t / sec),
+        [(0, "m"), (0.035, "m"), (0.12, "a"), (0.26, "u"), (0.48, "u"), (0.54, "m"), (0.63, "a"), (0.85, "u"), (sec, "u")],
+        9,
+        1.0,
+        0.16,
+        1.06 - 0.12 * t / sec,
     )
-    add(x, v * say, LEAD - 0.02, 1.25)
-    n = int(2.3 * R)
-    heat = (
-        moving(n, bend((0, 240), (0.16, 1500), (0.45, 900), (1, 300)), 0.85)
-        * hill(2.3, 0.30, 1.2, 2.4)
-        * np.clip(1 + 0.3 * drift(n, 13), 0, 2)
+    add(x, v * say, LEAD - 0.01, 1.55)
+    n = int(2.9 * R)
+    u = np.arange(n) / n
+    wave_ = (
+        moving(n, bend((0, 500), (0.05, 1900), (0.25, 900), (1, 210)), 0.85)
+        * np.clip(u / 0.02, 0, 1)
+        * (0.10 + 0.90 * np.exp(-u * 4.2))
+        * np.clip((1 - u) / 0.3, 0, 1)
     )
-    add(x, heat, LEAD - 0.03, 1.0)
-    for i in range(9):  # one after the other finds its place in the round
-        tone = note((0, 7, 12, 15, 19, 24, 27, 31, 36)[i], 4)
-        g = glass(tone, 1.7, 1.1, 0.35, 0.25)
-        add(x, g * np.minimum(clock(1.7) / 0.05, 1), LEAD + 0.05 + 0.062 * i * r.uniform(0.7, 1.3), 0.13 * (1 - 0.05 * i))
-    save("ward_opens", warm(unit(valley(x, 1.8, 0.30)), 1.6), -11.5, less=5, keep_to=-46)
+    add(x, wave_ * np.clip(1 + 0.35 * drift(n, 11), 0.1, 2), LEAD - 0.02, 1.5)
+    at = 0.10
+    for i in range(9):
+        add(x, catches_fire(0.62, r.uniform(520, 1050)), LEAD + at, 0.62 * (1 - 0.05 * i))
+        at += r.uniform(0.045, 0.105)
+    fire = flames(2.6, 130, 1700, 1.1) * hill(2.6, 0.35, 1.2, 2.2)
+    add(x, fire, LEAD, 1.1)
+    save("ward_opens", warm(unit(valley(x, 1.8, 0.32)), 2.0), -10.5, less=5, keep_to=-46)
 
 
 def ward_hums():
-    """A loop of nine heartbeats, 21.7 s. The heart beats where burns() in ward.gd is brightest, if the loop runs with main.time. Over it the glass, each tone with a breath of its own."""
-    seed(1004)
+    """A loop of nine heartbeats, 21.7 s. The heart beats where burns() in ward.gd is brightest, if the loop runs with main.time.
+    Round it burn nine words, and each murmurs itself, over and over, half breath and half voice. One never understands them. Nothing in it rings."""
+    seed(1104)
     n = int(round(9 * BEAT * R))
     t = np.arange(n) / R
     sec = n / R
-    whole = lambda f: np.round(f * sec) / sec  # whole turns: the end meets the beginning
     x = np.zeros(n)
-    for f, much in (
-        (note(0, 3), 0.50),
-        (note(7, 3), 0.55),
-        (note(0, 4), 0.60),
-        (note(3, 4), 0.20),
-        (note(7, 4), 0.34),
-        (note(0, 5), 0.20),
-        (note(7, 5), 0.09),
+    for k, (f, much, whisper) in enumerate(
+        ((note(0, 2), 1.0, 0.35), (note(7, 2), 0.8, 0.5), (note(0, 3), 0.75, 0.8), (note(3, 3), 0.35, 1.0), (note(-2, 2), 0.7, 0.6))
     ):
-        breath = np.clip(0.55 + 0.32 * drift(n, 0.16), 0.08, 1.5)
-        rubs = 1 + 0.10 * drift(n, 9)  # like a wet finger on a glass
-        for part, p_much in ((1, 1.0), (2.756, 0.10)):
-            x += much * p_much * breath * rubs * np.sin(2 * np.pi * whole(f * part) * t + r.uniform(0, 6))
-    hot = shape(r.standard_normal(n), band(350, 1400, 1))
-    x += 0.10 * hot / hot.std() * np.clip(1 + 0.4 * drift(n, 0.5), 0.2, 2)
+        turns = np.round(f * sec) * t / sec + 0.10 * drift(n, 0.8)  # whole turns: the end meets the beginning
+        p = 2 * np.pi * (turns + r.uniform())
+        top = int(3200 / f)
+        tone = sum(np.sin(h * p + 0.7 * h * h / top) / h**1.15 for h in range(1, top + 1)) * (
+            1 + 0.5 * np.sin(2 * np.pi * np.round(f * sec / 2) * t / sec)
+        )
+        tone = tone / tone.std() + whisper * r.standard_normal(n)
+        # syllables: uneven, in short sentences, with a breath between them
+        opens = {m: np.zeros(n) for m in MOUTH}
+        at = r.uniform(0, 1)
+        end = at + sec - 0.5
+        left = r.integers(3, 8)
+        while at < end:
+            long = r.uniform(0.16, 0.42)
+            hump = np.sin(np.pi * np.arange(int(long * R)) / int(long * R)) ** 1.3 * r.uniform(0.55, 1.0)
+            opens[r.choice(["m", "u", "a"], p=[0.25, 0.45, 0.30])][(int(at * R) + np.arange(len(hump))) % n] += hump
+            at += long * r.uniform(0.75, 1.05)
+            left -= 1
+            if left == 0:
+                left = r.integers(3, 8)
+                at += r.uniform(0.35, 1.3)
+        said = sum(shape(tone, peaks(*MOUTH[m])) / shape(tone, peaks(*MOUTH[m])).std() * o for m, o in opens.items())
+        x += said * much * 0.5
     x /= x.std()
+    burn = flames(sec, 140, 1500, 0.8)[:n]
+    x += 0.95 * burn / burn.std() * np.clip(1 + 0.22 * drift(n, 0.3), 0.4, 1.6)
+    x /= x.std()
+    flare = np.maximum(np.sin(2 * np.pi * t / sec * 9), 0) ** 6  # all of them burn up with the heart, as in the picture
+    x *= 0.85 + 0.35 * flare
     for i in range(9):
-        for late, much in ((0.0, 1.0), (0.27, 0.55)):
-            b = sub(0.6, 88, 52, 0.04, 0.085) + 0.5 * air(0.6, 80, 260, 1) * fall(0.6, 0.05, 0.004)
+        for late, much in ((0.0, 1.0), (0.27, 0.5)):
             at = int(((i + 0.25) * BEAT + late - 0.02) * R)
-            np.add.at(x, (at + np.arange(len(b))) % n, b * much * 1.5)
-    save("ward_hums", x, -24.0, loop=True)
+            b = heart()
+            np.add.at(x, (at + np.arange(len(b))) % n, b * much * 1.9)
+    save("ward_hums", shape(x, band(45, 3800, 1)), -24.0, loop=True)
 
 
-def ward_catches(
-    k,
-):  # it whistles in for 0.10 s, stands with a clang like nothing else in the game, and trembles until it is let go, 0.19 s later
-    seed(1010 + k)
-    f = (1397, 1245, 1568)[k - 1]
-    x = blank(1.3)
+def ward_passes(k):  # a burning word goes past the ear, nearest at 0.45 s: air, flames, and one syllable of it, which sinks as it goes away
+    seed(1105 + k)
+    sec = 1.0
+    n = int(sec * R)
+    t = clock(sec)
+    near_ = 1 / (1 + ((t - 0.45) / 0.13) ** 2) * np.clip(t / 0.10, 0, 1) * np.clip((sec - t) / 0.25, 0, 1)
+    pitch = 1 - 0.10 * np.tanh((t - 0.45) / 0.10)
+    x = moving(n, bend((0, 330), (0.40, (900, 700, 1150)[k - 1]), (0.55, 620), (1, 240)), 0.7) * 1.0
+    x += flames(sec, 200, 2400, 1.4)[:n] * 0.9
+    way = [[(0, "m"), (0.45, "a"), (sec, "u")], [(0, "u"), (0.45, "u"), (sec, "m")], [(0, "a"), (0.45, "a"), (sec, "m")]][k - 1]
+    x += voice([(note((0, 7, -2)[k - 1], 2), 1.0), (note((0, 7, -2)[k - 1], 3), 0.8)], sec, way, 3, 0.7, 0.35, pitch) * 0.75
+    save(f"ward_passes_{k}", unit(x * near_), -18.0, less=5, keep_to=-44)
+
+
+def ward_catches(k):
+    """The word throws itself between, 0.10 s, and stands as high as a door: the blow lands on it as on a slab of dark stone, and it shouts. The shout is held, trembling, 0.2 s, until it lets go. Nothing else in the game shouts like this."""
+    seed(1110 + k)
+    x = blank(1.4)
     n = int(0.10 * R)
-    add(x, moving(n, bend((0, 1200), (1, 5200)), 0.35) * (np.arange(n) / n) ** 2, 0, 0.7)
-    add(x, air(0.06, 2500, 12000) * fall(0.06, 0.0035, 0.0002), LEAD, 1.5)
-    add(x, glass(f, 1.1, 0.55, 0.95, 0.75), LEAD, 1.0)
-    add(x, glass(f * 1.335, 1.1, 0.40, 0.95, 0.4), LEAD + 0.004, 0.65)  # two hard things: the blow has a tone of its own
-    add(x, rock(note(0, 3), 0.35, 0.30, 0.6, 1800), LEAD, 0.75)
-    t = clock(0.24)
-    hold = np.clip(t / 0.02, 0, 1) * np.clip((0.215 - t) / 0.02, 0, 1)
-    shiver = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(36 + 60 * t) / R)) * 0.9
-    shiver = np.convolve(shiver, np.ones(60) / 60, "same")
-    strain = sum(np.sin(2 * np.pi * np.cumsum(f * q * (1 + 0.10 * t / 0.2)) / R) / q for q in (1.0, 1.51, 2.27)) + 0.8 * air(
-        0.24, 2000, 6500
+    add(x, moving(n, bend((0, 300), (1, 2600)), 0.5) * (np.arange(n) / n) ** 2, 0, 0.9)
+    add(x, air(0.07, 1400, 9000) * fall(0.07, 0.006, 0.0002), LEAD, 1.9)
+    add(x, rock(note((0, -2, 3)[k - 1], 3), 0.5, 0.42, 1.1, 2600), LEAD, 1.0)
+    add(x, rock(note((7, 5, 8)[k - 1], 4), 0.25, 0.14, 0.6, 5000), LEAD, 0.55)  # its hard edge
+    add(x, sub(0.5, 135, 56, 0.035, 0.11), LEAD, 0.9)
+    sec = 0.34
+    t = clock(sec)
+    low = (0, -2, 3)[k - 1]
+    v = voice(
+        [(note(low, 2), 0.7), (note(low, 3), 1.0), (note(low + 7, 3), 0.6), (note(low, 4), 0.45)],
+        sec,
+        [(0, "a"), (0.20, "a"), (sec, ("u", "m", "u")[k - 1])],
+        6,
+        1.0,
+        0.22,
+        1 + 0.14 * t / sec,
     )
-    add(x, strain * hold * shiver, LEAD + 0.015, 0.34)
-    add(x, shards(0.25, 5, 2500, 6000, 1.5), LEAD + 0.20, 0.12)
-    save(f"ward_catch_{k}", warm(unit(near(x, 0.15)), 1.3), -12.5, less=8, keep_to=-44)
+    shiver = 1 - 0.62 * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(27 + 50 * t) / R)) * np.clip((t - 0.04) / 0.03, 0, 1)
+    add(x, v * shiver * np.clip(t / 0.006, 0, 1) * np.where(t < 0.20, 1, np.clip((sec - t) / 0.14, 0, 1) ** 1.5), LEAD, 1.65)
+    add(x, catches_fire(0.75, (900, 760, 1080)[k - 1]), LEAD + 0.005, 0.95)
+    add(x, flames(0.8, 200, 2600, 1.4) * hill(0.8, 0.06, 1, 2.5), LEAD, 0.8)
+    save(f"ward_catch_{k}", warm(unit(near(x, 0.12)), 1.7), -12.0, less=7, keep_to=-44)
 
 
 FLIES = 1.60  # the longest way (Shell.catch)
 
 
-def ward_flies():  # at FLIES seconds it strikes: a shorter way begins later in the file. It flutters, faster and faster; for the last 0.30 s it screams evenly and climbs: now jump
-    seed(1020)
+def ward_flies():  # at FLIES seconds it strikes: a shorter way begins later in the file. A roar that flutters, faster and faster; for the last 0.30 s it is one even scream that climbs: now jump
+    seed(1120)
     t = clock(FLIES)
     n = len(t)
     left = FLIES - t
-    f = 330 * 2 ** (0.75 * t / (FLIES - 0.3))
-    f = np.where(left < 0.30, 330 * 2 ** (0.75 + 1.15 * (1 - left / 0.30)), f)
-    p = 2 * np.pi * np.cumsum(f) / R
-    tone = np.sin(p) + 0.6 * np.sin(1.5 * p + 1) + 0.45 * np.sin(2 * p) + 0.3 * np.sin(2.76 * p)
-    flutter = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(8 + 9 * t / FLIES) / R)
+    lift = np.where(left < 0.30, 2 ** (0.45 + 0.85 * (1 - np.minimum(left, 0.30) / 0.30)), 2 ** (0.45 * t / (FLIES - 0.3)))
+    flutter = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(7 + 9 * t / FLIES) / R)
     even = np.clip((0.32 - left) / 0.04, 0, 1)
+    open_ = np.maximum(flutter, even)
     u = t / FLIES
-    hot = moving(n, lambda v: float(np.interp(v, [0, 1 - 0.3 / FLIES, 1], [700, 1500, 3800])), 0.55)
-    x = tone * 0.30 * (0.25 + 0.75 * np.maximum(flutter, even)) + hot * 1.0 * (0.45 + 0.55 * np.maximum(flutter, even))
-    x *= (0.30 + 0.70 * u**1.3) * (1 + 0.35 * even) * np.clip(left / 0.012, 0, 1)
-    save("ward_flies", warm(unit(x), 1.5), -15.0, less=6, keep_to=-80)
+    v = voice(
+        [(note(0, 3), 1.0), (note(7, 3), 0.55), (note(0, 4), 0.55)],
+        FLIES,
+        [(0, "u"), (FLIES - 0.36, "u"), (FLIES - 0.24, "a"), (FLIES, "a")],
+        6,
+        0.9,
+        0.20,
+        lift,
+    )
+    hot = moving(n, lambda w: float(np.interp(w, [0, 1 - 0.3 / FLIES, 1], [480, 950, 2700])), 0.75)
+    x = v * (0.20 + 0.80 * open_) * 0.85 + hot * (0.40 + 0.60 * open_) * 0.95 + flames(FLIES, 150, 1800, 1.3)[:n] * 0.8
+    x *= (0.30 + 0.70 * u**1.3) * (1 + 0.35 * even) * np.clip(left / 0.012, 0, 1) * np.clip(t / 0.02, 0, 1)
+    save("ward_flies", warm(unit(x), 1.5), -14.5, less=6, keep_to=-80)
 
 
-def ward_strikes(k):  # a piece as long as a forearm bursts on the ground: crystal first, a small dull blow, splinters that hop away
-    seed(1030 + k)
-    x = blank(1.2)
-    add(x, air(0.08, 1500, 9500) * fall(0.08, 0.008), LEAD, 1.2)
-    for f in np.array([830, 1180, 1990]) * (1.0, 0.89, 1.12)[k - 1]:
-        add(x, glass(f, 0.5, 0.22, 0.85, 0.7), LEAD + r.uniform(0, 0.008), 0.42)
-    add(x, rock(note((0, 3, 5)[k - 1], 3), 0.5, 0.45, 0.7), LEAD, 0.75)
-    add(x, sub(0.35, 130, 62, 0.03, 0.08), LEAD, 0.55)
-    add(x, shards(0.75, 26, 1600, 6200, 3.0, 0.5), LEAD + 0.012, 0.36)
-    add(x, crumbs(0.7, lambda u: 38 * (1 - u) ** 2, 500, 2600), LEAD + 0.05, 0.13)
-    save(f"ward_strikes_{k}", warm(unit(valley(x, 0.9, 0.20)), 1.4), -15.5, less=6, keep_to=-44)
+def ward_strikes(
+    k,
+):  # it stands on the ground like a slab let fall, breaks in two from 0.10 to 0.40 s, and what is left of it burns itself into the earth: a long, low hiss that sinks
+    seed(1130 + k)
+    x = blank(2.0)
+    add(x, air(0.09, 700, 7000) * fall(0.09, 0.010), LEAD, 1.4)
+    add(x, rock(note((0, 3, -2)[k - 1], 2), 0.9, 0.7, 1.0, 1700), LEAD, 1.0)
+    add(x, sub(0.6, 125, 50, 0.04, 0.13), LEAD, 0.85)
+    sec = 0.30
+    t = clock(sec)
+    v = voice([(note(0, 2), 0.8), (note(0, 3), 1.0)], sec, [(0, "a"), (0.12, "a"), (sec, "m")], 5, 1.0, 0.2, 1 - 0.30 * t / sec)
+    add(x, v * np.clip(t / 0.008, 0, 1) * np.clip((sec - t) / 0.12, 0, 1), LEAD, 0.8)
+    at = LEAD + r.uniform(0.16, 0.22)
+    add(x, rock(note((7, 5, 8)[k - 1], 2), 0.6, 0.45, 1.0, 2400), at, 0.70)
+    add(x, air(0.06, 1200, 8000) * fall(0.06, 0.007), at, 0.9)
+    add(x, crumbs(0.55, lambda u: 75 * (1 - u) ** 2, 300, 1900), at + 0.01, 0.22)
+    n = int(1.55 * R)
+    burn = moving(n, bend((0, 1500), (0.3, 800), (1, 260)), 0.8) * hill(1.55, 0.10, 1.2, 2.0) * np.clip(0.9 + 0.35 * drift(n, 12), 0.1, 2)
+    add(x, burn, LEAD + 0.10, 0.75)
+    save(f"ward_strikes_{k}", warm(unit(valley(x, 1.0, 0.18)), 1.6), -14.5, less=6, keep_to=-44)
 
 
 JOINS = 1.35
 
 
-def ward_joins():  # nine come home, one after the other, higher and closer; at 1.35 s they are one: a single clear tone, shut at once; at 1.70 s it is in the chest, and skin turns to stone
-    seed(1040)
-    x = blank(3.0)
+def ward_joins():
+    """They first draw back, then they are torn home, one every 0.05 s from 0.93 s on, each with the end of a shout that is swallowed. At JOINS a stone shuts: they are one, and it is still.
+    0.45 s later it is in the chest, the heart is struck once more, and skin turns to stone."""
+    seed(1140)
+    x = blank(3.1)
     n = int(JOINS * R)
     u = np.arange(n) / n
-    add(x, moving(n, bend((0, 380), (0.7, 1100), (1, 3000)), 0.6) * u**1.7 * np.clip((1 - u) / 0.01, 0, 1), 0, 0.75)
+    t = u * JOINS
+    shut = np.clip((JOINS - 0.02 - t) / 0.015, 0, 1)
+    x[:n] += (
+        moving(n, bend((0, 420), (0.25, 260), (0.7, 700), (1, 2300)), 0.7) * (0.12 + 0.88 * u**1.8) * np.clip(t / 0.08, 0, 1) * shut * 1.0
+    )
+    x[:n] += flames(JOINS, 160, 1900, 1.3)[:n] * (0.35 + 0.65 * u) * np.clip(t / 0.05, 0, 1) * shut * 0.75
+    all_ = voice(
+        [(note(0, 2), 1.0), (note(7, 2), 0.7), (note(0, 3), 0.8), (note(1, 3), 0.4)],
+        JOINS,
+        [(0, "u"), (0.8, "u"), (JOINS, "a")],
+        9,
+        0.8,
+        0.15,
+        0.92 + 0.55 * u**2.2,
+    )
+    x[:n] += all_ * u**1.6 * shut * 0.95
     for i in range(9):
-        at = JOINS * (1 - (1 - (i + 0.6) / 9.6) ** 1.5) * 0.985
-        add(x, glass(note((0, 3, 7, 12, 15, 19, 24, 27, 31)[i], 4), 0.45, 0.16, 0.6, 0.3), at, 0.10 + 0.018 * i)
-    add(x, air(0.05, 1800, 8000) * fall(0.05, 0.004), JOINS, 0.9)
-    for q, much in ((note(0, 5), 0.8), (note(0, 6), 0.45), (note(7, 5), 0.4)):
-        t = clock(0.5)
-        add(x, glass(q, 0.5, 0.50, 0.5, 0.2) * np.exp(-np.maximum(t - 0.22, 0) / 0.05), JOINS, much)
-    add(x, rock(note(0, 3), 0.4, 0.4, 0.4), JOINS, 0.5)
-    add(x, sub(0.9, 90, 44, 0.05, 0.17), JOINS + 0.36, 1.1)
-    add(x, air(0.25, 90, 380, 1) * fall(0.25, 0.045, 0.004), JOINS + 0.36, 1.4)
-    add(x, grinds(0.85, lambda v: np.sin(np.pi * v) ** 0.8 * (1 - v), 60, 0.45), JOINS + 0.45, 0.30)
-    add(x, crumbs(0.8, lambda v: 30 * (1 - v), 500, 1900), JOINS + 0.5, 0.07)
-    save("ward_joins", warm(unit(near(x, 0.15)), 1.4), -14.5, less=4)
+        gulp = moving(int(0.13 * R), bend((0, 500 + 90 * i), (1, 1500 + 200 * i)), 0.5) * np.linspace(0, 1, int(0.13 * R)) ** 2
+        gulp[-200:] *= np.linspace(1, 0, 200)
+        add(x, gulp, 0.80 + 0.05 * i, 0.55)
+        add(x, rock(note(i, 3), 0.16, 0.10, 0.7, 2600), 0.93 + 0.05 * i, 0.16 + 0.02 * i)
+    add(x, air(0.07, 1000, 7000) * fall(0.07, 0.007), JOINS, 1.5)
+    add(x, rock(note(0, 3), 0.6, 0.40, 1.0, 2200), JOINS, 1.0)
+    add(x, rock(note(7, 3), 0.4, 0.22, 0.5, 2600), JOINS + 0.004, 0.5)
+    add(x, sub(0.35, 110, 55, 0.03, 0.08), JOINS, 0.9)
+    add(x, heart(0.9), JOINS + 0.45, 1.3)
+    add(x, rock(note(0, 2), 0.7, 0.6, 0.4, 600), JOINS + 0.45, 0.45)
+    add(x, grinds(0.95, lambda v: np.sin(np.pi * v) ** 0.8 * (1 - v), 60, 0.55), JOINS + 0.55, 0.40)
+    add(x, crumbs(0.8, lambda v: 26 * (1 - v), 350, 1500), JOINS + 0.6, 0.07)
+    save("ward_joins", warm(unit(near(x, 0.12)), 1.5), -13.5, less=5)
 
 
 # ---- "tak mor"
@@ -564,6 +686,7 @@ if __name__ == "__main__":
     for i in range(1, 4):
         ward_catches(i)
         ward_strikes(i)
+        ward_passes(i)
     for i in range(1, 5):
         rift_slab(i)
     for i in range(1, 3):

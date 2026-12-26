@@ -104,7 +104,9 @@ func good_graves() -> Array:  # "tak mor" and "rag mulu" as the game sends them
 		[11, 3, 1, 1234.5],
 		[12, 1.0, Vector3.RIGHT],
 		[13] + five(place(1), 3).slice(1),
-		[14]
+		[14],
+		[15, place(1), 0.5, 12.0, 1234.5],
+		[16, 1, PackedVector3Array([place(1), place(1) + Vector3(0, 0.2, -1)]), 1.7]
 	]
 
 
@@ -125,6 +127,12 @@ func bad_graves() -> Array:  # another time, a splinter that is not there, caugh
 		[13] + five(place(3), 5).slice(1),
 		[13] + five(Vector3(0, 0, -900), 2).slice(1),
 		[14, 1],
+		[15, place(3), 0.5, 40.0, 1234.5],
+		[15, Vector3(0, 0, -900), 0.5, 9.0, 1234.5],
+		[15, place(3), 0.5, 9.0, 900.0],
+		[16, 1, PackedVector3Array([Vector3(0, NAN, 0)]), -1.0],
+		[16, 1, PackedVector3Array([Vector3(0, 0, -900)]), -1.0],
+		[16, 19, PackedVector3Array([place(3), place(3)]), -1.0],
 		five(Vector3(0, 0, -900), 5)
 	]
 

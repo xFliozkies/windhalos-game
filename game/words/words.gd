@@ -16,7 +16,8 @@ const Ward := preload("ward.gd")
 const Many := preload("many.gd")
 const Later := preload("later.gd")
 const Guard := preload("guard.gd")
-const LIGHT := {"tak": 0.0, "take": Gestures.MANY, "taki": Gestures.LATER, "taku": Gestures.KEEPS}  # the light words, one seal each: where the numbers of the hands begin
+const Fire := preload("fire.gd")
+const LIGHT := {"tak": 0.0, "take": Gestures.MANY, "taki": Gestures.LATER, "taku": Gestures.KEEPS, "gar": Gestures.FIRES}  # the light words, one seal each: where the numbers of the hands begin
 const LIST := {
 	"pan": ["empty hands", 0],
 	"mul": ["mul, sleep!  Absorb a God Shard", 0],
@@ -24,6 +25,7 @@ const LIST := {
 	"take": ["take, break, all of you!", 1],
 	"taki": ["taki, it will break!  Waits in the ground", 1],
 	"taku": ["taku, do not break!  Catches blows, and gives them back", 1],
+	"gar": ["gar, burn!  A wall of fire that follows where you look", 1],
 	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
 	"tak mor": ["tak mor, break the land!", 1],
 	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1]
@@ -49,6 +51,7 @@ var ward: Ward
 var many: Many
 var later: Later
 var guard: Guard
+var fire: Fire
 var graves: Array[Grave] = []  # the other gravest words, by rising base
 var given := {}  # words they may use without having won them (dev/parts.gd, "give")
 var chosen := "pan"
@@ -94,6 +97,8 @@ func _ready() -> void:
 	later = Later.new(main)
 	guard = Guard.new(main)
 	add_child(guard)
+	fire = Fire.new(main)
+	add_child(fire)
 	ward = Ward.new(main)
 	for g: Grave in [Rift.new(main), ward]:
 		add_child(g)
@@ -148,12 +153,13 @@ func forget() -> void:  # another world, or this one begins anew
 	wake.forget()
 	later.forget()
 	guard.forget()
+	fire.forget()
 	for g in graves:
 		g.forget()
 
 
 func shakes() -> Vector3:  # of the eye, metres
-	var by: Vector3 = wake.shakes() + later.shakes() + guard.shakes()
+	var by: Vector3 = wake.shakes() + later.shakes() + guard.shakes() + fire.shakes()
 	for g in graves:
 		by += g.shakes()
 	var t: float = main.time
@@ -222,7 +228,7 @@ func _seals(dt: float) -> void:  # the hands make the chosen word ready, or put 
 		if gather >= Gestures.SEALED:
 			gather = 0.0
 		elif gather < Gestures.LIFTS:  # broken off: the same way back, so no hand cuts through the other
-			gather = maxf(minf(gather, 0.45) - dt * 2.0, 0.0)
+			gather = maxf((gather if made == "gar" else minf(gather, 0.45)) - dt * 2.0, 0.0)
 		else:
 			gather += dt
 	elif LIGHT.has(chosen) and (gather > 0.0 or turned > PAUSE) and main.ritual.t == 0.0:
@@ -256,6 +262,8 @@ func tick(dt: float) -> void:  # after the walker, the body and the ritual
 		guard.after = -1.0
 	if since >= 0.0:
 		since += dt
+		if made == "gar" and fire.steers():  # the arm stays stretched out while it leads the fire
+			since = minf(since, Gestures.GUIDES)
 		if since > (THROWN if made == "tak" else SWEEPS):
 			since = -1.0
 	elif not ready_ or not may():  # another word, or the menu: this one goes out
@@ -302,6 +310,8 @@ func reach() -> float:
 			return many.reach(charge)
 		"taki":
 			return later.reach(charge)
+		"gar":
+			return fire.reach(charge)
 	return lerpf(FROM, TO, charge)
 
 
@@ -388,6 +398,8 @@ func _throw() -> void:
 		many.throws(charge, off * 0.6)
 	elif made == "taki":
 		later.throws(charge)
+	elif made == "gar":
+		fire.throws(charge)
 	else:
 		var to := aim(off)
 		coming[0] = [to[0], to[1], charge if to[2] else 0.0, 0.0]  # power 0: it goes out in the air
@@ -402,6 +414,8 @@ func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3
 	for g in graves:
 		if now >= g.base and now < g.base + Grave.SPAN or g.held.has(id):
 			return g.shows(id, now if now >= g.base and now < g.base + Grave.SPAN else 0.0, palms, eye, dt)
+	if now >= Gestures.FIRES or fire.held.has(id) or id == 0 and now == Gestures.READY and made == "gar":
+		return fire.shows(id, now, shaky, palms, eye, dt)
 	if now >= Gestures.KEEPS or guard.all.has(id) or id == 0 and now == Gestures.READY and made == "taku":
 		return guard.shows(id, now, palms, eye, dt)
 	if now >= Gestures.LATER or later.held.has(id) or id == 0 and now == Gestures.READY and made == "taki":
@@ -471,6 +485,7 @@ func drop(id: int) -> void:
 	many.drop(id)
 	later.drop(id)
 	guard.drop(id)
+	fire.drop(id)
 	for g in graves:
 		g.drop(id)
 	coming.erase(id)
@@ -482,7 +497,8 @@ func drop(id: int) -> void:
 func _show_marks(on: bool, back := false) -> void:  # where it will strike; five for "take". back: what "taku" has caught
 	for m in marks:
 		m.visible = false
-	if not on:
+	fire.tells(on and not back and made == "gar", charge, smoothstep(0.12, 0.35, held_for) * (0.6 + 0.4 * charge))
+	if not on or made == "gar" and not back:
 		return
 	var all := guard.aims() if back else many.aims(charge) if made == "take" else [later.place(charge)] if made == "taki" else [aim()]
 	for i in all.size():
@@ -518,6 +534,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	c.quiet = false
 	await later.warm()
 	await guard.warm()
+	await fire.warm()
 	await wake.warm()
 	for g in graves:
 		await g.warm()

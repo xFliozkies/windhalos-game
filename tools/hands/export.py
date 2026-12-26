@@ -18,6 +18,7 @@ LOOSE = {
     "swept": (210, 230),
     "bury": (80, 120),
     "buried": (150, 170),
+    "lash": (260, 240),
 }  # stiffness of arm and fingers, 1/s2
 
 

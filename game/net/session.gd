@@ -20,7 +20,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 112
+const PROTOCOL := 113
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -446,7 +446,9 @@ func take(from: String, b: PackedByteArray) -> void:
 					and (v[0] != 10 or v[2].distance_to(players[who].at) < 24.0 and absf(v[5] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 11 or absf(v[3] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 13 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
-					and often(who, "wake", 12)
+					and (v[0] != 15 or v[1].distance_to(players[who].at) < 12.0 and absf(v[4] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 16 or Array(v[2]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < 60.0))
+					and often(who, "wake", 20)
 				):
 					everybody(bytes(WAKE, [who] + v))
 					waked.emit(who, v)
@@ -549,6 +551,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 # "take" (words/many.gd): [9, five goals, five normals, power]
 # "taki" (words/later.gd): [10, its number, where, normal, which way they look, when], [11, whose, its number, when it was set off]: this one comes from whoever stepped on it
 # "taku" (words/guard.gd): [12, how strong the blow was that it caught, out of which direction], [13, goals, normals, power] let go, up to four, or [14] it broke
+# "gar" (words/fire.gd): [15, where it begins, which way it runs, how far it may come, when], then again and again, as they lead it, [16, number of the next point, the points of its way, how long it is at the end, -1 before that]
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false
@@ -634,6 +637,31 @@ static func a_wake(v: Variant) -> bool:
 			)
 		11:
 			return v.size() == 4 and v[1] is int and v[2] is int and v[3] is float and is_finite(v[3]) and v[3] >= 0.0
+		15:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is float
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and v[3] >= 1.0
+				and v[3] <= 18.1
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		16:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 1
+				and v[2] is PackedVector3Array
+				and v[1] + v[2].size() <= 20
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and v[3] is float
+				and (v[3] == -1.0 or v[3] >= 0.0 and v[3] <= 19.0)
+			)
 		12:
 			return (
 				v.size() == 3
@@ -749,7 +777,7 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b.decode_u16(i + 22) / 100.0,
 			b[i + 24],
 			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
-			b.decode_u16(i + 29) / 1000.0
+			b.decode_u16(i + 29) / 500.0  # the numbers of the hands go beyond 65 (figure/gestures.gd)
 		)
 
 
@@ -767,7 +795,7 @@ func my_row() -> PackedByteArray:
 	b.encode_u16(21, clampi(roundi(p[4].x * 1000.0), 0, 65535))
 	b[23] = clampi(roundi(p[4].y * 100.0), 0, 255)
 	b[24] = clampi(int(p[4].z), 0, 255)
-	b.encode_u16(25, clampi(ceili(p[5] * 1000.0), 0, 65535))
+	b.encode_u16(25, clampi(ceili(p[5] * 500.0), 0, 65535))
 	return b
 
 

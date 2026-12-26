@@ -32,6 +32,12 @@ WORDS = {
     "take": [("away", 0.0, 0.0), ("five", 0.45, 0.45)],
     "taki": [("away", 0.0, 0.0), ("cover", 0.45, 0.45)],
     "taku": [("away", 0.0, 0.0), ("cross", 0.45, 0.45)],
+    "gar": [
+        ("away", 0.0, 0.0),
+        ("match", 0.36, 0.36),
+        ("struck", 0.45, 0.46),
+        ("grasp", 0.74, 0.76),
+    ],  # it does not run back: one stroke, and through
     "rin_rag": [
         ("away", 0.0, 0.0),
         ("sky", 0.50, 0.70),
@@ -90,6 +96,9 @@ DOCK = {
     "chop": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
     "five": [[0, -0.012, -0.009], [0, 0.066, 0.030]],
     "cover": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
+    "match": [[0, -0.010, 0], [0, 0.060, 0.030]],
+    "struck": [[0, -0.010, 0], [0.030, 0.060, 0.020]],
+    "match struck": [[0, 0, 0], [0, 0.0032, 0.0008]],  # the stroke itself: along the skin
     "cross": [[0.03, 0, 0.03], [0.03, 0, -0.03]],
     "drum": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
     "sky": [[0.055, -0.025, 0], [0.055, 0.045, 0]],
@@ -103,6 +112,8 @@ DOCK = {
 FAN = {
     "cover": [0, -4.0, -2.0, 3.0, 6.0],
     "cross": [0, -6.0, -1.5, 6.5, 14.0],
+    "match": [0, -4.0, -1.0, 5.0, 10.0],
+    "match struck": [0, 0, 0, 0, 0],
     "shard": [0, 0, 0, 4.0, 11.0],
     "horns": [0, -4.0, -3.0, 4.0, 4.0],
     "drum": [0, -4.0, 0, 4.0, 8.0],
@@ -127,9 +138,11 @@ def wanted(poses, SERIES):
             f = ease((u - 0.10) / 0.68) if a in DOCK else ease(u / 0.80)
             r = np.zeros(31)
             r[:3] = p[:3] + (q[:3] - p[:3]) * e
-            if a in DOCK:
+            if a + " " + b in DOCK:
+                r[:3] = p[:3] + (q[:3] - p[:3]) * ease(u) + np.array(DOCK[a + " " + b][h]) * 4 * u * (1 - u)
+            elif a in DOCK:
                 r[:3] += np.array(DOCK[a][h]) * ease(u / 0.34) * (1 - ease((u - 0.30) / 0.55))
-            if b in DOCK:
+            if b in DOCK and a + " " + b not in DOCK:
                 r[:3] += np.array(DOCK[b][h]) * ease((u - 0.08) / 0.45) * (1 - ease((u - 0.58) / 0.42))
             r[3:7] = Slerp([0, 1], Rotation.from_quat([p[3:7], q[3:7]]))(f).as_quat()
             r[7:10] = p[7:10] + (q[7:10] - p[7:10]) * e

@@ -10,6 +10,7 @@ instance uniform float written = 1.0; // 0 to 1, from the top down
 instance uniform float broken = 0.0; // 0 to 1: it breaks in two, and the halves slide apart
 instance uniform float moment = 0.0; // seconds
 instance uniform float flare = 0.0; // the beat of the heart, a blow: it burns up
+instance uniform float melts = 0.0; // 0 to 1: the strokes come apart and are nothing but fire ("gar", fire.gd)
 instance uniform float ghost = 0.0; // 1: only the light it leaves behind it on its way
 
 void vertex() {
@@ -34,14 +35,17 @@ void fragment() {
 	vec2 rim = 1.0 - abs(UV * 2.0 - 1.0);
 	float border = smoothstep(0.0, 0.22, min(rim.x, rim.y));
 	// the flames: what burns here has its foot in a stroke further down
-	float rise = 9.0 + 16.0 * fine.g + 10.0 * flare;
+	float rise = 9.0 + 16.0 * fine.g + 10.0 * flare + 30.0 * melts;
 	float foot = max(inside(at + vec2((wild.r - 0.5) * 17.0, rise * 0.45)), inside(at + vec2((fine.r - 0.5) * 22.0, rise)) - 2.0);
-	float flame = smoothstep(-2.5, 3.5, foot) * smoothstep(0.30, 0.75, wild.g + 0.35 * fine.r + 0.25 * flare) * border;
-	float body = smoothstep(-px, px, d);
+	float flame = smoothstep(-2.5, 3.5, foot) * smoothstep(0.30, 0.75, wild.g + 0.35 * fine.r + 0.25 * flare + 0.35 * melts) * border;
+	float eaten = melts * 1.4 - (0.5 * wild.g + 0.5 * fine.r) - 0.1;
+	float body = smoothstep(-px, px, d) * (melts > 0.0 ? 1.0 - smoothstep(-0.03, 0.06, eaten) : 1.0);
 	float edge = exp(-sq((d - 0.7) / (1.2 + px)));
 	float halo = exp(min(d, 0.0) * 0.26) * border;
 	float deep_ = smoothstep(0.5, 7.0, d); // the middle of a stroke is white hot, its edges are red
 	float hot = body * (0.20 + 0.42 * deep_ + 0.30 * (wild.g - 0.4) + 0.30 * flare) + fresh * 0.9 * body;
+	if (melts > 0.0)
+		hot += 0.7 * exp(-sq(eaten / 0.08)) * smoothstep(-px, px, d);
 	vec3 light = light_color(hot) * (0.30 * body + hot * 1.15) + light_color(0.10 + 0.35 * flame) * flame * (1.0 - body) * 1.25 + glow_color * halo * (0.34 + 0.55 * flare + 0.5 * fresh);
 	float soot = max(exp(min(d, 0.0) * 0.15) * border * 0.74, body * 0.92);
 	light = mix(light, light_color(0.12) * (0.75 * body + 0.4 * halo), ghost);

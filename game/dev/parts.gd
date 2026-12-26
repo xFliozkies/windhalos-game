@@ -69,6 +69,7 @@ const DOES := {
 	"take": ["Throws take, five at once", "spark"],
 	"taki": ["Hides taki in the ground before me", "spark"],
 	"taku": ["Holds taku against my blows, and gives them back", "spark"],
+	"gar": ["Draws a wall of fire past me", "spark"],
 	"walks": ["Walks up to me", "person"],
 	"rin rag": ["Calls the storm on me", "bolt"],
 	"tak mor": ["Tears the land open", "shard"],
@@ -285,7 +286,7 @@ func _words() -> void:
 		"Skills",
 		"partner",
 		"a made-up second player before me",
-		["stands", "tak", "take", "taki", "taku", "rin rag", "tak mor", "rag mulu", "walks", "goes"],
+		["stands", "tak", "take", "taki", "taku", "gar", "rin rag", "tak mor", "rag mulu", "walks", "goes"],
 		act_partner
 	)
 
@@ -369,8 +370,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "take", "taki", "taku", "rin rag", "tak mor", "rag mulu", "walks"]:
-		return "The partner can: stands, tak, take, taki, taku, rin rag, tak mor, rag mulu, walks, goes"
+	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "rin rag", "tak mor", "rag mulu", "walks"]:
+		return "The partner can: stands, tak, take, taki, taku, gar, rin rag, tak mor, rag mulu, walks, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -468,6 +469,22 @@ func _partner(dt: float) -> void:
 				main.net.waked.emit(PARTNER, [g.RETURNS, goals, normals, 0.8])
 		else:
 			now = Gestures.READY
+	elif p.does == "gar":
+		if x < Gestures.SEALED:
+			now = Gestures.FIRES + maxf(x, 0.01)
+		elif x < 2.4:
+			now = Gestures.FIRES + 1.0 + clampf((x - Gestures.SEALED) / 2.0, 0.02, 0.7)
+		elif x < 3.0:
+			now = Gestures.FIRES + 2.5 + x - 2.4
+			if not p.did:
+				p.did = true
+				var q: Vector3 = p.at + to * 1.6 + to.cross(Vector3.UP) * 1.2  # past whoever stands before them, in a bend
+				var way := PackedVector3Array()
+				for i in 17:
+					way.append(Vector3(q.x, main.ground_at(q.x, q.z), q.z))
+					q += to.rotated(Vector3.UP, 0.35 - i * 0.09)
+				main.net.waked.emit(PARTNER, [15, way[0], p.turn, 16.0, main.time])
+				main.net.waked.emit(PARTNER, [16, 1, way.slice(1), 16.0])
 	elif p.does == "taki":
 		if x < Gestures.SEALED:
 			now = Gestures.LATER + maxf(x, 0.01)
@@ -561,6 +578,7 @@ func _partner(dt: float) -> void:
 			var s := x - Gestures.SEALS - 1.0
 			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
 	main.words.later.steps(PARTNER, p.at)
+	main.words.fire.steps(PARTNER, p.at, true)
 	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
 
 

@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "take", "taki", "taku", "rin_rag", "tak_mor", "rag_mulu"]:
+	for word: String in ["mul", "tak", "take", "taki", "taku", "gar", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= FIRES:
+		_burns(x - FIRES)
+		return
 	if x >= KEEPS:
 		_keeps(x - KEEPS)
 		return
@@ -539,6 +542,41 @@ func _keeps(y: float) -> void:
 	_strain = 0.2
 	for h in both:
 		h.push = Vector3(0.07, -0.04, 0.0) * (1.0 - smoothstep(0.40, 0.62, s))
+
+
+# "gar", burn! (words/fire.gd). The same order as "take". Its seal does not run back: the hand strikes the match over the back of the other and is through
+const FIRES := 72.0
+const GUIDES := 0.42  # seconds after letting go: here the arm stays stretched out as long as they lead the fire (words/fire.gd)
+
+
+func _burns(y: float) -> void:
+	if y < SEALED:
+		seal(y, "gar")
+		return
+	var right := both[1]
+	var left := both[0]
+	if y < 2.4:  # the fire grows between them and pushes them apart
+		var c := clampf(y - 1.0, 0.0, 1.0)
+		pose("press")
+		_strain = 0.18 + 0.55 * c * c
+		right.push = Vector3(0.010 * c, 0.030 * c, 0.050 * c)
+		left.push = Vector3(0.010 * c, -0.018 * c, 0.035 * c)
+		return
+	var s := y - 2.5
+	if s < 0.07:  # a swing
+		pose("press")
+		_strain = 0.4
+		right.push = Vector3(0.03, 0.095, 0.07)
+		left.push = Vector3(0.04, -0.04, 0.03)
+		return
+	if s < GUIDES + 0.02:  # and out over the land; there it stays, and trembles under the pull
+		pose("lash")
+		_strain = 0.45
+		right.push = Vector3(0.0, 0.020, 0.030) * _blow(s - 0.20, 0.05, 0.13)
+		return
+	pose("grasp")
+	_strain = 0.15
+	right.push = Vector3(0.02, -0.05, 0.0) * (1.0 - smoothstep(GUIDES + 0.02, 0.62, s))
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

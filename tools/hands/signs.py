@@ -40,6 +40,11 @@ UNDER = dict(  # the left hand lies open, and something falls on it
     wrist=[0.075, -0.165, -0.45], elbow=[0.32, -0.36, -0.22], fing=[-0.95, 0.15, -0.20], back=[0, -0.8, -0.6],
     at=F([-10, -6, 8, 8], [4, -4, 8, 5], [4, -1, 8, 5], [5, 2, 8, 5], [6, 6, 9, 6]), cup=3)  # fmt: skip
 
+PINCH = F([-6, 22, 20, 30], [46, -4, 44, 26], [62, 0, 70, 42], [70, 2, 76, 45], [74, 3, 78, 45])
+BACK = dict(  # the left hand lies palm down, its back open to the blow
+    wrist=[0.085, -0.130, -0.43], elbow=[0.33, -0.30, -0.20], fing=[-0.95, 0.10, -0.25], back=[0.05, 0.86, 0.50],
+    at=F([-4, -14, 8, 8], [8, -3, 12, 7], [9, -1, 13, 8], [10, 2, 14, 8], [12, 5, 15, 9]), cup=3)  # fmt: skip
+
 
 WANT = {
     # after the seals: claws toward the stone, they pull at something heavy
@@ -115,6 +120,19 @@ WANT = {
         wrist=[-0.045, -0.085, -0.50], elbow=[0.21, -0.30, -0.32], fing=[-0.62, 0.66, -0.42], back=[0.10, -0.45, -0.88],
         at=F([27.7, 10.4, 22.4, 50], [79, 0, 62.7, 42], [78.6, 0.3, 53, 43], [82.7, 1.1, 54.2, 44], [76.9, -1, 83, 43]), cup=4,
         left=dict(wrist=[-0.045, -0.100, -0.385], elbow=[0.21, -0.315, -0.215])),
+    # "gar", burn! Its only seal: the hand holds something small between thumb and finger and strikes it across the back of the other hand, like a match. First it is set on near the wrist ...
+    "match": dict(
+        wrist=[0.030, 0.000, -0.360], elbow=[0.32, -0.12, -0.14], fing=[-0.62, -0.52, -0.58], back=[0.30, 0.62, -0.72],
+        at=PINCH, cup=5, meet=True, left=BACK),
+    # ... then it has run over the knuckles, and burns
+    "struck": dict(
+        wrist=[0.115, 0.000, -0.395], elbow=[0.36, -0.12, -0.16], fing=[-0.62, -0.52, -0.58], back=[0.30, 0.62, -0.72],
+        at=PINCH, cup=5, meet=True, left=BACK),
+    # the arm throws the word forward, low over the land, and stays stretched out while it leads the fire
+    "lash": dict(
+        wrist=[0.095, -0.120, -0.60], elbow=[0.28, -0.26, -0.26], fing=[-0.22, 0.10, -0.97], back=[0.30, 0.94, 0.05],
+        at=F([-20, -6, 6, 6], [-2, -11, 10, 6], [-2, -3, 10, 6], [0, 5, 12, 7], [3, 13, 14, 9]), cup=0,
+        left=dict(wrist=[0.215, -0.215, -0.40], elbow=[0.34, -0.42, -0.18], fing=[-0.40, 0.55, -0.70], back=[0.55, 0.70, 0.35], at=F([-6, 4, 10, 10], [20, -3, 26, 15], [24, 0, 30, 17], [28, 3, 32, 18], [32, 6, 32, 18]), cup=6)),
     # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
     "sky": dict(
         wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],

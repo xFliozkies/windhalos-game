@@ -67,10 +67,12 @@ static func prepare(main_: Node3D) -> void:
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
 	chips = _chips()
-	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki" and "taku": tools/word_sounds.py
+	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku" and "gar": tools/word_sounds.py
 	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
 	files += ["taku_seal", "taku_rises", "taku_holds", "taku_warns", "taku_opens", "taku_leaves", "taku_fails"]
+	files += ["gar_seal", "gar_holds", "gar_lashed", "gar_runs", "gar_burns", "gar_dies"]
 	for i in 3:
+		files.append("gar_touches_%d" % (i + 1))
 		files.append("taku_catches_%d" % (i + 1))
 	for i in 5:
 		files.append("take_breaks_%d" % (i + 1))
@@ -78,7 +80,7 @@ static func prepare(main_: Node3D) -> void:
 		files.append("taki_breaks_%d" % (i + 1))
 	for n: String in files:
 		var w := AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
-		if n.ends_with("_holds") or n == "taki_waits":
+		if n.ends_with("_holds") or n in ["taki_waits", "gar_burns"]:
 			var raw := w.data
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			@warning_ignore("integer_division")
@@ -185,7 +187,7 @@ func take(own_: bool, which := "tak") -> void:
 	tone = 1.0
 	hushed = false
 	burns(false)
-	hums.stream = sounds[which + "_holds"] if which in ["take", "taki", "taku"] else sounds.tak_holds
+	hums.stream = sounds[which + "_holds"] if which in ["take", "taki", "taku", "gar"] else sounds.tak_holds
 	breaks.stream = sounds.tak_breaks
 	breaks.max_db = 0.0
 	says.unit_size = 1.5
@@ -201,6 +203,8 @@ func take(own_: bool, which := "tak") -> void:
 func burns(on: bool) -> void:
 	if on and fire == null:
 		fire = look("ward_word", 2)
+	if on:
+		fire.set_shader_parameter(&"word_map", pictures[name_])
 	for n in words:
 		n.material_override = fire if on else paint
 
@@ -238,6 +242,8 @@ func _shows(i: int, at: Transform3D, written: float, strength: float) -> void:
 	n.set_instance_shader_parameter(&"strength", strength)
 	n.set_instance_shader_parameter(&"moment", age)
 	n.set_instance_shader_parameter(&"broken", 0.0)
+	n.set_instance_shader_parameter(&"melts", 0.0)
+	n.set_instance_shader_parameter(&"flare", 0.0)
 
 
 func _lights(at: Vector3, radius: float, strength: float, star: float, before := 0.0) -> void:
@@ -261,7 +267,7 @@ func wait(now: float, seat: Vector3, dt: float) -> void:
 	if now >= Gestures.GATHERS:
 		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
 		if y > 0.45 - LEAD and not sealed and y < 0.6:
-			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki", "taku"] else sounds.seal_1
+			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki", "taku", "gar"] else sounds.seal_1
 			says.pitch_scale = 1.0
 			says.position = seat
 			says.play()

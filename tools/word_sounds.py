@@ -1,4 +1,4 @@
-"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), and of the light words "take" (many.gd), "taki" (later.gd) and "taku" (guard.gd), in game/sound/words/.
+"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), and of the light words "take" (many.gd), "taki" (later.gd), "taku" (guard.gd) and "gar" (fire.gd), in game/sound/words/.
 Everything is worked out here, nothing downloaded: fire, stone, earth, a throat, a heart, a little glass. About a minute, the same result every time.
 uv run --with numpy --with scipy tools/word_sounds.py [FOLDER]
 
@@ -1031,6 +1031,176 @@ def taku_fails():
     save("taku_fails", warm(unit(near(x, 0.10)), 1.6), -15.5, less=5, keep_to=-46)
 
 
+# ---- "gar"
+def pulse(n, places, up, down):  # hills on a loop: they rise in `up` seconds, fall in `down`. places: [(seconds, height)]
+    sec = n / R
+    t = np.arange(n) / R
+    x = np.zeros(n)
+    for at, high in places:
+        off = (t - at + sec / 2) % sec - sec / 2
+        x = np.maximum(x, high * np.where(off < 0, np.exp(-((off / up) ** 2)), np.exp(-((off / down) ** 2))))
+    return x
+
+
+def gar_seal():  # a match as large as a hand: 0.09 s of dry scraping, the strike at LEAD, and a small flame stands
+    seed(1501)
+    x = blank(0.78)
+    sec = 0.095
+    n = int(sec * R)
+    teeth = np.clip(0.55 + 0.75 * drift(n, 95), 0, 2)
+    add(
+        x,
+        moving(n, bend((0, 1500), (1, 3400)), 0.65) * teeth * np.linspace(0.35, 1, n) * np.clip(clock(sec) / 0.006, 0, 1),
+        LEAD - 0.09,
+        0.80,
+    )
+    add(x, crumbs(0.09, lambda u: 260, 900, 3800, 0.9), LEAD - 0.09, 0.16)
+    add(x, tap(230, 1.2), LEAD, 0.75)
+    add(x, air(0.07, 900, 6500, 1) * fall(0.07, 0.011, 0.0008), LEAD, 1.3)
+    add(x, sub(0.14, 210, 120, 0.015, 0.025), LEAD, 0.35)
+    add(x, small_fire(0.60, 1500), LEAD + 0.012, 0.90)
+    add(x, flames(0.55, 350, 1900, 1.1) * hill(0.55, 0.07, 1.2, 1.7), LEAD + 0.03, 0.45)
+    save("gar_seal", warm(unit(near(x, 0.10)), 1.6), -22.5, less=4)
+
+
+def gar_holds():
+    """A loop of 4 s, the word on its leash: the fire leans forward, swells, is pulled back at once, and leans again, eight uneven times. Its tone climbs with every pull.
+    Bright and thin where "tak" is a deep throat, "taku" grinds, and "taki" is shut in."""
+    seed(1502)
+    sec = 4.0
+    n = int(sec * R)
+    t = np.arange(n) / R
+    pulls = pulse(n, [(at, r.uniform(0.7, 1.0)) for at in (0.34, 0.78, 1.36, 1.72, 2.05, 2.71, 3.10, 3.74)], 0.17, 0.035)
+    x = flames(sec, 400, 2100, 1.0)
+    x = x / x.std() * (0.42 + 0.95 * pulls)
+    lift = np.cumsum(pulls - pulls.mean()) / R  # comes back to nothing: the end meets the beginning
+    for f, much in ((note(0, 4), 1.0), (note(7, 4), 0.55), (note(0, 3), 0.55)):
+        p = 2 * np.pi * (np.round(f * sec) * t / sec + 0.13 * f * lift + 0.02 * drift(n, 2.0))
+        hum = shape(sum(np.sin(h * p + 0.6 * h * h) / h**1.1 for h in range(1, 14)), peaks(*MOUTH["a"]))
+        x += hum / hum.std() * 0.42 * much * (0.40 + 0.90 * pulls)
+    save("gar_holds", x, -20.0, loop=True)
+
+
+TAKES_HOLD = LEAD + 0.26  # so late in "gar_lashed" the fire takes hold
+
+
+def gar_lashed():
+    """The arm begins at LEAD and throws the word forward. "gar!" is spoken on the way: a dark g, an open a, an r that rattles in the throat.
+    At TAKES_HOLD there is no blow: the air is drawn in for a blink, and then all of it burns at once, deep and wide. It swells for 0.05 s, as such a fire does, and rolls out."""
+    seed(1503)
+    x = blank(1.75)
+    n = int(0.30 * R)
+    add(x, moving(n, bend((0, 380), (0.7, 1700), (1, 900)), 0.65) * hill(0.30, 0.20, 1.9, 1.2), LEAD - 0.01, 0.80)
+    sec = 0.245
+    t = clock(sec)
+    way = [(0, "u"), (0.025, "a"), (0.14, "a"), (0.20, "e"), (sec, "e")]
+    v = said([(note(0, 2), 0.8), (note(0, 3), 1.0), (note(7, 3), 0.5)], sec, way, 6, 0.9, 0.12, 1.08 - 0.16 * t / sec)
+    rolls = np.where(t > 0.145, 0.55 + 0.45 * np.cos(2 * np.pi * 27 * (t - 0.145)), 1.0)
+    add(x, v * rolls * np.clip(t / 0.008, 0, 1) * np.clip((sec - t) / 0.03, 0, 1), LEAD + 0.004, 1.0)
+    add(x, sub(0.09, 170, 105, 0.02, 0.022), LEAD, 0.45)  # g
+    sec = 1.1
+    t = clock(sec)
+    swell = np.clip(t / 0.050, 0, 1) ** 1.3 * np.exp(-np.maximum(t - 0.05, 0) / 0.20)
+    deep = np.sin(2 * np.pi * np.cumsum(47 + 34 * np.exp(-(((t - 0.055) / 0.075) ** 2))) / R)  # its tone climbs and falls again: whoomp
+    add(x, warm(deep, 1.8) * swell, TAKES_HOLD, 1.15)
+    add(x, air(sec, 70, 480, 1) * swell, TAKES_HOLD, 1.7)
+    n = int(sec * R)
+    add(
+        x,
+        moving(n, bend((0, 170), (0.07, 820), (0.35, 430), (1, 170)), 0.95)
+        * hill(sec, 0.07, 1.2, 2.0)
+        * np.clip(1 + 0.28 * drift(n, 11), 0.2, 2),
+        TAKES_HOLD,
+        0.95,
+    )
+    add(x, flames(sec, 110, 1300, 1.2) * hill(sec, 0.10, 1.2, 2.0), TAKES_HOLD, 0.75)
+    save("gar_lashed", warm(unit(valley(x, 0.9, 0.16, 1300)), 1.8), -14.0, less=6, keep_to=-44)
+
+
+def gar_runs():
+    """The word flies low over the land for up to 1.0 s and comes apart, and the wall rises behind it. It begins at once, inside the r of "gar": the rattle of the throat (27 a second) becomes the tearing of the fire,
+    and the fire grows out of it in 0.2 s, one roar without steps. Full until 1.0 s. The game moves it away."""
+    seed(1504)
+    sec = 1.30
+    n = int(sec * R)
+    t = clock(sec)
+    x = np.zeros(n)
+    on = np.interp(t, [0, 0.012, 0.20, 1.0, sec], [0, 0.45, 1, 1, 0]) ** 1.3
+    tears = 1 + 0.50 * np.exp(-t / 0.22) * np.cos(2 * np.pi * 27 * t) + 0.16 * np.clip(drift(n, 19), -2, 2)  # the rattle dies away in it
+    add(x, moving(n, bend((0, 620), (0.25, 1150), (0.77, 900), (1, 300)), 0.85) * on * tears, 0, 0.95)
+    wide = flames(sec, 85, 1500, 0.8)[:n]
+    add(x, wide * on * np.clip(tears, 0.3, 2), 0, 0.85)
+    add(x, air(sec, 45, 150, 2) * on * np.interp(t, [0, 0.3, 1.0, sec], [0.3, 1, 1, 0.4]), 0, 0.55)  # the wall that rises
+    way = [(0, "e"), (0.12, "a"), (0.5, "a"), (sec, "u")]
+    v = said([(note(0, 2), 0.8), (note(0, 3), 1.0), (note(7, 2), 0.5)], sec, way, 6, 1.0, 0.25, 0.94 + 0.10 * np.clip(t / 1.0, 0, 1))
+    add(x, v * np.clip(t / 0.010, 0, 1) * tears * np.interp(t, [0, 0.15, 0.6, 1.0, sec], [1, 0.75, 0.28, 0.12, 0]), 0, 0.70)
+    save("gar_runs", warm(unit(x), 1.6), -16.5, less=5, keep_to=-34)
+
+
+def gar_burns():
+    """A loop of 6 s, a wall of fire taller than a man: heavy sheets that beat slowly, under them the open throat of Wrath, and again and again a wave that is pulled upward through all of it,
+    seven in 6 s, uneven. Nothing ticks or crackles. Still well under the voices of people who talk beside it."""
+    seed(1505)
+    sec = 6.0
+    n = int(sec * R)
+    t = np.arange(n) / R
+    waves = np.clip(0.82 + 0.16 * drift(n, 0.7) + 0.10 * drift(n, 2.0), 0.45, 1.4)
+    low = flames(sec, 45, 300, 0.9)
+    wide = flames(sec, 130, 950, 0.9)
+    x = (1.15 * low / low.std() + 0.70 * wide / wide.std()) * waves
+    for at in (
+        0.2,
+        1.15,
+        1.85,
+        2.9,
+        3.6,
+        4.55,
+        5.25,
+    ):  # air goes up: each begins low, climbs, thins out. Those at the end go on at the beginning
+        long = r.uniform(1.0, 1.35)
+        k = int(long * R)
+        up = moving(k, bend((0, 150), (0.45, 420), (1, r.uniform(850, 1250))), 0.6) * hill(long, 0.42 * long, 1.5, 1.6)
+        ring = np.zeros(n)
+        ring[:k] = up
+        x += 3.4 * r.uniform(0.75, 1.0) * np.roll(ring, int(at * R))
+    for f, much in ((note(0, 1), 0.8), (note(0, 2), 1.0), (note(7, 2), 0.5)):
+        p = 2 * np.pi * (np.round(f * sec) * t / sec + 0.04 * drift(n, 1.2))
+        hum = shape(sum(np.sin(h * p + 0.6 * h * h) / h**1.1 for h in range(1, 22)), peaks(*MOUTH["a"]))
+        x += hum / hum.std() * 0.24 * much * waves
+    save("gar_burns", x, -22.0, loop=True)
+
+
+def gar_touches(k):  # at LEAD a tongue of fire whips out, and a dull push throws them back
+    seed(1505 + k)
+    x = blank(0.58)
+    n = int(0.10 * R)
+    add(x, moving(n, bend((0, 500), (1, 2300)), 0.6) * (np.arange(n) / n) ** 2.2, LEAD - 0.10, 0.45)
+    add(x, air(0.06, 1100, 6000, 1) * fall(0.06, 0.008, 0.0006), LEAD, 1.0)
+    n = int(0.40 * R)
+    add(x, moving(n, bend((0, 2300 * r.uniform(0.85, 1.15)), (0.25, 900), (1, 300)), 0.7) * hill(0.40, 0.018, 1.0, 2.3), LEAD, 0.95)
+    low = (1.0, 0.88, 1.12)[k - 1]
+    add(x, sub(0.32, 135 * low, 58 * low, 0.03, 0.065), LEAD + 0.012, 1.0)
+    add(x, air(0.16, 110, 700, 1) * fall(0.16, 0.030, 0.003), LEAD + 0.012, 1.5)
+    save(f"gar_touches_{k}", warm(unit(near(x, 0.08)), 3.0), -17.0, less=5, keep_to=-42)
+
+
+def gar_dies():  # from the near end to the far end in 0.7 s: the flames are drawn in, higher and thinner, and are shut off. A soft fall of air, then a few crumbs that still glow
+    seed(1509)
+    x = blank(1.90)
+    n = int(0.74 * R)
+    t = clock(0.74)
+    going = np.clip(1 - t / 0.72, 0, 1)
+    add(x, flames(0.74, 90, 1100, 1.1)[:n] * going**0.8 * np.clip(t / 0.02, 0, 1), 0, 0.85)
+    u = t / 0.74
+    add(x, moving(n, bend((0, 320), (0.6, 900), (1, 2100)), 0.55) * u**1.3 * np.clip((0.735 - t) / 0.045, 0, 1), 0, 0.70)
+    add(x, sub(0.4, 95, 55, 0.04, 0.07), 0.71, 0.40)
+    add(x, air(0.40, 110, 520, 1) * hill(0.40, 0.03, 1, 2.2), 0.71, 0.45)
+    for at in (0.86, 0.97, 1.05, 1.22, 1.31, 1.58):
+        add(x, tap(r.uniform(700, 1500), 0.5), at + r.uniform(0, 0.03), 0.17 * (1.75 - at))
+        add(x, small_fire(0.16, 1100), at, 0.10 * (1.75 - at))
+    save("gar_dies", warm(unit(near(x, 0.10)), 1.4), -20.5, less=4, keep_to=-52)
+
+
 # ---- "tak mor"
 def rift_tak():  # the first word goes into the ground: earth takes it. Turf and soil, no crack of stone yet
     seed(1050)
@@ -1157,10 +1327,18 @@ if __name__ == "__main__":
     taku_opens()
     taku_leaves()
     taku_fails()
+    gar_seal()
+    gar_holds()
+    gar_lashed()
+    gar_runs()
+    gar_burns()
+    for i in range(1, 4):
+        gar_touches(i)
+    gar_dies()
     for i in range(1, 3):
         rift_sinks(i)
     for path in sorted(OUT.glob("*.wav")):
-        if path.name.startswith(("ward_", "rift_", "tak", "rag_breaks", "rag_spoken")):
+        if path.name.startswith(("ward_", "rift_", "tak", "gar_", "rag_breaks", "rag_spoken")):
             with wave.open(str(path)) as f:
                 y = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
             p = np.abs(np.fft.rfft(y)) ** 2

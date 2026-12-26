@@ -103,6 +103,23 @@ func _initialize() -> void:
 					grave(g.KEEPS + (3.5 if i % 3 == 2 else 2.5), 0.01, 0.62)
 				ready_(dice.randf_range(0.0, 0.3))
 			hold("away", dice.randf_range(0.1, 0.5))
+	if "gar" in OS.get_cmdline_user_args():  # "gar": the same, and scrolled away in the middle of the seal
+		out.clear()
+		for i in 8:
+			grave(g.FIRES, 0.0, g.SEALED if i % 4 else 0.52)
+			if i % 4 == 0:
+				for n in 14:
+					g.follow("cast", g.FIRES + maxf(0.52 - n / FPS * 2.0, 0.01))
+					note(true)
+				hold("away", 0.3)
+				continue
+			ready_(dice.randf_range(0.0, 0.3))
+			for k in i % 3 + 1:
+				grave(g.FIRES + 1.0, 0.01, [0.1, 0.45, 1.0][(i + k) % 3])
+				if i < 6:
+					grave(g.FIRES + 2.5, 0.0, 0.62)
+				ready_(dice.randf_range(0.0, 0.3))
+			hold("away", dice.randf_range(0.1, 0.5))
 	if "taki" in OS.get_cmdline_user_args():  # "taki": whole, let go early and late, one after the other, and put away
 		out.clear()
 		for i in 8:

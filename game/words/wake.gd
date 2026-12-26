@@ -9,6 +9,7 @@ extends Node3D
 # The cloud itself is drawn by shaders/sky.gdshader, bolts and thunder by storm.gd. Over the red land the storm of the shard answers, elsewhere a wheel of its own opens over the caller.
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
+const WakeSound := preload("wake_sound.gd")
 const NAME := "rin rag"
 const BUS := "Wake"  # not in "World": the silence must not swallow it
 enum { BEGIN, STRIKE, BREAK }
@@ -61,7 +62,6 @@ var ash := MeshInstance3D.new()
 var ash_look := ShaderMaterial.new()
 var voice := AudioStreamPlayer3D.new()
 var hauls := AudioStreamPlayer.new()
-var bed := AudioStreamPlayer.new()
 
 
 func _init(m: Node3D) -> void:
@@ -84,17 +84,14 @@ func _ready() -> void:
 			sounds["seal_%d" % (i + 1)] = AudioStreamWAV.load_from_file("res://sound/ritual/seal_%d.wav" % (i + 1))
 		for n: String in ["rin_thrown", "sky_hauled", "rag_spoken", "omen", "rag_breaks"]:
 			sounds[n] = AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
-		sounds.bed = AudioStreamWAV.load_from_file("res://sound/storm_bed.wav")
-		sounds.bed.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		sounds.bed.loop_end = int(sounds.bed.get_length() * sounds.bed.mix_rate) - 64
-	for p: Node in [voice, hauls, bed]:
+	for p: Node in [voice, hauls]:
 		p.bus = BUS
 		add_child(p)
+	add_child(WakeSound.new(self))
 	voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	voice.attenuation_filter_cutoff_hz = 20500.0
 	voice.max_db = 6.0
 	hauls.stream = sounds.sky_hauled
-	bed.stream = sounds.bed
 	for i in SCARS:
 		var scar := MeshInstance3D.new()
 		scar.mesh = Cast.box
@@ -340,7 +337,6 @@ func clear() -> void:
 	trail.visible = false
 	ash.visible = false
 	hauls.stop()
-	bed.stop()
 	var m: ShaderMaterial = main.mats.sky
 	m.set_shader_parameter("kindled", Vector4(0, 0, 1, 0))
 	m.set_shader_parameter("word_lit", Vector4.ZERO)
@@ -694,7 +690,7 @@ func _process(dt: float) -> void:
 	ash.visible = s > LAST and felt > 0.0
 	ash_look.set_shader_parameter("age", s - LAST)
 	ash_look.set_shader_parameter("much", smoothstep(LAST, LAST + 1.0, s) * (1.0 - smoothstep(GONE - 5.0, GONE, s)) * there)
-	_sounds(s, there, ends)
+	_sounds(s, there)
 	if s < broken:
 		_last(s)
 	_bolts(s)
@@ -707,7 +703,7 @@ func _process(dt: float) -> void:
 		aimed = false
 
 
-func _sounds(s: float, there: float, ends: float) -> void:
+func _sounds(s: float, there: float) -> void:
 	var eye: Vector3 = main.walker.cam.global_position
 	if once("rin", s >= 0.0 and s < 0.5):
 		say("rin_thrown", place + Vector3.UP * 1.6 - eye, -1.0 - minf(eye.distance_to(place) * 0.10, 40.0))
@@ -718,13 +714,6 @@ func _sounds(s: float, there: float, ends: float) -> void:
 		say("rag_spoken", place + way * AWAY + Vector3.UP * LOW - eye, linear_to_db(maxf(there, 0.001)))
 	if once("breaks", s >= LAST and s < LAST + 1.0):
 		say("rag_breaks", place + way * AWAY + Vector3.UP * LOW - eye, linear_to_db(maxf(there, 0.001)) - 1.0)
-	var loud := there * ends * smoothstep(Gestures.SECOND, Gestures.SECOND + 1.2, s) * (0.0 if in_red else 1.0)
-	if loud > 0.001:
-		bed.volume_db = linear_to_db(loud) - 5.0
-		if not bed.playing:
-			bed.play()
-	else:
-		bed.stop()
 
 
 func once(what: String, now: bool) -> bool:

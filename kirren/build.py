@@ -236,7 +236,14 @@ def gate():
 
 
 # The word of the ritual. The gate says that Wrath does not sleep, and the hands answer: sleep!
-SPOKEN = {"mul": "spoken.png", "tak": "tak.png", "rin": "rin.png", "rag": "rag.png"}  # the word of the ritual, and those the player throws (game/words/words.gd)
+SPOKEN = {
+    "mul": "spoken.png",
+    "tak": "tak.png",
+    "rin": "rin.png",
+    "rag": "rag.png",
+    "mor": "mor.png",
+    "mulu": "mulu.png",
+}  # the word of the ritual, and those the player throws (game/words/words.gd)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
 )

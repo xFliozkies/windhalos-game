@@ -25,6 +25,7 @@ var power := 0.0
 var glows := 0.0
 var own := false  # their own hands: these have their own field of view
 var quiet := false
+var dims := 1.0  # of the light when it strikes: less, where it does so before somebody's own feet
 var from := Transform3D.IDENTITY
 var goal := Vector3.ZERO
 var normal := Vector3.UP
@@ -54,7 +55,7 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "rin"]:
+	for n: String in ["tak", "rin", "mor", "mulu"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
@@ -162,6 +163,8 @@ func _ready() -> void:
 
 func take(own_: bool, which := "tak") -> void:
 	stop()
+	quiet = false
+	dims = 1.0
 	if which != name_:
 		name_ = which
 		paint.set_shader_parameter(&"word_map", pictures[which])
@@ -367,7 +370,7 @@ func step(dt: float) -> void:
 			breaks.pitch_scale = 1.12 - 0.17 * power
 			breaks.volume_db = lerpf(-5.0, 0.0, power)
 			breaks.play(LEAD - 0.01)
-	_lights(foot, 3.6 * size, 2.6 * exp(-after / 0.16), 0.5 * exp(-after / 0.07), 0.6)
+	_lights(foot, 3.6 * size, 2.6 * dims * exp(-after / 0.16), 0.5 * exp(-after / 0.07), 0.6)
 	scar.visible = after < LASTS
 	scar.set_instance_shader_parameter(&"age", after)
 	scar.set_instance_shader_parameter(&"strength", 1.0 - smoothstep(LASTS * 0.55, LASTS, after))

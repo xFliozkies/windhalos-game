@@ -29,6 +29,12 @@ func run(m: Node3D) -> void:
 		await ally()
 	if "rules" in part:
 		await rules()
+	if "rift" in part:
+		await rift()
+	if "gap" in part:
+		await gap()
+	if "torn" in part:
+		await torn()
 	if "cost" in part:
 		await costs()
 	main.get_tree().quit()
@@ -608,3 +614,178 @@ func price() -> void:  # milliseconds on the card before, during and after the s
 				)
 			)
 		k.forget()
+
+
+# --part rift: "tak mor" with a real mouse, and pictures of every moment. --at-red 1: on the island. --night
+func rift() -> void:
+	var g: Node3D = main.words.graves[0]
+	var red: bool = main.args.has("at-red")
+	if main.args.has("night"):
+		main.day.ahead = 60.0 * 18.0
+	if red:
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -6)
+	else:
+		put(0, 4, 0, -8)
+	await wait(1.0)
+	await word("tak mor")
+	for t: float in g.series:
+		while g.y < t:
+			await main.get_tree().process_frame
+		await shot("rift-01-seal-%04.2f" % t)
+	await wait(1.4)
+	ok("after five seals it is ready: %.2f" % g.y, absf(g.y - 3.6) < 0.001 and g.idle())
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.9)
+	await shot("rift-02-tak")
+	click(MOUSE_BUTTON_LEFT, false)
+	while g.since() < 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.08, 0.2, 0.5, 0.9, 1.3, 1.6, 1.9, 2.05, 2.2, 2.4, 2.7, 3.1, 3.8, 4.6]:
+		while g.since() < t:
+			await main.get_tree().process_frame
+		if t == 1.3:
+			main.walker.turn += 0.12
+		await shot("rift-03-%05.2f" % t)
+	ok("%d slabs, %d metres" % [g.slabs.size(), g.points.size() - 1], g.torn and g.slabs.size() > 20 and g.points.size() > 40)
+	ok("the hands are stone", main.words.wake.heavy())
+	var p: PackedVector3Array = g.points
+	var way: Vector3 = (p[12] - p[8]).normalized()
+	for q: Array in [
+		["on", 7, 0.0, 0.0, -30], ["beside", 14, 6.0, 90.0, -6], ["near", 16, 2.2, 60.0, -35], ["end", p.size() - 1, 0.0, 180.0, -5]
+	]:
+		var at: Vector3 = p[q[1]] + way.cross(Vector3.UP) * q[2]
+		put(at.x, at.z, 0, q[4])
+		main.walker.turn = atan2(-way.x, -way.z) + deg_to_rad(q[3])
+		await wait(0.6)
+		await shot("rift-04-%s" % q[0])
+	put(p[0].x - way.x * 3.4, p[0].z - way.z * 3.4, 0, -8)
+	main.walker.turn = atan2(-way.x, -way.z)
+	for t: float in [18.0, 22.0, 24.0, 26.5, 29.0, 30.5]:
+		while g.since() < t and g.began >= 0.0:
+			await main.get_tree().process_frame
+		await shot("rift-05-%05.2f" % t)
+	ok("nothing is left of it", g.began < 0.0 and g.slabs.is_empty())
+
+
+# --part torn: whom it hits, climbing, breaking off, two at the same time, the price on the card
+func torn() -> void:
+	var g: Node3D = main.words.graves[0]
+	var w: CharacterBody3D = main.walker
+	main.net.players[2] = {"name": "Mara", "ping": 0}
+	for q: Array in [[0.4, true], [2.0, true], [4.6, false]]:
+		main.words.forget()
+		put(q[0], -16, 180, -5)
+		await wait(0.6)
+		var from := Vector3(0, main.ground_at(0, 4), 4)
+		main.net.waked.emit(2, [g.BEGIN, from, 0.0, 5, main.time])
+		await wait(1.7)
+		main.net.waked.emit(2, [g.TEAR, 0.0])
+		var stood := w.position
+		var high := 0.0
+		for i in 90:
+			await main.get_tree().process_frame
+			high = maxf(high, w.position.y - stood.y)
+			if i == 60:
+				await shot("torn-hit-%.1f" % q[0])
+		await wait(1.2)
+		var went := Vector2(w.position.x - stood.x, w.position.z - stood.z).length()
+		ok("%.1f m beside the line: thrown %.1f m, %.1f m up" % [q[0], went, high], went > 2.0 and high > 0.8 if q[1] else went < 0.1)
+		var inside := 0
+		for s: Dictionary in g.slabs:
+			var box: AABB = s.node.mesh.get_aabb().grow(-0.35)
+			inside += int(box.has_point(s.node.global_transform.affine_inverse() * (w.position + Vector3.UP * 0.9)))
+		ok("and is not shut in a slab", inside == 0)
+	var id: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(id, true)
+	put(0, 4, 0, -8)
+	var price := []
+	for k in 2:
+		var all := []
+		for i in 60:
+			await main.get_tree().process_frame
+			all.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+		all.sort()
+		price.append(all[30])
+		main.words.forget()
+	print("COST rift: card %.2f ms with, %.2f ms without" % price)
+	main.words.wake.forget()
+	await word("tak mor")
+	await wait(4.6)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.5)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.9)
+	ok("it has begun", g.since() > 0.3 and not g.torn)
+	scroll()
+	await wait(0.3)
+	ok("the wheel breaks it off, and there is no price", g.began < 0.0 and not main.words.wake.heavy() and not main.words.wake.tired.has(0))
+	main.words.away()
+	await wait(1.0)
+	main.net.waked.emit(2, [g.BEGIN, Vector3(0, main.ground_at(0, 4), 4), 0.0, 5, main.time])
+	await word("tak mor")
+	await wait(4.6)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.8)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.3)
+	ok("one whose caller has gone is over, and the next can begin", g.caller == 0 and g.since() > 0.0)
+	await wait(5.0)
+	ok("then their hands are stone, storm or not: %s" % main.words.chosen, main.words.wake.heavy() and main.words.chosen == "pan")
+	await shot("torn-stone")
+	put(0, -2, 0, -5)
+	press(KEY_W, true)
+	var top := 0.0
+	for i in 240:
+		await main.get_tree().process_frame
+		top = maxf(top, w.position.y - main.ground_at(w.position.x, w.position.z))
+	press(KEY_W, false)
+	ok("walking up the gap: %.1f m on, highest %.1f m over the ground" % [-2 - w.position.z, top], -2 - w.position.z > 3.0)
+	main.friends.drop(2)
+
+
+# --part gap: the open land at once, without the ritual: from all sides, and how it closes. --at-red 1, --night
+func gap() -> void:
+	var g: Node3D = main.words.graves[0]
+	if main.args.has("night"):
+		main.day.ahead = 60.0 * 18.0
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -6)
+	else:
+		put(0, 4, 0, -8)
+	await wait(0.8)
+	main.time += 30.0
+	var turn: float = main.walker.turn
+	g.begin(1, main.walker.position, turn, 7, main.time - 1.0)
+	g.tear(turn)
+	var only: PackedStringArray = main.args.get("only", "").split(",", false)
+	if only:
+		g.began = main.time - 4.0
+	for t: float in [1.5, 1.9, 2.3, 2.6, 3.0, 4.0] if only.is_empty() else [4.0]:
+		while g.since() < t:
+			await main.get_tree().process_frame
+		await shot("gap-0-%04.2f" % t)
+	var p: PackedVector3Array = g.points
+	var way: Vector3 = (p[12] - p[8]).normalized()
+	for q: Array in [
+		["on", 7, 0.0, 0.0, -30],
+		["down", 20, 0.0, 60.0, -65],
+		["beside", 14, 6.0, 90.0, -6],
+		["near", 16, 3.0, 60.0, -10],
+		["behind", 14, -5.0, -120.0, -6],
+		["end", p.size() - 1, 0.0, 180.0, -12]
+	]:
+		if only and not q[0] in only:
+			continue
+		var at: Vector3 = p[q[1]] + way.cross(Vector3.UP) * q[2]
+		put(at.x, at.z, 0, q[4])
+		main.walker.turn = atan2(-way.x, -way.z) + deg_to_rad(q[3])
+		await wait(0.35)
+		await shot("gap-1-%s" % q[0])
+	if only:
+		return
+	put(p[0].x - way.x * 3.4, p[0].z - way.z * 3.4, 0, -14)
+	main.walker.turn = atan2(-way.x, -way.z)
+	for t: float in [16.0, 22.5, 24.5]:
+		g.began = main.time - t
+		await wait(0.2)
+		await shot("gap-2-%05.2f" % t)

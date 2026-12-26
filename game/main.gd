@@ -595,7 +595,7 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 		if ritual:
 			ritual.again()
 	if words:
-		words.wake.forget()
+		words.forget()
 	menu.away()
 	walker.begin()
 

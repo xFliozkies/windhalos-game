@@ -224,6 +224,12 @@ func stone_of(id: int) -> float:  # how far the hands of a player are stone
 	return smoothstep(-1.5, 0.6, x) * (1.0 - smoothstep(STONE - 2.0, STONE, x))
 
 
+func tires(id: int, from: float) -> void:  # the price of the other gravest words (grave.gd)
+	if tired.get(id, -1.0) != from:
+		tired[id] = from
+		played.erase("stone")
+
+
 func refuses() -> void:  # somebody turns the wheel with hands of stone: they look at them
 	stiff = maxf(stiff, 1.6)
 	main.words.wheel.show_word(["pan"], 0, "Your hands are stone")
@@ -381,7 +387,7 @@ func tick(dt: float) -> bool:
 	if heavy() and words.chosen != "pan" and main.ritual.t <= Gestures.SEALS:
 		words.away()
 		picked = false
-	if tired.has(0) and once("stone", main.time > tired[0] - 1.6 and main.time < tired[0]) and words.state() == 0.0:
+	if tired.has(0) and once("stone", main.time > tired[0] - 1.6 and main.time < tired[0] + 1.0 and words.state() == 0.0):
 		stiff = 4.2
 	stiff = maxf(stiff - dt, 0.0)
 	if main.ritual.t > 0.0 or main.ritual.s > 0.0 or words.gather > 0.0 or words.since >= 0.0:

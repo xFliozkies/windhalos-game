@@ -33,7 +33,7 @@ void fragment() {
 	if (inside <= 0.0 || r > 4.4)
 		discard;
 	float far = length(v.xyz / v.w);
-	float dot_ = 2.0 * far / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y); // metres of a pixel
+	float dot_ = 2.0 * far / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); // metres of a pixel
 	vec4 haze = air(there, CAMERA_POSITION_WORLD);
 	vec3 light = vec3(0.0);
 	float dark = 0.0;

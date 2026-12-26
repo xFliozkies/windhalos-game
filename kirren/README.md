@@ -48,6 +48,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | `mul` | sleep | Sleep! A command. **The hands push it into the shard of Wrath** at the end of their seals (`SPOKEN` in `build.py`), and it stays cut into the stone |
 | `tak` | break | Break! **The player throws it** (`game/words/`) |
 | `rin rag` | wake wrath | Wake, Wrath! **The player calls a storm with it** (`game/words/wake.gd`): "rin" flies into the sky, "rag" stands in the clouds |
+| `tak mor` | break land | Break the land! **The player tears the ground open with it** (`game/words/rift.gd`): "tak" goes into the ground, "mor" runs along it |
 | `* taka. hale mal.` | (silence) break-done. wind-many remember | God broke. The winds remember. |
 | `gulo los rini` | dusk-of ring wake-to-come | The ring of dusk will wake. |
 | `ta lir halo ren` | you hear wind-of voice | You hear the voice of the wind. |

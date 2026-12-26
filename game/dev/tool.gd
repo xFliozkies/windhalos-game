@@ -3,9 +3,11 @@ extends CanvasLayer
 # and `uv run play.py --dev "go red_plain, hour 21, storm"` runs them right after the start, so that an agent does the same as a hand.
 # Something new in the game gets its commands in parts.gd, or from its own file: main.dev.act(), number(), toggle(), pick(). Nothing else needs a panel, a key or an argument of its own.
 # F1 opens it and gives the mouse. A click into the world goes on playing, the panel stays; F1 again gives the mouse back; once more closes it.
+# "/" opens only one line, at the bottom, and one plays on (console.gd).
 # As the guest of somebody else one only looks and measures: whatever changes the world is refused (free = false).
 const Parts := preload("parts.gd")
 const Panel_ := preload("../net/panel.gd")
+const Console := preload("console.gd")
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const WIDE := 600.0
@@ -54,6 +56,7 @@ var ear := Ear.new()
 var commands := {}  # name: {page, help, does, kind, get, low, high, options, free}
 var order: Array[String] = []
 var parts: Parts
+var console: Console
 var open := false
 var page := "Go"
 var box := PanelContainer.new()
@@ -72,6 +75,8 @@ func _init(m: Node3D) -> void:
 	OS.add_logger(ear)
 	parts = Parts.new(self)
 	add_child(parts)
+	console = Console.new(self)
+	add_child(console)
 
 
 func _exit_tree() -> void:
@@ -105,7 +110,7 @@ func _add(name_: String, c: Dictionary) -> void:
 
 # "hour 21", "storm": the longest name that fits counts. -> what is to be said
 func run(text: String) -> String:
-	text = text.strip_edges()
+	text = text.strip_edges().trim_prefix("/")
 	var best := ""
 	for n: String in commands:
 		if (text == n or text.begins_with(n + " ")) and n.length() > best.length():
@@ -130,6 +135,25 @@ func run(text: String) -> String:
 				return "%s: %s" % [best, ", ".join(c.options)]
 	var said: Variant = c.does.call(v) if c.kind != "act" or c.does.get_argument_count() else c.does.call()
 	return said if said is String else "%s%s" % [best, " " + str(v) if str(v) else ""]
+
+
+# What one can write from here on. -> [the whole line, what it does]
+func offers(text: String) -> Array[Array]:
+	var begin := "/" if text.begins_with("/") else ""
+	text = text.trim_prefix("/")
+	var out: Array[Array] = []
+	for n in order:
+		var c: Dictionary = commands[n]
+		if n.begins_with(text):
+			out.append([begin + n, c.help])
+		elif text.begins_with(n + " "):
+			var rest := text.substr(n.length() + 1)
+			if c.kind == "number":
+				out.append([begin + n + " " + (rest if rest else String.num(c.get.call(), 3)), "%s to %s: %s" % [c.low, c.high, c.help]])
+			for o: String in {"pick": c.get("options", []), "toggle": ["on", "off"]}.get(c.kind, []):
+				if o.begins_with(rest):
+					out.append([begin + n + " " + o, c.help])
+	return out
 
 
 func many(text: String) -> void:  # from the command line of the computer
@@ -292,12 +316,18 @@ func _typed(t: String) -> void:
 	if t.strip_edges() == "":
 		line.release_focus()
 		return
+	line.clear()
+	say(typed(t))
+	line.grab_focus()
+
+
+func typed(t: String) -> String:  # one line, with commas several commands. -> what the last one says
 	past.erase(t)
 	past.append(t)
-	line.clear()
+	var out := ""
 	for one in t.split(",", false):
-		say(run(one))
-	line.grab_focus()
+		out = run(one)
+	return out
 
 
 func _history(e: InputEvent) -> void:  # arrow up: what was typed before. Tab: the rest of the name
@@ -321,7 +351,13 @@ func _history(e: InputEvent) -> void:  # arrow up: what was typed before. Tab: t
 func _input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo) or main.walker == null or main.menu.at_home or main.menu.page == null:
 		return
-	if e.physical_keycode == KEY_F1:
+	if e.unicode == 47 and not main.menu.typing and not main.menu.open and not open:  # "/", wherever it lies on this keyboard
+		get_viewport().set_input_as_handled()
+		console.begin()
+	elif e.physical_keycode == KEY_ESCAPE and console.is_open():  # before the menu hears it
+		get_viewport().set_input_as_handled()
+		console.close()
+	elif e.physical_keycode == KEY_F1:
 		get_viewport().set_input_as_handled()
 		if not open:
 			set_open(true)

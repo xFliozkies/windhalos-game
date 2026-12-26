@@ -94,6 +94,14 @@ WANT = {
     "horns": dict(
         wrist=[0.105, -0.135, -0.41], elbow=[0.29, -0.35, -0.22], fing=[-0.10, 0.97, -0.20], back=[0.10, 0.22, 0.97],
         at=F([-16, -8, 5, 5], [2, -6, 5, 3], [82, 0, 94, 46], [82, 0, 94, 46], [2, 13, 6, 4]), cup=2, touch=["thumb"], mirror=True),
+    # "tak mor", break the land! The land lies whole: two flat hands beside each other. Then they are torn apart
+    "land": dict(
+        wrist=[0.052, -0.150, -0.36], elbow=[0.24, -0.33, -0.20], fing=[-0.14, 0.34, -0.93], back=[0.02, 0.94, 0.34],
+        at=F([-2, -14, 6, 6], [4, 0, 8, 5], [4, 0, 8, 5], [5, 1, 8, 5], [6, 3, 9, 6]), cup=2, touch=["index"], mirror=True),
+    # "rag mulu", Wrath does not sleep: an open eye
+    "eye": dict(
+        wrist=[0.108, -0.135, -0.41], elbow=[0.29, -0.35, -0.22], fing=[-0.30, 0.92, -0.24], back=[0.12, 0.24, 0.96],
+        at=F([-12, 14, 14, 22], [34, -4, 30, 18], [6, 0, 10, 6], [0, 6, 8, 5], [-4, 14, 8, 5]), cup=2, touch=["thumb", "index"], mirror=True),
     "away": dict(
         wrist=[0.23, -0.50, -0.30], elbow=[0.34, -0.72, -0.05], fing=[-0.12, 0.24, -0.96], back=[0.55, 0.8, 0.1],
         at=F([5, 0, 10, 10], [18, -2, 24, 14], [22, 0, 28, 16], [26, 3, 30, 17], [30, 6, 30, 17]), cup=6),

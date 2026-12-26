@@ -204,22 +204,51 @@ func _words() -> void:
 		func() -> float: return main.ritual.holds,
 		func(v: float) -> void: main.ritual.holds = int(v)
 	)
+	dev.pick("Words", "give", "a skill for the mouse wheel, without a God Shard", ["all"] + skills(), give)
+	dev.act("Words", "clear", "takes back what was given", take_back)
 	dev.pick("Words", "word", "in the hands at once, without seals", main.words.LIST.keys(), word)
 	dev.act("Words", "storm", "rin rag stands in the sky, the lightning is yours", storm)
-	dev.act("Words", "calm", "ends the storm, and hands of stone are hands again", func() -> void: main.words.wake.forget())
+	dev.act("Words", "calm", "ends the storm, and hands of stone are hands again", func() -> void: main.words.forget())
 	dev.act("Words", "fill the shard", "the God Shard has its light again", func() -> void: main.ritual.again())
 	dev.pick(
-		"Words", "partner", "a second player before you: stands, makes a word, or goes", ["stands", "tak", "rin rag", "goes"], act_partner
+		"Words",
+		"partner",
+		"a second player before you: stands, makes a word, or goes",
+		["stands", "tak", "rin rag", "tak mor", "goes"],
+		act_partner
 	)
+
+
+func skills() -> Array:  # those that must be won
+	return main.words.LIST.keys().filter(func(n: String) -> bool: return main.words.LIST[n][1] > 0)
+
+
+func give(n: String) -> String:
+	if n != "all" and not n in skills():
+		return "No skill: %s   (%s)" % [n, ", ".join(["all"] + skills())]
+	for one: String in skills() if n == "all" else [n]:
+		main.words.given[one] = true
+	return "%s: turn the mouse wheel" % (", ".join(skills()) if n == "all" else n)
+
+
+func take_back() -> String:
+	var w: Node3D = main.words
+	w.given.clear()
+	if not w.known_to_them(w.chosen):
+		w.forget()
+		w.away()
+		w.gather = 0.0
+		w.charge = 0.0
+	return "Only what they have won themselves"
 
 
 func word(n: String) -> String:
 	var w: Node3D = main.words
 	if not w.LIST.has(n):
 		return "No word: " + n
-	main.ritual.holds = maxi(main.ritual.holds, w.LIST[n][1])
+	w.given[n] = true
 	if w.wake.heavy():
-		w.wake.forget()
+		w.forget()
 	w.away()
 	w.gather = 0.0
 	w.charge = 0.0
@@ -231,7 +260,12 @@ func word(n: String) -> String:
 		w.gather = Gestures.SEALED
 	elif n == "rin rag":
 		w.wake.y = Gestures.SEALS
-	elif n == "mul":
+	else:
+		for g in w.graves:
+			if g.title == n:
+				g.forget()
+				g.y = Gestures.SEALS
+	if n == "mul":
 		main.ritual.t = Gestures.SEALS
 	return n
 
@@ -240,7 +274,7 @@ func storm() -> void:
 	var w: CharacterBody3D = main.walker
 	var k: Node3D = main.words.wake
 	k.forget()
-	main.ritual.holds = maxi(main.ritual.holds, 1)
+	main.words.given[k.NAME] = true
 	main.words.away()
 	main.words.gather = 0.0
 	main.words.chosen = k.NAME
@@ -264,8 +298,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "rin rag"]:
-		return "The partner can: stands, tak, rin rag, goes"
+	if not does in ["stands", "tak", "rin rag", "tak mor"]:
+		return "The partner can: stands, tak, rin rag, tak mor, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -361,6 +395,24 @@ func _partner(dt: float) -> void:
 						main.net.waked.emit(PARTNER, [k.STRIKE, p.next, main.walker.position, at])
 					if till < -0.2:
 						p.next += 1
+	elif p.does == "tak mor":
+		var g: Node3D = main.words.graves[0]
+		if x < Gestures.SEALS:
+			now = g.base + maxf(x, 0.01)
+		elif x < Gestures.SEALS + 1.0:
+			now = g.base + Gestures.SPEAKS + x - Gestures.SEALS
+		else:
+			if not p.did:
+				p.did = true
+				p.next = 0
+				main.words.forget()
+				main.net.waked.emit(PARTNER, [g.BEGIN, p.at, p.turn, 5, main.time])
+			var s: float = g.since()
+			if g.caller == PARTNER and s >= 0.0:
+				now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
+				if s > g.LOCKS and p.next == 0:
+					p.next = 1
+					main.net.waked.emit(PARTNER, [g.TEAR, p.turn])
 	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
 
 

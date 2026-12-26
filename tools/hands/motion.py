@@ -1,5 +1,5 @@
 """The series of signs of each word as one movement: game/figure/seals.bin ("mul", the ritual), seals_tak.bin, seals_rin_rag.bin. Every moment of it is asked: does any skin go through another? Where it would, the hands go round.
-motion.py WORD     (mul, tak or rin_rag) works it out, tests it and writes the file
+motion.py WORD     (one of WORDS) works it out, tests it and writes the file
 motion.py check    only tests the files the game plays, stored moments and those halfway between
 motion.py moves FILE   tests what the game itself did (game/figure/test/hands_moves.gd): springs, letting go, beginning again
 motion.py figure FILE  tests the hands on the figure that friends see (game/figure/test/figure_hands.gd)"""
@@ -38,6 +38,24 @@ WORDS = {
         ("horns", 2.80, 3.14),
         ("grasp", 3.50, 3.6),
     ],
+    "tak_mor": [
+        ("away", 0.0, 0.0),
+        ("chop", 0.50, 0.68),
+        ("palms", 1.05, 1.24),
+        ("shard", 1.60, 1.78),
+        ("blades", 2.15, 2.34),
+        ("land", 2.80, 3.14),
+        ("grasp", 3.50, 3.6),
+    ],
+    "rag_mulu": [
+        ("away", 0.0, 0.0),
+        ("shard", 0.50, 0.68),
+        ("sky", 1.05, 1.24),
+        ("palms", 1.60, 1.78),
+        ("hook", 2.15, 2.34),
+        ("eye", 2.80, 3.14),
+        ("grasp", 3.50, 3.6),
+    ],
 }
 
 
@@ -70,6 +88,8 @@ DOCK = {
     "drum": [[0, -0.012, -0.009], [0, 0.056, 0.042]],
     "sky": [[0.055, -0.025, 0], [0.055, 0.045, 0]],
     "horns": [[0.045, 0, 0]] * 2,
+    "land": [[0.055, 0, 0]] * 2,
+    "eye": [[0.050, 0, 0]] * 2,
 }
 
 

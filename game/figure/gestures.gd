@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "rin_rag"]:
+	for word: String in ["mul", "tak", "rin_rag", "tak_mor"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= RIFTS:
+		_rift(x - RIFTS)
+		return
 	if x >= CALLS:
 		_call(x - CALLS)
 		return
@@ -322,6 +325,59 @@ func _call(y: float) -> void:
 		_strain = 0.5 * (1.0 - smoothstep(SECOND + 0.4, DONE, s))
 		for h in both:
 			h.push = Vector3(0.0, -0.06 * smoothstep(SECOND + 0.4, DONE, s), 0.0)
+
+
+# "tak mor", break the land! (words/rift.gd). The same order as above: seals, the first word, and from RISES the seconds since the first thrust
+const RIFTS := 32.0
+
+
+func _rift(y: float) -> void:
+	if y < SEALS - 0.002:
+		seal(y, "tak_mor")
+		return
+	if y < SPEAKS:
+		_cast(READY)
+		return
+	if y < RISES:
+		var w := y - SPEAKS
+		pose("press")
+		_strain = 0.35 + 0.4 * smoothstep(0.2, 1.0, w)
+		for h in both:
+			h.push = Vector3(0.014 * w, 0.035 * smoothstep(0.0, 0.9, w), 0.050 * w)  # up: a swing for the thrust into the ground
+		return
+	var s := y - RISES
+	if s < 0.42:  # down
+		pose("push")
+		_strain = 0.35
+		var blow := _blow(s - 0.10, 0.05, 0.13)
+		for h in both:
+			h.push = Vector3(0.015, -0.115 * smoothstep(0.0, 0.10, s) + 0.016 * blow, 0.012 * blow)
+			h.open = 0.5
+		return
+	if s < 2.0:  # low, like claws; then they have the edge of the land, and pull it apart
+		pose("grasp")
+		var grip := smoothstep(0.95, 1.10, s)
+		var pull := smoothstep(1.05, 1.90, s)
+		_strain = lerpf(0.10, 1.0, grip)
+		for i in 2:
+			var h := both[i]
+			var turns := 0.5 + 0.5 * sin(s * 11.0 + PI * i)
+			h.push = Vector3(0.020 + (0.085 + 0.012 * turns) * pull, -0.085 + 0.035 * pull, -0.020 + 0.030 * pull)
+			h.open = lerpf(0.55, -0.80, grip)
+		return
+	if s < 2.42:  # forward: there it runs
+		pose("push")
+		_strain = 0.45
+		var blow := _blow(s - 2.09, 0.06, 0.18)
+		for h in both:
+			h.push = Vector3(0.012 * blow, -0.015 + 0.014 * blow, 0.038 * blow)
+			h.open = 0.6
+		return
+	pose("grasp" if s < 3.5 else "away")
+	if s < 3.5:
+		_strain = 0.5 * (1.0 - smoothstep(2.4, 3.5, s))
+		for h in both:
+			h.push = Vector3(0.0, -0.06 * smoothstep(2.4, 3.5, s), 0.0)
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

@@ -82,6 +82,7 @@ func commands(d: CanvasLayer) -> void:
 	await wait(2.0)
 	ok("and down again", w.is_on_floor() and w.is_physics_processing())
 	d.run("go 0:4:1.7:0:-8")
+	await slash(d)
 	d.run("word tak")
 	await wait(0.3)
 	ok("tak is ready without seals: %.1f, shards %d" % [main.words.state(), main.ritual.holds], main.words.state() == 3.0)
@@ -124,3 +125,79 @@ func commands(d: CanvasLayer) -> void:
 	push_warning("a warning on purpose")
 	ok("the log hears warnings", d.ear.list().any(func(e: Array) -> bool: return "on purpose" in e[0]))
 	print("DEV numbers\n" + d.run("numbers"))
+
+
+func types(d: CanvasLayer, t: String) -> void:
+	for c in t:
+		var e := InputEventKey.new()
+		e.unicode = c.unicode_at(0)
+		e.keycode = (KEY_SPACE if c == " " else c.to_upper().unicode_at(0)) as Key
+		e.pressed = true
+		Input.parse_input_event(e)
+		await main.get_tree().process_frame
+	await wait(0.1)
+	print("DEV typed %s, the line says %s" % [t, d.console.line.text])
+
+
+func key(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+		await main.get_tree().process_frame
+
+
+func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God Shard
+	var words: Node3D = main.words
+	d.set_open(false)
+	main.ritual.holds = 0
+	words.away()
+	scroll()
+	scroll()
+	await wait(0.1)
+	ok("without a God Shard the wheel knows two places", words.chosen == "pan")
+	await types(d, "/")
+	ok("/ opens one line, and the panel stays closed", d.console.is_open() and not d.open and main.menu.typing)
+	await shot("slash-0")
+	await types(d, "gi")
+	ok("it knows what could come: %s" % [d.console.offers], d.console.offers.size() == 1 and d.console.offers[0][0] == "/give")
+	await key(KEY_TAB)
+	ok(
+		"Tab writes it, and now the skills stand there: %d" % d.console.offers.size(),
+		d.console.line.text == "/give " and d.console.offers.size() == d.parts.skills().size() + 1
+	)
+	await shot("slash-1")
+	await types(d, "tak m")
+	await key(KEY_TAB)
+	await key(KEY_ENTER)
+	await wait(0.2)
+	ok(
+		"Enter gives tak mor and one plays on",
+		words.given.has("tak mor") and not d.console.is_open() and not main.menu.typing and main.ritual.holds == 0
+	)
+	await shot("slash-2")
+	scroll(-1)
+	scroll(-1)
+	await wait(0.1)
+	ok("the wheel has it: " + words.chosen, words.chosen == "tak mor" or words.chosen == "mul")
+	d.run("/clear")
+	words.away()
+	await types(d, "/")
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	ok("Esc closes it, not the game", not d.console.is_open() and not main.menu.open and not main.menu.typing)
+	await types(d, "/")
+	await key(KEY_UP)
+	ok("arrow up: what was typed before: " + d.console.line.text, d.console.line.text.strip_edges() == "/give tak mor")
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	d.run("/give all")
+	ok("give all", d.parts.skills().all(words.known_to_them))
+	d.run("/clear")
+	ok("clear", words.given.is_empty() and words.chosen == "pan")
+	main.net.state = "visiting"
+	ok("a guest gives themselves nothing: " + d.run("/give all"), words.given.is_empty())
+	main.net.state = "alone"
+	d.set_open(true)

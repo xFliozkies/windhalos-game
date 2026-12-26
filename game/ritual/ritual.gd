@@ -301,7 +301,7 @@ func _hush(dt: float) -> void:
 		if t > Gestures.TEARS and t < Gestures.STRIKES and t != Gestures.HELD or t > one - 0.6 and t < one:
 			to = -26.0
 	if main.words:
-		to = minf(to, main.words.wake.hushes())
+		to = minf(to, main.words.hushes())
 	hushed = move_toward(hushed, to, dt * (70.0 if to < hushed else 12.0))
 	if hushed != AudioServer.get_bus_volume_db(i):
 		AudioServer.set_bus_volume_db(i, hushed)

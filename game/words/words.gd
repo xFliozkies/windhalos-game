@@ -10,11 +10,14 @@ const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
 const Wake := preload("wake.gd")
+const Grave := preload("grave.gd")
+const Rift := preload("rift.gd")
 const LIST := {
 	"pan": ["empty hands", 0],
 	"mul": ["mul, sleep!  Absorb a God Shard", 0],
 	"tak": ["tak, break!", 1],
-	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1]
+	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
+	"tak mor": ["tak mor, break the land!", 1]
 }  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once
@@ -30,6 +33,8 @@ var main: Node3D
 var known := false  # they have turned the wheel: no more hint
 var wheel: Wheel
 var wake: Wake  # "rin rag" is a storm and has a file of its own
+var graves: Array[Grave] = []  # the other gravest words, by rising base
+var given := {}  # words they may use without having won them (dev/parts.gd, "give")
 var chosen := "pan"
 var made := ""  # the word for which the hands have made, or are making, their seals
 var turned := 99.0  # seconds since the wheel moved
@@ -68,6 +73,9 @@ func _ready() -> void:
 	add_child(wheel)
 	wake = Wake.new(main)
 	add_child(wake)
+	for g: Grave in [Rift.new(main)]:
+		add_child(g)
+		graves.append(g)
 	mark.mesh = Cast.box
 	mark.material_override = Cast.look("scar", 1)
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -97,8 +105,23 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 	return true
 
 
+func hushes() -> float:  # dB by which the world is quieter
+	var out: float = wake.hushes()
+	for g in graves:
+		out = minf(out, g.hushes())
+	return out
+
+
+func forget() -> void:  # another world, or this one begins anew
+	wake.forget()
+	for g in graves:
+		g.forget()
+
+
 func shakes() -> Vector3:  # of the eye, metres
 	var by: Vector3 = wake.shakes()
+	for g in graves:
+		by += g.shakes()
 	var t: float = main.time
 	return by + Vector3(sin(t * 79.0), sin(t * 91.0 + 1.0), 0.6 * sin(t * 67.0)) * 0.10 * stun * stun
 
@@ -106,6 +129,9 @@ func shakes() -> Vector3:  # of the eye, metres
 func state() -> float:
 	if wake.y > 0.0:
 		return Gestures.CALLS + wake.y
+	for g in graves:
+		if g.y > 0.0:
+			return g.state()
 	if since >= 0.0:
 		return minf(1.0 + maxf(since, 0.01), 2.0)
 	if charge > 0.0:
@@ -126,12 +152,16 @@ func turn(by: int) -> void:  # the wheel
 	if wake.heavy():
 		wake.refuses()
 		return
-	var mine: Array = LIST.keys().filter(func(n: String) -> bool: return r.holds >= LIST[n][1])
+	var mine: Array = LIST.keys().filter(known_to_them)
 	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]
 	turned = 0.0
 	known = known or chosen == "tak"
 	main.walker.armed = false
 	wheel.show_word(mine, mine.find(chosen), LIST[chosen][0])
+
+
+func known_to_them(n: String) -> bool:
+	return main.ritual.holds >= LIST[n][1] or given.has(n)
 
 
 func away() -> void:  # empty hands
@@ -171,7 +201,10 @@ func tick(dt: float) -> void:  # after the walker, the body and the ritual
 		charge = 0.0
 		since = -1.0
 		w.armed = false
-	if wake.tick(dt):
+	var busy: bool = wake.tick(dt)
+	for g in graves:
+		busy = busy or g.tick(dt)
+	if busy:
 		var lit := hold(0, state(), 0.0, main.me.palms(), w.cam.global_position, dt)
 		main.me.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
 		return
@@ -265,6 +298,9 @@ func _throw() -> void:
 
 # What one sees and hears of the word in somebody's hands, every frame. -> its light for the clothes: place, strength
 func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:
+	for g in graves:
+		if now >= g.base and now < g.base + Grave.SPAN or g.held.has(id):
+			return g.shows(id, now if now >= g.base and now < g.base + Grave.SPAN else 0.0, palms, eye, dt)
 	if now >= Gestures.CALLS or wake.held.has(id):
 		return wake.shows(id, now, palms, eye, dt)
 	var seat := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
@@ -321,6 +357,8 @@ func _free() -> Cast:
 
 func drop(id: int) -> void:
 	wake.drop(id)
+	for g in graves:
+		g.drop(id)
 	coming.erase(id)
 	if held.has(id):
 		held[id].stop()
@@ -347,8 +385,8 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	var cam: Camera3D = main.walker.cam
 	var ahead: Vector3 = cam.global_position - cam.global_basis.z * 3.0
 	var c := pool[0]
-	c.quiet = true
 	c.take(true)
+	c.quiet = true
 	for i in 3:
 		c.keep(0.5, 0.0, ahead, cam.global_position, 0.05)
 		await RenderingServer.frame_post_draw
@@ -359,3 +397,5 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	c.stop()
 	c.quiet = false
 	await wake.warm()
+	for g in graves:
+		await g.warm()

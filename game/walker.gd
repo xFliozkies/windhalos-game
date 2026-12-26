@@ -85,10 +85,19 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		turn -= e.relative.x * 0.0021
 		tilt = clampf(tilt - e.relative.y * 0.0021, -1.54, 1.54)
-	elif e is InputEventMouseButton and e.pressed and not main.menu.testing:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if e.pressed and main.words:
+			main.words.turn(-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+	elif e is InputEventMouseButton and e.pressed:
+		if main.menu.testing or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:  # the click that catches the mouse throws no word
+			armed = armed or e.button_index == MOUSE_BUTTON_LEFT
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3:
 		rate.visible = not rate.visible
+
+
+var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
 func key(a: Key) -> float:
@@ -275,6 +284,8 @@ func _process(dt: float) -> void:
 		main.me.tick(dt)
 	if main.ritual:
 		main.ritual.tick(dt)
+	if main.words:
+		main.words.tick(dt)
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
 	if mist > 0.0 or veil.visible:

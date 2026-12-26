@@ -85,11 +85,13 @@ func body(id: int) -> Dictionary:
 		"flags": 0,
 		"figure": b,
 		"rite": null,
-		"now": Vector3.ZERO
+		"now": Vector3.ZERO,
+		"word": 0.0,
+		"casts": false
 	}
 
 
-func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3) -> void:
+func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0) -> void:
 	if not all.has(id):
 		all[id] = body(id)
 		names()
@@ -109,7 +111,7 @@ func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: 
 		f.rows.clear()
 	f.last = now
 	f.flags = flags
-	f.rows.append([stamp, at, turn, flags, rite])
+	f.rows.append([stamp, at, turn, flags, rite, word])
 	if f.rows.size() > 24:
 		f.rows.pop_front()
 
@@ -133,6 +135,8 @@ func drop(id: int) -> void:
 		all[id].node.queue_free()
 		if all[id].rite:
 			all[id].rite.queue_free()
+		if main.words:
+			main.words.drop(id)
 		all.erase(id)
 
 
@@ -164,12 +168,13 @@ func _process(dt: float) -> void:
 		var x: Vector3 = a[4]
 		var y: Vector3 = b[4]
 		f.now = Vector3(lerpf(x.x, y.x, k) if absf(x.x - y.x) < 1.0 else y.x, lerpf(x.y, y.y, k) if absf(x.y - y.y) < 1.0 else y.y, y.z)
+		f.word = lerpf(a[5], b[5], k) if ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 else b[5]
 		var way: Vector3 = (
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
 		f.way = (f.get("way", Vector3.ZERO) as Vector3).lerp(way, 1.0 - exp(-dt * 12.0))
 		n.visible = main.within(n.position) == main.within(cam.global_position)
-		acts(f, b[3] & 4 != 0, dt)
+		acts(id, f, b[3] & 4 != 0, dt)
 		# nobody sees into the other space
 		if not n.visible:
 			continue
@@ -198,13 +203,24 @@ func _process(dt: float) -> void:
 		s.offset = Vector2((wide * 0.5 + 46.0) / (0.80 * big), 0.0)
 
 
-func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and makes the gestures of the ritual with the arms
+func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and makes the gestures of the ritual with the arms
 	var b: Node3D = f.figure
 	b.move(f.way.rotated(Vector3.UP, -f.node.rotation.y - PI), air, dt)
 	if main.ritual == null:
 		return
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
+	if main.words and not busy and (f.word > 0.0 or f.casts):
+		f.casts = f.word > 0.0 or b.arms.much > 0.0
+		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)
+		var sees := Transform3D(
+			f.node.global_basis.scaled_local(b.scale), f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07)
+		)
+		b.gesture(sees, f.word > 0.0, dt)
+		var hollows: Array[Vector3] = [sees * b.arms.gestures.hollow(-1), sees * b.arms.gestures.hollow(1)]
+		var lit: Array = main.words.hold(id, f.word, 0.0, hollows, sees.origin, dt)
+		b.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
+		return
 	if not busy and (f.rite == null or not f.rite.light.visible) and b.arms.much == 0.0:
 		return
 	var pose := "away"

@@ -10,11 +10,15 @@ const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as
 const SEALS := 3.6
 const SERIES := [0.45, 1.10, 1.70, 2.25, 2.75]
 const TEARS := 3.05  # here the hands begin to tear apart
-# Then the word: between the hands that tear apart it writes itself, the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader)
-const WRITES := 3.2
-const PUSHES := 4.35
-const STRIKES := 4.72
-const LIGHT := 5.5  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
+# There they wait, low and ready, until the player clicks at a God Shard (t = SEALS, ritual/ritual.gd).
+# Then the word: between the hands it writes itself, and there it stays (HELD) as long as the button is held. Let go: the palm throws it, and it burns itself into the stone (ritual_light.gd, god_shard.gdshader).
+# There it stands (STANDS), and the hands are ready again: with the second click the light comes
+const WRITES := 3.65
+const HELD := 4.6
+const PUSHES := 4.8
+const STRIKES := 5.17
+const STANDS := 5.7
+const LIGHT := 5.95  # and now the light of the stone begins to come: t = 0 of ritual_light.gd
 const RATE := 120.0  # stored moments of the series in a second
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
@@ -144,14 +148,22 @@ func pose(name_: String) -> void:
 # A pose, or "seals": then x seconds of the series, or "draw": the hands work on the light, x seconds since they began (below LIGHT: they only hold it).
 # holds: how many shards the own God Shard is made of
 func follow(name_: String, x: float, holds := 0) -> void:
-	if name_ == "seals" and x > SEALS:
+	if name_ == "seals" and waits(x):
+		_cast(READY)
+	elif name_ == "seals" and x > SEALS:
 		_speak(x)
 	elif name_ == "seals":
 		seal(x)
 	elif name_ == "draw":
 		_struggle(x - LIGHT, holds)
+	elif name_ == "cast":
+		_cast(x)
 	else:
 		pose(name_)
+
+
+static func waits(x: float) -> bool:  # the seals of the ritual are made, or the word stands in the stone (also after the way over the network, in thousandths)
+	return absf(x - SEALS) < 0.002 or absf(x - STANDS) < 0.002
 
 
 static func _blow(since: float, rise: float, fade: float) -> float:  # up at once, then slowly back
@@ -168,6 +180,45 @@ func _speak(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.012 * blow + 0.02 * near / 0.06, 0.010 * blow, near + 0.035 * blow)
 		h.open = 0.45 * blow
+
+
+# Words that the player throws (words/words.gd). x to 1: how far it is charged; 1 to 2: 1 + seconds since the palm began to throw; READY: the hands wait, low, so that one sees the land;
+# from GATHERS: GATHERS + seconds since they began the seals that make the word ready. A light word has one seal: the first of the series, and out of it the same way back until the hands are apart
+const READY := 3.0
+const GATHERS := 4.0
+const LIFTS := 0.60  # the seal is held until then
+const OPENS := 0.24  # moment of the series at which the hands are apart again
+const UNDONE := 1.6  # so many times as fast out of it
+const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is ready
+
+
+func _cast(x: float) -> void:
+	if x >= GATHERS and x - GATHERS < SEALED:
+		var y := x - GATHERS
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE)
+		return
+	if x >= READY:
+		pose("press")
+		for h in both:
+			h.push = Vector3(0.030, -0.115, 0.015)
+		return
+	var since := x - 1.0
+	pose("press" if since <= 0.0 else ("push" if since < 0.30 else "grasp"))
+	if since <= 0.0:
+		_strain = 0.22 + 0.68 * x * x
+		for h in both:
+			h.push = Vector3(0.012 * x, 0.0, 0.055 * x)
+		return
+	_strain = 0.3
+	var blow := _blow(since - 0.10, 0.06, 0.12)
+	for h in both:
+		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
+		h.open = 0.4 * blow
+
+
+# How strongly the seal of a word glows, y seconds after the hands began
+static func spark(y: float) -> float:
+	return smoothstep(0.38, 0.46, y) * exp(-maxf(y - 0.46, 0.0) * 4.0)
 
 
 func _struggle(t: float, holds: int) -> void:

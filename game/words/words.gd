@@ -1,0 +1,302 @@
+extends Node3D
+# Words of Kirren that the player throws. "mul" absorbs a God Shard, everybody has it from the beginning. Whoever carries the light of a God Shard (ritual/ritual.gd, holds) can speak in its voice. The first word that is won belongs to Wrath: "tak", break!
+# No keys: the mouse wheel goes through the words (LIST), one of the places is empty hands. When it stands still, the hands make the seals of that word, and from then on it is ready, throw after throw,
+# until the wheel turns again or the ritual needs the hands. The graver a word, the more seals; tak has one. Scrolling on breaks them off.
+# Hold the left mouse button: the word writes itself between the hands, and a mark on the ground runs outward and shows how far it will fly. The right button as well: faster, but the word shakes and flies less straight.
+# Let go: the palm throws it. It never leaves by itself. The throw is nothing but a thrust (_cast() in figure/gestures.gd).
+# One number says what the hands do (_cast()). It goes over the network with the place; where the word strikes is a message of its own (net/session.gd, WORD).
+const Cast := preload("cast.gd")
+const Gestures := preload("../figure/gestures.gd")
+const Wheel := preload("wheel.gd")
+const LIST := {"pan": ["empty hands", 0], "mul": ["mul, sleep!  Absorb a God Shard", 0], "tak": ["tak, break!", 1]}  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
+const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
+const FROM := 6.0  # metres: a word that is thrown at once
+const TO := 42.0  # and the farthest
+const FULL := 2.2  # seconds until then
+const HURRY := 2.5  # with the right button so many times as fast
+const WRITTEN := 0.30  # seconds until the hands are up and the word is there. Whoever lets go earlier throws it at this moment
+const THROWN := 0.46  # seconds of the thrust
+const LEAVES := 0.05  # after so long the palm has it before it
+const SHAKES := 0.055  # radians: so far beside its goal a word can fly that was hurried from beginning to end
+const POOL := 8  # so many can be in the air or in the ground at the same time
+var main: Node3D
+var known := false  # they have turned the wheel: no more hint
+var wheel: Wheel
+var chosen := "pan"
+var made := ""  # the word for which the hands have made, or are making, their seals
+var turned := 99.0  # seconds since the wheel moved
+var gather := 0.0  # seconds of the seals; from Gestures.SEALED on it is ready
+var charge := 0.0
+var since := -1.0  # seconds since the throw; below 0: none
+var held_for := 0.0
+var hurried := 0.0  # part of the charge that was hurried
+var wants := false  # let go before the word was written
+var pool: Array[Cast] = []
+var held := {}  # player: the word in their hands. The own one is 0
+var coming := {}  # player: [goal, normal, power, seconds], a throw that waits until their palm is seen to throw
+var mark := MeshInstance3D.new()
+var luck := RandomNumberGenerator.new()
+
+
+func _init(m: Node3D) -> void:
+	main = m
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+func _ready() -> void:
+	Cast.prepare(main)
+	for i in POOL:
+		var c := Cast.new()
+		c.main = main
+		add_child(c)
+		pool.append(c)
+	wheel = Wheel.new(main)
+	add_child(wheel)
+	mark.mesh = Cast.box
+	mark.material_override = Cast.look("scar", 1)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.visible = false
+	add_child(mark)
+	main.net.thrown.connect(func(id: int, goal: Vector3, normal: Vector3, power: float) -> void: coming[id] = [goal, normal, power, 0.0])
+
+
+func state() -> float:
+	if since >= 0.0:
+		return minf(1.0 + maxf(since, 0.01), 2.0)
+	if charge > 0.0:
+		return charge
+	if gather >= Gestures.SEALED:
+		return Gestures.READY
+	return Gestures.GATHERS + gather if gather > 0.0 else 0.0
+
+
+func may() -> bool:
+	return not main.walker.held and not main.menu.open and not main.menu.typing
+
+
+func turn(by: int) -> void:  # the wheel
+	var r: Node3D = main.ritual
+	if r.t > Gestures.SEALS and r.t != Gestures.STANDS or r.s > 0.0 or not may():
+		return
+	var mine: Array = LIST.keys().filter(func(n: String) -> bool: return r.holds >= LIST[n][1])
+	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]
+	turned = 0.0
+	known = known or chosen == "tak"
+	main.walker.armed = false
+	wheel.show_word(mine, mine.find(chosen), LIST[chosen][0])
+
+
+func away() -> void:  # empty hands
+	chosen = "pan"
+	main.walker.armed = false
+
+
+func takes() -> bool:  # the hands make the seals of the ritual, or have made them
+	return chosen == "mul" and turned > PAUSE and gather == 0.0 and since < 0.0
+
+
+func pulls() -> bool:
+	return main.walker.armed and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and may()
+
+
+func _seals(dt: float) -> void:  # the hands make the chosen word ready, or put it away
+	turned += dt
+	if gather > 0.0 and made != chosen:
+		if since >= 0.0:
+			return  # first the thrust comes to its end
+		if gather >= Gestures.SEALED:
+			gather = 0.0
+		elif gather < Gestures.LIFTS:  # broken off: the same way back, so no hand cuts through the other
+			gather = maxf(minf(gather, 0.45) - dt * 2.0, 0.0)
+		else:
+			gather += dt
+	elif chosen == "tak" and (gather > 0.0 or turned > PAUSE) and main.ritual.t == 0.0:
+		made = chosen
+		gather = minf(gather + dt, Gestures.SEALED)
+
+
+func tick(dt: float) -> void:  # after the walker, the body and the ritual
+	var w: CharacterBody3D = main.walker
+	if main.ritual.s > 0.0 and chosen != "mul":  # their own God Shard needs the hands
+		chosen = "pan"
+		gather = 0.0
+		charge = 0.0
+		since = -1.0
+		w.armed = false
+	_seals(dt)
+	var down: bool = w.armed and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var ready_ := gather >= Gestures.SEALED and made == chosen
+	if since >= 0.0:
+		since += dt
+		if since > THROWN:
+			since = -1.0
+	elif not ready_ or not may():  # another word, or the menu: this one goes out
+		w.armed = w.armed and down and may()  # whoever presses during the seals already begins as soon as it is ready
+		wants = false
+		charge = move_toward(charge, 0.0, dt * 5.0) if ready_ else 0.0
+	elif down or wants:
+		if charge == 0.0:
+			held_for = 0.0
+			hurried = 0.0
+		held_for += dt
+		if not wants:
+			var fast := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			var before := charge
+			charge = minf(charge + dt / FULL * (HURRY if fast else 1.0), 1.0)
+			if fast:
+				hurried += charge - before
+		wants = wants and held_for < WRITTEN
+		if not wants and not down:
+			_throw()
+	elif charge > 0.0:
+		wants = held_for < WRITTEN
+		if not wants:
+			_throw()
+	if not down and since < 0.0 and not wants:
+		w.armed = false
+	var now := state()
+	var me: Node3D = main.me
+	if now > 0.0:
+		me.pose = "cast"
+		me.seals = now
+	var light := hold(0, now, hurried, me.palms(), w.cam.global_position, dt)
+	if now > 0.0 or light[1] > 0.0:
+		me.shine(light[0], light[1], main.ritual.WRATH.glow_color)
+	_show_mark(charge > 0.0 and since < 0.0 and held_for > 0.12)
+
+
+func reach() -> float:
+	return lerpf(FROM, TO, charge)
+
+
+# Where a word strikes that is thrown now. -> goal, normal, whether there is anything to strike
+func aim(beside := Vector2.ZERO) -> Array:
+	var cam: Camera3D = main.walker.cam
+	var from := cam.global_position
+	var b := cam.global_basis
+	var way := (-b.z + b.x * beside.x + b.y * beside.y).normalized()
+	var end := from + way * reach()
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(from, end, 1 | main.ROCK, [main.walker.get_rid()])
+	var hit := space.intersect_ray(ray)
+	if hit:
+		return [hit.position, _even(hit.position, hit.normal), true]
+	ray.from = end  # nothing so near: at the end of its strength it falls on the ground there
+	ray.to = end + Vector3.DOWN * (2.5 + 0.25 * reach())
+	hit = space.intersect_ray(ray)
+	if hit:
+		return [hit.position, _even(hit.position, hit.normal), true]
+	return [end, -way, false]
+
+
+func _even(at: Vector3, out: Vector3) -> Vector3:  # which way the place faces as a whole: one triangle of a rough rock says little
+	var side := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+	var sum := out
+	for a in 5:
+		var p := at + side.rotated(out, a * TAU / 5.0) * 0.8
+		var ray := PhysicsRayQueryParameters3D.create(p + out * 1.2, p - out * 1.2, 1 | main.ROCK, [main.walker.get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit:
+			sum += hit.normal
+	return sum.normalized() if sum.length() > 0.5 else out
+
+
+func _throw() -> void:
+	var off := Vector2.from_angle(luck.randf() * TAU) * sqrt(luck.randf()) * SHAKES * clampf(hurried / maxf(charge, 0.01), 0.0, 1.0)
+	var to := aim(off)
+	coming[0] = [to[0], to[1], charge if to[2] else 0.0, 0.0]  # power 0: it goes out in the air
+	main.net.throw(to[0], to[1], coming[0][2])
+	charge = 0.0
+	since = 0.0
+	wants = false
+
+
+# What one sees and hears of the word in somebody's hands, every frame. -> its light for the clothes: place, strength
+func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:
+	var seat := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
+	var c: Cast = held.get(id)
+	if c == null and (now > 0.0 and now <= 1.0 or now > 2.0 or coming.has(id)):
+		c = _free()
+		c.take(id == 0)
+		held[id] = c
+	if c == null:
+		return [seat, 0.0]
+	if now > 1.0 and now <= 2.0 and not coming.has(id) and c.charge == 0.0:  # nothing in the hands
+		c.wait(0.0, seat, dt)
+	elif now > 2.0:
+		c.wait(now, seat, dt)
+	else:
+		c.keep(now if now <= 1.0 else c.charge, shaky, seat, eye, dt)
+	if coming.has(id):
+		var to: Array = coming[id]
+		to[3] += dt
+		if now > 1.0 + LEAVES or to[3] > 0.6:  # the palm of a friend is seen a little later than the message comes
+			c.fly(to[0], to[1], to[2])
+			held.erase(id)
+			coming.erase(id)
+	elif now == 0.0 and c.gone_out():
+		held.erase(id)
+	return [seat, c.shines()]
+
+
+func _process(dt: float) -> void:
+	for id: int in coming.keys():  # somebody throws whom we do not see: nobody holds the word, it only strikes
+		if id != 0 and not (main.friends.all.has(id) and main.friends.all[id].node.visible):
+			coming.erase(id)
+	for c in pool:
+		c.step(dt)
+
+
+func _free() -> Cast:
+	var oldest := pool[0]
+	for c in pool:
+		if c.phase == Cast.NONE:
+			return c
+		if c.phase != Cast.HELD and (oldest.phase == Cast.HELD or c.age > oldest.age):
+			oldest = c
+	if oldest.phase == Cast.HELD:  # more hands than places: a new one
+		oldest = Cast.new()
+		oldest.main = main
+		add_child(oldest)
+		pool.append(oldest)
+	return oldest
+
+
+func drop(id: int) -> void:
+	coming.erase(id)
+	if held.has(id):
+		held[id].stop()
+		held.erase(id)
+
+
+func _show_mark(on: bool) -> void:
+	mark.visible = false
+	if not on:
+		return
+	var to := aim()
+	if not to[2]:
+		return
+	mark.visible = true
+	mark.global_transform = Cast.laid(
+		to[0], to[1], to[0] - main.walker.cam.global_position, 1.0 + to[0].distance_to(main.walker.cam.global_position) * 0.022
+	)
+	mark.set_instance_shader_parameter(&"kind", 1.0)
+	mark.set_instance_shader_parameter(&"age", main.time)
+	mark.set_instance_shader_parameter(&"strength", smoothstep(0.12, 0.35, held_for) * (0.55 + 0.45 * charge))
+
+
+func warm() -> void:  # behind the loading picture: every part of it is drawn once, or the first throw would stop the game for a moment
+	var cam: Camera3D = main.walker.cam
+	var ahead: Vector3 = cam.global_position - cam.global_basis.z * 3.0
+	var c := pool[0]
+	c.quiet = true
+	c.take(true)
+	for i in 3:
+		c.keep(0.5, 0.0, ahead, cam.global_position, 0.05)
+		await RenderingServer.frame_post_draw
+	c.fly(ahead, Vector3.UP, 1.0)
+	c.age = 1.0
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	c.stop()
+	c.quiet = false

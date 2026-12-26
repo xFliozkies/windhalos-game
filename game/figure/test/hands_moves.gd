@@ -12,7 +12,11 @@ func _initialize() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 7
 	for holds: int in [0, 1, 9]:  # the whole ritual, then the own God Shard in the hands, and down
-		seals(3.0, Gestures.LIGHT)
+		seals(3.0, Gestures.SEALS)
+		if holds != 1:
+			ready_(0.6)  # it waits for the click
+		throw_word()
+		seals(Gestures.STANDS + 0.01, Gestures.LIGHT)
 		light(Gestures.LIGHT, 18.8, holds)
 		light(0.0, 0.5, holds + 1)
 		hold("heart", 1.0)
@@ -20,19 +24,44 @@ func _initialize() -> void:
 		hold("away", 0.9)
 	for i in 9:  # let go somewhere, and sometimes begin again before the hands are down
 		var x := dice.randf_range(0.3, 5.4)
-		seals(0.0, x)
-		seals(x, 0.0)
+		seals(0.0, minf(x, Gestures.SEALS))
+		ready_(dice.randf_range(0.0, 0.3))
+		if x > Gestures.SEALS:  # let go in the word: ready again, then away
+			if x < Gestures.HELD:
+				seals(Gestures.SEALS + 0.01, x)
+				seals(x, Gestures.SEALS)
+			else:
+				throw_word()
+			ready_(dice.randf_range(0.0, 0.4))
+		else:
+			seals(x, 0.0)
 		hold("away", dice.randf_range(0.0, 0.5))
 	for i in 24:  # change their mind on the way
 		if dice.randf() < 0.4:
-			var x := dice.randf_range(5.5, 18.0)
+			var x := dice.randf_range(5.95, 18.0)
 			light(x, x + dice.randf_range(0.05, 0.4), dice.randi() % 3)
 		else:
 			hold(["heart", "away"][dice.randi() % 2], dice.randf_range(0.05, 0.4))
+	for i in 14:  # words that are thrown (words/words.gd), also in quick succession and out of other gestures
+		gather(g.SEALED if i % 4 else dice.randf_range(0.1, 0.59))
+		if i % 4:
+			for k in i % 3 + 1:
+				ready_(dice.randf_range(0.0, 0.4))
+				cast([0.14, 0.3, 1.0][(i + k) % 3])
+			ready_(dice.randf_range(0.0, 0.4))
+		hold(["away", "away", "heart"][dice.randi() % 3], dice.randf_range(0.0, 0.5))
 	seals(0.0, 0.6)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())
 	quit()
+
+
+func throw_word() -> void:  # written, held for a while, let go
+	seals(Gestures.SEALS + 0.01, Gestures.HELD)
+	for i in 30:
+		seals(Gestures.HELD - 0.0001, Gestures.HELD)
+	seals(Gestures.HELD, Gestures.STANDS)
+	ready_(0.5)
 
 
 func seals(from: float, to: float) -> void:
@@ -51,6 +80,37 @@ func light(from: float, to: float, holds: int) -> void:
 		x += 1.0 / FPS
 		g.follow("draw", x, holds)
 		note(fposmod(x, 4.0 / FPS) < 1.0 / FPS)
+
+
+func gather(long: float) -> void:  # the seal of a light word, or broken off in the middle of it and back
+	var y := 0.0
+	while y < long:
+		y += 1.0 / FPS
+		g.follow("cast", g.GATHERS + y)
+		note()
+	if long < g.LIFTS:
+		y = minf(y, 0.45)
+		while y > 0.0:
+			y -= 2.0 / FPS
+			g.follow("cast", g.GATHERS + maxf(y, 0.0))
+			note()
+
+
+func ready_(long: float) -> void:
+	for i in roundi(long * FPS):
+		g.follow("cast", g.READY)
+		note()
+
+
+func cast(most: float) -> void:
+	var x := 0.0
+	while x < most:
+		x += 1.0 / FPS / 2.2
+		g.follow("cast", x)
+		note()
+	for i in 28:
+		g.follow("cast", 1.0 + (i + 0.5) / FPS)
+		note()
 
 
 func hold(pose: String, long: float) -> void:

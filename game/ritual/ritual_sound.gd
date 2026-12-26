@@ -1,11 +1,15 @@
 extends Node3D
 ## The sound of the ritual and of the player's own God Shard, round 2. It follows the same two numbers as the light:
-## x, seconds since E is held (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
+## x, seconds since the hands began (0: no ritual, 0 to 3.6 the seals, then the word to LIGHT, then x - LIGHT is the second t of the light), and s, how far the own God Shard is out.
 ## So it is right when somebody lets go halfway, presses again, begins later because their own shard is out, or comes late.
 ##   var sound := RitualSound.new(); add_child(sound)
 ##   sound.follow(dt, x, s, holds, stone, hands)     every frame; stone, hands: places in the world. holds: how many shards the own God Shard is made of
-const LIGHT := 5.5  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
+const LIGHT := 5.95  # seconds (LIGHT in figure/gestures.gd); ritual second t = x - LIGHT
 const SPEAKS := 3.6  # from here to LIGHT the word is pushed into the stone. The lines below know nothing of it: for them time stands still
+const PUSHES := 4.8  # the word leaves the palm, flies, strikes the stone, stands in it (figure/gestures.gd)
+const STRIKES := 5.17
+const STANDS := 5.7
+const BREATH := 0.22  # breaths a second of the stone while the word stands in it: the light has the same
 const SKIPS := 1.3  # a further shard: the same moments come so much earlier (RitualLight.SKIPS)
 const OWN := 2.3
 const SHARDS := 10
@@ -13,8 +17,8 @@ const LEAD := 0.10  # every hit in files/ has its blow so many seconds after its
 const HOLE := 0.12  # x must fall by so much before it counts as letting go: numbers from the network tremble
 # metres at which a sound has its full loudness: the engine never plays it louder than max_db, however close it is
 const REACH := {"stone": 5.0, "hands": 1.0, "valley": 9.0}
-const LOOPS := ["body", "voice_low", "voice_open", "stream_far", "stream_near", "hum"]
-# second x, file, where (">": it travels from the stone to the hands), dB, seconds of the file before that second
+const LOOPS := ["body", "voice_low", "voice_open", "stream_far", "stream_near", "hum", "word_waits", "word_rests", "word_clear"]
+# second x, file, where (">": it travels from the stone to the hands, "<": with the word from the hands to the stone), dB, seconds of the file before that second
 const SEAL := [
 	[0.00, "rise", "hands", -5.0, 0.0],
 	[0.45, "seal_1", "hands", -7.0, LEAD],
@@ -29,9 +33,12 @@ const SEAL := [
 	[2.77, "answer_5", "stone", -5.0, LEAD],
 	[2.75, "strain", "hands", -5.0, 0.0],
 	[3.15, "tear", "hands", -2.0, LEAD],
-	[4.33, "word_writes", "hands", -5.0, 1.13],
-	[4.35, "word_spoken", "hands", -0.5, LEAD],
-	[4.72, "word_cuts", "stone", 0.0, LEAD]
+	[3.65, "word_writes", "hands", -5.0, 0.0],
+	[PUSHES, "word_spoken", "hands", -0.5, LEAD],
+	[PUSHES, "word_flies", "<", -7.0, 0.0],
+	[STRIKES, "word_cuts", "stone", 0.0, LEAD],
+	[STRIKES, "word_strikes", "stone", 0.0, LEAD],
+	[STRIKES, "word_sets", "stone", -4.0, LEAD]
 ]
 # the same, but in seconds t of the light
 const FIRST := [
@@ -114,7 +121,23 @@ static var lines := {
 	"stream_far": _line([7.7, 0.0, 9.0, 0.9, 12.5, 0.7, 14.2, 0.25, 14.76, 0.2, 14.78, 0.0]),
 	"stream_near": _line([7.9, 0.0, 9.6, 0.5, 12.0, 1.0, 14.0, 0.8, 14.76, 0.7, 14.78, 0.0])
 }
-const LOUD := {"body": -12.0, "voice_low": -10.5, "voice_open": -11.0, "stream_far": -7.0, "stream_near": -10.5, "hum": -2.0}
+# The word while time stands still, at the second x itself: it waits in the hands (4.6), it stands in the stone (5.7). Gone before the stone opens at LIGHT
+static var word_lines := {
+	"word_waits": _line([4.0, 0.0, 4.6, 1.0, 4.70, 1.0, 4.80, 0.0]),
+	"word_rests": _line([5.30, 0.0, 5.70, 1.0, 5.72, 1.0, 5.93, 0.0]),
+	"word_clear": _line([5.50, 0.0, 5.70, 1.0, 5.72, 1.0, 5.93, 0.0])
+}
+const LOUD := {
+	"word_waits": -18.5,
+	"word_rests": -10.0,
+	"word_clear": -18.0,
+	"body": -12.0,
+	"voice_low": -10.5,
+	"voice_open": -11.0,
+	"stream_far": -7.0,
+	"stream_near": -10.5,
+	"hum": -2.0
+}
 
 
 class Voice:
@@ -130,6 +153,7 @@ class Voice:
 
 
 static var _files := {}
+static var clock := -1.0  # the seconds of the world (main.time), so that the stone breathes with its light. Below 0: nobody has told it
 var here := ""
 var plan := []
 var planned := -1
@@ -146,6 +170,8 @@ var quiet := true  # no loop but the hum plays
 var way := 0  # of the own God Shard: 1 it comes out, -1 it sinks in
 var turn := 0  # loops take turns: each frame one of them gets its new place and pitch
 var stolen := 0  # sounds cut off because all voices were busy; for the test
+var breath: Array[float] = [0.0, 0.0]  # of the stone, and of the tone half a second behind it: -1 to 1
+var clock_here := 0.0
 var luck := RandomNumberGenerator.new()
 var _stone := Vector3.ZERO
 var _hands := Vector3.ZERO
@@ -199,6 +225,7 @@ func _ready() -> void:
 		loops[file].stream = _files[file]
 		level[file] = 0.0
 		goal[file] = 0.0
+	loops.word_waits.unit_size = REACH.hands
 	loops.hum.unit_size = 0.6
 	loops.hum.max_distance = 14.0
 
@@ -241,14 +268,19 @@ func play(file: String, at: String, db: float, late := 0.0) -> void:  # late: be
 	v.p.stream = stream
 	v.p.volume_db = db + linear_to_db(maxf(v.gain, 0.001))
 	v.p.max_distance = 140.0 if at == "valley" else 70.0
-	if at != ">":
+	if at in REACH:
 		v.p.unit_size = REACH[at]
 	_place(v, was_x)
 	v.p.play(late)
 
 
 func _place(v: Voice, x: float) -> void:
-	if v.at == ">":
+	if v.at == "<":
+		var u := clampf((x - PUSHES) / (STRIKES - PUSHES), 0.0, 1.0)
+		var f := u * u * (0.45 + 0.55 * u)  # the way of the word in ritual_light.gd, show_word()
+		_move(v.p, _hands.lerp(_stone, f))
+		v.p.unit_size = REACH.hands * pow(REACH.stone / REACH.hands, f)
+	elif v.at == ">":
 		var k := smoothstep(0.1, 0.9, (x - v.from) / v.long)
 		_move(v.p, _stone.lerp(_hands, k))
 		v.p.unit_size = REACH.stone * pow(REACH.hands / REACH.stone, k)
@@ -306,9 +338,13 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 		back = false
 		top = x
 		_fade(["goes_back", "lets_go", "shuts"], [])
-	elif not back and x < top - HOLE:  # they have let go too early
+	elif x < top - HOLE and (not back or absf(top - STANDS) < 0.01):  # they have let go too early, or the word goes out of the stone after the light went back
 		back = true
-		_lets_go(top)
+		_lets_go(top, x)
+		if top < LIGHT and x < STANDS - 0.02:
+			top = x
+	if back and absf(x - STANDS) < 0.01 and absf(was_x - x) < 0.01:
+		top = STANDS  # the light is back, the word still stands there
 	if back:
 		if was_x > LIGHT and x <= LIGHT and x > 0.0:
 			_shuts()
@@ -322,6 +358,8 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 			var e: Array = plan[next]
 			if e[1] == "tear":
 				_fade(["strain", "answer_4", "answer_5"], [])  # and then nothing, for a breath
+			elif e[1] == "word_spoken":
+				_fade(["word_writes"], [])  # the palm takes it along
 			play(e[1], e[2], e[3], soon - e[0])
 			next += 1
 	turn += 1
@@ -329,7 +367,7 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 	for v in voices:
 		i += 1
 		if v.on:
-			if i % 3 == 0:  # every third frame is enough to move it
+			if i % 3 == 0 or v.at == "<":  # every third frame is enough to move it
 				v.on = v.p.playing
 				_place(v, x if not back else maxf(x, v.from))
 			if v.gain != v.to:
@@ -338,6 +376,7 @@ func follow(dt: float, x: float, s: float, holds: int, stone: Vector3, hands: Ve
 				if v.gain == 0.0:
 					v.p.stop()
 	_flow(dt, x)
+	_waits(dt, x)
 	_own(dt, x, s)
 	was_x = x
 	was_s = s
@@ -348,11 +387,21 @@ func _shuts() -> void:  # the light is home, the stone closes over it
 		play("shuts", "stone", lerpf(-9.0, -3.0, smoothstep(0.6, 5.0, top - LIGHT)))
 
 
-func _lets_go(from: float) -> void:
-	_fade([], ["heart_1", "heart_2", "sinks", "comes_out"])
+func _lets_go(from: float, to: float) -> void:
 	var t := from - LIGHT
-	if t < 0.25:
-		play("lets_go", "hands", lerpf(-14.0, -3.0, smoothstep(0.2, 2.6, from)))
+	var stays: Array = ["word_cuts", "word_sets"] if from > STANDS and t < 0.0 else []  # the second click was only touched: the word is still there
+	_fade([], ["heart_1", "heart_2", "sinks", "comes_out"] + stays)
+	if from >= STRIKES and t < 0.0 and to < STANDS - 0.02:
+		play("word_leaves", "stone", -1.0)
+	elif t < 0.25:
+		play(
+			"lets_go",
+			"hands",
+			(
+				lerpf(-14.0, -3.0, smoothstep(0.2, 2.6, from))
+				- 8.0 * smoothstep(STANDS, STANDS + 0.05, from) * (1.0 - smoothstep(0.0, 0.25, t))
+			)
+		)
 	else:
 		play("goes_back", "hands" if t > 3.9 - SKIPS * planned else "stone", lerpf(-10.0, -2.0, smoothstep(0.3, 6.0, t)))
 
@@ -385,6 +434,21 @@ func _flow(dt: float, x: float) -> void:  # what does not stop: the body, the vo
 				p.pitch_scale = move_toward(p.pitch_scale, 0.75 if back else lerpf(0.88, 1.12, smoothstep(7.7, 14.6, y)), dt * 7.5)
 
 
+func _waits(dt: float, x: float) -> void:  # the word while it stands still: a closed throat in the hands, then the sleep of the stone. It breathes with the light
+	clock_here = clock if clock >= 0.0 else clock_here + dt
+	for i in 2:  # the hand of the clock may jump when a friend's game sets it: the breath does not
+		breath[i] = move_toward(breath[i], sin(TAU * BREATH * (clock_here - 0.5 * i)), dt * 2.5)
+	for file: String in word_lines:
+		var much := _read(word_lines[file], x)
+		if level[file] == 0.0 and much == 0.0:
+			continue
+		var p: AudioStreamPlayer3D = loops[file]
+		_move(p, _hands if file == "word_waits" else _stone)
+		_loop(file, much, dt * (10.0 if much < level[file] and x > was_x else 2.2))
+		if p.playing and file != "word_waits":
+			p.volume_db = linear_to_db(level[file]) + LOUD[file] + 2.5 * breath[0 if file == "word_rests" else 1]
+
+
 func _own(dt: float, x: float, s: float) -> void:  # sinking in: s runs from OWN to 0, the heart beats 1.4 and 2.0 s after they let go
 	if s < was_s and was_s - s < 1.0:
 		if way != -1:
@@ -408,9 +472,9 @@ func _own(dt: float, x: float, s: float) -> void:  # sinking in: s runs from OWN
 		way = 0
 	var out := smoothstep(1.4, 2.2, s)
 	if planned == 0 and x > 0.0:
-		out = maxf(out, smoothstep(17.5, 18.9, x))
+		out = maxf(out, smoothstep(12.0, 13.4, x - LIGHT))
 	elif x > 0.0:  # it holds its breath with everything else
-		out *= 1.0 - smoothstep(14.7, 15.35, x) + smoothstep(16.3, 17.6, x)
+		out *= 1.0 - smoothstep(9.2, 9.85, x - LIGHT) + smoothstep(10.8, 12.1, x - LIGHT)
 	_loop("hum", out, dt * 2.5)
 	if loops.hum.playing:
 		_move(loops.hum, _hands)

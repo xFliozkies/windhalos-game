@@ -530,7 +530,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args:
+    if "--tour" in args or "--meet" in args or "--words" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, ["--fullscreen"], game)
 

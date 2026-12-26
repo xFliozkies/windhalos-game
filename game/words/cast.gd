@@ -1,0 +1,343 @@
+extends Node3D
+# One thrown word, from the hands to the last glow in the ground (words.gd). Everything follows from its age: no memory, no particles, no real light.
+# In the hands and in the air it is the word of the ritual (ritual/word.gdshader). It strikes: the word burns into whatever is there, breaks in two, cracks run out from it (scar.gdshader), stone and dust fly (chips.gdshader).
+enum { NONE, HELD, FLIES, STRUCK }
+const Gestures := preload("../figure/gestures.gd")
+const HIGH := 0.17  # metres, the word between the hands
+const LARGE := 2.3  # and where it strikes, with its full strength
+const STANDS := 0.10  # so many seconds it stands there whole
+const FALLS := 0.42  # then it breaks in two and is gone after so many
+const FAST := 58.0  # metres a second
+const LASTS := 9.0  # seconds until nothing is left of it in the ground
+const SPAN := 9.0  # metres, the box in which scar.gdshader looks for the ground: wide enough for the longest crack
+const LEAD := 0.10  # every blow in the sound files comes so many seconds after the beginning
+static var box := BoxMesh.new()
+static var chips := ArrayMesh.new()
+static var word: Texture2D
+static var veil: Texture2D
+static var sounds := {}
+var main: Node3D
+var phase := NONE
+var age := 0.0
+var charge := 0.0
+var power := 0.0
+var glows := 0.0
+var own := false  # their own hands: these have their own field of view
+var quiet := false
+var from := Transform3D.IDENTITY
+var goal := Vector3.ZERO
+var normal := Vector3.UP
+var long := 0.2  # seconds of its flight
+var struck := false
+var sealed := false  # the sound of the seal has begun
+var words: Array[MeshInstance3D] = []
+var glow := MeshInstance3D.new()
+var scar := MeshInstance3D.new()
+var burst := MeshInstance3D.new()
+var hums := AudioStreamPlayer3D.new()
+var says := AudioStreamPlayer3D.new()
+var breaks := AudioStreamPlayer3D.new()
+
+
+static func look(file: String, order: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(("res://ritual/%s.gdshader" if file in ["word", "glow"] else "res://words/%s.gdshader") % file)
+	m.render_priority = order
+	for k: String in preload("../ritual/ritual.gd").WRATH:
+		m.set_shader_parameter(k, preload("../ritual/ritual.gd").WRATH[k])
+	m.set_shader_parameter(&"word_map", word)
+	m.set_shader_parameter(&"veil_map", veil)
+	return m
+
+
+static func prepare(main_: Node3D) -> void:
+	word = main_.picture("res://assets/kirren/tak.png")
+	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
+	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
+	box.size = Vector3(SPAN, 4.0, SPAN)
+	chips = _chips()
+	for n: String in ["tak_holds", "tak_spoken", "tak_breaks"]:
+		var w := AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
+		if n == "tak_holds":
+			var raw := w.data
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			@warning_ignore("integer_division")
+			w.loop_end = raw.size() / 2
+			raw.append_array(raw.slice(0, 64))  # the engine reads a little past the end when a loop turns
+			w.data = raw
+		sounds[n] = w
+
+
+# Dust, stones and sparks in one mesh. color: luck, luck, luck, kind (0 dust, 0.5 stone, 1 spark); vertex: the way it flies; custom0: the corner
+static func _chips() -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var k := PackedFloat32Array()
+	var put := func(way: Vector3, tone: Color, corner: Vector3) -> void:
+		v.append(way)
+		c.append(tone)
+		k.append_array([corner.x, corner.y, corner.z, 0.0])
+	for i in 10 + 26 + 44:
+		var a := r.randf() * TAU
+		var out := sqrt(r.randf())
+		var kind := 0.0 if i < 10 else (0.5 if i < 36 else 1.0)
+		var way := Vector3(cos(a) * out, r.randf_range(0.10, 0.5) if kind == 0.0 else r.randf_range(0.35, 1.0), sin(a) * out)
+		var tone := Color(r.randf(), r.randf(), r.randf(), kind)
+		if kind == 0.5:  # a splinter of stone: four corners, four faces
+			var p: Array[Vector3] = []
+			for j in 4:
+				var q := Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * 0.35
+				p.append(q + [Vector3(0, 1.1, 0), Vector3(0.8, -0.4, 0), Vector3(-0.5, -0.4, 0.6), Vector3(-0.4, -0.5, -0.6)][j])
+			for f: Array in [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]]:
+				for j: int in f:
+					put.call(way, tone, p[j])
+		else:
+			for q: Vector3 in [
+				Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0), Vector3(-1, -1, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0)
+			]:
+				put.call(way, tone, q)
+	var s := []
+	s.resize(Mesh.ARRAY_MAX)
+	s[Mesh.ARRAY_VERTEX] = v
+	s[Mesh.ARRAY_COLOR] = c
+	s[Mesh.ARRAY_CUSTOM0] = k
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return m
+
+
+# Lies on the ground: y out of it, -z the way the word flew, so that whoever threw it can read it
+static func laid(at: Vector3, out: Vector3, way: Vector3, size: float) -> Transform3D:
+	var up := way if absf(out.y) > 0.6 else Vector3.UP  # on a wall it stands upright
+	up = (up - out * up.dot(out)).normalized()
+	if up.length() < 0.5:
+		up = Vector3.FORWARD
+	return Transform3D(Basis(up.cross(out), out, -up) * Basis.from_scale(Vector3(size, 1.0, size)), at)
+
+
+func _ready() -> void:
+	top_level = true
+	var paint := look("word", 2)
+	var square := QuadMesh.new()
+	for i in 4:  # itself, and three weaker pictures of itself behind it
+		var n := MeshInstance3D.new()
+		n.mesh = square
+		n.material_override = paint
+		words.append(n)
+	glow.mesh = QuadMesh.new()
+	(glow.mesh as QuadMesh).size = Vector2(2, 2)
+	glow.material_override = look("glow", 2)  # its values are not for each instance, so each has its own
+	scar.mesh = box
+	scar.material_override = look("scar", 1)
+	burst.mesh = chips
+	burst.material_override = look("chips", 3)
+	for n: MeshInstance3D in words + ([glow, scar, burst] as Array[MeshInstance3D]):
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visible = false
+		n.top_level = true
+		if n != scar:
+			n.custom_aabb = AABB(Vector3.ONE * -12.0, Vector3.ONE * 24.0)
+		add_child(n)
+	for p: AudioStreamPlayer3D in [hums, says, breaks]:
+		p.top_level = true
+		p.unit_size = 1.5
+		p.max_db = 0.0
+		p.max_distance = 60.0
+		p.attenuation_filter_db = -8.0
+		p.panning_strength = 0.6
+		p.bus = &"Sounds" if AudioServer.get_bus_index(&"Sounds") >= 0 else &"Master"
+		add_child(p)
+	breaks.unit_size = 9.0  # the blow is heard far over the land: Wrath cannot be quiet
+	breaks.max_distance = 260.0
+	hums.stream = sounds.tak_holds
+	says.stream = sounds.tak_spoken
+	breaks.stream = sounds.tak_breaks
+
+
+func take(own_: bool) -> void:
+	stop()
+	phase = HELD
+	own = own_
+	charge = 0.0
+	glows = 0.0
+
+
+func stop() -> void:
+	phase = NONE
+	age = 0.0
+	struck = false
+	for n: MeshInstance3D in words + ([glow, scar, burst] as Array[MeshInstance3D]):
+		n.visible = false
+	for p: AudioStreamPlayer3D in [hums, says, breaks]:
+		p.stop()
+
+
+func gone_out() -> bool:
+	if glows > 0.0:
+		return false
+	stop()
+	return true
+
+
+func shines() -> float:
+	return (0.35 + 0.65 * charge) * glows if phase == HELD else 0.0
+
+
+func _zoom() -> float:
+	return tan(deg_to_rad(main.walker.cam.fov) * 0.5) / tan(deg_to_rad(50.0) * 0.5) if own else 1.0
+
+
+func _shows(i: int, at: Transform3D, written: float, strength: float) -> void:
+	var n := words[i]
+	n.visible = strength > 0.003
+	n.global_transform = at
+	n.set_instance_shader_parameter(&"written", written)
+	n.set_instance_shader_parameter(&"strength", strength)
+	n.set_instance_shader_parameter(&"moment", age)
+	n.set_instance_shader_parameter(&"broken", 0.0)
+
+
+func _lights(at: Vector3, radius: float, strength: float, star: float, before := 0.0) -> void:
+	glow.visible = strength > 0.003
+	glow.global_position = at
+	var m: ShaderMaterial = glow.material_override
+	m.set_shader_parameter(&"radius", radius)
+	m.set_shader_parameter(&"strength", strength)
+	m.set_shader_parameter(&"star", star)
+	m.set_shader_parameter(&"before", before)
+
+
+# The hands make their seal, or wait with the word ready: only a light between them. now: see Gestures._cast()
+func wait(now: float, seat: Vector3, dt: float) -> void:
+	charge = 0.0
+	age = 0.0  # the word writes itself from the beginning
+	words[0].visible = false
+	hums.stop()
+	var y := now - Gestures.GATHERS
+	var to := 0.0
+	if now >= Gestures.GATHERS:
+		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
+		if y > 0.45 - LEAD and not sealed and y < 0.6:
+			says.stream = sounds.seal_1
+			says.position = seat
+			says.play()
+			sealed = true
+	elif now > 0.0:
+		to = 0.45 + 0.06 * sin(main.time * 2.3)
+	if now < Gestures.GATHERS or y < 0.1:
+		sealed = false
+	glows = move_toward(glows, to, dt * (16.0 if to > glows else 4.0))
+	_lights(seat, 0.24 * _zoom(), glows * 0.55, 0.0)
+
+
+# In the hands. now: how far it is charged, 0: it goes out
+func keep(now: float, shaky: float, seat: Vector3, eye: Vector3, dt: float) -> void:
+	age += dt
+	glows = move_toward(glows, 1.0 if now > 0.0 else 0.0, dt * (9.0 if now > 0.0 else 5.0))
+	charge = now if now > 0.0 else charge
+	var away := (eye - seat).normalized()
+	var side := Vector3.UP.cross(away).normalized()
+	var z := _zoom()
+	var tall := HIGH * z * (0.72 + 0.28 * charge)
+	# a hurried word does not hold still
+	var tremble := (0.0010 + 0.011 * minf(shaky, 1.0)) * z
+	var at := (
+		seat + side * tremble * (sin(age * 61.0) + 0.7 * sin(age * 97.0)) + Vector3.UP * tremble * (sin(age * 73.0) + 0.6 * sin(age * 47.0))
+	)
+	from = Transform3D(Basis(side * tall * 140.0 / 240.0, away.cross(side) * tall, away), at)
+	_shows(0, from, smoothstep(0.02, 0.32, age), glows * (0.62 + 0.75 * charge))
+	_lights(at, 0.30 * z * (0.8 + 0.4 * charge), glows * (0.30 + 0.75 * charge), 0.0)
+	if quiet:
+		return
+	if not hums.playing and now > 0.0:
+		hums.play()
+	hums.position = seat
+	glows = minf(glows, 1.0)
+	hums.volume_db = linear_to_db(maxf(glows * (0.10 + 0.55 * charge), 0.0001))
+	hums.pitch_scale = 0.84 + 0.42 * charge
+
+
+func fly(to: Vector3, out: Vector3, power_: float) -> void:
+	goal = to
+	normal = out
+	power = power_
+	phase = FLIES
+	age = 0.0
+	struck = false
+	long = 0.05 + from.origin.distance_to(to) / FAST
+	hums.stop()
+	if quiet:
+		return
+	says.stream = sounds.tak_spoken
+	says.position = from.origin
+	says.play(LEAD - 0.03)
+
+
+func step(dt: float) -> void:
+	if phase == NONE or phase == HELD:
+		return
+	age += dt
+	var after := age - long
+	var size := lerpf(0.62, 1.0, power)
+	var way := (goal - from.origin).normalized()
+	var end := laid(goal, normal, way, 1.0)
+	# as a picture it stands upright; in the ground its height lies along -z
+	var tall := LARGE * size
+	var last := Basis(end.basis.x * tall * 140.0 / 240.0, -end.basis.z * tall, end.basis.y)
+	var foot := goal + normal * 0.12
+	if normal.y > 0.6:  # on the ground it comes down standing, its face to whoever threw it, so that no grass hides it
+		var face := (from.origin - goal) * Vector3(1, 0, 1)
+		face = face.normalized() if face.length() > 0.1 else Vector3.BACK
+		last = Basis(Vector3.UP.cross(face) * tall * 140.0 / 240.0, Vector3.UP * tall, face)
+		foot = goal + Vector3.UP * tall * 0.40
+	var strikes := power > 0.0
+	var broken := smoothstep(STANDS, FALLS, after)
+	if after < FALLS:
+		for i in 4:
+			var u := clampf((age - i * 0.018) / long, 0.0, 1.0)
+			var k := u * (0.55 + 0.45 * u)
+			var turned := from.basis.orthonormalized().get_rotation_quaternion()
+			if strikes:
+				turned = turned.slerp(last.orthonormalized().get_rotation_quaternion(), smoothstep(0.60, 1.0, u))
+			var big := from.basis.get_scale().lerp(last.get_scale(), pow(k, 0.7))
+			var there := (1.0 - broken) * (1.0 if i == 0 or after < 0.03 else 0.0) if strikes else (1.0 - smoothstep(0.65, 1.0, u))
+			var at := from.origin.lerp(foot, k) + Vector3.DOWN * 0.35 * tall * broken * broken
+			_shows(
+				i, Transform3D(Basis(turned) * Basis.from_scale(Vector3(big.x, big.y, 1.0)), at), 1.0, [1.5, 0.55, 0.30, 0.15][i] * there
+			)
+			words[i].set_instance_shader_parameter(&"broken", broken)
+	else:
+		for n in words:
+			n.visible = false
+	if after < 0.0:
+		var fade := 1.0 if strikes else 1.0 - smoothstep(0.65, 1.0, age / long)
+		_lights(words[0].global_position, lerpf(0.4, 1.3, age / long), 0.9 * fade, 0.0, 0.2)
+		return
+	if not strikes:
+		stop()
+		return
+	if not struck:
+		struck = true
+		phase = STRUCK
+		scar.global_transform = end
+		scar.set_instance_shader_parameter(&"kind", 0.0)
+		scar.set_instance_shader_parameter(&"size", size)
+		scar.set_instance_shader_parameter(&"luck", fposmod(goal.x * 7.13 + goal.z * 3.71, 50.0))
+		burst.global_transform = Transform3D(end.basis, goal)
+		burst.set_instance_shader_parameter(&"size", size)
+		burst.set_instance_shader_parameter(&"red", main.share_at(goal.x, goal.z))
+		if not quiet:
+			breaks.position = goal
+			breaks.pitch_scale = 1.12 - 0.17 * power
+			breaks.volume_db = lerpf(-5.0, 0.0, power)
+			breaks.play(LEAD - 0.01)
+	_lights(foot, 3.6 * size, 2.6 * exp(-after / 0.16), 0.5 * exp(-after / 0.07), 0.6)
+	scar.visible = after < LASTS
+	scar.set_instance_shader_parameter(&"age", after)
+	scar.set_instance_shader_parameter(&"strength", 1.0 - smoothstep(LASTS * 0.55, LASTS, after))
+	burst.visible = after < 2.6
+	burst.set_instance_shader_parameter(&"age", after)
+	if after > LASTS:
+		stop()

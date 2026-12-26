@@ -9,6 +9,7 @@ uv run kirren/build.py
 game/assets/kirren/Kirren.ttf   the font. Type Kirren in Latin letters, "rag mulu": the font itself puts every word together into one glyph
 game/assets/kirren/gate.png     the words on the gate of the red land: how far each point lies inside a stroke (128 = its edge)
 game/assets/kirren/spoken.png   the word that the hands push into a God Shard, alone and whole, made the same way
+game/assets/kirren/tak.png      the word that the player throws, the same
 kirren/signs.svg                the table of signs for README.md
 It also checks that every word in README.md can be spoken, stands there only once, and becomes exactly one glyph in the font.
 """
@@ -234,25 +235,25 @@ def gate():
 
 
 # The word of the ritual. The gate says that Wrath does not sleep, and the hands answer: sleep!
-SPOKEN = "mul"
+SPOKEN = {"mul": "spoken.png", "tak": "tak.png"}  # the word of the ritual, and those the player throws (game/words/words.gd)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers
 )
 REACH = 16  # units from the edge of a stroke that the picture can tell
 
 
-def spoken():
+def spoken(text, file):
     dots, fine = 2, 4
     wide, high = (100 + 2 * AROUND) * dots, (200 + 2 * AROUND) * dots
     img = Image.new("L", (wide * fine, high * fine))
     draw = ImageDraw.Draw(img)
-    for stroke in word(SPOKEN):
+    for stroke in word(text):
         for ring, hole in rings(outline([stroke])):
             draw.polygon([((x + AROUND) * dots * fine, (y + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255)
     inside = np.asarray(img) > 127
     far = distance_transform_edt(inside) - distance_transform_edt(~inside)
     far = far.reshape(high, fine, wide, fine).mean((1, 3)) / (dots * fine)
-    Image.fromarray(np.clip(128 + far / REACH * 127, 0, 255).round().astype(np.uint8)).save(OUT / "spoken.png", optimize=True)
+    Image.fromarray(np.clip(128 + far / REACH * 127, 0, 255).round().astype(np.uint8)).save(OUT / file, optimize=True)
 
 
 def rings(path):  # every closed line as points, and whether it is a hole
@@ -359,6 +360,7 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     font()
     gate()
-    spoken()
+    for text, file in SPOKEN.items():
+        spoken(text, file)
     signs()
     sys.exit(0 if check() else 1)

@@ -1,13 +1,14 @@
 // The wall of "gar" (fire.gd): a closed curtain of fire along a bent way. A slab as thick as a man is wide; from where the eye enters it, its way is followed through the fire until nothing more can be seen.
-// So it has depth from every side, also along its length. One slab for each metre; color: r which one, counted from the farthest from the eye (order), g along it, b the side, a the height. custom0: 1 for the two ends
+// So it has depth from every side, also along its length. One slab for each metre of every wall; color: g along it, b the side, a the height. custom0: x 1 and 2 for the two ends, y which one, counted from the farthest from the eye (order).
+// It writes its depth: what glows behind it, a word in the hands of somebody, stays hidden
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, shadows_disabled, fog_disabled, skip_vertex_transform;
+render_mode unshaded, blend_premul_alpha, depth_draw_always, cull_back, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "../shaders/air.gdshaderinc"
 #include "../ritual/look.gdshaderinc"
+#define ALL_WALLS
 #include "fire_line.gdshaderinc"
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float order[20];
-uniform vec2 touched = vec2(0.0); // where somebody has touched it, and how strongly it still flares
+uniform float order[120]; // wall * 20 + metre, or -1
 const float HIGH = 3.0; // metres
 const float ROOM = 4.1; // of the slab, with the tongues
 const float THICK = 0.46; // to each side
@@ -18,11 +19,16 @@ varying vec2 ahead;
 varying float slope;
 
 void vertex() {
-	float slab = order[int(CUSTOM0.y + 0.5)], u = min(slab + COLOR.g, ends);
+	float number = order[int(CUSTOM0.y + 0.5)];
+	which = int(max(number, 0.0)) / EACH;
+	ends = walls[which].x;
+	age = walls[which].y;
+	dies = walls[which].z;
+	float slab = number < 0.0 ? -1.0 : number - float(which * EACH), u = min(slab + COLOR.g, ends);
 	int i = int(max(slab, 0.0));
 	vec3 p = on_way(u);
 	ahead = heads(u);
-	slope = points[i + 1].y - points[i].y;
+	slope = POINT(i + 1).y - POINT(i).y;
 	float side = COLOR.b * 2.0 - 1.0;
 	at = vec3(u, side * THICK, COLOR.a * (ROOM + 0.4) - 0.4);
 	world = p + vec3(-ahead.y, 0.0, ahead.x) * at.y + vec3(0.0, at.z, 0.0);
@@ -37,7 +43,7 @@ vec2 burns(vec3 q, float lod) {
 	float since = age - q.x / FAST, up = clamp(since / 0.38, 0.0, 1.0);
 	float gone = clamp((age - dies_at(q.x)) / 0.55, 0.0, 1.0);
 	float rise = (1.0 - (1.0 - up) * (1.0 - up)) * (1.0 + 0.22 * sin(clamp(since / 0.75, 0.0, 1.0) * PI)) * (1.0 - 0.75 * gone * gone);
-	float flare = touched.y * exp(-sq((q.x - touched.x) / 1.1));
+	float flare = touches[which].y * exp(-sq((q.x - touches[which].x) / 1.1));
 	float t = age;
 	float cut = q.y * mix(0.05, 0.55, smoothstep(1.6, 0.0, min(q.x, ends - q.x))); // at both ends one looks along it, and the tongues must stand beside each other there too
 	// slow, wide billows push the whole curtain, quick tongues tear it. Everything streams upward, faster the higher it is
@@ -54,6 +60,7 @@ vec2 burns(vec3 q, float lod) {
 	float fuel = 1.0 - 0.55 * over * over - 2.1 * max(h - 0.55, 0.0) + (0.95 * ridge + 0.50 * lick + 0.45 * tear + 0.22 * fine + 0.10) * smoothstep(0.30, 1.0, h) - 1.3 * gone;
 	fuel -= 2.6 * smoothstep(0.80, 1.0, q.z / ROOM); // no tongue reaches the lid of the slab
 	fuel -= 2.0 * smoothstep(0.9, 0.0, q.x + 0.9 * lick) * smoothstep(0.1, 0.9, h) + 2.0 * smoothstep(0.9, 0.0, ends - q.x + 0.9 * lick) * smoothstep(0.1, 0.9, h); // both ends ragged too
+	fuel -= 1.15 * sq(max(1.0 - min(q.x, ends - q.x) / 0.55, 0.0)); // and round, not cut off
 	// hot where the fire is thick and low, dark red in the folds and where it tears off
 	float hot = 0.78 - 0.30 * h + 0.50 * lick + 0.42 * tear + 0.34 * fine + 0.30 * ridge - 0.25 * over * over + 0.22 * flare + 0.22 * exp(-max(since, 0.0) / 0.20) - 0.35 * gone + 0.30 * exp(-max(q.z, 0.0) / 0.22);
 	return vec2(fuel * step(0.0, since), hot);
@@ -90,6 +97,8 @@ void fragment() {
 	left = max(left - 0.04, 0.0) / 0.96;
 	vec4 haze = air(world, eye);
 	float k = smoothstep(0.25, 0.8, enters);
+	if ((1.0 - left) * k < 0.03) // else it would hide what glows behind it
+		discard;
 	ALBEDO = mix(light, haze.rgb * (1.0 - left), haze.a) * k; // the fog lies on it, but nobody sees through it because of the fog
 	ALPHA = (1.0 - left) * k;
 }

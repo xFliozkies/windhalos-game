@@ -70,7 +70,7 @@ static func prepare(main_: Node3D) -> void:
 	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku" and "gar": tools/word_sounds.py
 	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
 	files += ["taku_seal", "taku_rises", "taku_holds", "taku_warns", "taku_opens", "taku_leaves", "taku_fails"]
-	files += ["gar_seal", "gar_holds", "gar_lashed", "gar_runs", "gar_burns", "gar_dies"]
+	files += ["gar_seal", "gar_holds", "gar_lashed", "gar_runs", "gar_burns", "gar_burning", "gar_dies"]
 	for i in 3:
 		files.append("gar_touches_%d" % (i + 1))
 		files.append("taku_catches_%d" % (i + 1))
@@ -80,7 +80,7 @@ static func prepare(main_: Node3D) -> void:
 		files.append("taki_breaks_%d" % (i + 1))
 	for n: String in files:
 		var w := AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
-		if n.ends_with("_holds") or n in ["taki_waits", "gar_burns"]:
+		if n.ends_with("_holds") or n in ["taki_waits", "gar_burns", "gar_burning"]:
 			var raw := w.data
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			@warning_ignore("integer_division")

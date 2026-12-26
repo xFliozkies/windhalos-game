@@ -2,10 +2,11 @@ extends Node3D
 # "gar", burn! A wall of fire that they lead with their eyes (director: like the one of Phoenix in Valorant). Its seal: the hand strikes something small across the back of the other hand, like a match.
 # Hold: the word burns between the hands, and a thin line on the ground shows where the fire will run and how far, up to TO metres. Let go: the arm throws the word low over the land, and stays stretched out.
 # While the word flies, its way bends to where they look (TURNS). Its strokes come apart and turn into fire, and behind it stands a closed wall, higher than a man: nobody sees through it.
-# It follows the land and ends at water, at walls and at edges that are too high. It burns BURNS seconds. Whoever touches it is thrown back to the side they came from. The answers: walk round it, wait, or go through it behind "taku".
+# It follows the land and ends at water, at walls and at edges that are too high. It burns BURNS seconds. Whoever touches it catches fire and burns ALIGHT seconds (director: it burns, it does not push).
+# The answers: walk round it, wait, or go through it behind "taku"; water puts the fire out. There is no health in the game yet: whoever builds it asks burns_now().
 # A player has MANY at most: the oldest one goes out. Hidden "taki" that it reaches are set off.
-# Told is the beginning, and then the way, piece by piece, as it is led (net/session.gd, WAKE): each computer asks only for the feet of its own player. The hands count from Gestures.FIRES.
-enum { BURN = 15, LEADS }
+# Told is the beginning, then the way, piece by piece, as it is led, and who has caught fire (net/session.gd, WAKE): each computer asks only for the feet of its own player. The hands count from Gestures.FIRES.
+enum { BURN = 15, LEADS, CATCHES }
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const FROM := 7.0  # metres
@@ -21,14 +22,19 @@ const MANY := 2
 const POOL := 6
 const WIDE := 0.70  # metres from the middle of the wall to the middle of a body
 const OVER := 2.3  # metres: so high one is over it
-const AGAIN := 0.4  # seconds until it can strike the same one again
-const MOST := 6.5
+const AGAIN := 0.5  # seconds until it can set fire to the same one again
+const THROUGH := 0.8  # who has caught it has so much longer to come out on the other side
+const ALIGHT := 3.0
+const MOST := 6.5  # so strong a blow is it for "taku" and "rag mulu"
 const LATE := 0.2  # seconds by which one sees the walls of others later: until then the next piece of their way is there
 const POINTS := 20
 var main: Node3D
 var held := {}  # player: the word in their hands
 var all: Array[Blaze] = []
 var shown: Blaze  # the line that shows where it will burn
+var fire := MeshInstance3D.new()  # all walls together
+var look: ShaderMaterial
+var alight := {}  # player: Torch, those who burn
 static var wall: ArrayMesh
 static var sparks: ArrayMesh
 
@@ -50,11 +56,10 @@ class Blaze:
 	var touched := Vector2.ZERO
 	var sang := 0  # which sounds have begun
 	var ground := MeshInstance3D.new()
-	var fire := MeshInstance3D.new()
 	var spray := MeshInstance3D.new()
-	var looks: Array[ShaderMaterial] = []  # of the three
+	var looks: Array[ShaderMaterial] = []  # of both
 	var says := AudioStreamPlayer3D.new()  # the word, and at the end how it goes out
-	var runs := AudioStreamPlayer3D.new()  # along its way, then whoever touches it
+	var runs := AudioStreamPlayer3D.new()  # along its way
 	var burns := AudioStreamPlayer3D.new()
 
 	func at(u: float) -> Vector3:
@@ -80,6 +85,14 @@ class Blaze:
 		return best
 
 
+class Torch:  # a player who burns
+	var since := 0.0  # when they caught fire
+	var until := 0.0
+	var sheets: Array[MeshInstance3D] = []
+	var says := AudioStreamPlayer3D.new()  # how it catches
+	var hums := AudioStreamPlayer3D.new()
+
+
 func _init(m: Node3D) -> void:
 	main = m
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -87,6 +100,15 @@ func _init(m: Node3D) -> void:
 
 func _ready() -> void:
 	_meshes()
+	look = Cast.look("fire", 2)
+	fire.mesh = wall
+	fire.material_override = look
+	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fire.top_level = true
+	fire.visible = false
+	fire.sorting_use_aabb_center = false  # it lies where the nearest fire is
+	fire.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	add_child(fire)
 	for i in POOL:
 		all.append(_blaze())
 	shown = _blaze()
@@ -103,7 +125,7 @@ static func _meshes() -> void:  # see the tops of fire.gdshader and fire_sparks.
 			v.append(q)
 			c.append(Color(0, q.x, q.y, q.z))
 			k.append_array([end, float(slab)])
-	for i in POINTS:  # one more than there can be, for order counts the empty ones too
+	for i in POINTS * POOL:
 		put.call(i, 0.0, [Vector3(0, 1, 0), Vector3(1, 1, 0), Vector3(1, 1, 1), Vector3(0, 1, 1)])
 		put.call(i, 0.0, [Vector3(1, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 1)])
 		put.call(i, 0.0, [Vector3(0, 1, 1), Vector3(1, 1, 1), Vector3(1, 0, 1), Vector3(0, 0, 1)])
@@ -135,12 +157,11 @@ static func _meshes() -> void:  # see the tops of fire.gdshader and fire_sparks.
 
 func _blaze() -> Blaze:
 	var b := Blaze.new()
-	b.looks = [Cast.look("seam", 1), Cast.look("fire", 2), Cast.look("fire_sparks", 3)]
+	b.looks = [Cast.look("seam", 1), Cast.look("fire_sparks", 3)]
 	b.ground.mesh = BoxMesh.new()
-	b.fire.mesh = wall
 	b.spray.mesh = sparks
-	var parts: Array[MeshInstance3D] = [b.ground, b.fire, b.spray]
-	for i in 3:
+	var parts: Array[MeshInstance3D] = [b.ground, b.spray]
+	for i in 2:
 		parts[i].material_override = b.looks[i]
 		parts[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parts[i].top_level = true
@@ -213,9 +234,8 @@ func _lies(b: Blaze) -> void:
 		full.append(full[-1] + (full[-1] - full[-2] if full.size() > 1 else Vector3.ZERO))
 	box = box.grow(3.0)
 	b.ground.global_transform = Transform3D(Basis.from_scale(box.size), box.get_center())
-	for n: MeshInstance3D in [b.fire, b.spray]:
-		n.global_position = b.points[0]
-		n.custom_aabb = AABB(box.position - b.points[0], box.size + Vector3.UP * 3.0)
+	b.spray.global_position = b.points[0]
+	b.spray.custom_aabb = AABB(box.position - b.points[0], box.size + Vector3.UP * 3.0)
 	for m in b.looks:
 		m.set_shader_parameter(&"points", full)
 		m.set_shader_parameter(&"ends", b.ends)
@@ -241,6 +261,12 @@ func heard(id: int, v: Array) -> void:
 			if v[3] >= 0.0:
 				b.led = false
 				b.full = minf(v[3], b.points.size() - 1.0)
+	elif v[0] == CATCHES:
+		_catches_fire(id)
+
+
+func burns_now(id: int) -> bool:  # 0 is this player. For the health they will have one day
+	return alight.has(id) and main.time < alight[id].until
 
 
 func _newest(id: int) -> Blaze:
@@ -351,11 +377,11 @@ func _process(dt: float) -> void:
 	for b in all:
 		if b.born >= 0.0:
 			_shows(b, dt)
+	_draws()
 	if main.walker and not main.walker.held:
-		steps(0, main.walker.position, true)
-	for id: int in main.friends.all:
-		if main.friends.all[id].node.visible:
-			steps(id, main.friends.all[id].node.position, false)
+		steps(0, main.walker.position)
+	for id: int in alight.keys():
+		_burns(id)
 
 
 func _shows(b: Blaze, dt: float) -> void:
@@ -376,17 +402,13 @@ func _shows(b: Blaze, dt: float) -> void:
 		_flies(b, t)
 	b.touched.y *= exp(-dt / 0.25)
 	b.ground.visible = s >= 0.0 and b.ends > 0.0 and ear.distance_to(b.points[0]) < 260.0
-	b.fire.visible = b.ground.visible and s < b.dies + GOES + 0.6
-	b.spray.visible = b.fire.visible
+	b.spray.visible = b.ground.visible and s < b.dies + GOES + 0.6
 	if b.ground.visible and s < b.full / FAST + 1.0:
 		_lies(b)
 	for m in b.looks:
 		m.set_shader_parameter(&"age", s)
 		m.set_shader_parameter(&"dies", b.dies)
 	var near: float = b.nearest(ear)[0]
-	if b.fire.visible:
-		b.looks[1].set_shader_parameter(&"touched", b.touched)
-		b.looks[1].set_shader_parameter(&"order", _order(b, ear))
 	_sounds(b, t, s, near)
 	if b.id == 0 and s >= 0.0 and s < b.full / FAST + 0.3:  # whoever threw it says for everybody which hidden words it reaches
 		for trap: RefCounted in main.words.later.traps:
@@ -396,14 +418,41 @@ func _shows(b: Blaze, dt: float) -> void:
 					main.words.later._spring(trap)
 
 
-static func _order(b: Blaze, eye: Vector3) -> PackedFloat32Array:  # the farthest from the eye is drawn first
-	var far := {}
-	var out: Array[float] = []
-	for i in POINTS:
-		out.append(float(i) if i < b.ends else -1.0)
-		far[out[i]] = eye.distance_squared_to(b.at(i + 0.5)) if i < b.ends else INF
-	out.sort_custom(func(p: float, q: float) -> bool: return far[p] > far[q])
-	return PackedFloat32Array(out)
+func _draws() -> void:  # every wall in one mesh, metre by metre, the farthest from the eye first: only so the nearer one covers the farther one, also where two of them cross
+	var eye: Vector3 = main.walker.cam.global_position
+	var places := PackedVector3Array()
+	var walls: Array[Vector4] = []
+	var touches: Array[Vector4] = []
+	var row: Array[Vector2] = []  # how far, which
+	var near := INF
+	for k in POOL:
+		var b := all[k]
+		walls.append(Vector4(b.ends, main.time - b.born - HITS if b.spray.visible else -1.0, b.dies, 0.0))
+		touches.append(Vector4(b.touched.x, b.touched.y, 0.0, 0.0))
+		for i in POINTS:
+			places.append(b.points[i] if i < b.points.size() else (b.points[-1] if b.points else Vector3.ZERO))
+		if not b.spray.visible:
+			continue
+		for i in ceili(b.ends):
+			var middle := b.at(minf(i + 0.5, b.ends))
+			var far := (middle - eye).length_squared()
+			row.append(Vector2(-far, k * POINTS + i))
+			if far < near:
+				near = far
+				fire.global_position = middle
+	fire.visible = not row.is_empty()
+	if row.is_empty():
+		return
+	row.sort()
+	var order := PackedFloat32Array()
+	order.resize(POOL * POINTS)
+	order.fill(-1.0)
+	for i in row.size():
+		order[i] = row[i].y
+	look.set_shader_parameter(&"all_points", places)
+	look.set_shader_parameter(&"walls", walls)
+	look.set_shader_parameter(&"touches", touches)
+	look.set_shader_parameter(&"order", order)
 
 
 func _flies(b: Blaze, t: float) -> void:  # out of the hands, low over the land, and on the way it becomes fire
@@ -458,7 +507,7 @@ func _sounds(b: Blaze, t: float, s: float, near: float) -> void:
 		b.burns.position = b.at(maxf(near, first)) + Vector3.UP
 		b.burns.volume_db = linear_to_db(maxf(smoothstep(0.05, 0.6, s) * (1.0 - smoothstep(b.dies, b.dies + GOES, s)), 0.0001))
 		if not b.burns.playing:
-			b.burns.play(fposmod(b.points[0].x + b.points[0].z, 5.0))
+			b.burns.play(fposmod(b.points[0].x + b.points[0].z, 10.0))
 	elif b.burns.playing:
 		b.burns.stop()
 	if b.sang < 3 and s >= b.dies:
@@ -476,8 +525,8 @@ func _says(p: AudioStreamPlayer3D, file: String, at: Vector3, from: float) -> vo
 	p.play(maxf(from, 0.0))
 
 
-# Somebody's feet. Every player is pushed by their own computer (pushes); of the others one only sees and hears that they have touched it
-func steps(victim: int, feet: Vector3, pushes: bool) -> void:
+# Somebody's feet: this player's own, and those of the partner of the developer tool
+func steps(victim: int, feet: Vector3) -> void:
 	for b in all:
 		var s: float = main.time - b.born - HITS
 		if b.born < 0.0 or s < 0.0 or s > b.dies + GOES or main.time - b.hit.get(victim, -9.0) < AGAIN:
@@ -492,26 +541,102 @@ func steps(victim: int, feet: Vector3, pushes: bool) -> void:
 		if feet.y - ground.y > OVER or feet.y - ground.y < -1.2:
 			continue
 		b.hit[victim] = main.time
-		b.touched = Vector2(u, 1.6)
-		if b.runs.stream != Cast.sounds.gar_runs or not b.led and s > b.ends / FAST + 0.4:
-			_says(b.runs, "gar_touches_%d" % (1 + int(main.time * 3.0) % 3), ground + Vector3.UP, Cast.LEAD - 0.02)
-		if pushes:
-			_burns(victim, b.id, ground - to[2] * 0.35 + Vector3.UP * 0.6)
+		b.touched = Vector2(u, 1.2)
+		var foot: Vector3 = ground - to[2] * 0.35 + Vector3.UP * 0.6
+		if to[1] < 0.35:  # in the middle of it there is no side any more: it comes from where they go
+			var walks: Vector3 = main.words.ward.looks(victim)
+			foot = feet + walks * 0.7 + Vector3.UP * 0.6
+		if main.words.guard.catches(victim, foot, b.id if b.id != victim else -1, MOST) or main.words.ward.catches(victim, foot, b.id):  # their own fire burns them too, so their own guard helps
+			b.hit[victim] = main.time + THROUGH
+			continue
+		if victim == 0:
+			main.net.wake([CATCHES])
+		_catches_fire(victim)
 
 
-func _burns(victim: int, by: int, foot: Vector3) -> void:
-	if main.words.guard.catches(victim, foot, by, MOST) or main.words.ward.catches(victim, foot, by):
+func _catches_fire(id: int) -> void:
+	var t: Torch = alight.get(id)
+	if t == null:
+		t = Torch.new()
+		t.since = main.time
+		alight[id] = t
+		var square := QuadMesh.new()
+		square.size = Vector2(2, 2)
+		for i in 1 if id == 0 else 2:
+			var n := MeshInstance3D.new()
+			n.mesh = square
+			n.material_override = _flames()
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.top_level = true
+			n.custom_aabb = AABB(Vector3.ONE * -3.0, Vector3.ONE * 6.0)
+			n.extra_cull_margin = 100.0 if id == 0 else 0.0
+			add_child(n)
+			n.set_instance_shader_parameter(&"kind", 1.0 if id == 0 else 0.0)
+			n.set_instance_shader_parameter(&"luck", fposmod(id * 0.37 + i * 0.5, 1.0))
+			n.set_instance_shader_parameter(&"before", 0.0 if id == 0 else [-0.30, 0.32][i])
+			t.sheets.append(n)
+		for p: AudioStreamPlayer3D in [t.says, t.hums]:
+			p.top_level = true
+			p.unit_size = 4.0
+			p.max_db = 0.0
+			p.max_distance = 50.0
+			p.bus = all[0].says.bus
+			add_child(p)
+		t.says.position = _where(id) + Vector3.UP
+		t.says.stream = Cast.sounds["gar_touches_%d" % (1 + int(main.time * 3.0) % 3)]
+		t.says.play(Cast.LEAD - 0.02)
+		t.hums.stream = Cast.sounds.gar_burning
+	t.until = main.time + ALIGHT
+
+
+static var _flame: ShaderMaterial
+
+
+static func _flames() -> ShaderMaterial:
+	if _flame == null:
+		_flame = Cast.look("aflame", 4)
+	return _flame
+
+
+func _where(id: int) -> Vector3:
+	return main.words.ward.where(id)
+
+
+func _burns(id: int) -> void:
+	var t: Torch = alight[id]
+	var at := _where(id)
+	var left: float = t.until - main.time
+	if id == 0 and left > 0.3 and main.depth_at(at.x, at.z) > 0.35:
+		t.until = main.time + 0.3  # water
+	if left <= 0.0 or at.y < -800.0:
+		_out(id)
 		return
-	if victim == 0:
-		main.words.knocks(foot, 2.4, 4.5, MOST, 2.6, 3, by, 0)
-	else:
-		main.words.struck.emit(foot, 2.4, 4.5, MOST, 2.6, by, victim)  # the partner of the developer tool
+	var much := smoothstep(0.0, 0.22, main.time - t.since) * smoothstep(0.0, 0.9, left) * (1.0 + 0.35 * exp(-(main.time - t.since) / 0.25))
+	for n in t.sheets:
+		n.global_position = main.walker.cam.global_position if id == 0 else at
+		n.visible = id == 0 or main.friends.all[id].node.visible
+		n.set_instance_shader_parameter(&"strength", much)
+		n.set_instance_shader_parameter(&"moment", main.time - t.since)
+	for p: AudioStreamPlayer3D in [t.says, t.hums]:
+		p.position = at + Vector3.UP * 1.1
+	t.hums.volume_db = linear_to_db(maxf(minf(much, 1.0), 0.0001))
+	if not t.hums.playing:
+		t.hums.play()
+
+
+func _out(id: int) -> void:
+	var t: Torch = alight.get(id)
+	if t == null:
+		return
+	for n: Node in t.sheets + ([t.says, t.hums] as Array[Node]):
+		n.queue_free()
+	alight.erase(id)
 
 
 func _ends(b: Blaze) -> void:
 	b.born = -1.0
 	b.led = false
-	for n: MeshInstance3D in [b.ground, b.fire, b.spray]:
+	for n: MeshInstance3D in [b.ground, b.spray]:
 		n.visible = false
 	for p: AudioStreamPlayer3D in [b.says, b.runs, b.burns]:
 		p.stop()
@@ -533,6 +658,9 @@ func shakes() -> Vector3:
 func forget() -> void:
 	for b in all:
 		_ends(b)
+	for id: int in alight.keys():
+		_out(id)
+	fire.visible = false
 	shown.ground.visible = false
 	for id: int in held.keys():
 		held[id].stop()
@@ -540,6 +668,7 @@ func forget() -> void:
 
 
 func drop(id: int) -> void:  # they have left: what burns burns down
+	_out(id)
 	if held.has(id):
 		held[id].stop()
 		held.erase(id)
@@ -554,12 +683,24 @@ func warm() -> void:
 		b.points.append(at + _way(main.walker.turn) * i)
 	b.ends = 3.0
 	_lies(b)
-	b.looks[1].set_shader_parameter(&"order", _order(b, cam.global_position))
 	for m in b.looks:
 		m.set_shader_parameter(&"age", 1.0)
-	for n: MeshInstance3D in [b.ground, b.fire, b.spray]:
-		n.visible = true
+	b.born = main.time - HITS - 1.0
+	b.ground.visible = true
+	b.spray.visible = true
+	_draws()
+	_catches_fire(0)
+	alight[0].says.stop()
+	var body := MeshInstance3D.new()  # and as one sees it on others
+	body.mesh = alight[0].sheets[0].mesh
+	body.material_override = _flames()
+	add_child(body)
+	body.global_position = at
+	for n: MeshInstance3D in [body, alight[0].sheets[0]]:
+		n.global_position = at
+		n.set_instance_shader_parameter(&"strength", 0.05)
 	for i in 3:
 		await RenderingServer.frame_post_draw
+	body.queue_free()
 	forget()
 	set_process(true)

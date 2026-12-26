@@ -578,7 +578,7 @@ func _partner(dt: float) -> void:
 			var s := x - Gestures.SEALS - 1.0
 			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
 	main.words.later.steps(PARTNER, p.at)
-	main.words.fire.steps(PARTNER, p.at, true)
+	main.words.fire.steps(PARTNER, p.at)
 	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
 
 

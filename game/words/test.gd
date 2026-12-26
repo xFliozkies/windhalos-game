@@ -21,6 +21,8 @@ func run(m: Node3D) -> void:
 		await body()
 	if "later" in part:
 		await later()
+	if "crossed" in part:
+		await crossed()
 	if "flame" in part:
 		await flame()
 	if "fire" in part:
@@ -618,16 +620,19 @@ func fires() -> void:  # "gar" with a real mouse: the line, the fire, who may pa
 	await wait(0.15)
 	await shot("fire-3-near")
 	look_from(middle - side * 1.6, middle)
+	ok("before they touch it they do not burn", not f.burns_now(0))
 	var last := 0.0
-	while last < 0.9:  # they run against it
+	while last < 0.7:  # they run through it
 		last += main.get_process_delta_time()
-		if w.thrown <= 0.0 and w.is_on_floor():
-			w.velocity = Vector3(side.x * 7.0, w.velocity.y, side.z * 7.0)
+		w.velocity = Vector3(side.x * 7.0, w.velocity.y, side.z * 7.0)
 		await main.get_tree().process_frame
-	ok(
-		"nobody runs through it, they stand %.1f m before it" % b.nearest(w.position)[1],
-		(w.position - middle).dot(side) < 0.0 and b.hit.has(0)
-	)
+	ok("it holds nobody up: %.1f m beyond it" % (w.position - middle).dot(side), (w.position - middle).dot(side) > 1.0 and w.thrown <= 0.0)
+	ok("but they burn", b.hit.has(0) and f.burns_now(0))
+	await shot("fire-3-i-burn")
+	await wait(1.0)
+	await shot("fire-3-i-burn-on")
+	await wait(2.6)
+	ok("and it goes out by itself", not f.burns_now(0) and not f.alight.has(0))
 	look_from(b.points[0] - way * 3.0 - side * 2.0, middle)
 	while main.time - b.born < 7.0:
 		await main.get_tree().process_frame
@@ -641,7 +646,7 @@ func fires() -> void:  # "gar" with a real mouse: the line, the fire, who may pa
 	ok("cold, one may stand on it", not b.hit.has(0) or main.time - b.hit[0] > 1.0)
 	while b.born >= 0.0:
 		await main.get_tree().process_frame
-	ok("and nothing of it is left", not b.ground.visible and not b.fire.visible and not b.burns.playing)
+	ok("and nothing of it is left", not b.ground.visible and not f.fire.visible and not b.burns.playing)
 	if red or main.args.has("night") or main.args.has("quality"):
 		return
 	put(0, 4, 0, -14)
@@ -676,7 +681,7 @@ func fires() -> void:  # "gar" with a real mouse: the line, the fire, who may pa
 	w.position = middle + side * 0.8
 	w.velocity = -side * 4.0
 	await wait(0.5)
-	ok("theirs pushes me %.1f m" % (w.position - middle).dot(side), b.hit.has(0) and (w.position - middle).dot(side) > 0.8)
+	ok("theirs sets me on fire and does not push", b.hit.has(0) and f.burns_now(0) and w.thrown <= 0.0)
 	b.dies = 0.0
 	await wait(0.2)
 	main.words.forget()
@@ -691,8 +696,82 @@ func fires() -> void:  # "gar" with a real mouse: the line, the fire, who may pa
 	await wait(0.1)
 	await shot("fire-6-partner-touches")
 	await wait(0.6)
-	ok("the partner is pushed %.1f m" % from.distance_to(d.partner.at), from.distance_to(d.partner.at) > 0.6)
+	ok("the partner burns and is not pushed", f.burns_now(d.PARTNER) and from.distance_to(d.partner.at) < 0.1)
+	b.dies = 0.0
+	for x: float in [2.0, 4.5]:
+		look_from(d.partner.at + Vector3(x, 0, x * 0.4), d.partner.at + Vector3.UP * 0.2)
+		await wait(0.1)
+		await shot("fire-6-partner-burns-%.1f" % x)
+	await wait(3.0)
+	ok("then they are out", not f.alight.has(d.PARTNER))
 	d.act_partner("goes")
+	main.words.forget()
+
+
+func crossed() -> void:  # two walls of "gar", one through the other and one behind the other, from four sides; --at-red 1, --night 1
+	var f: Node3D = main.words.fire
+	var w: CharacterBody3D = main.walker
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -14)
+	else:
+		put(0, 4, 0, -14)
+	main.dev.run("hour 22" if main.args.has("night") else "hour 10")
+	await wait(0.4)
+	var turned: float = w.turn
+	var from := w.position
+	var ahead := Vector3(-sin(turned), 0, -cos(turned))
+	var side := ahead.cross(Vector3.UP)
+	for k in 2:
+		look_from(from if k == 0 else from + ahead * 9.0 - side * 8.0, from + ahead * 20.0 if k == 0 else from + ahead * 9.0)
+		var straight: float = w.turn
+		await main.get_tree().process_frame
+		f.throws(1.0)
+		var b: RefCounted = f._newest(0)
+		while b.led:
+			w.turn = straight + (0.5 * sin((main.time - b.born) * 3.0) if k else 0.0)
+			await main.get_tree().process_frame
+		b.dies = 60.0
+	await wait(0.6)
+	var middle: Vector3 = from + ahead * 9.0
+	var places := {
+		"front": -ahead * 9.0 - side * 4.0,
+		"left": -side * 9.0 + ahead * 4.0,
+		"right": side * 6.0 - ahead * 5.0,
+		"behind": ahead * 10.0 + side * 5.0
+	}
+	for n: String in places:
+		look_from(middle + places[n], middle)
+		w.tilt = 0.02
+		await wait(0.2)
+		await shot("crossed-" + n)
+	if main.args.has("at-red") or main.args.has("night"):
+		return
+	await word("taku")
+	while main.words.state() != 3.0:
+		await main.get_tree().process_frame
+	var first: RefCounted = f.all.filter(func(q: RefCounted) -> bool: return q.born >= 0.0)[0]
+	var to: Vector3 = first.at(4.0)
+	var way: Vector3 = ((first.at(4.5) - first.at(3.5)) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	for guarded: bool in [true, false]:
+		look_from(to - way * 2.2, to)
+		first.hit.clear()
+		click(MOUSE_BUTTON_LEFT, guarded)
+		await wait(0.6)
+		ok("the guard is up" if guarded else "the guard is down", (main.words.guard.held > 0.3) == guarded)
+		var walked := 0.0
+		while walked < 1.1:
+			walked += main.get_process_delta_time()
+			w.velocity = Vector3(way.x * 4.0, w.velocity.y, way.z * 4.0)
+			await main.get_tree().process_frame
+		ok("through it, %.1f m" % (w.position - to).dot(way), (w.position - to).dot(way) > 0.9)
+		ok("behind taku they do not burn" if guarded else "without it they do", f.burns_now(0) != guarded)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(0.5)
+	ok("still burning", f.burns_now(0))
+	var p: Dictionary = main.place.pond
+	w.position = Vector3(p.x, p.level, p.z)
+	await wait(0.5)
+	ok("water puts it out, %.1f m deep" % main.depth_at(w.position.x, w.position.z), not f.burns_now(0))
 	main.words.forget()
 
 

@@ -65,7 +65,17 @@ class Tour:
 		await wait(0.6)
 		var hour: float = main.day.ahead
 		for part: String in (main.args.get("part", "desert,seal") as String).split(","):
-			await call(part)
+			var own := "res://remembrance/tour_%s.gd" % part  # a part may bring its own: extends test_base.gd's Tour, see() is run
+			if ResourceLoader.exists(own):
+				var t: RefCounted = load(own).new()
+				t.main = main
+				t.walker = walker
+				t.quest = quest
+				main.get_tree().process_frame.connect(t.clock)
+				await t.see()
+				main.get_tree().process_frame.disconnect(t.clock)
+			else:
+				await call(part)
 		tell("the clock was never changed: %s" % fine(main.day.ahead == hour))
 		main.get_tree().quit()
 

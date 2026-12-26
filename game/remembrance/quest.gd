@@ -13,6 +13,9 @@ extends Node3D
 #     near(eye, way)  the thing one stands at and looks at, or {}. The common one chooses from "offers", which is nearly always enough
 #     tick(dt)        each frame while one is in its space
 #     leave()         one has just left its space
+#     beyond(p)       p, or where one is after a step through a door of this part
+#     begins(stage)   where a run begins that was put at this stage by --quest; Vector3.INF: this part does not know
+#     views()         [place in the world, turn]: from where everything of it is seen once, behind the loading picture
 # and has: quest, main, space (2 the desert, 3 the sanctuary; it counts from the middle of that space), look (of the kit), shell, jobs, offers, put(), dark
 # A room under the sand is a part too, see Room in sanctuary.gd.
 # An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing,
@@ -21,8 +24,9 @@ extends Node3D
 # For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until F lets go. Angles and other things that glide go to do() when the hand lets go:
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
-const PARTS := ["desert", "sanctuary", "hall", "echo", "trial"]
-const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people"] + PARTS
+const PARTS := ["desert", "sanctuary", "hall", "echo", "trial", "gift", "kingdom"]
+const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people", "guardian"] + PARTS
+const TEXTS := ["strings.json", "strings_kingdom.json"]
 const BUDGET := 1000
 const VAULT := 3  # the number of the sanctuary among the spaces, see space_at() in main.gd
 static var spoken := false
@@ -81,6 +85,15 @@ class Part:
 
 	func leave() -> void:
 		pass
+
+	func beyond(p: Vector3) -> Vector3:
+		return p
+
+	func begins(_stage: String) -> Vector3:
+		return Vector3.INF
+
+	func views() -> Array:
+		return []
 
 	func near(eye: Vector3, way: Vector3) -> Dictionary:
 		var best := {}
@@ -158,7 +171,7 @@ class Part:
 
 # ---- what must be there before anything begins
 static func fault(from := DIR) -> String:  # "" if everything can be read
-	for f: String in ["quest.json", "strings.json"]:
+	for f: String in ["quest.json"] + TEXTS:
 		var json := JSON.new()
 		if json.parse(FileAccess.get_file_as_string(from + f)) != OK or not json.data is Dictionary:
 			return f + " cannot be read"
@@ -173,13 +186,14 @@ static func speak() -> void:  # strings.json for tr(). English is what the engin
 	if spoken:
 		return
 	spoken = true
-	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "strings.json"))
-	for l: String in all:
-		var t := Translation.new()
-		t.locale = l
-		for k: String in all[l]:
-			t.add_message(k, all[l][k])
-		TranslationServer.add_translation(t)
+	for f: String in TEXTS:
+		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + f))
+		for l: String in all:
+			var t := Translation.new()
+			t.locale = l
+			for k: String in all[l]:
+				t.add_message(k, all[l][k])
+			TranslationServer.add_translation(t)
 
 
 static func file_for(m: Node3D, stage_: String) -> String:  # tests and trials never touch what the player has reached
@@ -378,12 +392,23 @@ func below(p: Vector3) -> bool:  # inside the box of the stair, where the land h
 
 
 func through(p: Vector3) -> Vector3:  # like through() in main.gd: by the dark door from the foot of the stair into the sanctuary, and back
-	return parts[0].through(p) if parts.size() > 0 else p
+	if parts.is_empty():
+		return p
+	var to: Vector3 = parts[0].through(p)
+	for q: Part in parts:
+		if to != p:
+			break
+		to = q.beyond(p)
+	return to
 
 
 func start() -> Vector3:  # where a run begins that was put at a stage by --quest; not finite: where everybody begins
 	if stage == "":
 		return Vector3.INF
+	for q: Part in parts:
+		var at := q.begins(stage)
+		if at.is_finite():
+			return at
 	var i: int = State.quest.stages.find(stage)
 	var p := place(
 		(
@@ -441,7 +466,7 @@ func warm() -> void:
 	for p: Part in parts:
 		p.follow({"seal_open": true, "hall_open": true, "echo_solved": true})
 		p.warm(true)
-	for q: Array in [
+	var views := [
 		[place("archivist_door"), 0.0],
 		[place("elder_table") + Vector3(0, 0, 3), 0.0],
 		[place("marker_0") + Vector3(8, 0, 6), 0.9],
@@ -456,7 +481,10 @@ func warm() -> void:
 		[place("plates") + Vector3(0, 0, -6), PI],
 		[place("shards") + Vector3(0, 0, 6), 0.0],
 		[place("shards") + Vector3(0, 0, -4), PI]
-	]:
+	]
+	for p: Part in parts:
+		views.append_array(p.views())
+	for q: Array in views:
 		w.position = q[0]
 		w.turn = q[1]
 		w.tilt = -0.35

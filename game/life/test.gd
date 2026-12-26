@@ -299,25 +299,32 @@ func partner() -> void:
 	d.act_partner("goes")
 
 
-func cost() -> void:  # milliseconds on the card, every other quarter of a second with it
+func cost() -> void:  # milliseconds, every other moment with it. Only the difference counts: on an invisible screen whole pictures are slow, and the card, which waits for them, runs slowly too
 	var l: Node3D = main.life
 	var id: RID = main.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(id, true)
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # or the card has time to spare, runs slowly, and every picture seems dear
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	main.dev.parts.act_partner("stands")
-	var all := [[], []]
-	for turn in 16:
+	await wait(1.0)
+	var card := [[], []]
+	var whole := [[], []]
+	for turn in 8:
 		l.health = 100.0 if turn % 2 == 0 else 15.0
-		l.rest = 0.0
 		main.dev.parts.partner.life = l.health
-		main.dev.parts.partner.rest = 0.0
-		await wait(1.4)
-		for i in 40:
+		for i in 90:
 			l.rest = 0.0
+			main.dev.parts.partner.rest = 0.0
+			var was := Time.get_ticks_usec()
 			await main.get_tree().process_frame
-			all[turn % 2].append(RenderingServer.viewport_get_measured_render_time_gpu(id))
-	for a: Array in all:
+			if i >= 50:
+				card[turn % 2].append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+				whole[turn % 2].append((Time.get_ticks_usec() - was) / 1000.0)
+	for a: Array in card + whole:
 		a.sort()
+	var mid := func(a: Array) -> float: return a[a.size() / 2]
 	print(
-		"COST life: card %.2f ms without, %.2f ms badly hurt with a hurt partner" % [all[0][all[0].size() / 2], all[1][all[1].size() / 2]]
+		(
+			"COST life: card %.2f ms without, %.2f ms badly hurt with a hurt partner; whole pictures %.2f and %.2f ms"
+			% [mid.call(card[0]), mid.call(card[1]), mid.call(whole[0]), mid.call(whole[1])]
+		)
 	)

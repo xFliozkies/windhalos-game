@@ -5,6 +5,7 @@ extends Node3D
 # Hold the left mouse button: the word writes itself between the hands, and a mark on the ground runs outward and shows how far it will fly. The right button as well: faster, but the word shakes and flies less straight.
 # Let go: the palm throws it. It never leaves by itself. The throw is nothing but a thrust (_cast() in figure/gestures.gd).
 # One number says what the hands do (_cast()). It goes over the network with the place; where the word strikes is a message of its own (net/session.gd, WORD).
+signal struck(foot: Vector3, reaches: float, least: float, most: float, up: float)  # any word, before it is asked whom it hits
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
@@ -77,6 +78,7 @@ func _ready() -> void:
 
 # A word has struck at foot. Each computer asks only for its own player, whoever has thrown it, them too. least and most: metres a second at the rim and in the middle. -> it has hit
 func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int) -> bool:
+	struck.emit(foot, reaches, least, most, up)
 	var w: CharacterBody3D = main.walker
 	if w.held or main.within(w.position) != main.within(foot):
 		return false

@@ -122,8 +122,10 @@ func names() -> void:
 			all[id].label.text = net.players[id].name
 
 
-func head(id: int) -> Vector3:
-	return all[id].node.position + Vector3.UP * HEAD if all.has(id) and all[id].node.visible else Vector3.INF
+func head(id: int) -> Vector3:  # where the voice comes from. Whoever cannot be seen because of another space or run is far away: too far to be heard
+	if not all.has(id):
+		return Vector3.INF
+	return all[id].node.position + Vector3.UP * (HEAD if all[id].node.visible else 1e4)
 
 
 func flags_of(id: int) -> int:
@@ -173,7 +175,7 @@ func _process(dt: float) -> void:
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
 		f.way = (f.get("way", Vector3.ZERO) as Vector3).lerp(way, 1.0 - exp(-dt * 12.0))
-		n.visible = main.space_at(n.position) == main.space_at(cam.global_position)
+		n.visible = main.meets(id, n.position, cam.global_position)
 		acts(id, f, b[3] & 4 != 0, dt)
 		# nobody sees into the other space
 		if not n.visible:

@@ -84,6 +84,7 @@ var _pictures := {}
 var _plain := {}  # name of a surface -> tint, rough, metal, own light, as the kit has them
 var _shaders := []
 var _jobs: Array[Callable] = []
+var _left := []  # surfaces still to be made: [look, name]
 var _group := -1
 var _on_card := true  # the setting as we found it
 var _lock := Mutex.new()
@@ -114,12 +115,15 @@ func _process(_dt: float) -> void:
 	var t := Time.get_ticks_usec()
 	if _group >= 0:
 		_finish()
-	else:  # one look in each frame
-		var look: String = LOOKS[mats.size()]
-		mats[look] = {}
-		for n: String in _plain:
-			mats[look][n] = _surface(n, look)
-		if mats.size() == LOOKS.size():
+		for look: String in LOOKS:
+			mats[look] = {}
+			for n: String in _plain:
+				_left.append([look, n])
+	else:  # for about a millisecond in each frame
+		while not _left.is_empty() and Time.get_ticks_usec() - t < 1000:
+			var one: Array = _left.pop_back()
+			mats[one[0]][one[1]] = _surface(one[1], one[0])
+		if _left.is_empty():
 			_jobs.clear()
 			set_process(false)
 			done = true

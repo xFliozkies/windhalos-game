@@ -237,7 +237,10 @@ func story() -> void:
 	same("nor heard of it", other.count("reward") + other.count("obelisk") + other.count("plate"), 0)
 
 	# the clock is what it was: message 10 with the time and how far the day is ahead
-	var clocks := a.net.raw.filter(func(m: PackedByteArray) -> bool: return m[0] == 10)
+	# it goes out every few seconds, and may be lost: wait for one
+	var is_clock := func(m: PackedByteArray) -> bool: return m[0] == 10
+	await until(func() -> bool: return a.net.raw.any(is_clock), 10.0)
+	var clocks := a.net.raw.filter(is_clock)
 	ok(
 		"the clock says what it always said",
 		clocks.size() > 0 and clocks.all(func(m: PackedByteArray) -> bool: return bytes_to_var(m.slice(1)) == [1234.5, 60.0])

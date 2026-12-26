@@ -1,0 +1,194 @@
+extends CanvasLayer
+# The journal, key J: where one is on the way, what one has found, heard and seen, who goes along, and a hint for whoever asks. Looks like the menu.
+# The mouse chooses, or the arrows and Enter. J and Esc close it. The world goes on meanwhile, only the own feet stand still.
+const Hud := preload("hud.gd")
+const WIDE := 760.0
+var quest: Node3D
+var main: Node3D
+var page := Control.new()
+var roll := ScrollContainer.new()
+var left := VBoxContainer.new()
+var right := VBoxContainer.new()
+var foot := HBoxContainer.new()
+var asked := {}  # stage: how many hints one has asked for
+var sure := false  # "leave this journey" was chosen, the question stands there
+
+
+func _init(q: Node3D) -> void:
+	quest = q
+	main = q.main
+	layer = 46
+	visible = false
+
+
+func _ready() -> void:
+	main.menu.full(page)
+	page.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(page)
+	var all: ColorRect = main.menu.full(ColorRect.new())
+	all.color = Color(0.04, 0.06, 0.09, 0.45)
+	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(all)
+	var dark: TextureRect = main.menu.shade(Color(0.07, 0.10, 0.13, 0.86), Color(0.07, 0.10, 0.13, 0.0), Vector2(1, 0))
+	page.add_child(main.menu.full(dark))
+	roll.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	roll.offset_left = 120
+	roll.offset_right = 120 + WIDE + 20
+	roll.offset_top = 110
+	roll.offset_bottom = -170
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(roll)
+	left.custom_minimum_size.x = WIDE
+	left.add_theme_constant_override("separation", 8)
+	roll.add_child(left)
+	right.position = Vector2(1010, 200)
+	right.add_theme_constant_override("separation", 8)
+	page.add_child(right)
+	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	foot.offset_left = 120
+	foot.offset_top = -140
+	foot.offset_bottom = -90
+	foot.add_theme_constant_override("separation", 44)
+	page.add_child(foot)
+
+
+func text(t: String, size: int, c: Color = main.menu.INK, font: Font = main.menu.font) -> Label:
+	var l: Label = main.menu.label(t, quest.hud.size_of(size), Vector2.ZERO, c, font)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = WIDE if size != 23 else 560.0
+	return l
+
+
+func button(t: String, does: Callable, size := 26) -> Button:
+	var b: Button = main.menu.choice(t, quest.hud.size_of(size))
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_color_override("font_focus_color", main.menu.GOLD)
+	b.pressed.connect(does)
+	return b
+
+
+func gap(into: Control, high: float) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = high
+	into.add_child(c)
+
+
+func open() -> void:
+	visible = true
+	sure = false
+	main.menu.typing = true  # as if one wrote: nobody walks, throws or opens the menu
+	if not main.menu.testing:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	fresh()
+	page.modulate.a = 0.0
+	create_tween().tween_property(page, "modulate:a", 1.0, 0.16)
+
+
+func close() -> void:
+	if not visible:
+		return
+	visible = false
+	main.menu.typing = false
+	if not main.menu.testing and not main.menu.open and not main.walker.held:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func ask() -> void:  # one more hint, the gentlest first
+	var stage: String = quest.snap.get("stage", "idle")
+	asked[stage] = mini(asked.get(stage, 0) + 1, quest.State.quest.hints[stage].size())
+	fresh()
+
+
+func fresh() -> void:  # writes everything anew
+	if not visible:
+		return
+	for box: Control in [left, right, foot]:
+		for c: Node in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+	var menu: CanvasLayer = main.menu
+	var soft := Color(menu.INK, 0.72)
+	var stage: String = quest.snap.get("stage", "idle")
+	var clues: Array = quest.snap.get("mine", {}).get("clues", [])
+	var travels: bool = quest.snap.get("id", "") != ""
+	left.add_child(text(tr("QUEST"), 21, soft, menu.thin))
+	left.add_child(text(tr("JOURNAL"), 44))
+	gap(left, 14)
+	if travels:
+		left.add_child(text(tr("STAGE_" + stage.to_upper()), 30, menu.GOLD))
+		left.add_child(text(tr("GOAL_" + stage.to_upper()), 24, menu.INK, menu.thin))
+	elif clues.is_empty():
+		left.add_child(text(tr("JOURNAL_EMPTY"), 24, soft, menu.thin))
+	var hints: Array = quest.State.quest.hints[stage]
+	var shown: int = asked.get(stage, 0)
+	for i in shown:
+		left.add_child(text(tr(hints[i]), 24, Color(menu.GOLD, 0.9), menu.thin))
+	if not clues.is_empty():
+		gap(left, 18)
+		left.add_child(text(tr("JOURNAL_FOUND"), 21, soft, menu.thin))
+		for c: String in clues:
+			var words := tr("CLUE_" + c.to_upper())
+			left.add_child(text(words, 24))
+			if not quest.companions().is_empty():
+				left.add_child(button(tr("DO_SHOW_CLUE"), func() -> void: main.net.say(words), 21))
+	if not quest.kept.is_empty():
+		right.add_child(text(tr("JOURNAL_KEPT"), 23, soft, menu.thin))
+		for line: String in quest.kept:
+			right.add_child(button(tr(line), quest.kept[line], 23))
+		gap(right, 18)
+	var others: Array = quest.companions()
+	if travels:
+		right.add_child(text(tr("JOURNAL_WITH") if not others.is_empty() else tr("JOURNAL_ALONE"), 23, soft, menu.thin))
+		for n: String in others:
+			right.add_child(text(n, 23))
+	if sure:
+		foot.add_child(button(tr("LEAVE_YES"), leave))
+		foot.add_child(button(tr("LEAVE_NO"), func() -> void: question(false)))
+		gap(left, 18)
+		left.add_child(text(tr("LEAVE_ASK"), 24, menu.GOLD))
+	else:
+		if shown < hints.size():
+			foot.add_child(button(tr("DO_HINT"), ask))
+		if quest.can_return():
+			foot.add_child(button(tr("DO_RETURN"), back))
+		if travels:
+			foot.add_child(button(tr("DO_LEAVE_RUN"), func() -> void: question(true)))
+		foot.add_child(button(tr("DO_CLOSE"), close))
+	var first: Button = foot.get_child(1 if sure else 0)
+	first.grab_focus()
+
+
+func question(on: bool) -> void:
+	sure = on
+	fresh()
+
+
+func leave() -> void:
+	sure = false
+	quest.leave_run()
+	close()
+
+
+func back() -> void:
+	close()
+	quest.outside()
+
+
+func _process(_dt: float) -> void:
+	if visible and (main.menu.open or main.walker.held):  # the world has ended, or somebody has come into another one
+		close()
+
+
+func _input(e: InputEvent) -> void:
+	if not visible or not e is InputEventKey:
+		return
+	if e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_J]:
+		if sure and e.physical_keycode == KEY_ESCAPE:
+			question(false)
+		else:
+			close()
+		get_viewport().set_input_as_handled()
+	elif e.physical_keycode == KEY_V:  # the microphone works here too
+		pass
+	elif not e.physical_keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB]:
+		get_viewport().set_input_as_handled()

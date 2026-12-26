@@ -1,0 +1,631 @@
+extends SceneTree
+# Remembrance in the game, without a picture: one walks to the tablet and reads it, down the stair and up again, with real keys and real physics.
+# uv run play.py remembrance
+# needs the land
+# parts: tablet stair
+# With pictures, in the running game: uv run play.py --quest-tour DIR, see Tour below.
+const Main := preload("res://main.gd")
+const Walker := preload("res://walker.gd")
+const Menu := preload("res://menu.gd")
+const Dune := preload("res://dune.gd")
+const Session := preload("res://net/session.gd")
+const Friends := preload("res://net/friends.gd")
+const QUEST := "res://remembrance/quest.gd"
+const SEAL := 117.38  # x of the solar seal and its stair, from the middle of the desert
+const STAGES := ["idle", "tablet", "veyrath", "dunes", "oasis", "seal", "hall", "echo", "trial", "guardian", "kingdom"]
+const FASTER := 8  # the world runs so many times faster, each step of it as long as in the game
+var folder := OS.get_temp_dir().path_join("windhalos-quest-test-%d" % OS.get_process_id())
+var main: Node3D
+var walker: CharacterBody3D
+var quest: Node3D
+var fails := 0
+
+
+class Doll:  # stands for the figure of a friend
+	extends "res://figure/figure.gd"
+
+	func copy() -> Node3D:
+		return Body.new()
+
+
+class Body:
+	extends Node3D
+
+	func move(_way: Vector3, _air: bool, _dt: float) -> void:
+		pass
+
+
+# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,seal] [--quality low] [--quest-save FILE]. DIR must exist.
+# desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. seal: closed, open, down the stair, the vestibule and back.
+# Every line begins with "tour:"; one that says FAULT is one.
+class Tour:
+	extends RefCounted
+	var main: Node3D
+	var walker: CharacterBody3D
+	var quest: Node3D
+	var slow := 0.0  # the longest picture since the last look, milliseconds
+	var many := 0
+	var was := 0
+
+	func run(m: Node3D) -> void:
+		main = m
+		walker = m.walker
+		quest = m.remembrance
+		m.get_tree().create_timer(110.0).timeout.connect(m.get_tree().quit)
+		main.play()
+		main.get_tree().process_frame.connect(clock)
+		tell(
+			(
+				"ready %s, the main thread held for %.1f ms at most (kit %.1f), saved in %s"
+				% [quest.ready_(), quest.held / 1000.0, quest.kit.held / 1000.0, quest.file.get_file()]
+			)
+		)
+		tell("no picture waited 10 ms for the loading: %s" % fine(quest.held < 10000))
+		await wait(0.6)
+		var hour: float = main.day.ahead
+		for part: String in (main.args.get("part", "desert,seal") as String).split(","):
+			await call(part)
+		tell("the clock was never changed: %s" % fine(main.day.ahead == hour))
+		main.get_tree().quit()
+
+	func tell(t: String) -> void:
+		print("tour: ", t)
+
+	func fine(good: bool) -> String:
+		return "yes" if good else "FAULT"
+
+	func clock() -> void:
+		var now := Time.get_ticks_usec()
+		if was:
+			slow = maxf(slow, (now - was) / 1000.0)
+		many += 1
+		was = now
+
+	func fresh(what: String) -> void:  # how long pictures took since the last time
+		tell("%s: %d pictures, the slowest %.1f ms" % [what, many, slow])
+		slow = 0.0
+		many = 0
+
+	func wait(s: float) -> void:
+		await main.get_tree().create_timer(s).timeout
+
+	func press(k: Key, on: bool) -> void:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.keycode = k
+		e.pressed = on
+		Input.parse_input_event(e)
+
+	func tap(k: Key) -> void:
+		press(k, true)
+		await wait(0.06)
+		press(k, false)
+		await wait(0.3)
+
+	func shot(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		main.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [main.args["quest-tour"], n])
+		was = 0  # saving takes long, that is no slow picture
+
+	func stand(p: Vector3, turn: float, tilt := 0.0) -> void:
+		walker.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
+		walker.velocity = Vector3.ZERO
+		walker.step_y = walker.position.y
+		walker.turn = deg_to_rad(turn)
+		walker.tilt = deg_to_rad(tilt)
+		walker.reset_physics_interpolation()
+		await wait(0.5)
+
+	func go(to: Vector3) -> void:
+		var space: int = main.space_at(walker.position)
+		var end := Time.get_ticks_msec() + 9000
+		while Time.get_ticks_msec() < end and main.space_at(walker.position) == space:
+			var d := Vector2(to.x - walker.position.x, to.z - walker.position.z)
+			if d.length() < 0.3:
+				break
+			press(KEY_W, true)  # again and again: a window that loses the focus lets go of all keys
+			walker.turn = lerp_angle(walker.turn, atan2(-d.x, -d.y), 0.2)
+			await main.get_tree().process_frame
+		press(KEY_W, false)
+		await main.get_tree().process_frame
+
+	func look_at_(p: Vector3) -> void:
+		var d: Vector3 = p - walker.cam.global_position
+		walker.turn = atan2(-d.x, -d.z)
+		walker.tilt = atan2(d.y, Vector2(d.x, d.z).length())
+		await wait(0.4)
+
+	func door(x: float, z: float) -> Vector3:
+		return quest.place("archivist_house") + Vector3(x, 0, z).rotated(Vector3.UP, deg_to_rad(-14.0))
+
+	func desert() -> void:
+		tell("clues at the beginning: %s" % [quest.snap.get("mine", {}).get("clues")])
+		await stand(door(0.9, 6.0), -14.0)
+		await shot("1-house")
+		slow = 0.0
+		await go(door(0.9, 0.0))
+		await look_at_(quest.place("tablet") + Vector3.UP * 1.05)
+		fresh("into the house")
+		await shot("2-prompt")
+		tell("F offers: %s" % quest.offered.get("text", "FAULT, nothing"))
+		await tap(KEY_F)
+		await wait(0.3)
+		await shot("3-page")
+		tell("stage %s, clues %s" % [quest.snap.stage, quest.snap.mine.clues])
+		await tap(KEY_J)
+		quest.journal.ask()
+		await wait(0.3)
+		await shot("4-journal")
+		quest.journal.question(true)
+		await wait(0.1)
+		await shot("4-journal-leave")
+		await tap(KEY_ESCAPE)
+		await tap(KEY_ESCAPE)
+		main.menu.kept.large = true
+		await tap(KEY_J)
+		await shot("4-journal-large")
+		await tap(KEY_J)
+		main.menu.kept.large = false
+		main.menu.show_menu("settings")
+		await wait(0.4)
+		await shot("5-settings")
+		main.menu.close()
+		await stand(quest.place("survey_stone") + Vector3(0.3, 0, 2.2), 0.0, -14.0)
+		await wait(0.5)
+		await shot("6-survey")
+		await stand(quest.place("survey_stone") + Vector3(3.0, 0, 5.0), 25.0, -4.0)
+		await shot("6-survey-far")
+
+	func seal() -> void:
+		var top: Vector3 = quest.place("stair_top")
+		await stand(top + Vector3(0, 0, 3.4), 0.0, -18.0)
+		await shot("7-closed")
+		quest.bridge.store.state = quest.beginning(quest.bridge.store.token, "hall")
+		quest.bridge.was = ""  # tells it anew
+		slow = 0.0
+		await wait(0.5)
+		fresh("the seal opens")
+		await shot("8-open")
+		await stand(top + Vector3(3.6, 0, 1.5), 60.0, -24.0)
+		await shot("8-open-side")
+		await stand(top + Vector3(0, 0, 0.6), 0.0, -48.0)
+		await shot("8-down")
+		await stand(top + Vector3(0, 0, 2.0), 0.0, -30.0)
+		slow = 0.0
+		await go(quest.place("stair_foot") + Vector3(0, 0, 0.6))
+		walker.tilt = 0.0
+		await wait(0.2)
+		await shot("9-foot")
+		await go(quest.place("stair_foot") + Vector3(0, 0, -4.0))
+		tell("in the sanctuary: %s" % fine(main.space_at(walker.position) == 3))
+		await go(main.SANCTUARY + Vector3(0, 0, 3.0))
+		fresh("down the stair and in")
+		walker.turn = 0.0
+		await wait(0.6)
+		await shot("10-vestibule")
+		await go(main.SANCTUARY + Vector3(-2.6, 0, -2.6))
+		walker.turn = deg_to_rad(215.0)
+		await wait(0.4)
+		await shot("11-way-out")
+		walker.turn = deg_to_rad(-60.0)
+		walker.tilt = deg_to_rad(-20.0)
+		await wait(0.4)
+		await shot("12-corner")
+		walker.tilt = 0.0
+		slow = 0.0
+		await go(main.SANCTUARY + Vector3(0, 0, 2.0))
+		await go(main.SANCTUARY + Vector3(0, 0, 9.0))
+		await go(top + Vector3(0, 0, 2.5))
+		fresh("out and up")
+		tell(
+			(
+				"outside again: %s"
+				% fine(
+					(
+						main.space_at(walker.position) == 2
+						and absf(walker.position.y - main.ground_at(walker.position.x, walker.position.z)) < 0.12
+					)
+				)
+			)
+		)
+		await wait(0.3)
+		await shot("13-up")
+
+
+func ok(what: String, good: bool) -> void:
+	fails += 0 if good else 1
+	print("  %s  %s" % ["pass" if good else "FAIL", what])
+
+
+func same(what: String, is_: Variant, must: Variant) -> void:
+	ok(what if is_ == must else "%s: is %s, must be %s" % [what, is_, must], is_ == must)
+
+
+func until(good: Callable, seconds := 5.0) -> bool:
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	while not good.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await process_frame
+	return true
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func press(k: Key, on: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = on
+	Input.parse_input_event(e)
+
+
+func tap(k: Key) -> void:
+	press(k, true)
+	await frames(2)
+	press(k, false)
+	await frames(2)
+
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	await process_frame
+	if not ResourceLoader.exists(QUEST):
+		ok("there is a quest.gd", false)
+	else:
+		world()
+		var part := " ".join(OS.get_cmdline_user_args())  # "tablet": up to the stair, "stair": from there on, nothing: all
+		var now := "tablet"
+		for m: Dictionary in get_script().get_script_method_list():
+			if m.name == "test_down_the_stair_and_up_again_twenty_times":
+				now = "stair"
+			if m.name.begins_with("test_") and part in ["", now]:
+				print(m.name.trim_prefix("test_").replace("_", " "))
+				var began := Time.get_ticks_msec()
+				await call(m.name)
+				print("  %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
+		end()
+	for f in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(f))
+	DirAccess.remove_absolute(folder)
+	print("%s" % ["all good" if fails == 0 else "%d FAULTS" % fails])
+	quit(mini(fails, 1))
+
+
+func world() -> void:  # the desert as in the game, as far as one can bump into it
+	main = Main.new()
+	main.read_places()
+	main.args = {"quest-tour": ""}
+	main.menu = Menu.new(main)
+	main.place_spaces()
+	main.pattern = null
+	main.dune = Dune.new(main)
+	var f: Dictionary = main.sands.fine
+	var n := int(f.nx)
+	var land := HeightMapShape3D.new()
+	land.map_width = n
+	land.map_depth = n
+	land.map_data = FileAccess.get_file_as_bytes(main.SANDS + "fine_solid.f32").to_float32_array()
+	var c := CollisionShape3D.new()
+	c.shape = land
+	c.position = Vector3(f.x + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)
+	var body := StaticBody3D.new()
+	body.add_child(c)
+	root.add_child(body)
+	for b: StaticBody3D in main.dune.solids():
+		b.collision_layer = main.ROCK
+		root.add_child(b)
+	walker = Walker.new()
+	root.add_child(walker)
+	main.walker = walker
+	walker.setup(main, at(SEAL, 156.0))
+	walker.held = false
+	main.net = Session.new()
+	main.net.clock = func() -> Array: return [0.0, 0.0]
+	main.net.pose = func() -> Array: return [walker.position, walker.turn, 0.0, 0, Vector3.ZERO, 0.0]
+	root.add_child(main.net)
+	main.friends = Friends.new(main, main.net)
+	root.add_child(main.friends)
+	Engine.physics_ticks_per_second = 120 * FASTER
+	Engine.max_physics_steps_per_frame = 64
+	Engine.time_scale = FASTER
+
+
+func end() -> void:
+	away()
+	for n: Node in [main.friends, main.net, walker, main.menu, main.dune, main]:
+		n.free()
+
+
+func begin(file: String, stage := "") -> void:  # a quest with its own file, all of it loaded
+	away()
+	quest = load(QUEST).new(main, folder.path_join(file), stage)
+	main.remembrance = quest
+	root.add_child(quest)
+	ok("it is ready", await until(quest.ready_, 40.0))
+	await until(func() -> bool: return not quest.snap.is_empty())
+
+
+func away() -> void:
+	main.remembrance = null
+	if quest:
+		quest.free()
+		quest = null
+
+
+func at(x: float, z: float) -> Vector3:  # on the ground of the desert
+	return Vector3(x + main.DESERT.x, main.ground_at(x + main.DESERT.x, z + main.DESERT.z) + 0.05, z + main.DESERT.z)
+
+
+func stand(p: Vector3, turn := 0.0) -> void:
+	walker.position = p
+	walker.velocity = Vector3.ZERO
+	walker.step_y = p.y
+	walker.turn = turn
+	walker.tilt = 0.0
+	walker.reset_physics_interpolation()
+	await physics_frame
+	await frames(3)
+
+
+func go(to: Vector3, near := 0.25, seconds := 12.0) -> bool:  # with the key W. The way is given in the space where one is
+	press(KEY_W, true)
+	var space: int = main.space_at(walker.position)
+	var end := Engine.get_physics_frames() + int(seconds * 120)
+	var there := false
+	while not there and Engine.get_physics_frames() < end:
+		var d := Vector2(to.x - walker.position.x, to.z - walker.position.z)
+		there = d.length() < near or main.space_at(walker.position) != space
+		if not there:
+			walker.turn = atan2(-d.x, -d.y)
+		await physics_frame
+	press(KEY_W, false)
+	return there
+
+
+func look_at_(p: Vector3) -> void:
+	var d: Vector3 = p - (walker.position + Vector3.UP * 1.7)
+	walker.turn = atan2(-d.x, -d.z)
+	walker.tilt = atan2(d.y, Vector2(d.x, d.z).length())
+	await frames(4)
+
+
+func texts(n: Node) -> String:  # everything written there
+	var out := ""
+	for e: Node in n.find_children("*", "", true, false):
+		if (e is Label or e is Button) and e.is_visible_in_tree():
+			out += e.text + "\n"
+	return out
+
+
+func room(x: float, z: float) -> Vector3:  # in the archivist's house, from its middle
+	return at(326.617, -76.686) + Vector3(x, 0, z).rotated(Vector3.UP, deg_to_rad(-14.0))
+
+
+# ---- the tests, in this order
+func test_the_fourth_space() -> void:
+	var s: Vector3 = main.SANCTUARY
+	same("it lies where quest.json says", s, Vector3(0, 0, 12288))
+	same("and the desert still where it was", [main.space_at(s), main.space_at(main.DESERT), main.space_at(Vector3.ZERO)], [3, 2, 0])
+	same("its floor is level", [main.ground_at(5, s.z - 40), main.floor_at(150, s.z)], [0.0, 0.0])
+	same("no water, no red air", [main.depth_at(0, s.z), main.share_at(0, s.z)], [0.0, 0.0])
+	same("stone under the foot", main.under(0, s.z).stone, 1.0)
+	same("the arches and the crack do not reach it", main.through(s), s)
+	same("nothing turns there", main.turned(s, main.DESERT), 0.0)
+
+
+func test_a_quest_that_cannot_be_read_is_left_out() -> void:
+	var made: GDScript = load(QUEST)
+	same("this one is whole", made.fault(), "")
+	var f := FileAccess.open(folder.path_join("quest.json"), FileAccess.WRITE)
+	f.store_string("{ broken")
+	f.close()
+	ok("a broken one says which file", "quest.json" in made.fault(folder + "/"))
+	same("and the game goes on without it", main.through(main.DESERT), main.DESERT)
+
+
+func test_walk_to_the_tablet_and_read_it() -> void:
+	await begin("own.json")
+	print(
+		(
+			"  the main thread was held for %.1f ms at most (kit %.1f, sounds %.1f)"
+			% [quest.held / 1000.0, quest.kit.held / 1000.0, quest.audio.held / 1000.0]
+		)
+	)
+	ok("no picture waits 10 ms for it", quest.held < 10000)
+	same("its words are there", tr("DO_READ"), "Read")
+	TranslationServer.set_locale("de")
+	same("also where nobody has translated them", tr("DO_READ"), "Read")
+	TranslationServer.set_locale("en")
+	var tablet: Vector3 = quest.place("tablet") + Vector3.UP * 1.1
+	await stand(room(1.2, -4.2), 0.0)
+	await look_at_(tablet)
+	same("not through the wall of the house", quest.offered, {})
+	await stand(room(0.9, 5.6))
+	ok("one gets in by the door", await go(room(0.9, 0.0)))
+	await look_at_(tablet)
+	ok("before the tablet one can read it", "Read" in texts(quest.hud))
+	walker.turn += PI
+	await frames(4)
+	same("not with the back to it", quest.offered, {})
+	await look_at_(tablet)
+	main.menu.typing = true
+	await tap(KEY_F)
+	same("not while one writes", quest.snap.stage, "idle")
+	main.menu.typing = false
+	await tap(KEY_F)
+	ok("F begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
+	ok("one sees what stands there", "147 W / 032 N" in texts(quest.hud))
+	same("the clue is one's own", quest.snap.mine.clues, ["coord_147w_032n"])
+
+
+func test_the_journal() -> void:
+	await tap(KEY_J)
+	ok("J opens it", quest.journal.visible)
+	ok("it holds the clue", tr("CLUE_COORD_147W_032N") in texts(quest.journal))
+	ok("and says where one is on the way", tr("STAGE_TABLET") in texts(quest.journal))
+	ok("no hint before one asks", not tr("HINT_TABLET_1") in texts(quest.journal))
+	quest.journal.ask()
+	await frames(2)
+	ok("then the first one", tr("HINT_TABLET_1") in texts(quest.journal) and not tr("HINT_TABLET_2") in texts(quest.journal))
+	var p := walker.position
+	press(KEY_W, true)
+	await frames(20)
+	press(KEY_W, false)
+	ok("nobody walks meanwhile", walker.position.distance_to(p) < 0.05)
+	await tap(KEY_ESCAPE)
+	ok("Esc closes it", not quest.journal.visible and not main.menu.typing)
+	await tap(KEY_J)
+	await tap(KEY_J)
+	ok("J too", not quest.journal.visible)
+	main.menu.typing = true
+	await tap(KEY_J)
+	ok("not while one writes", not quest.journal.visible)
+	main.menu.typing = false
+	main.menu.open = true
+	await tap(KEY_J)
+	ok("nor in the menu", not quest.journal.visible)
+	main.menu.open = false
+
+
+func test_a_clue_can_be_shown_to_those_who_walk_along() -> void:
+	var chat := []
+	var heard := func(_id: int, t: String) -> void: chat.append(t)
+	main.net.said.connect(heard)
+	var button := func() -> Button:
+		for b: Button in quest.journal.left.find_children("*", "Button", true, false):
+			if b.text == tr("DO_SHOW_CLUE"):
+				return b
+		return null
+	quest.journal.open()
+	ok("alone there is nobody to show it to", button.call() == null)
+	main.net.state = "hosting"
+	main.net.players[5] = {"name": "Ila"}
+	var alone: Variant = quest.snap.members
+	quest.snap.members = [1, 5]
+	quest.journal.fresh()
+	var b: Button = button.call()
+	ok("together each clue has its button", b != null)
+	if b:
+		b.pressed.emit()
+	same("and it stands in the chat", chat, [tr("CLUE_COORD_147W_032N")])
+	quest.journal.close()
+	quest.snap.members = alone
+	main.net.players.erase(5)
+	main.net.state = "alone"
+	main.net.said.disconnect(heard)
+
+
+func test_it_is_still_there_after_a_new_start() -> void:
+	var run: String = quest.snap.id
+	await begin("own.json")
+	same("the same journey", quest.snap.id, run)
+	same("the clue", quest.snap.mine.clues, ["coord_147w_032n"])
+
+
+func test_the_ground_is_whole_beside_the_closed_seal() -> void:
+	var least := 9.0
+	for x: float in [-0.6, 0.0, 0.6]:
+		await stand(at(SEAL + x, 151.5))
+		press(KEY_W, true)
+		for i in 240:
+			await physics_frame
+			least = minf(least, walker.position.y - main.ground_at(walker.position.x, walker.position.z))
+		press(KEY_W, false)
+		ok("one walks over it", walker.position.z - main.DESERT.z < 144.5)
+	ok("and never sinks in (%.2f m)" % least, least > -0.1)
+
+
+func test_every_stage_can_be_the_beginning() -> void:
+	var made: GDScript = load(QUEST)
+	var got := STAGES.map(
+		func(s: String) -> String:
+			var state: RefCounted = made.beginning("a".repeat(32), s)
+			return state.snapshot("a".repeat(32), {}).stage
+	)
+	same("each by its name", got, STAGES)
+	same("an unknown one is refused", made.beginning("a".repeat(32), "nowhere"), null)
+	ok("never in the file of the player", not "user://" in made.file_for(main, "hall") and not "user://" in made.file_for(main, ""))
+
+
+func test_down_the_stair_and_up_again_twenty_times() -> void:
+	await begin("hall.json", "hall")
+	same("the seal is open", quest.snap.get("seal_open"), true)
+	var faults := []
+	var was := {"p": Vector3.INF}
+	var watch := func() -> void:
+		var p := walker.position
+		var before: Vector3 = was.p
+		was.p = p
+		if before.distance_to(p) < 100.0 and p.y - before.y > 0.45:
+			faults.append("lifted from %.2v to %.2v" % [before, p])
+		if p.y < (-0.2 if main.space_at(p) == 3 else 5.9):
+			faults.append("fell at %.2v" % p)
+	var middle: Vector3 = main.SANCTUARY
+	await stand(at(SEAL, 151.5))
+	physics_frame.connect(watch)
+	for i in 20:
+		var x := 0.5 * sin(i * 2.4)  # not always on the same line, and every other time at a run
+		press(KEY_SHIFT, i % 2 == 1)
+		if not await go(at(SEAL + x, 142.0)) or main.space_at(walker.position) != 3:
+			faults.append("round %d: did not come down, stands at %.2v" % [i, walker.position])
+			break
+		if not await go(middle + Vector3(x, 0, 0)):
+			faults.append("round %d: did not come into the room, stands at %.2v" % [i, walker.position])
+			break
+		if not await go(middle + Vector3(x, 0, 9)) or main.space_at(walker.position) != 2:
+			faults.append("round %d: did not get out, stands at %.2v" % [i, walker.position])
+			break
+		if not await go(at(SEAL + x, 151.5)):
+			faults.append("round %d: did not come up, stands at %.2v" % [i, walker.position])
+			break
+	press(KEY_SHIFT, false)
+	physics_frame.disconnect(watch)
+	same("nobody fell, was lifted or got stuck", faults.slice(0, 6), [])
+	var over: float = walker.position.y - main.ground_at(walker.position.x, walker.position.z)
+	ok("in the end one stands on the sand (%.2f m)" % over, absf(over) < 0.12 and walker.collision_mask == 1 | main.ROCK)
+
+
+func test_who_is_seen_in_the_sanctuary() -> void:
+	main.pattern = Doll.new()
+	await stand(main.SANCTUARY + Vector3(0, 0.05, 0))
+	await until(func() -> bool: return quest.snap.has("members"))
+	quest.snap.members = PackedInt32Array([1, 5])
+	var here: Vector3 = main.SANCTUARY + Vector3(1, 0, -2)
+	for i in 3:
+		main.friends.moved(5, 100 + i * 50, here, 0.0, 0.0, 0, Vector3.ZERO)
+		main.friends.moved(6, 100 + i * 50, here, 0.0, 0.0, 0, Vector3.ZERO)
+		main.friends.moved(7, 100 + i * 50, Vector3(1, 9, 2), 0.0, 0.0, 0, Vector3.ZERO)
+		await frames(3)
+	var seen := [5, 6, 7].map(func(id: int) -> bool: return main.friends.all[id].node.visible)
+	same("one of the same run, not one of another, nobody in the highland", seen, [true, false, false])
+	ok("nor heard", main.friends.head(6).distance_to(here) > 1000.0)
+	for id in [5, 6, 7]:
+		main.friends.drop(id)
+	main.pattern.free()
+	main.pattern = null
+
+
+func test_whoever_leaves_the_run_down_there_stands_outside() -> void:
+	quest.leave_run()
+	ok("the run is left", await until(func() -> bool: return quest.snap.id == ""))
+	await frames(30)
+	var p := walker.position
+	same("back in the desert", main.space_at(p), 2)
+	ok("at the seal, on the sand", absf(p.x - SEAL) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
+	ok("the clues stay", "time_1730" in quest.snap.mine.clues)
+
+
+func test_whoever_stands_in_the_box_when_it_closes_stands_outside() -> void:
+	await begin("shut.json", "hall")
+	await stand(at(SEAL, 151.5))
+	ok("down to its foot", await go(at(SEAL, 145.2)))
+	ok("under the sand", walker.position.y < 6.5)
+	quest.leave_run()
+	await until(func() -> bool: return quest.snap.id == "")
+	await frames(30)
+	var p := walker.position
+	ok("stands on the sand", absf(p.y - main.ground_at(p.x, p.z)) < 0.12)

@@ -122,6 +122,7 @@ var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
 var words: Words
+var remembrance: Node3D  # the quest of the desert (remembrance/quest.gd); null in pictures, and where it cannot be read
 
 
 func _init() -> void:
@@ -130,7 +131,7 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words")
+	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("quest-tour")
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -256,7 +257,7 @@ func nothing() -> ImageTexture:
 
 
 func grid(z: float) -> Dictionary:
-	return red.fine if z < LINE else sands.fine if z > BORDER else place.fine
+	return VAULT if z > VAULT_LINE else red.fine if z < LINE else sands.fine if z > BORDER else place.fine
 
 
 func heights(z: float) -> PackedFloat32Array:
@@ -264,6 +265,8 @@ func heights(z: float) -> PackedFloat32Array:
 
 
 func ground_at(x: float, z: float) -> float:
+	if z > VAULT_LINE:
+		return 0.0
 	var g := grid(z)
 	var h := heights(z)
 	var n := int(g.nx)
@@ -286,6 +289,8 @@ func ground_at(x: float, z: float) -> float:
 
 
 func floor_at(x: float, z: float) -> float:  # the lowest ground near a point: nobody falls below it
+	if z > VAULT_LINE:
+		return 0.0
 	var g := grid(z)
 	var h := heights(z)
 	var n := int(g.nx)
@@ -325,8 +330,8 @@ func value(n: String, x: float, z: float) -> Color:
 
 
 # metres of water
-func pond_at(z: float) -> Dictionary:  # the water of the space where this place lies; the island has none
-	return sands.pond if z > BORDER else place.pond
+func pond_at(z: float) -> Dictionary:  # the water of the space where this place lies; the island and the sanctuary have none
+	return DRY if z > VAULT_LINE else sands.pond if z > BORDER else place.pond
 
 
 func depth_at(x: float, z: float) -> float:
@@ -337,6 +342,8 @@ func depth_at(x: float, z: float) -> float:
 
 
 func under(x: float, z: float) -> Dictionary:  # what lies under a foot, each 0..1; water in metres
+	if z > VAULT_LINE:
+		return {"path": 0.0, "turf": 0.0, "tall": 0.0, "heather": 0.0, "stone": 1.0, "wet": 0.0, "water": 0.0}
 	var g := value("fine_grows", x, z)
 	var m := value("fine_more", x, z)
 	if z > BORDER:  # the maps of the desert say other things: green, path, bare ground; path, ripples, slip face, wet
@@ -482,6 +489,7 @@ func _ready() -> void:
 	var s := Vector3(place.sun[0], place.sun[1], place.sun[2])
 	sun.look_at_from_position(s * 10, Vector3.ZERO)
 	var sheet := MeshInstance3D.new()
+	sky = sheet
 	var q := QuadMesh.new()
 	q.size = Vector2(2, 2)
 	sheet.mesh = q
@@ -496,7 +504,7 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if not args.has("bare"):
@@ -551,6 +559,7 @@ func _ready() -> void:
 		add_child(ritual)
 		words = Words.new(self)
 		add_child(words)
+		quest()
 		var b := Time.get_ticks_msec()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
@@ -568,6 +577,9 @@ func _ready() -> void:
 		elif args.has("meet"):
 			set_meta("test", load("res://net/meet.gd").new())
 			get_meta("test").run(self)
+		elif args.has("quest-tour") and remembrance:
+			set_meta("test", load("res://remembrance/test_base.gd").Tour.new())
+			get_meta("test").run(self)
 		else:
 			menu.show_home()
 		set_meta("home", true)
@@ -579,6 +591,16 @@ var rest_ := -1
 func _exit_tree() -> void:
 	if pattern:
 		pattern.free()
+
+
+func quest() -> void:  # whatever is wrong with it, the rest of the game stays whole
+	var made := load("res://remembrance/quest.gd") as GDScript
+	var why: String = "quest.gd cannot be read" if made == null or not made.can_instantiate() else made.fault()
+	if why != "":
+		push_warning("The quest Remembrance is left out: %s." % why)
+		return
+	remembrance = made.new(self, args.get("quest-save", ""), args.get("quest", ""))
+	add_child(remembrance)
 
 
 func together() -> void:  # everything for playing with others, see net/session.gd
@@ -635,6 +657,9 @@ func play(id := 1) -> void:  # stands at the starting place, guests round the ho
 	if args.get("at", "") == "shard":  # to try the ritual without the long way up
 		x += storm.heart.x
 		z += storm.heart.z + 14.0
+	if remembrance and remembrance.start().is_finite():  # --quest
+		x += remembrance.start().x
+		z += remembrance.start().z
 	walker.velocity = Vector3.ZERO
 	walker.position = Vector3(x, ground_at(x, z) + 0.05, z)
 	walker.step_y = walker.position.y
@@ -692,6 +717,8 @@ func warm() -> void:
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	await words.warm()
+	if remembrance:
+		await remembrance.warm()
 	walker.position = home
 	walker.reset_physics_interpolation()
 	walker.set_physics_process(true)
@@ -757,21 +784,26 @@ func stone(file: String, into: Node3D) -> void:
 		into.add_child(e)
 
 
-# ---- the three spaces: the land outside, the island in the clouds, and the desert. They lie in one and the same world, far apart; one never sees or meets the other.
+# ---- the four spaces: the land outside, the island in the clouds, the desert, and the sanctuary beneath its sand. They lie in one and the same world, far apart; one never sees or meets the other.
 # Which one a place belongs to follows from the place alone. In the crack, where the fog is so dense that nobody sees anything, through() moves whoever walks there from one to the other;
-# in the same way in the dust of the two arches between highland and desert.
+# in the same way in the dust of the two arches between highland and desert, and in the dark door under the solar seal (remembrance/desert.gd).
 const OUT := Vector3(2048, 0, 0)  # here the middle of the red land lies outside (AT in land/red/plain.py)
 const IN := Vector3(0, 0, -2048)  # and here the island
 const LINE := -1900.0  # smaller z: the space of the island
 const DESERT := Vector3(0, 0, 4096)  # and here the desert
 const BORDER := 2600.0  # greater z: the space of the desert
+const SANCTUARY := Vector3(0, 0, 12288)  # and the rooms of Remembrance (remembrance/sanctuary.gd): no land, no sky, no wind; its floor is at 0
+const VAULT_LINE := 9000.0  # greater z: the space of the sanctuary
+const VAULT := {"x": -1024.0, "z": 11264.0, "s": 1.0, "nx": 2048.0, "nz": 2048.0}  # how far one could walk there, like the maps of the others
+const DRY := {"x": 0.0, "z": 12288.0, "rx": 1.0, "rz": 1.0, "level": -100.0}
 const ROCK := 2  # collision layer; 1: the ground
 var outer := Node3D.new()
 var inner := Node3D.new()
 var desert := Node3D.new()
 var ranges := Node3D.new()  # the range outside
+var sky: MeshInstance3D
 var inside := false  # on the island
-var space := 0  # where the eye is: 0 outside, 1 on the island, 2 in the desert
+var space := 0  # where the eye is: 0 outside, 1 on the island, 2 in the desert, 3 in the sanctuary
 
 
 func place_spaces() -> void:
@@ -792,12 +824,22 @@ func within(p: Vector3) -> bool:
 
 
 func space_at(p: Vector3) -> int:
-	return 1 if p.z < LINE else 2 if p.z > BORDER else 0
+	return 1 if p.z < LINE else 3 if p.z > VAULT_LINE else 2 if p.z > BORDER else 0
+
+
+# Can one player see and hear another? Nobody sees into another space, and in the sanctuary everybody meets only those of the own run
+func meets(id: int, there: Vector3, here: Vector3) -> bool:
+	var k := space_at(there)
+	return k == space_at(here) and (k != 3 or remembrance != null and remembrance.with_me(id))
+
+
+func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land and what stands on it; in the box of the stair under the seal only that
+	return ROCK if remembrance and remembrance.below(p) else 1 | ROCK
 
 
 func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back. The step happens a little behind the middle, so that nobody is sent back at once
 	var here := space_at(p)
-	if here == 1:
+	if here == 1 or here == 3:
 		return p
 	var g := gates[here / 2]
 	if absf(p.x - g.x) > 9.0 or absf(p.z - g.z) > 9.0 or p.y > g.y + 9.0:
@@ -814,10 +856,16 @@ func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back
 func turned(from: Vector3, to: Vector3) -> float:  # how far one is turned by such a step
 	var a := space_at(from)
 	var b := space_at(to)
-	return gates[b / 2].turn - gates[a / 2].turn if a != b and a != 1 and b != 1 else 0.0
+	return gates[b / 2].turn - gates[a / 2].turn if a != b and a != 1 and b != 1 and a != 3 and b != 3 else 0.0
 
 
 func through(p: Vector3) -> Vector3:  # where one is after a step: the same place, or the one that belongs to it in the other space
+	if remembrance:
+		var down: Vector3 = remembrance.through(p)
+		if down != p:
+			return down
+	if p.z > VAULT_LINE:
+		return p
 	var f: float = red.fog[1]
 	if within(p):
 		var free := absf(p.x - crack_at(p.z)) < 11.0  # no wider than the crack is free to walk: beside it is only the edge of the island
@@ -865,15 +913,17 @@ func enter_space(eye: Vector3, now := false) -> void:
 	if things:
 		things.outer.visible = k == 0
 		things.inner.visible = i
+	sky.visible = k != 3
 	var set := RenderingServer.global_shader_parameter_set
 	var m: Array = red.isle.middle
 	set.call("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
-	for n: String in sheets[k]:
-		set.call(n, sheets[k][n])
-	var g: Dictionary = [place, red, sands][k].fine
+	var maps_of := mini(k, 2)  # the sanctuary has none of its own
+	for n: String in sheets[maps_of]:
+		set.call(n, sheets[maps_of][n])
+	var g: Dictionary = [place, red, sands][maps_of].fine
 	set.call("fine_map", spread(g))
 	var arch: Dictionary = gates[k / 2]
-	set.call("dune_gate", Vector4(arch.x, arch.y + 2.7, arch.z, 0.0 if i else 1.0))
+	set.call("dune_gate", Vector4(arch.x, arch.y + 2.7, arch.z, 0.0 if i or k == 3 else 1.0))
 	if meadow:
 		meadow.enter(k, g)
 	storm.enter(OUT - IN if not i else Vector3.ZERO)
@@ -1131,6 +1181,7 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	if space == 2:
 		dune.lamps(eye - DESERT)
 		dune.near(p - Vector2(DESERT.x, DESERT.z))
+	if space >= 2:
 		return
 	village.look(eye - IN)
 	if inside:

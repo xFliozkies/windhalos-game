@@ -132,6 +132,9 @@ uniform sampler2D wide_sun : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wide_grows : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wide_more : filter_linear_mipmap_anisotropic, repeat_disable;  // red: how rippled, alpha: slip face
 uniform vec4 wide_map;
+#ifdef PIT
+uniform vec4 pit;  // west, north, east, south: no sand here, there is a stair (dune.gd, pit())
+#endif
 uniform vec4 litter : source_color = vec4(0.3, 0.25, 0.12, 1.0);  // under the green of the oasis
 varying vec3 world;
 varying float lit;
@@ -152,6 +155,10 @@ vec2 waves(vec2 p, float far) {  // ripples too wide for a picture: slope across
     return vec2(cos(x * 6.283 + 0.5 * sx) * 0.08 * a + cos(y * 6.283 + 0.6 * sy) * 0.055 * b * (1.0 - smoothstep(70.0, 260.0, far)), (sx * a + sy * b) * 0.5);
 }
 void fragment() {
+#ifdef PIT
+    if (world.x > pit.x && world.z > pit.y && world.x < pit.z && world.z < pit.w)
+        discard;
+#endif
     vec2 p = world.xz, uf = on(fine_map, p), uw = on(wide_map, p);
     float d = distance(world, CAMERA_POSITION_WORLD), k = in_fine(uf);
     vec4 g = vec4(0.0), l = vec4(0.0), m = vec4(0.0);  // m: path, ripples, slip face, wet

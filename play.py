@@ -10,6 +10,7 @@ uv run play.py land         build the land again: only the parts whose scripts h
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py remembrance  the quest of the desert without a picture: its rules, saving and playing together
+uv run play.py --quest hall begins Remembrance at that stage, for a try: idle, tablet, veyrath, dunes, oasis, seal, hall ... Never touches your own journey
 uv run play.py materials    does everything people made say what it is made of, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
@@ -552,11 +553,20 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
 
 
 def remembrance() -> None:
-    """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once."""
+    """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once.
+    One whose halves do not need each other names them, "# parts: first second", and is run once for each."""
     tests = sorted((GAME / "remembrance").glob("test_*.gd"))
 
-    def one(test: Path) -> tuple[str, bool]:
-        command = [str(engine()), "--headless", "--path", str(GAME), "--script", f"res://remembrance/{test.name}"]
+    def one(test: Path, part: str) -> tuple[str, bool]:
+        command = [
+            str(engine()),
+            "--headless",
+            "--path",
+            str(GAME),
+            "--script",
+            f"res://remembrance/{test.name}",
+            *(["--", part] if part else []),
+        ]
         began = time.time()
         try:
             r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
@@ -564,10 +574,15 @@ def remembrance() -> None:
         except subprocess.TimeoutExpired as e:
             text, good = (e.stdout or b"").decode("utf-8", "replace") + "\nIt did not come to an end.", False
         good = good and "SCRIPT ERROR" not in text  # the engine goes on after an error in a script and may still end with 0
-        return f"---- {test.name}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
+        return f"---- {test.name} {part}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
 
     with ThreadPoolExecutor(8) as light, ThreadPoolExecutor(2) as heavy:
-        runs = [(heavy if "# needs the land" in t.read_text(encoding="utf-8") else light).submit(one, t) for t in tests]
+        runs = []
+        for t in tests:
+            text = t.read_text(encoding="utf-8")
+            parts = re.search(r"^# parts: (.+)$", text, re.M)
+            for part in parts[1].split() if parts else [""]:
+                runs.append((heavy if "# needs the land" in text else light).submit(one, t, part))
         done = [f.result() for f in runs]
     for text, _ in done:
         print(text, flush=True)
@@ -660,7 +675,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args:
+    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, ["--fullscreen"], game)
 

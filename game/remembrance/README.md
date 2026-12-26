@@ -21,3 +21,21 @@ The quest of the desert. This page is the contract between its parts; change it 
 - All words stand in one table for `tr()`. Every sound has a line of text and something to see.
 - No combat, harm, loss, lockout or time limit. The clock, the sun and the weather of the world are never changed.
 - Everything obeys `../../AGENTS.md`: `made_of` for what people made, 144 FPS, nothing blocks the main thread, Linux and Windows, one statement on each line.
+
+## In the running game
+`../main.gd` creates `quest.gd` behind the loading picture. If something cannot be read, one line in the log says what, and the game goes on without the quest.
+
+| File | Does |
+|---|---|
+| `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also F, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
+| `desert.gd` | the part in the desert: survey stone, tablet, and the stair under the seal. Its top explains how one gets below a land that has no hole |
+| `sanctuary.gd` | the part below: so far only the vestibule |
+| `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
+| `journal.gd` | the journal, key J |
+| `test_base.gd` | the test of all this, and the tour with pictures |
+
+- **To add a place:** put its things into `plan()` of its part, one small job each, and an entry into `offers` for what one can use. Nothing in `../main.gd` has to change.
+- **The sanctuary is the fourth space** (`SANCTUARY`, `VAULT_LINE` in `../main.gd`): floor at 0, no sky, no wind, no land. `main.space_at()` says 3 there. Its own light stands in `CLOSED` of `../day.gd`; the hour outside goes on. Arrays of the other spaces have no fourth entry.
+- **Who sees whom:** `main.meets()`. In the sanctuary only those of the own run.
+- **Settings:** `main.menu.wants("subtitles" | "calm" | "large")`; parts ask `quest.calm()` before anything sways or flashes.
+- **Trying:** `--quest STAGE` (idle, tablet, veyrath, dunes, oasis, seal, hall, echo, trial, guardian, kingdom). Tests and `--quest` never touch `user://remembrance.json`.

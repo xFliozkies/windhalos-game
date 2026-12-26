@@ -20,6 +20,7 @@ var note := Label.new()
 var rate := Label.new()
 var shown := 0.0
 var veil := ColorRect.new()
+var dim := 0.0  # 1: black, in the dark door under the seal (remembrance/quest.gd)
 
 
 func setup(m: Node3D, at: Vector3) -> void:
@@ -60,7 +61,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 		l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      Enter  chat      V  microphone      Tab  players      Esc  menu"
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      F  use      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42)
 	rate.position = Vector2(24, 18)
 	rate.visible = false
@@ -108,15 +109,21 @@ func _physics_process(dt: float) -> void:
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space
 		var by: float = main.turned(position, there)
+		var dark: bool = main.space_at(there) == 3 or main.space_at(position) == 3
 		cam.position += there - position
 		position = there
-		if by == 0.0:
+		if dark:  # by the door under the solar seal: the same narrow way on both sides
+			step_y = there.y
+		elif by == 0.0:
 			make_room()
 		else:  # through an arch: it is the same stone on both sides, but it looks another way
 			turn += by
 			velocity = velocity.rotated(Vector3.UP, by)
 			step_y = there.y
 		reset_physics_interpolation()
+	var feels: int = main.felt_at(position)
+	if feels != collision_mask:
+		collision_mask = feels
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	if rooted:
 		way = Vector2.ZERO
@@ -284,7 +291,8 @@ func _process(dt: float) -> void:
 	if floori(bob / PI) != beat:
 		stepped.emit(beat & 1, v)
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
-	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
+	var sway := 0.0 if main.menu.wants("calm") else swing
+	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * sway, p.z) + cam.basis.x * sin(bob) * 0.016 * sway
 	cam.rotation = Vector3(tilt, turn, 0)
 	if main.me:
 		main.me.tick(dt)
@@ -294,10 +302,12 @@ func _process(dt: float) -> void:
 		main.words.tick(dt)
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
-	if mist > 0.0 or veil.visible:
+	veil.visible = maxf(mist, dim) > 0.0
+	if dim > 0.0:
+		veil.color = Color(0.0, 0.0, 0.0, dim)
+	elif mist > 0.0:
 		var l: float = 0.12 + 0.88 * main.day.light
 		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
-		veil.visible = mist > 0.0
 	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:

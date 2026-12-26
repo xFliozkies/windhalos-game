@@ -287,7 +287,24 @@ func tick(dt: float) -> void:
 		third(frame % 3, .024)
 
 
+func closed() -> void:  # in the sanctuary: no wind, no birds, no shore, only steps and what the quest plays
+	air.volume_db = -80.
+	night.stop()
+	lark.stop()
+	call.stop()
+	for v in fields:
+		v.soft.stop()
+		v.strong.stop()
+	for v in rim + hoppers:
+		v.p.stop()
+	for p: AudioStreamPlayer3D in leaf + [laps, hollow]:
+		p.stop()
+	wall.d = 999.
+
+
 func third(n: int, dt: float) -> void:
+	if main.space_at(ear) == 3:
+		return closed()
 	# 1. the wind. The wide gust makes the large swell, the small waves only ripple on it. In the calm the grass nearly falls silent
 	if n == 0:
 		wind = Vector3(main.look.wind.x, 0, main.look.wind.z).normalized()

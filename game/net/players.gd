@@ -294,8 +294,16 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 		if all.columns < 4 and (mine or friends.all.has(id) and not friends.all[id].rows.is_empty()):
 			var p: Vector3 = me if mine else friends.all[id].rows[-1][1]
 			at = Vector2(p.x, p.z)
-			land = "Island" if main.within(p) else "Desert" if main.space_at(p) == 2 else "Red land" if main.share_at(p.x, p.z) > 0.5 else "Highland"
-			if not mine and main.space_at(p) == main.space_at(me):
+			land = (
+				"Island"
+				if main.within(p)
+				else (
+					"Desert"
+					if main.space_at(p) == 2
+					else tr("PLACE_SANCTUARY") if main.space_at(p) == 3 else "Red land" if main.share_at(p.x, p.z) > 0.5 else "Highland"
+				)
+			)
+			if not mine and main.meets(id, p, me):
 				var d := at.distance_to(Vector2(me.x, me.z))
 				far = "%d m" % roundi(d) if roundi(d) < 1000 else "%.1f km" % (d / 1000.0)
 				arrow.visible = d > 3.0

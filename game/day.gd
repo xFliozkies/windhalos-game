@@ -10,6 +10,8 @@ var ahead := 0.0
 var light := 1.0
 var told := Vector3.UP
 var fixed := -1.0
+# in the sanctuary neither sun nor sky: this much light comes from candles and walls to whoever stands there. The hour outside goes on
+const CLOSED := {"shade": Color(0.17, 0.13, 0.10), "bounce": Color(0.12, 0.07, 0.04), "sky": Color(0.05, 0.035, 0.025)}
 const EAST := Vector3(1, 0, 0)
 var high := Vector3.UP
 
@@ -102,6 +104,8 @@ func tell(seconds: float) -> void:
 		var t := at(angle, 2)
 		for n: String in s:
 			s[n] = lerp(s[n], t[n], dry)
+	if main.get("space") == 3:
+		shut(s)
 	var by_sun := angle < 180.0
 	var a := angle if by_sun else angle - 180.0
 	var d := way(a)
@@ -142,6 +146,18 @@ func tell(seconds: float) -> void:
 			told = d
 			main.meadow.sun = d
 			main.meadow.changed()
+
+
+func shut(s: Dictionary) -> void:
+	for n: String in s:
+		if n.begins_with("sky_") or n.begins_with("air_") and n != "air_set":
+			s[n] = CLOSED.sky
+	s.air_set.y = 0.0
+	s.shade = CLOSED.shade
+	s.bounce = CLOSED.bounce
+	s.sun = Color.BLACK
+	s.glow = Color.BLACK
+	s.stars = 0.0
 
 
 func halo(a: float) -> Color:  # the light round the sun: white by day, orange when it is low, gone when it is down

@@ -57,16 +57,21 @@ func setup() -> void:
 		for k: String in ["base", "normal"]:
 			sheets[n + k] = main.picture(PICTURES + "%s_%s.webp" % [n, k])
 	mats.ground = look("")
+	mats.ground_open = look("")
+	mats.ground_open.shader.code = HEAD.replace("#define GROUND", "#define GROUND\n#define PIT")
 	for n: String in ["light", "sun", "grows", "more"]:
-		mats.ground.set_shader_parameter("wide_" + n, main.picture(DATA + "far_%s.png" % n))
+		var wide := main.picture(DATA + "far_%s.png" % n) as Texture2D
+		for m: ShaderMaterial in [mats.ground, mats.ground_open]:
+			m.set_shader_parameter("wide_" + n, wide)
 	var far: Dictionary = place.far.duplicate()
 	far.x += main.DESERT.x
 	far.z += main.DESERT.z
-	mats.ground.set_shader_parameter("wide_map", main.spread(far))
+	for m: ShaderMaterial in [mats.ground, mats.ground_open]:
+		m.set_shader_parameter("wide_map", main.spread(far))
 	for n: String in ["rock", "building", "cloth", "water", "drift", "bird"]:
 		mats[n] = look(n)
 	for piece: Mesh in load(DATA + "ground.res").get_meta("pieces"):
-		node(piece, Transform3D(), mats.ground, false)
+		grounds.append(node(piece, Transform3D(), mats.ground, false))
 	stones()
 	plants()
 	people()
@@ -75,9 +80,23 @@ func setup() -> void:
 	reach(1.0)
 
 
+var grounds: Array[MeshInstance3D] = []
+
+
+# Leaves out a rectangle of the sand (x, z in the world), for the stair under the solar seal. Only the piece of ground that lies there changes its material: everywhere else, and as long as it is closed, nothing is different and nothing costs more
+func pit(r: Rect2, open: bool) -> void:
+	if not mats.has("ground_open"):  # a test without pictures
+		return
+	mats.ground_open.set_shader_parameter("pit", Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+	for e in grounds:
+		var b := e.mesh.get_aabb()
+		var lies := Rect2(b.position.x + main.DESERT.x, b.position.z + main.DESERT.z, b.size.x, b.size.z)
+		e.material_override = mats.ground_open if open and lies.intersects(r) else mats.ground
+
+
 func step(foot: int, speed: float) -> void:
 	var walker: CharacterBody3D = main.walker
-	if walker.position.z <= main.BORDER or speed < 0.1 or not walker.is_on_floor():
+	if main.space_at(walker.position) != 2 or speed < 0.1 or not walker.is_on_floor():
 		return
 	var side := 1.0 if foot else -1.0
 	var turn: float = main.walker.turn - side * 0.09
@@ -94,6 +113,7 @@ func stamp(p: Vector3, turn: float, side: float) -> void:
 	prints[next_print] = Vector4(p.x, p.z, turn, side * (main.time + 1.0))
 	next_print = (next_print + 1) % prints.size()
 	mats.ground.set_shader_parameter("prints", prints)
+	mats.ground_open.set_shader_parameter("prints", prints)
 
 
 func look(n: String) -> ShaderMaterial:
@@ -460,7 +480,7 @@ func reach(share: float) -> void:  # on the lower settings each level hands over
 
 
 func apply(l: Dictionary) -> void:  # look_dune.json
-	for n: String in ["rock", "rock_out", "building", "water", "ground", "plant", "cloth", "drift", "plume"]:
+	for n: String in ["rock", "rock_out", "building", "water", "ground", "ground_open", "plant", "cloth", "drift", "plume"]:
 		tell(mats[n], l.ground)
 		tell(mats[n], l.get(n.get_slice("_", 0), {}))
 	for q: Array in melting:
@@ -477,7 +497,8 @@ func tell(m: ShaderMaterial, values: Dictionary) -> void:
 		m.set_shader_parameter(k, Color(values[k]) if values[k] is String else values[k])
 
 
-var near_ := -1
+var near_ := -1  # the village whose fires burn now, and where they are
+var fires := PackedVector4Array()
 
 
 func lamps(eye: Vector3) -> void:  # eye: from the middle of the desert. The small fires of the nearest village light its walls, its ground and its palms
@@ -503,7 +524,8 @@ func lamps(eye: Vector3) -> void:  # eye: from the middle of the desert. The sma
 	all.resize(12)
 	for i in c.at.size():
 		all[i] = Vector4(c.at[i][0] + main.DESERT.x, c.at[i][1] + 0.05, c.at[i][2] + main.DESERT.z, fposmod(i * 0.381 + 0.13, 1.0))
-	for n: String in ["building", "ground", "cloth", "rock"]:
+	fires = all
+	for n: String in ["building", "ground", "ground_open", "cloth", "rock"]:
 		mats[n].set_shader_parameter("lamps", all)
 	for kind: Dictionary in kinds:
 		for q: Array in kind.draw:

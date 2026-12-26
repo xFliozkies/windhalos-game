@@ -20,6 +20,10 @@ const SINKS := 5.0
 const GONE := 30.0
 const HURTS := 3.0  # metres beside the line
 const PUFFS := 14
+const FILES := [
+	"rift_tak", "rift_strains", "rift_runs", "rift_slab_1", "rift_slab_2", "rift_slab_3", "rift_slab_4", "rift_sinks_1", "rift_sinks_2"
+]  # tools/word_sounds.py. A blow comes Cast.LEAD after the beginning of its file
+static var sounds := {}
 static var kinds := []  # [mesh, hull]
 var way := Vector3.FORWARD
 var torn := false  # the line is known
@@ -32,8 +36,12 @@ var shine := ShaderMaterial.new()  # the slabs
 var puffs: Array[MeshInstance3D] = []
 var pebbles := MeshInstance3D.new()
 var runner: Cast
-var cracks: Array[AudioStreamPlayer3D] = []
-var low := AudioStreamPlayer3D.new()
+var heaves: Array[AudioStreamPlayer3D] = []  # the slabs
+var heaved := 0
+var take := 0
+var deep := AudioStreamPlayer3D.new()  # what the land itself does: "tak" goes in, it strains, it sinks back
+var also := AudioStreamPlayer3D.new()  # and at a second place
+var runs := AudioStreamPlayer3D.new()  # the tear, where it is
 var hit := false
 
 
@@ -49,6 +57,8 @@ func _init(m: Node3D) -> void:
 func _ready() -> void:
 	if kinds.is_empty():
 		_load()
+		for n: String in FILES:
+			sounds[n] = AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
 	body.collision_layer = main.ROCK
 	add_child(body)
 	gap = Cast.look("rift", 1)
@@ -72,14 +82,12 @@ func _ready() -> void:
 	pebbles.material_override = Cast.look("pebbles", 1)
 	pebbles.custom_aabb = AABB(Vector3.ONE * -9.0, Vector3.ONE * 18.0)
 	_hidden(pebbles)
-	for i in 4:
-		var p := AudioStreamPlayer3D.new()
-		p.stream = Cast.sounds.tak_breaks
-		p.unit_size = 5.0
+	for i in 9:
+		heaves.append(AudioStreamPlayer3D.new())
+	for p: AudioStreamPlayer3D in heaves + ([deep, also, runs] as Array[AudioStreamPlayer3D]):
 		p.max_distance = 220.0
 		p.bus = BUS
 		add_child(p)
-		cracks.append(p)
 	main.net.waked.connect(heard)
 
 
@@ -170,6 +178,8 @@ func clear() -> void:
 	if runner:
 		runner.stop()
 		runner = null
+	for p: AudioStreamPlayer3D in heaves + ([deep, also, runs] as Array[AudioStreamPlayer3D]):
+		p.stop()
 
 
 func _line(turn: float) -> void:  # where the land will tear: along the way they look, bent a little, on the ground. It ends at a cliff, in water and at the edge of the island
@@ -469,19 +479,46 @@ func _hits(s: float) -> void:
 
 
 func _sounds(s: float, last: float) -> void:
-	if once("tak", s > 0.0 and s < 0.5):
-		_crack(0, place + way * 1.9, 0.8, -2.0)
-	for i in 9:  # stand-ins until the sound designer has made the real ones
-		var where := (i + 0.5) * last / 9.0
-		if torn and points.size() > 3 and once("slab_%d" % i, s > arrives(where) - Cast.LEAD and s < arrives(where) + 0.3):
-			_crack(i % 4, points[int(where)], [0.62, 0.74, 0.55, 0.68, 0.80][i % 5], 3.0)
+	if once("tak", s > 0.12 - Cast.LEAD and s < 0.5):
+		_play(deep, "rift_tak", place + way * 2.3, 0.0, 6.0, s - 0.12 + Cast.LEAD)
+	if once("strains", s > DIGS and s < SECOND - 0.1):
+		_play(deep, "rift_strains", place, 0.0, 5.0, s - DIGS)
+	if s > DIGS and s < SECOND + 0.05 and points:  # whoever stands on the line hears it under their feet
+		var eye: Vector3 = main.walker.cam.global_position
+		var best := place
+		for p in points:
+			if p.distance_squared_to(eye) < best.distance_squared_to(eye):
+				best = p
+		deep.position = best
+	if not torn or points.size() < 4 or s < SECOND - 0.1:
+		return
+	var there := (s - SECOND - 0.08) * FAST
+	if once("runs", s > SECOND + 0.08 - Cast.LEAD and s < SECOND + 1.0):
+		_play(runs, "rift_runs", points[0], 0.0, 9.0, s - SECOND - 0.08 + Cast.LEAD)
+	if s < SECOND + 4.0:
+		runs.position = points[int(clampf(there, 0.0, last))]
+		runs.volume_db = -maxf(there - last - 4.0, 0.0) * 1.5  # a short tear is over sooner than its sound
+		for i in range(0, slabs.size(), 3):  # one of three is enough: more of them are only noise
+			var q := slabs[i]
+			var x: float = s - arrives(q.where) - q.late + Cast.LEAD
+			if x > 0.0 and x < 0.4 and once("slab_%d" % i, true):
+				heaved = (heaved + 1) % heaves.size()
+				take = (take + 1 + (seed_ + i) % 3) % 4  # never the same twice in a row
+				var p := heaves[heaved]
+				p.pitch_scale = clampf(1.0 + 0.5 * (0.9 - q.small), 0.88, 1.2)  # the large ones are deeper
+				_play(p, "rift_slab_%d" % (take + 1), q.at.origin, -1.0, 6.0, x)
+	if once("sinks", s > STANDS and s < STANDS + 1.0):
+		_play(deep, "rift_sinks_1", points[int(last * 0.25)], 0.0, 9.0, s - STANDS)
+		_play(also, "rift_sinks_2", points[int(last * 0.75)], 0.0, 9.0, s - STANDS)
 
 
-func _crack(i: int, at: Vector3, pitch: float, db: float) -> void:
-	cracks[i].global_position = at
-	cracks[i].pitch_scale = pitch
-	cracks[i].volume_db = db
-	cracks[i].play()
+func _play(p: AudioStreamPlayer3D, file: String, at: Vector3, db: float, near: float, from: float) -> void:  # near: so many metres around it is as loud as db says
+	p.stream = sounds[file]
+	p.position = at
+	p.volume_db = db
+	p.max_db = db
+	p.unit_size = near
+	p.play(maxf(from, 0.0))
 
 
 func warm() -> void:

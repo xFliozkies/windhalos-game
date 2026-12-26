@@ -18,6 +18,12 @@ const GUARDS := 8.0  # metres round whoever carries it
 const HOLDS := 0.28  # seconds the splinter holds the blow
 const LOCKS := 0.30  # before it strikes its goal stands still: whoever runs or jumps then is not hit fully
 const HITS := 2.4
+# tools/word_sounds.py. A blow comes Cast.LEAD after the beginning of its file
+const FILES := ["ward_sinks", "ward_crushed", "ward_opens", "ward_hums", "ward_flies", "ward_joins"]
+const TAKES := ["ward_catch", "ward_strikes"]  # three of each
+const PRESSES := 0.90  # seconds from the beginning of "ward_crushed" until the shard gives way
+const FLIES := 1.60  # in "ward_flies" the splinter strikes at this second: a shorter way begins later in it
+static var sounds := {}
 static var shapes: Array[ArrayMesh] = []
 static var glasses: Array[ShaderMaterial] = []
 static var middles: Array[Vector3] = []  # where each lies in the shard
@@ -47,7 +53,8 @@ class Shell:
 	var tail: Array[MeshInstance3D] = []
 	var glow: Array[MeshInstance3D] = []  # one for the hands and the body, three for blows
 	var burst: Array[MeshInstance3D] = []
-	var says: Array[AudioStreamPlayer3D] = []
+	var says: Array[AudioStreamPlayer3D] = []  # 0: the body; then three each for the blow that is caught, its flight, and where it strikes
+	var hums := AudioStreamPlayer3D.new()
 	var rite: Node3D
 	var word: Cast  # "mulu"
 	var sinks: Cast  # "rag"
@@ -78,14 +85,15 @@ class Shell:
 			glow.append(_part(q, Cast.look("glow", 2)))
 		for n: MeshInstance3D in tail + burst + glow + ([ring] as Array[MeshInstance3D]):
 			n.custom_aabb = AABB(Vector3.ONE * -70.0, Vector3.ONE * 140.0)
-		for i in 4:
-			var p := AudioStreamPlayer3D.new()
+		for i in 10:
+			says.append(AudioStreamPlayer3D.new())
+		for p: AudioStreamPlayer3D in says + ([hums] as Array[AudioStreamPlayer3D]):
 			p.top_level = true
-			p.unit_size = 5.0
 			p.max_distance = 200.0
 			p.bus = BUS
 			add_child(p)
-			says.append(p)
+		hums.unit_size = 4.0
+		hums.stream = ward.sounds.ward_hums
 		rite = main.ritual.Rite.new(func(_x: float, _z: float) -> float: return -1e6, true)
 		add_child(rite)
 		if id == 0:
@@ -113,12 +121,23 @@ class Shell:
 	func over() -> bool:
 		return since() > ends + JOINS + 0.5 or broken >= 0.0 and since() > broken + 0.9
 
-	func sound(i: int, file: String, at: Vector3, pitch: float, db: float) -> void:  # stand-ins until the sound designer has made the real ones
-		says[i].stream = Cast.sounds[file]
+	func sound(i: int, file: String, at: Vector3, db: float, from_ := 0.0, near := 5.0) -> void:  # near: so many metres around it is as loud as db says
+		says[i].stream = ward.sounds[file]
 		says[i].position = at
-		says[i].pitch_scale = pitch
 		says[i].volume_db = db
-		says[i].play()
+		says[i].max_db = db
+		says[i].unit_size = near
+		says[i].play(maxf(from_, 0.0))
+
+	func _hum(at: Vector3, much: float) -> void:  # the glass that wheels, and the heart. It runs with the clock of the picture, so the heart is heard when the cracks in the skin glow
+		if much < 0.004 or not ward.is_processing():
+			hums.stop()
+			return
+		hums.position = at
+		hums.volume_db = (-16.0 if id == 0 else -8.0) + linear_to_db(much) - 3.0 * spent.size() / MANY
+		hums.max_db = hums.volume_db
+		if not hums.playing:
+			hums.play(fposmod(main.time, hums.stream.get_length()))
 
 	func once(what: String, now: bool) -> bool:
 		if not now or played.has(what):
@@ -192,7 +211,7 @@ class Shell:
 				ends = maxf(ends, q.at + HOLDS + q.long + 0.7)
 			ends = minf(ends, LAST)
 			ward.costs(self)
-		sound(1 + spent[i].k, "seal_1", holds, 1.35, 4.0)
+		sound(1 + spent[i].k, "ward_catch_%d" % (1 + spent[i].k), holds, 1.0, 0.0, 8.0)
 
 	func answers(i: int, s: float) -> void:
 		var q: Dictionary = spent[i]
@@ -228,6 +247,12 @@ class Shell:
 			var at: Vector3 = q.holds.bezier_interpolate(top, top, q.goal, v)
 			var ahead: Vector3 = q.holds.bezier_interpolate(top, top, q.goal, v + 0.02)
 			put(i, at, Basis(Quaternion(RitualLight.AXIS, (ahead - at).normalized())), AROUND * 1.4)
+			if not q.has("flies"):
+				q.flies = true
+				sound(4 + k, "ward_flies", at, 0.0, FLIES - q.long + x - HOLDS, 14.0)
+			says[4 + k].position = at
+			if (1.0 - u) * q.long < Cast.LEAD:
+				_struck(q)
 			shine(1 + k, at, 1.1, 1.3, 0.12)
 			var m: ShaderMaterial = tail[k].material_override
 			tail[k].visible = true
@@ -244,7 +269,7 @@ class Shell:
 			q.hit = true
 			if after < 0.5:
 				main.words.knocks(q.goal - Vector3.UP * 0.9, HITS, 5.0, 10.0, 4.6, i, id, q.by)
-				sound(1 + k, "tak_breaks", q.goal, 1.22, 0.0)
+				_struck(q)
 			burst[k].global_transform = Transform3D(Basis(Vector3.UP, i * 1.7), q.goal - Vector3.UP * 0.3)
 			burst[k].set_instance_shader_parameter(&"size", 0.95)
 			burst[k].set_instance_shader_parameter(&"red", main.share_at(q.goal.x, q.goal.z))
@@ -258,6 +283,11 @@ class Shell:
 			tail[k].visible = after < 0.7
 		elif not taken(k, i):
 			burst[k].visible = false
+
+	func _struck(q: Dictionary) -> void:
+		if not q.has("sounded"):
+			q.sounded = true
+			sound(7 + q.k, "ward_strikes_%d" % (1 + q.k), q.goal, 0.0, maxf(since() - q.at - HOLDS - q.long + Cast.LEAD, 0.0), 7.0)
 
 	func taken(k: int, i: int) -> bool:  # by a later blow
 		for j: int in spent:
@@ -285,15 +315,23 @@ class Shell:
 		var hand := IN_HAND * zoom
 		var turned := Basis(Vector3.UP, atan2(-ahead.x, -ahead.z) - 0.2) * Basis(Vector3.BACK, 0.245)
 		_rag(s, chest)
+		says[0].position = chest
+		if once("rag", s < 0.3):
+			sound(0, "ward_sinks", chest, 0.0, s)
 		# their own God Shard, as in the ritual
 		var out: float = RitualLight.OWN * smoothstep(0.25, RITE_OUT, s) if s < CRUSH else 0.0
 		if broken >= 0.0:
 			out = RitualLight.OWN * smoothstep(0.25, RITE_OUT, broken) * (1.0 - smoothstep(0.0, 0.8, s - broken))
 		rite.follow(dt, main.time, Vector3(0.0, out, 1.0), main.storm.shard, eye, palms)
 		if broken >= 0.0:
+			if once("breaks off", true):
+				says[0].stop()
+				hums.stop()
 			for n: MeshInstance3D in splinters + glow + ([ring] as Array[MeshInstance3D]):
 				n.visible = false
 			return
+		if once("crush", s > CRUSH - PRESSES and s < CRUSH + 0.3):
+			sound(0, "ward_crushed", seat, 0.0, s - CRUSH + PRESSES)
 		if s < CRUSH:
 			return
 		var beat := 0.5 + 0.5 * sin(main.time * 2.6)
@@ -301,6 +339,9 @@ class Shell:
 		var opened := smoothstep(SECOND, SECOND + 0.75, s)
 		var home := smoothstep(ends, ends + JOINS, s)
 		var meets := foot + Vector3.UP * 1.44 + ahead * 0.62  # here they come together: whoever carries it sees it too
+		_hum(chest, opened * (1.0 - home))
+		if once("one", s > ends):
+			sound(0, "ward_joins", chest, 0.0, s - ends)
 		if s > ends + JOINS:  # it is one, and sinks into them
 			for n: MeshInstance3D in tail + burst + ([ring, glow[1], glow[2], glow[3]] as Array[MeshInstance3D]):
 				n.visible = false
@@ -354,12 +395,8 @@ class Shell:
 		else:
 			shine(0, chest, 0.9, 0.05 + 0.05 * beat if id != 0 else 0.0)
 		_mulu(s, seat, ahead)
-		if once("crush", s < CRUSH + 0.3):
-			sound(0, "tak_breaks", seat, 1.5, -7.0)
-		if once("opens", s > SECOND - 0.06 and s < SECOND + 0.3):
-			sound(0, "tak_breaks", chest, 0.78, 2.0)
-		if once("one", s > ends + JOINS - 0.1):
-			sound(0, "seal_1", chest, 0.7, 2.0)
+		if once("opens", s > SECOND + 0.08 - Cast.LEAD and s < SECOND + 0.3):
+			sound(0, "ward_opens", chest, 0.0, s - SECOND - 0.08 + Cast.LEAD)
 
 	static func _bump(x: float, middle: float, wide: float) -> float:
 		return exp(-pow((x - middle) / wide, 2.0))
@@ -404,6 +441,10 @@ class Shell:
 		for c: Cast in [word, sinks]:
 			if c:
 				c.stop()
+		for p in says:  # the last tone may ring out
+			if p.playing:
+				p.reparent(ward)
+				p.finished.connect(p.queue_free)
 		queue_free()
 
 
@@ -420,7 +461,24 @@ func _init(m: Node3D) -> void:
 func _ready() -> void:
 	if shapes.is_empty():
 		_cut()
+		_hears()
 	main.net.waked.connect(heard)
+
+
+static func _hears() -> void:
+	var all: Array = FILES.duplicate()
+	for n: String in TAKES:
+		for i in 3:
+			all.append("%s_%d" % [n, i + 1])
+	for n: String in all:
+		sounds[n] = AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
+	var loop: AudioStreamWAV = sounds.ward_hums
+	var raw := loop.data
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	@warning_ignore("integer_division")
+	loop.loop_end = raw.size() / 2
+	raw.append_array(raw.slice(0, 64))  # the engine reads a little past the end when a loop turns
+	loop.data = raw
 
 
 static func _cut() -> void:  # their own God Shard, cut into nine. Joined, they are the shard itself (ritual/pieces.gd). 297 is a throw of the dice with nine pieces of like size
@@ -602,8 +660,6 @@ func leaves(id: int, c: Cast) -> void:
 		return
 	shells[id].sinks = c
 	shells[id].from = c.from.origin
-	if id == 0:
-		shells[id].sound(0, "tak_spoken", c.from.origin, 0.62, 3.0)
 
 
 func shows(id: int, now: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:

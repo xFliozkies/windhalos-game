@@ -63,6 +63,11 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **The words the player throws** (`sound/words/`): calculated by a script of our own.
 
+## The things of the quest Remembrance
+**Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files.
+
+**Sounds** (`remembrance/audio.gd`): calculated by a script of our own while the game starts, no recording. Only the water uses `sound/laps.wav`, see the table.
+
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
 

@@ -6,7 +6,7 @@ import numpy as np
 from model import COUNT, FINGERS, FIRST, HALF, Glb, Hand, Sleeve, fingers, half, swing, turn, unit
 
 
-def closed(v, t):  # the glove is open at the wrist: a lid makes it a body with an inside
+def closed(v, t):  # the hand is open at the wrist: a lid makes it a body with an inside
     key = np.unique(np.round(v * 2e4).astype(int), axis=0, return_index=True, return_inverse=True)
     one, back = key[1], key[2].ravel()
     t = back[t]
@@ -63,7 +63,7 @@ class Body:  # a hand with sleeve, ready to be put anywhere
 
 
 def wrist(l):  # the elbow is a wish: a wrist bends only so far
-    bend = np.clip(np.arctan2(l[1], -l[2]), -1.152, 0.960)
+    bend = np.clip(np.arctan2(l[1], -l[2]), -0.960, 0.960)
     side = np.clip(np.arcsin(np.clip(l[0], -1, 1)), -0.593, 0.384)
     return swing(np.array([0, 0, -1.0]), np.array([np.sin(side), np.cos(side) * np.sin(bend), -np.cos(side) * np.cos(bend)]))
 

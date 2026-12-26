@@ -34,14 +34,19 @@ func run() -> void:
 	cam.near = 0.01
 	hands = Hands.new(pattern, Gestures.new())
 	root.add_child(hands)
+	var own_skin := hands.pieces[0].material_override
 	for m in hands.pieces:
 		var s := StandardMaterial3D.new()
-		var glove: bool = m.material_override == hands.pieces[0].material_override
-		s.albedo_color = Color(0.62, 0.50, 0.44) if glove else Color(0.25, 0.27, 0.34)
+		var skin: bool = m.material_override == own_skin
+		s.albedo_color = Color(0.62, 0.50, 0.44) if skin else Color(0.25, 0.27, 0.34)
+		if skin:
+			s.albedo_color = Color.WHITE
+			s.albedo_texture = own_skin.get_shader_parameter("base")
+			s.normal_enabled = true
+			s.normal_texture = own_skin.get_shader_parameter("bumps")
 		s.roughness = 0.6
 		s.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.material_override = s
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if a.size() > 1 and a[1] == "seals":
 		await series(a[0], float(a[2]) if a.size() > 2 else 0.1)
 	else:

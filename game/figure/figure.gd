@@ -4,14 +4,14 @@ extends Node3D
 #     pattern.read(...)    # 1.5 s, may run beside the game
 #     var f := pattern.copy()    # one for each player; add it to the scene
 #     f.move(way, air, dt)    # every frame
-# The workshop: character-black-coat. A new movement comes from there.
+# The workshop: character-body (before it: character-black-coat). A new movement comes from there.
 const Arms := preload("arms.gd")
 const Gestures := preload("gestures.gd")
 const Hands := preload("hands.gd")
 # name -> speed over the ground in m/s, rounds of steps in the file. Written by the workshop
 const MOVES := {"Idle": [0.00, 1], "Walk": [1.17, 1], "Jog": [4.20, 1], "Run": [7.60, 1], "Air": [0.00, 1]}
 # Share of the usual reflection for each material: cloth throws back far less of the sky than leather
-const DULL := {"coat": 0.30, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "gloves": 0.75, "boots": 0.85}
+const DULL := {"coat": 0.30, "cuffs": 0.50, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "hands": 0.9, "boots": 0.85}
 # Values for the shader that are not the same for all
 const MORE := {
 	"stole": {"crisp": 0.7}, "hat": {"bright": 1.4}, "coat": {"fluff": 0.05}, "wrap": {"fluff": 0.05}, "trousers": {"fluff": 0.05}
@@ -31,6 +31,9 @@ func _ready() -> void:
 	player = find_children("*", "AnimationPlayer", true, false)[0]
 	arms = Arms.new()
 	arms.gestures = Gestures.new()
+	for i in parts():
+		if i.get_meta("kind") == "stole":
+			arms.stole = i
 	skeleton.add_child(arms)
 	if now == "":
 		move(Vector3.ZERO, false, 0.0)
@@ -52,7 +55,7 @@ func read(path: String, shader: Shader) -> bool:
 			l.rename_animation(a, a.trim_suffix("-loop"))
 	var s: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
 	var done := {}
-	var wear := Hands.made()  # the same tested hands as before the eyes, instead of the gloves of the file
+	var wear := Hands.made()  # the same tested hands as before the eyes, instead of those of the file
 	var skins_ := Hands.hang(s)
 	for i: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		var o: StandardMaterial3D = i.mesh.surface_get_material(0)
@@ -61,7 +64,7 @@ func read(path: String, shader: Shader) -> bool:
 			i.mesh = _marked(i, s)
 		elif i.name == "wrap":
 			i.mesh = _marked(i, s, 1.63)
-		elif i.name.begins_with("glove"):
+		elif i.name.begins_with("hand-"):
 			var right := String(i.name).ends_with("right")
 			i.mesh = wear[0 if right else 1].duplicate()
 			i.skin = skins_[1 if right else 0]
@@ -136,14 +139,14 @@ func own(shader: Shader) -> void:  # this one is the player's own body: hat and 
 		if kind == "hat":
 			i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			continue
-		if not kind in ["coat", "gloves", "wrap"]:
+		if not kind in ["coat", "hands", "cuffs", "wrap"]:
 			continue
 		if kind == "wrap":
 			i.set_instance_shader_parameter("bare", 1.0)
 		if not made.has(kind):
 			made[kind] = i.material_override.duplicate()
 			made[kind].shader = shader
-			made[kind].set_shader_parameter("forearm", 1.0 if kind == "gloves" else 0.0)
+			made[kind].set_shader_parameter("forearm", 1.0 if kind in ["hands", "cuffs"] else 0.0)
 		i.material_override = made[kind]
 	# looking straight down one would still see into the neck: a dome of the same dark cloth closes it
 	var cloth := ShaderMaterial.new()

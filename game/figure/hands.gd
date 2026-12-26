@@ -1,5 +1,5 @@
 extends Node3D
-# The player's hands before their own eyes: a pair of its own, only for this view: the glove of the figure on a skeleton made out of it, and the end of its sleeve, slid back from the wrist (tools/hands).
+# The player's hands before their own eyes: a pair of its own, only for this view: the bare hand of the figure on a skeleton made out of it, and the end of its sleeve with the cuff (tools/hands).
 # They have their own field of view and never cut into walls. Friends see the arms of the figure instead (arms.gd).
 const Gestures := preload("gestures.gd")
 const Figure := preload("figure.gd")
@@ -7,8 +7,13 @@ const FOV := 50.0  # as in the workshop, where the gestures were approved
 var gestures: Gestures
 var bones := Skeleton3D.new()
 # So near the eyes black cloth needs a little light in it, otherwise it is a hole without folds
-const NEAR := {"gloves": {"shine": 0.7, "bright": 1.3}, "coat": {"bright": 1.7, "fluff": 0.45, "shine": 0.6}}
-static var _made: Array[ArrayMesh] = []  # glove right, left, sleeve right, left
+const NEAR := {
+	"hands": {"shine": 0.7, "bright": 1.3},
+	"coat": {"bright": 1.7, "fluff": 0.45, "shine": 0.6},
+	"cuffs": {"bright": 1.4, "fluff": 0.25, "shine": 0.7}
+}
+const KINDS := ["hands", "coat", "cuffs"]  # in this order in the file
+static var _made: Array[ArrayMesh] = []  # hand right, left, sleeve right, left, cuff right, left
 
 var pieces: Array[MeshInstance3D] = []
 
@@ -18,7 +23,7 @@ func _init(pattern: Figure, g: Gestures) -> void:
 	add_child(bones)
 	var skins := hang(bones)
 	var shader: Shader = load("res://shaders/figure_hands.gdshader")
-	for kind: String in ["gloves", "coat"]:
+	for kind: String in KINDS:
 		var material: ShaderMaterial
 		for i in pattern.parts():
 			if i.get_meta("kind") == kind:
@@ -30,7 +35,7 @@ func _init(pattern: Figure, g: Gestures) -> void:
 		for s in 2:
 			var m := MeshInstance3D.new()
 			m.skin = skins[s]
-			m.mesh = made()[(0 if kind == "gloves" else 2) + 1 - s]
+			m.mesh = made()[KINDS.find(kind) * 2 + 1 - s]
 			m.material_override = material
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # the shadow is that of the figure
 			m.custom_aabb = AABB(Vector3(-1, -1, -1.2), Vector3(2, 2, 1.6))
@@ -61,10 +66,10 @@ static func made() -> Array[ArrayMesh]:
 	return _made
 
 
-# The skin of the right hand and its sleeve, straight, with eight bones for each point (tools/hands/export.py). The left one is the same in a mirror
+# The skin of the right hand and its sleeve and cuff, straight, with eight bones for each point (tools/hands/export.py). The left one is the same in a mirror
 static func _read() -> void:
 	var f := FileAccess.open("res://figure/hands.bin", FileAccess.READ)
-	for piece in 2:
+	for piece in KINDS.size():
 		var many := f.get_32()
 		var corners := f.get_32() * 3
 		var floats := func(n: int) -> PackedFloat32Array: return f.get_buffer(many * n * 4).to_float32_array()

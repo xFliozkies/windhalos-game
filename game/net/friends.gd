@@ -217,7 +217,7 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 			f.node.global_basis.scaled_local(b.scale), f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07)
 		)
 		b.gesture(sees, f.word > 0.0, dt)
-		var hollows: Array[Vector3] = [sees * b.arms.gestures.hollow(-1), sees * b.arms.gestures.hollow(1)]
+		var hollows: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]
 		var lit: Array = main.words.hold(id, f.word, 0.0, hollows, sees.origin, dt)
 		b.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
 		return
@@ -238,7 +238,7 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 	b.gesture(eyes, pose != "away", dt)
 	if f.rite == null:
 		f.rite = main.ritual.rite()
-	var palms: Array[Vector3] = [eyes * b.arms.gestures.hollow(-1), eyes * b.arms.gestures.hollow(1)]
+	var palms: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]
 	f.rite.visible = f.node.visible
 	f.rite.follow(dt, main.time, now, main.storm.shard, eyes.origin, palms)
 	var l: Array = f.rite.shine()

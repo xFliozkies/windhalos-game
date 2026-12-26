@@ -67,7 +67,7 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 |---|---|---|
 | the body the clothes were fitted on; shape and skeleton of the hands | MakeHuman (Data Collection AB, Joel Palmius, Jonas Hauquier), https://github.com/makehumancommunity/makehuman , read on 2026-12-25 | CC0 1.0 |
 | standing, walk, jog, run, jump | Universal Animation Library by Quaternius, https://quaternius.com/packs/universalanimationlibrary.html , https://opengameart.org/content/universal-animation-library , read on 2026-12-25 | CC0 1.0 |
-| the letters painted on the stole | Yuji Boku, The Yuji Project Authors, https://github.com/Kinutafontfactory/Yuji . The font itself is not in the game | SIL Open Font License 1.1 |
-| the poem on the stole, 將進酒 | Li Bai, 8th century | free of rights |
 | names and axes of the bones | Godot Engine, `SkeletonProfileHumanoid` | MIT |
 | fine texture of hat, coat and stole | pictures made with Gemini for this game | |
+
+The body was sculpted for this game from the base mesh of MakeHuman. So were the bare hands: palm, back, nails and their creases are shaped and painted by scripts of our own; the rest of their skin picture belongs to that base mesh (CC0). The movement of the stole was worked out with the cloth simulation Newton (https://github.com/newton-physics/newton , Apache 2.0); only the result is in the game. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).

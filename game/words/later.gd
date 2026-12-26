@@ -354,6 +354,7 @@ func _breaks(t: Trap) -> void:
 	b.says.stream = Cast.sounds["taki_breaks_%d" % (1 + t.index % 4)]
 	b.says.position = t.at
 	b.says.volume_db = -9.0 * bursts.filter(func(q: Burst) -> bool: return q != b and q.began >= 0.0 and b.began - q.began < 0.25).size()  # one blow can set off all three
+	b.says.max_db = b.says.volume_db  # near the ear only this limit counts
 	b.says.play(Cast.LEAD - 0.02)
 	main.words.knocks(t.at, HURTS, 4.0, 7.5, 8.0, t.index, t.id)
 

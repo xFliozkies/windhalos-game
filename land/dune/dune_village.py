@@ -441,7 +441,8 @@ def furnish(land):
             cloth([[a, t, b] for (a, b), t in zip(c, tops)], COLORS[r.integers(5)], int(r.integers(0, 3)))
             for a, b in c[2:]:
                 put("pole", a, b, r.uniform(0, 360), float(land.at(a, b)))
-            x, z = P.back((u0 + u1) / 2 - 1.2, front + 0.75, at)
+            # Leave the full doorway clear of the seat, even with a shoulder against the jamb.
+            x, z = P.back(d[1] - DOOR - 1.05, front + 0.75, at)
             put("bench", x, z, at["turn"])
         elif kind == "house_c":  # over a corner of the yard
             c = [P.back(u, v, at) for u, v in ((-4.8, -0.5), (-2.4, -0.5), (-2.3, 2.4), (-4.8, 2.4))]

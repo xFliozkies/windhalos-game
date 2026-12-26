@@ -28,6 +28,10 @@ def boulder(seed, half, planes=17, thick=0.16, bite=0.05, flat=0.0):
     n /= np.linalg.norm(n, axis=1)[:, None]
     n = np.concatenate([n, [[0, 1, 0], [0.1, 0.97, 0.2]]])
     d = np.linalg.norm(n * half, axis=1) * r.uniform(0.74, 0.98, len(n))
+    # chance alone leaves some sides without a face: these five close every block, a little askew, as stone breaks
+    ends = np.array([[1, 0.12, 0.05], [-1, 0.10, 0.04], [0.04, 0.12, 1], [-0.03, 0.09, -1], [0, -1, 0]])
+    ends /= np.linalg.norm(ends, axis=1)[:, None]
+    n, d = np.concatenate([n, ends]), np.concatenate([d, np.linalg.norm(ends * half, axis=1)])
     size = float(np.cbrt(np.prod(half)))
 
     def f(x, y, z):
@@ -43,15 +47,10 @@ def boulder(seed, half, planes=17, thick=0.16, bite=0.05, flat=0.0):
         a = a + 0.07 * size * smooth(0.80, 0.97, crack)
         return a + 0.018 * size * n3(x, y, z, 0.22 * size, seed + 5) + 0.008 * size * n3(x, y, z, 0.08 * size, seed + 6)
 
-    s = half * 1.12
-    p, nn, sky, t = skin(f, -s, s, max(size / 17, 0.012), floor=False, wide=size)
-    keep = p[:, 1] > -half[1] * 0.75  # what lies in the ground is not made
-    t = t[keep[t].any(1)]
-    use = np.unique(t)
-    to = np.zeros(len(p), int)
-    to[use] = np.arange(len(use))
-    c = looks(p, sky, thick, seed)
-    return p[use], nn[use], c[use], np.zeros((len(use), 2)), to[t]
+    step = max(size / 17, 0.012)
+    s = half + 0.3 * size + 2 * step  # room for the layers and the noise: the net must never touch its box, or it stays open there
+    p, nn, sky, t = skin(f, -s, s, step, floor=False, wide=size, closed=True)
+    return p, nn, looks(p, sky, thick, seed), np.full((len(p), 2), size), t
 
 
 def arch_shape(top, open_, deep, thick, seed, rough):
@@ -107,7 +106,9 @@ ARCH_TOP = [
 GATE_TOP = [(-12, -1), (-10.5, 2.4), (-8.6, 4.4), (-7.3, 7.6), (-5.2, 9.4), (-2, 10.7), (1.5, 10.4), (4.6, 9.2), (6.8, 8.2), (8.2, 4.8), (9.8, 2.2), (11.5, -1)]  # fmt: skip
 
 
-def shape(job):
+def shape(
+    job,
+):  # the two large numbers of each point: how big the whole stone is, metres. The shader treats a pebble otherwise than a cliff
     kind, name, *a = job
     if kind == "rock":
         return (name, *boulder(*a))
@@ -122,7 +123,7 @@ def shape(job):
             0.75,
         )
     p, n, sky, t = skin(f, lo, hi, step, wide=2.2 if kind == "arch" else 1.0)
-    return name, p, n, looks(p, sky, thick, 301 if kind == "arch" else 401), np.zeros((len(p), 2)), t
+    return name, p, n, looks(p, sky, thick, 301 if kind == "arch" else 401), np.full((len(p), 2), 9.0), t
 
 
 SHAPES = [
@@ -148,6 +149,7 @@ FIRST = [  # those of the first view, by hand: kind, x and z from the stand, tur
     ("stone_b", 3.1, -2.5, 30, 0, 0.45, 0.3), ("stone_c", 1.4, -2.3, 80, 0, 0.26, 0.3), ("stone_b", -0.9, -2.7, 10, 0, 0.24, 0.3), ("stone_a", 2.5, -2.0, 300, 0, 0.32, 0.3),
     ("slab_b", 1.7, -4.4, -10, 8, 0.26, 0.3), ("slab_c", -4.0, -7.6, 5, 8, 0.32, 0.25), ("slab_b", -5.2, -5.6, 30, 6, 0.30, 0.3),
 ]  # fmt: skip
+LANE = 2.0  # so far from the middle of a way nothing is strewn, metres
 SOLID = 0.42  # from this size on (half height over the ground, metres) a stone stops whoever walks
 
 
@@ -161,22 +163,33 @@ def scatter(land):
 
     def put(kind, x, z, turn, lean, s, sink):
         half = size[kind] * s
-        e = float(land.look(land.steep, x, z))
-        y = (
-            float(land.at(x, z))
-            + half[1] * (1 - 2 * sink)
-            + 0.0
-            - 0.25 * e * half[0]
-            + 0.55 * half[0] * abs(np.sin(np.radians(lean))) * 0.6
-        )
-        row = [kind, round(float(x), 2), round(y, 3), round(float(z), 2), round(float(turn), 1), round(float(lean), 1), round(float(s), 3)]
+        a, b = np.radians(turn), np.radians(lean)
+        # its underside, as it lies turned and leaning, over the sand below it
+        u, w = (q.ravel() * 0.75 for q in np.meshgrid(np.linspace(-1, 1, 5) * half[0], np.linspace(-1, 1, 5) * half[2]))
+        v = -0.7 * half[1]
+        out, up = u * np.cos(b) - v * np.sin(b), u * np.sin(b) + v * np.cos(b)
+        rest = land.at(x + out * np.cos(a) + w * np.sin(a), z - out * np.sin(a) + w * np.cos(a)) - up
+        # a level stone touches the sand everywhere, also on a slope; of a leaning slab the lower half is stuck in it
+        y = np.quantile(rest, np.interp(abs(lean), [6, 30], [0.0, 0.45])) - 0.02 * s
+        y = min(y, float(land.at(x, z)) + half[1] * (1 - 2 * sink))
+        row = [
+            kind,
+            round(float(x), 2),
+            round(float(y), 3),
+            round(float(z), 2),
+            round(float(turn), 1),
+            round(float(lean), 1),
+            round(float(s), 3),
+        ]
         (big if kind in BIG else small).append(row)
 
-    def free(x, z, wide):
+    def lane(x, z):  # metres to the middle of the nearest way
+        return np.hypot(ways[:, 0] - x, ways[:, 1] - z).min()
+
+    def free(x, z, wide, beside=None):  # beside: how far from the ways, if that is not told by wide
         near = min(np.hypot(x - a, z - b) - c for a, b, c in clear)
-        way = np.hypot(ways[:, 0] - x, ways[:, 1] - z).min()
         inside = max(abs(x), abs(z)) < 1000
-        return inside and near > wide and way > 1.6 + wide
+        return inside and near > wide and lane(x, z) > (1.6 + wide if beside is None else beside)
 
     def group(x, z, s, many):  # an outcrop: slabs that all lean the same way, boulders among them, small stones round about
         lean, turn = r.uniform(8, 34), r.uniform(-40, 40)
@@ -189,7 +202,7 @@ def scatter(land):
                     BIG[r.integers(0, 3) + (0 if slab else 3)],
                     *q,
                     turn + r.normal(0, 14),
-                    (lean + r.normal(0, 7)) if slab else r.normal(0, 9),
+                    (lean + r.normal(0, 7)) if slab else r.normal(0, 3),
                     z_,
                     r.uniform(0.12, 0.38),
                 )
@@ -198,12 +211,12 @@ def scatter(land):
     def crumbs(x, z, wide, many):
         for _ in range(many):
             q = np.array([x, z]) + r.normal(0, wide, 2)
-            if free(*q, -8) and land.look(land.steep, *q) < 0.45:
+            if free(*q, -8, LANE) and land.look(land.steep, *q) < 0.45:
                 put(
                     ["stone_a", "stone_b", "stone_c"][r.integers(3)],
                     *q,
                     r.uniform(0, 360),
-                    r.normal(0, 8),
+                    r.normal(0, 3),
                     float(np.clip(r.lognormal(-0.45, 0.55), 0.2, 2.2)),
                     r.uniform(0.15, 0.4),
                 )
@@ -227,11 +240,15 @@ def scatter(land):
     for _ in range(26):  # fallen from the great arch
         a, b = r.uniform(-44, 42), r.normal(0, 1) * 9
         x, z = P.back(a, b + np.sign(b) * 7, P.ARCH)
-        put(BIG[r.integers(0, 6)], x, z, r.uniform(0, 360), r.normal(0, 7), r.uniform(0.5, 1.9), r.uniform(0.2, 0.4))
+        q = (BIG[r.integers(0, 6)], x, z, r.uniform(0, 360), r.normal(0, 3), r.uniform(0.5, 1.9), r.uniform(0.2, 0.4))
+        if lane(x, z) > LANE + size[q[0]][0] * q[5]:
+            put(*q)
     for _ in range(16):  # and from the gate
         a, b = r.choice([-1, 1]) * r.uniform(5.8, 11), r.normal(0, 3.2)
         x, z = P.back(a, b, P.GATE)
-        put(BIG[r.integers(0, 6)], x, z, r.uniform(0, 360), r.normal(0, 7), r.uniform(0.25, 0.8), r.uniform(0.2, 0.4))
+        q = (BIG[r.integers(0, 6)], x, z, r.uniform(0, 360), r.normal(0, 3), r.uniform(0.25, 0.8), r.uniform(0.2, 0.4))
+        if lane(x, z) > LANE + size[q[0]][0] * q[5]:
+            put(*q)
     crumbs(P.GATE["x"] - 6, P.GATE["z"], 3, 30)
     crumbs(P.GATE["x"] + 6, P.GATE["z"], 3, 30)
     for q in r.uniform(-44, 44, 40):

@@ -530,6 +530,7 @@ func _ready() -> void:
 		walker = Walker.new()
 		add_child(walker)
 		walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0))
+		walker.stepped.connect(dune.step)
 		if meadow:
 			meadow.camera = walker.cam
 		# the sound designer's part

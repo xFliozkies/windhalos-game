@@ -25,6 +25,11 @@ RIDGES = [
     ([(500, -330, 8), (570, -250, 24), (610, -160, 32), (670, -80, 24), (750, -30, 8)], 16, 28),
     ([(-520, 330, 8), (-560, 420, 30), (-640, 500, 38), (-700, 600, 12)], 16, 28),
     ([(300, 420, 8), (380, 500, 28), (470, 540, 30), (560, 620, 10)], 16, 28),
+    # round the oasis and its village, one behind the other, so that no side of the horizon is empty
+    ([(-290, 110, 3), (-330, 180, 14), (-322, 250, 21), (-362, 325, 16), (-430, 380, 3)], 15, 29),
+    ([(-520, 40, 4), (-585, 120, 25), (-560, 215, 35), (-625, 305, 25), (-710, 350, 5)], 17, 30),
+    ([(-260, 420, 3), (-185, 452, 14), (-104, 440, 20), (-34, 472, 14), (40, 520, 2)], 15, 29),
+    ([(236, 262, 2), (292, 220, 12), (348, 160, 19), (384, 92, 12), (398, 40, 2)], 15, 29),
 ]  # fmt: skip
 
 # Low crests that cross the first view between the stand and the great dune, by hand: x, z, height
@@ -35,6 +40,8 @@ LOW = [
     [(-120, 110, 1), (-66, 118, 6.4), (-16, 100, 7.0), (24, 66, 5.4), (60, 20, 1)],
     [(130, 190, 1), (150, 158, 6.5), (190, 128, 8.5), (240, 110, 1)],
 ]
+# Here the sand stays low: round these places (x, z) the high chains of dunes come up only slowly
+QUIET = [(0, 300), (-60, 210), (-146, 236), (92, 150), (190, 40), (322, -64)]
 # Villages: middle, turn, height of the ground there; the houses stand in dune_village.py
 VILLAGES = dict(
     oasis=dict(x=-146.0, z=236.0, r=39.0, level=7.4),  # the large one, a short way from the water

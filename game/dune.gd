@@ -38,6 +38,8 @@ var parts := []  # houses and their things: node, level, distances
 var shades := []
 var melting := []  # materials whose levels move nearer on the lower settings: material, distances
 var sheets := {}
+var prints := PackedVector4Array()
+var next_print := 0
 var at := Vector2i(1 << 30, 0)
 var gate_out: MeshInstance3D  # the arch that stands in the highland
 
@@ -71,6 +73,27 @@ func setup() -> void:
 	water()
 	air()
 	reach(1.0)
+
+
+func step(foot: int, speed: float) -> void:
+	var walker: CharacterBody3D = main.walker
+	if walker.position.z <= main.BORDER or speed < 0.1 or not walker.is_on_floor():
+		return
+	var side := 1.0 if foot else -1.0
+	var turn: float = main.walker.turn - side * 0.09
+	var at_foot := walker.position + Vector3.RIGHT.rotated(Vector3.UP, turn) * side * 0.095
+	stamp(at_foot, turn, side)
+
+
+func stamp(p: Vector3, turn: float, side: float) -> void:
+	if absf(p.y - main.ground_at(p.x, p.z)) > 0.14 or main.depth_at(p.x, p.z) > 0.01:
+		return
+	if prints.is_empty():
+		prints.resize(16)
+	# The sign mirrors the instep. Zero marks an unused slot.
+	prints[next_print] = Vector4(p.x, p.z, turn, side * (main.time + 1.0))
+	next_print = (next_print + 1) % prints.size()
+	mats.ground.set_shader_parameter("prints", prints)
 
 
 func look(n: String) -> ShaderMaterial:
@@ -354,14 +377,11 @@ func air() -> void:  # sand in the wind, and birds
 	low.name = "drift"
 	var raw := FileAccess.get_file_as_bytes(DATA + "crests.bin").to_float32_array()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 4:
-		for i in 9:
-			st.add_vertex(Vector3(i / 8.0, j / 3.0, 0.0))
-	for j in 3:
-		for i in 8:
-			var a := j * 9 + i
-			for x: int in [a, a + 1, a + 10, a, a + 10, a + 9]:
-				st.add_index(x)
+	# The shader projects the whole plume onto one quad and computes density along each viewing ray.
+	for corner in [Vector3.ZERO, Vector3.RIGHT, Vector3(1, 1, 0), Vector3.UP]:
+		st.add_vertex(corner)
+	for index in [0, 1, 2, 0, 2, 3]:
+		st.add_index(index)
 	var sheet := st.commit()
 	var squares := {}
 	for i in range(0, raw.size(), 4):
@@ -522,8 +542,6 @@ func solids() -> Array[StaticBody3D]:
 			var m: ArrayMesh = r.get_meta("pieces")[names.find(q[0])]
 			hulls[q[0]] = m.create_convex_shape(true, true).points
 		var t := big(q)
-		if t.basis.get_scale().x * 0.4 < 0.16:
-			continue
 		var p := PackedVector3Array()
 		for v: Vector3 in hulls[q[0]]:  # the engine wants bodies that are not scaled
 			p.append(t.basis * v)
@@ -544,7 +562,15 @@ func solids() -> Array[StaticBody3D]:
 					if p.piece in TALL
 					else (houses[p.piece].levels[0] as ArrayMesh).create_convex_shape(true, true)
 				)
-			add.call(b, made[p.piece], spot(p).orthonormalized())
+				if p.piece in TALL:
+					made[p.piece].backface_collision = true
+			var shape: Shape3D = made[p.piece]
+			if shape is ConvexPolygonShape3D and not is_equal_approx(p.size, 1.0):
+				# The body has no scale. Match the individual stall benches and jars to the drawn mesh.
+				var scaled := ConvexPolygonShape3D.new()
+				scaled.points = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * p.size), Vector3.ZERO) * shape.points
+				shape = scaled
+			add.call(b, shape, spot(p).orthonormalized())
 			if village.stairs.has(p.piece):  # the steps are worn round, a foot would slide off them: a slope lies on their edges
 				var q: Array = village.stairs[p.piece]
 				var upper := Vector3(q[0] + 0.4, q[2] - 0.07, q[1] + 0.33)

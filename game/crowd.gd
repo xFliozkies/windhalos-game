@@ -83,6 +83,15 @@ func somewhere(r: RandomNumberGenerator, space: int) -> Vector2:  # one in four 
 	return Vector2.ZERO
 
 
+func _finalize() -> void:
+	# The headless test never puts Main or its visual helpers in the scene tree.
+	main.menu.free()
+	main.village.free()
+	main.flora.free()
+	main.dune.free()
+	main.free()
+
+
 func land() -> void:  # the same solid things as in the game: land, rock walls, stones, tree
 	for n in ["cliff", "cliff_small", "crag", "crag_wall", "ground"]:
 		main.mats[n] = ShaderMaterial.new()
@@ -95,6 +104,8 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 	var t := Things.new()
 	main.things = t
 	main.add_child(t)
+	t.add_child(t.outer)
+	t.add_child(t.inner)
 	t.main = main
 	t.read()
 	t.rock()

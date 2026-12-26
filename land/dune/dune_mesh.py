@@ -36,12 +36,35 @@ def beds(y, thick, seed, soft=0.12):  # layers of stone: how far each one stands
     return back[np.clip(i - 1, 0, 80)] * (1 - up) + back[np.clip(i, 0, 80)] * up, np.exp(-((near / 0.09) ** 2))
 
 
-def skin(f, lo, hi, step, floor=True, wide=1.0):
+def separate_edges(v, step):
+    # Two opposite inside corners on a grid face would put four triangles on a single edge.
+    # Shave the shallower corner. Each pass removes solid samples only, so this always ends.
+    changed = True
+    while changed:
+        changed = False
+        for axis in range(3):
+            grid = np.moveaxis(v, axis, 0)
+            a, b = grid[:, :-1, :-1], grid[:, 1:, :-1]
+            c, d = grid[:, :-1, 1:], grid[:, 1:, 1:]
+            cross = ((a < 0) == (d < 0)) & ((b < 0) == (c < 0)) & ((a < 0) != (b < 0))
+            if not cross.any():
+                continue
+            changed = True
+            for left, right in ((a, d), (b, c)):
+                pair = cross & (left < 0)
+                take_left = pair & (left >= right)
+                left[take_left] = step * 0.1
+                right[pair & ~take_left] = step * 0.1
+
+
+def skin(f, lo, hi, step, floor=True, wide=1.0, closed=False):
     """The net round f in the box lo..hi. Returns points, normals, how open each point lies (0..1), triangles (clockwise in front, as the engine wants it). floor: the land at y = 0 takes light away"""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
     n = np.ceil((hi - lo) / step).astype(int) + 1
     ax = [np.float32(lo[k] + np.arange(n[k]) * step) for k in range(3)]
     v = np.stack([f(*np.broadcast_arrays(x, ax[1][:, None], ax[2][None, :])) for x in ax[0]]).astype(np.float32)
+    if closed:
+        separate_edges(v, step)
     inside = v < 0
     c = [slice(None, -1), slice(1, None)]
     count = sum(inside[c[a], c[b], c[d]].astype(np.int8) for a in (0, 1) for b in (0, 1) for d in (0, 1))

@@ -63,34 +63,15 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
     q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale;
     return texture(feathers, q).r;
 }
-uniform float sand = 0.0;  // 1 in the desert: there the wind has combed the clouds into long threads
-float wisps(vec2 k, float seed) {  // threads that begin at a head and fray out behind it, one in each long cell
-    vec2 cell = floor(k);
-    float sum = 0.0;
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 0; i++) {
-            vec2 c = cell + vec2(float(i), float(j));
-            vec4 r = rnd(vec3(c, seed));
-            if (r.w > 0.52)
-                continue;
-            vec2 q = k - c - vec2(0.15 + 0.35 * r.x, 0.2 + 0.6 * r.y);  // from the head on, 0..1 along
-            float x = q.x / (0.75 + 0.45 * r.z);
-            if (x < -0.12 || x > 1.0)
-                continue;
-            float wide = 0.04 + 0.22 * x * (1.0 - 0.45 * x), y = (q.y + 0.10 * (r.z - 0.5) * x + 0.16 * (r.x - 0.5) * x * x) / wide;
-            float body = exp(-y * y * 1.6) * smoothstep(-0.12, 0.10, x) * (1.0 - smoothstep(0.35, 1.0, x));
-            float f = texture(noise, vec2(q.x * 0.30 + r.x, y * 0.33 + r.y)).g * 0.6 + texture(noise, vec2(q.x * 0.55 + r.z, y * 0.95 + r.x)).r * 0.4;
-            sum = max(sum, body * smoothstep(0.30, 0.72, f + 0.16 * (1.0 - x)) * (0.75 + 0.25 * r.y));
-        }
-    }
-    return sum;
-}
-float combed(vec3 d) {
-    vec2 q = d.xz / (d.y + 0.07), k = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34) + vec2(-wind.w * 0.0008, 0.0);  // x along the threads
-    k.y += (textureLod(noise, k * vec2(0.021, 0.03), 1.0).r - 0.5) * 0.35;
-    float a = wisps(k / vec2(4.2, 1.5), 3.0), b = wisps(k / vec2(2.9, 0.95) + 7.3, 11.0);
-    float thin = texture(noise, k * vec2(0.05, 0.75)).g;
-    return clamp(1.0 - (1.0 - a) * (1.0 - 0.6 * b) + 0.05 * smoothstep(0.45, 0.8, thin), 0.0, 1.0);
+uniform float sand = 0.0;  // 1 in the desert: there the wind frays the clouds into feathers
+float combed(vec3 d) {  // no thread runs straight or far: the sheet is bent twice, torn into patches, and thins out inside them
+    vec2 q = d.xz / (d.y + 0.24), k = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34) + vec2(-wind.w * 0.0008, 0.0);
+    vec2 slow = vec2(textureLod(noise, k * 0.045 + 0.13, 2.0).r, textureLod(noise, k * 0.045 + 0.57, 2.0).r) - 0.5;
+    vec2 quick = vec2(textureLod(noise, k * 0.05 + 0.31, 2.0).g, textureLod(noise, k * 0.05 + 0.83, 2.0).g) - 0.5;
+    vec2 u = k + slow * vec2(0.7, 1.1) + quick * vec2(0.06, 0.12);
+    float a = texture(feathers, u * 0.23 + 0.17).r, b = texture(feathers, vec2(u.x * 0.86 - u.y * 0.50, u.x * 0.50 + u.y * 0.86) * 0.37 + 0.61).r;
+    float there = smoothstep(0.30, 0.72, textureLod(noise, k * 0.060 + 0.41, 2.0).r), torn = 0.55 + 0.45 * smoothstep(0.25, 0.70, textureLod(noise, u * vec2(0.09, 0.14), 1.0).g);
+    return (1.0 - (1.0 - a * 0.95) * (1.0 - b * 0.50)) * mix(0.25, 1.0, there) * torn;
 }
 uniform vec4 storm_dark : source_color;
 uniform vec4 storm_pale : source_color;

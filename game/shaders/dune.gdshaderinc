@@ -99,6 +99,34 @@ float over_ground(vec3 world) {
 }
 
 #ifdef GROUND  // the sand itself. dune.gd makes this shader: a head of three lines, and this include
+// Impressions in the sand itself, so they follow slopes and cannot hover or z-fight.
+uniform vec4 prints[16];  // centre, yaw, signed time from dune.gd
+float boot(vec2 p, float grain, float pixel) {
+    float relief = 0.0;
+    for (int i = 0; i < 16; i++) {
+        vec4 mark = prints[i];
+        if (mark.w == 0.0) break;
+        vec2 delta = p - mark.xy;
+        if (dot(delta, delta) > 0.0324) continue;
+        float age = (wind.w + 1.0 - abs(mark.w)) * (0.7 + 0.45 * wind.z);
+        if (age > 26.0) continue;
+        vec2 right = vec2(cos(mark.z), -sin(mark.z));
+        vec2 q = vec2(dot(delta, right) * sign(mark.w), dot(delta, vec2(right.y, -right.x)));
+        float arch = smoothstep(0.0, 0.05, -q.x) * (1.0 - smoothstep(0.0, 0.065, abs(q.y + 0.028)));
+        vec2 sole = abs(q - vec2(-0.004, 0.054));
+        float toe = length(max(sole - vec2(0.009, 0.018), vec2(0.0)) / vec2(0.050, 0.079)) + arch * 0.52;
+        float heel = length(max(abs(q - vec2(0.004, -0.094)) - vec2(0.014, 0.015), vec2(0.0)) / vec2(0.035, 0.039));
+        float edge = min(toe, heel) + grain * 0.13;
+        float ridge = 1.0 - smoothstep(0.02, 0.24, abs(edge - 1.05));
+        float tread = abs(fract((q.y - abs(q.x) * 0.42) * 46.0) - 0.5);
+        float groove = (1.0 - smoothstep(0.08, 0.22, tread)) * (1.0 - smoothstep(0.003, 0.010, pixel));
+        float hollow = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - groove * 0.56);
+        float depth = (hollow - (0.19 + grain * 0.15) * ridge) * (1.0 - smoothstep(3.0, 26.0, age + grain * 4.0));
+        if (abs(depth) > abs(relief)) relief = depth;
+    }
+    return relief;
+}
+
 uniform sampler2D wide_light : filter_linear_mipmap_anisotropic, repeat_disable;  // the coarse maps of the desert, 8 m, on to the horizon
 uniform sampler2D wide_sun : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wide_grows : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -148,7 +176,8 @@ void fragment() {
     float near = 1.0 - smoothstep(26.0, 75.0, d);
     vec3 mean_ = mix(SAND, WASH, g.b * 0.75) * tone, c = mean_;
     vec2 q = crosswise(p);
-    q.y += bent(q);
+    // Secondary wind scallops interrupt long straight trains without folding the ripples.
+    q.y += bent(q) + 0.047 * sin(q.x * 2.8 + 1.7 * sin(q.y * 0.85)) + 0.018 * sin(q.x * 5.9 + q.y * 1.3);
     vec3 across = vec3(-wind.y, 0.0, wind.x), along = vec3(wind.x, 0.0, wind.y);
     float open_ = 1.0, ripples = m.g * (1.0 - m.r * 0.85) * (1.0 - m.a) * smoothstep(0.15, 0.60, textureLod(noise, p / 29.0, 3.0).b * 0.55 + textureLod(noise, p / 6.7, 4.0).g * 0.35 + 0.12);
     float bare = 0.0;
@@ -167,7 +196,7 @@ void fragment() {
             t.k = smoothstep(0.0, 1.0, t.k);
             vec4 b = lay_two(ripple_base, t, dx / 2.4, dy / 2.4), br = lay_two(ripple_relief, t, dx / 2.4, dy / 2.4);
             near_c = mix(near_c, b.rgb / SAND * mix(0.90, 1.07, b.a), ripples);
-            lean = mix(lean, (br.rg * 2.0 - 1.0) * mix(0.35, 0.75, abs(2.0 * t.k - 1.0)), ripples);  // where two pictures meet the ripples run out
+            lean = mix(lean, (br.rg * 2.0 - 1.0) * mix(0.55, 0.95, abs(2.0 * t.k - 1.0)), ripples);
             open_ = mix(open_, br.b, ripples);
             high = mix(high, b.a, ripples);
         }
@@ -201,13 +230,32 @@ void fragment() {
     }
     c *= 1.0 + (n3.g - 0.5) * 0.10 + (n2.r - 0.5) * 0.07;
     // sand on its way: pale tongues, over which the ripples blur
-    float run = d < 260.0 ? running(p) * (1.0 - m.a) * (1.0 - g.r) * (1.0 - smoothstep(150.0, 260.0, d)) : 0.0;
+    float run = d < 260.0 ? running(p) * (1.0 - m.a) * (1.0 - g.r) * (1.0 - g.a) * (1.0 - smoothstep(150.0, 260.0, d)) : 0.0;
     c = mix(c, SAND * tone * 1.10, run * 0.30);
     lean *= 1.0 - run * 0.45;
     // where people walk; the damp edge of the water; what falls from the green
     c *= 1.0 - m.r * (0.07 + 0.06 * n1.g);
     c = mix(c, c * vec3(0.50, 0.46, 0.44), m.a);
     c = mix(c, litter.rgb * (0.7 + 0.6 * n1.g), clamp(g.r * smoothstep(0.25, 0.6, n1.r * 0.6 + g.r * 0.5), 0.0, 1.0) * 0.85);
+    // Convert the screen derivatives of the depression to a slope in world metres.
+    vec2 dx = dFdx(p), dy = dFdy(p);
+    float pixel = max(length(dx), length(dy));
+    float dent = 0.0;
+    if (d < 12.0 && pixel < 0.035) {
+        vec3 grains = textureGrad(noise, p / 1.6, dx / 1.6, dy / 1.6).rgb - 0.5;
+        float grit = grains.g;
+        float fine = (1.0 - smoothstep(0.002, 0.009, pixel)) * (1.0 - bare);
+        lean += grains.rb * (0.14 * fine);
+        c *= 1.0 + grit * (0.18 * fine);
+        dent = boot(p, grit, pixel) * (1.0 - smoothstep(0.009, 0.035, pixel)) * (1.0 - smoothstep(8.0, 12.0, d));
+        dent *= (1.0 - bare) * (1.0 - g.r);
+    }
+    float det = dx.x * dy.y - dx.y * dy.x;
+    vec2 slope = dFdx(dent) * vec2(dy.y, -dy.x) + dFdy(dent) * vec2(-dx.y, dx.x);
+    slope *= 0.008 * sign(det) / max(abs(det), 1e-8);
+    lean *= 1.0 - 0.85 * max(dent, 0.0);
+    lean += clamp(vec2(dot(slope, across.xz), dot(slope, along.xz)), vec2(-0.65), vec2(0.65));
+    c *= 1.0 - 0.28 * dent;
     vec3 o = leaned(n, across, along, lean, 1.0);
     lit = max(dot(o, sun_dir.xyz), 0.0) * sunlit(way) * mix(0.75, 1.0, open_);
     ALBEDO = c;

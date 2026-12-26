@@ -55,12 +55,22 @@ def crest(x, z, line, wind, lee):  # a great dune along a line of points (x, z, 
     return out
 
 
+def chains(
+    x, z
+):  # the high dunes: two families that run into each other, with quiet basins between them, and mountains of sand on the horizon
+    d = [np.hypot(x - a, z - b) for a, b in P.QUIET]
+    d = -45 * np.logaddexp.reduce([-q / 45 for q in d])  # how far to the nearest quiet place, without an edge half way between two
+    near = smooth(140, 460, d)
+    c = smax(wave(x, z, 560, 42, 101, 0.16, 0.16, 0.04), wave(x, z, 410, 31, 111, -0.50, 0.16, 0.10), 8.0) * near
+    return smax(c, wave(x, z, 1150, 94, 121, 0.30, 0.17, -0.04) * smooth(1000, 2300, np.hypot(x, z)) - 14, 14.0)
+
+
 def height(x, z):
     x, z = np.asarray(x, np.float32), np.asarray(z, np.float32)
     far = np.hypot(x, z)
     big = smax(wave(x, z, 250, 17, 11, 0.0), wave(x, z, 330, 15, 21, 0.55, 0.13, 0.1), 5.0)
     calm = 1 - 0.55 * np.exp(-(((x - 10) / 210) ** 2) - ((z - 170) / 120) ** 2)  # the wide low land of the first view
-    h = 6.0 + big * calm * (1 + 0.6 * smooth(900, 3000, far))
+    h = 6.0 + smax(big * calm * (1 + 0.6 * smooth(900, 3000, far)), chains(x, z) - 7, 7.0)  # - 7: where there are none, nothing changes
     h = h + wave(x, z, 92, 4.4, 31, -0.2, 0.17) * (0.4 + 0.6 * calm) + wave(x, z, 33, 0.95, 41, 0.12, 0.2)
     h = h + 0.8 * grad(x / 120, z / 120, 51) + 0.22 * grad(x / 21, z / 21, 52)
     return h.astype(np.float32)
@@ -208,7 +218,29 @@ def shadows(name):  # when the sun comes over the dunes, and when it goes
     picture(np.stack(rising(h, h, g["s"], 700 if name == "fine" else 4000), -1), f"{name}_sun.png")
 
 
-def lies(name, g, h):  # what lies where: green, path, bare ground with stones; path, ripples, slip face, wet
+def shelter(x, z):
+    """Solid footprints and the quiet air downwind of them, in the spare channel of fine_grows."""
+    import dune_village as V
+
+    out = np.zeros(x.shape, np.float32)
+    for kind, _, at in V.stands():
+        if kind in V.SIZE:
+            x0, x1, z0, z1 = V.SIZE[kind]
+            reach = 13.0 if kind == "tower" else 8.0
+        elif kind == "wall":
+            x0, x1, z0, z1, reach = -3.4, 3.4, -0.35, 0.35, 4.0
+        else:
+            continue
+        area = window(x, z, (at["x"] - 24, at["z"] - 24), (at["x"] + 24, at["z"] + 24))
+        for distance in np.arange(0, reach, 0.75):
+            u, v = P.turned(x[area] - P.WIND[0] * distance, z[area] - P.WIND[1] * distance, at)
+            edge = np.maximum(np.maximum(x0 - u, u - x1), np.maximum(z0 - v, v - z1))
+            cover = (1 - smooth(0.65, 2.3 + 0.14 * distance, edge)) * (1 - smooth(0, reach, distance))
+            np.maximum(out[area], cover, out=out[area])
+    return out
+
+
+def lies(name, g, h):  # what lies where: green, path, bare ground with stones, shelter; path, ripples, slip face, wet
     x, z = points(g)
     gz, gx = np.gradient(h, g["s"])
     steep = np.hypot(gx, gz)
@@ -233,7 +265,7 @@ def lies(name, g, h):  # what lies where: green, path, bare ground with stones; 
         wash = wash * (1 - green)
         crests(h, x, z, steep)
     c = lambda *a: np.clip(np.stack(a, -1), 0, 1)  # noqa: E731
-    picture(c(green, path, wash, np.zeros_like(h)), f"{name}_grows.png")
+    picture(c(green, path, wash, shelter(x, z) if name == "fine" else np.zeros_like(h)), f"{name}_grows.png")
     picture(c(path, ripple, slip, wet), "fine_more.png") if name == "fine" else picture(c(ripple, slip), "far_more.png")
 
 
@@ -257,6 +289,9 @@ def main():
     print("the desert, %.1f s" % (time.time() - t0))
 
 
+MOST = 9000  # plumes in the whole desert
+
+
 def crests(h, x, z, steep):  # places on sharp crests, from which the wind tears a plume of sand: x, height, z, how strong
     s = 2.0
     up = [
@@ -267,14 +302,14 @@ def crests(h, x, z, steep):  # places on sharp crests, from which the wind tears
     sharp = np.where((h > up[0]) & (h - ndimage.minimum_filter(h, 41) > 5), sharp, 0)
     r = np.random.default_rng(5)
     j, i = np.nonzero((sharp > 0.30) & (sharp >= ndimage.maximum_filter(sharp, 5) - 0.01))
-    o = r.permutation(len(i))[:9000]
+    o = r.permutation(len(i))
     keep, taken = [], set()
     for k in o:
         cell = (int(i[k] // (3 * s)), int(j[k] // (3 * s)))
         if cell not in taken:
             taken.add(cell)
             keep.append(k)
-    keep = np.array(keep)
+    keep = np.array(keep)[:MOST]  # they lie in random order: if there are too many, every crest gives some away
     np.stack([x[j, i][keep], h[j, i][keep], z[j, i][keep], np.clip(sharp[j, i][keep] * 1.6, 0, 1)], 1).astype(np.float32).tofile(
         OUT / "crests.bin"
     )

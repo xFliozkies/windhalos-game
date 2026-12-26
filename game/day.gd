@@ -40,7 +40,8 @@ func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in
 					row[part + "_" + k] = Color(d[k]).srgb_to_linear()
 		for part: String in ["sun", "shade", "bounce"]:
 			row[part] = bright(m.get(part, look[part]))
-		var a: Dictionary = look.air
+		var a: Dictionary = look.air.duplicate()
+		a.merge(m.get("air", {}), true)
 		row.air_set = Vector4(1.0 / a.distance, a.most, a.height, a.begin)
 		rows[land].append(row)
 

@@ -361,7 +361,7 @@ func _mine(dt: float) -> void:
 			own.plays("mends", -6.0)
 			lost = 0.0
 	danger = lerpf(danger, _feels(), 1.0 - exp(-dt * 3.0))
-	var out: bool = main.ritual.s > 0.0  # it lies between their hands already
+	var out: bool = main.ritual.s > 0.0 or main.hom and main.hom.open > 0.0  # it lies between their hands already, or they look into the void
 	var want := 1.0 if health < MOST or dead() or danger > 0.06 or woke < WHOLE + 0.6 else 0.0
 	own.shows = move_toward(own.shows, 0.0 if out or main.menu.open else want, dt / (0.15 if out else 0.35 if want > 0.0 else 0.9))
 	own.fresh = maxf(own.fresh - dt / 0.9, 0.0)

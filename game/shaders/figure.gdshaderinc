@@ -23,10 +23,15 @@ varying float hides;
 uniform float fov = 50.0;        // own field of view: the hands look the same whatever the player sets
 uniform float near_part = 0.55;  // drawn at this part of the distance: they never cut into walls
 #endif
+uniform sampler2D ink_map : filter_linear_mipmap_anisotropic, repeat_disable;  // hom, the word on the back of the right hand (kirren/build.py): how far inside a stroke
+uniform float inked = 0.0;
+instance uniform float spoken = 0.0;  // 1: it glows
+varying vec3 mark;
 varying vec3 world;
 varying float seen;
 
 void vertex() {
+    mark = CUSTOM0.xyz;
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     seen = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
 #ifdef OWN
@@ -61,6 +66,14 @@ void fragment() {
         ROUGHNESS = mix(ROUGHNESS, 0.92, there);
         NORMAL = normalize(NORMAL + (TANGENT * (grain.y - 0.5) + BINORMAL * (grain.x - 0.5)) * 0.12 * there);
     }
+    vec3 lit_ink = vec3(0.0);
+    if (inked > 0.5 && mark.z > 0.0 && all(greaterThan(mark.xy, vec2(0.0))) && all(lessThan(mark.xy, vec2(1.0)))) {
+        float d = (texture(ink_map, mark.xy).r * 255.0 - 128.0) / 127.0 * 16.0, w = max(fwidth(d), 0.3), on = smoothstep(0.05, 0.30, mark.z);
+        float body = smoothstep(-w, w, d) * on;
+        ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.13, 0.15, 0.24), body * 0.88);
+        float pen = clamp(spoken * 1.6 - mark.y * 0.6, 0.0, 1.0);  // the light runs from the fingers to the wrist
+        lit_ink = (vec3(0.80, 0.92, 1.0) * body * 1.9 + vec3(0.25, 0.50, 1.0) * exp(min(d, 0.0) * 0.42) * 0.55 * on) * pen * pen;
+    }
 #ifdef HANDS
     ROUGHNESS = max(ROUGHNESS, 0.52);  // this near, worn leather, not chrome
 #endif
@@ -83,6 +96,7 @@ void fragment() {
         float gloss = pow(max(dot(n, h), 0.0), mix(60.0, 8.0, ROUGHNESS)) * shine;
         EMISSION += held_color * held_at.w * ((ALBEDO + 0.02) * clamp((l + 0.35) / 1.35, 0.0, 1.0) + 0.10 * gloss) * o.r * 0.06 / (r2 + 0.012);
     }
+    EMISSION += lit_ink;
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 

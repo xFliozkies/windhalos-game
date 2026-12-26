@@ -1,0 +1,161 @@
+extends Node3D
+# Things that lie in the world, fall, roll, get kicked, and can be stored in the void (hom.gd). Models: assets/goods (tools/goods/pack.py). Physics: the Jolt of the engine; whatever lies still costs next to nothing.
+const FOLDER := "res://assets/goods/"
+const LAYER := 4  # collision: 1 the ground, 2 rock (main.ROCK), 4 things
+const LIGHT := 3.0  # kg: what is lighter does not stop anybody, it is kicked away
+const SMALLER := 14.0  # metres: from here on the smaller model
+static var list := {}
+static var meshes := {}  # name: [near, far]
+static var skins := {}
+var main: Node3D
+var loose: Array[Good] = []
+
+
+class Good:
+	extends RigidBody3D
+	var kind := ""
+	var parts: Array[MeshInstance3D] = []
+
+	func center() -> Vector3:
+		return get_global_transform_interpolated() * center_of_mass
+
+	func tell(what: StringName, value: Variant) -> void:
+		for m in parts:
+			m.set_instance_shader_parameter(what, value)
+
+
+static func size(kind: String) -> Vector3:
+	return _v(list[kind].high) - _v(list[kind].low)
+
+
+static func middle(kind: String) -> Vector3:
+	return (_v(list[kind].high) + _v(list[kind].low)) * 0.5
+
+
+static func room(kind: String) -> float:  # cubic metres it takes in the void
+	var s := size(kind)
+	return s.x * s.y * s.z
+
+
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+static func read() -> void:  # may run beside the game
+	if not list.is_empty():
+		return
+	var told: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "goods.json"))
+	var f := FileAccess.open(FOLDER + "goods.bin", FileAccess.READ)
+	for kind: String in told:
+		var both := []
+		for level: Array in told[kind].levels:
+			var m := ArrayMesh.new()
+			for p: Dictionary in level:
+				var n := int(p.points)
+				f.seek(int(p.at))
+				var a := []
+				a.resize(Mesh.ARRAY_MAX)
+				a[Mesh.ARRAY_VERTEX] = f.get_buffer(n * 12).to_vector3_array()
+				a[Mesh.ARRAY_NORMAL] = f.get_buffer(n * 12).to_vector3_array()
+				a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n * 8).to_vector2_array()
+				var c := f.get_buffer(n * 4)
+				var colors := PackedColorArray()
+				colors.resize(n)
+				for i in n:
+					colors[i] = Color8(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3])
+				a[Mesh.ARRAY_COLOR] = colors
+				a[Mesh.ARRAY_INDEX] = f.get_buffer(int(p.corners) * 4).to_int32_array()
+				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+				m.surface_set_material(m.get_surface_count() - 1, _skin(p.surface))
+			both.append(m)
+		meshes[kind] = both
+	list = told
+
+
+static func _skin(n: String) -> ShaderMaterial:
+	if not skins.has(n):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://hom/goods.gdshader")
+		for k: String in ["base", "relief"]:
+			var i := Image.load_from_file(ProjectSettings.globalize_path(FOLDER + "%s_%s.jpg" % [n, k]))
+			i.generate_mipmaps()
+			m.set_shader_parameter(k, ImageTexture.create_from_image(i))
+		m.set_shader_parameter(&"metal", 1.0 if n == "iron-forged" else 0.0)
+		skins[n] = m
+	return skins[n]
+
+
+static func seen(kind: String, level := 0) -> MeshInstance3D:  # only the picture of it
+	var m := MeshInstance3D.new()
+	m.mesh = meshes[kind][level]
+	return m
+
+
+func _init(m: Node3D) -> void:
+	main = m
+	name = "Goods"
+
+
+func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
+	var g := Good.new()
+	g.kind = kind
+	g.mass = list[kind].heavy
+	g.collision_layer = LAYER
+	g.collision_mask = 1 | main.ROCK | LAYER
+	g.can_sleep = true
+	g.continuous_cd = true
+	g.angular_damp = 0.8
+	g.linear_damp = 0.05
+	var stuff := PhysicsMaterial.new()
+	stuff.friction = 0.8
+	stuff.bounce = 0.12
+	g.physics_material_override = stuff
+	var c := CollisionShape3D.new()
+	c.shape = (meshes[kind][1] as ArrayMesh).create_convex_shape(true, true)
+	g.add_child(c)
+	g.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	g.center_of_mass = middle(kind)
+	for level in 2:
+		var e := seen(kind, level)
+		e.visibility_range_begin = SMALLER * level
+		e.visibility_range_end = SMALLER if level == 0 else 160.0
+		g.add_child(e)
+		g.parts.append(e)
+	add_child(g)
+	g.global_transform = at
+	g.reset_physics_interpolation()
+	loose.append(g)
+	return g
+
+
+func drop(g: Good) -> void:  # it is no longer in the world
+	loose.erase(g)
+	g.queue_free()
+
+
+func clear() -> void:
+	for g in loose:
+		g.collision_layer = 0  # it is there until the end of this picture, and would push what comes in its place
+		g.queue_free()
+	loose.clear()
+
+
+func _physics_process(_dt: float) -> void:
+	var w: CharacterBody3D = main.walker
+	if w == null:
+		return
+	for i in w.get_slide_collision_count():  # what is heavy gives way slowly
+		var hit := w.get_slide_collision(i)
+		var g := hit.get_collider() as Good
+		if g and hit.get_normal().y < 0.6:
+			var way := -hit.get_normal() * Vector3(1, 0, 1)
+			g.apply_impulse(way * minf(g.mass * 0.35, 4.0), hit.get_position() - g.global_position)
+	for g in loose:
+		if g.mass >= LIGHT or g.freeze:
+			continue
+		var off := g.global_transform * g.center_of_mass - w.position
+		var flat := Vector3(off.x, 0, off.z)
+		var speed := Vector2(w.velocity.x, w.velocity.z).length()
+		if off.y > -0.2 and off.y < 0.8 and flat.length() < 0.42 and speed > 0.5 and g.linear_velocity.length() < speed:
+			var way := (flat.normalized() * 0.5 + Vector3(w.velocity.x, 0, w.velocity.z) / speed).normalized()
+			g.apply_impulse((way * speed * 0.9 + Vector3.UP * 0.9) * g.mass, Vector3.UP * 0.04)

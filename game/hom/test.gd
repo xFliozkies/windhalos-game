@@ -1,0 +1,361 @@
+extends "../ritual/test.gd"
+var strangers := 0
+
+
+class Shield:  # somebody works at this computer while the test runs: their keys and mouse stay out
+	extends Node
+	var test: RefCounted
+
+	func _input(e: InputEvent) -> void:
+		if e.device != MINE and (e is InputEventKey or e is InputEventMouse):
+			test.strangers += 1
+			get_viewport().set_input_as_handled()
+
+
+func click(b: MouseButton, on: bool) -> void:
+	mouse[b] = on
+	var e := InputEventMouseButton.new()
+	e.device = MINE
+	e.button_index = b
+	e.pressed = on
+	e.button_mask = (1 if mouse.get(MOUSE_BUTTON_LEFT, false) else 0) | (2 if mouse.get(MOUSE_BUTTON_RIGHT, false) else 0)
+	e.position = Vector2(300, 200)
+	Input.parse_input_event(e)
+
+
+# uv run play.py --hom DIR [--part rules,stores,void,night,cost]: a player with real keys stores things, looks into the void and throws them out. Pictures go to DIR, which must exist
+func run(m: Node3D) -> void:
+	main = m
+	dir = main.args.hom
+	var shield := Shield.new()
+	shield.test = self
+	main.get_tree().root.add_child(shield)
+	main.walker.begin()
+	main.net.state = "alone"
+	var part: String = main.args.get("part", "rules,stores,void,night")
+	main.play(1)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # leaves the mouse to whoever works at this computer
+	await wait(3.5)
+	if "rules" in part:
+		await rules()
+	if "stores" in part:
+		await stores()
+	if "void" in part:
+		await looks_in(false)
+	if "night" in part:
+		await looks_in(true)
+	if "cost" in part:
+		await costs()
+	print("HOM kept out %d real keys and movements of the mouse" % strangers)
+	main.get_tree().quit()
+
+
+func ok(what: String, good: bool) -> void:
+	print("HOM %s  %s" % ["pass" if good else "FAIL", what])
+	if not good:
+		var h: Node3D = main.hom
+		var r: Node3D = main.ritual
+		print(
+			(
+				"    may %s, F %.2f, open %.2f, acts %d, held %s, menu %s %s, rite %.2f %.2f, %s, at %s, %d fps"
+				% [
+					h.may(),
+					h.down,
+					h.open,
+					h.acts.size(),
+					main.walker.held,
+					main.menu.open,
+					main.menu.typing,
+					r.t,
+					r.s,
+					main.net.state,
+					main.walker.position,
+					Engine.get_frames_per_second()
+				]
+			)
+		)
+
+
+func thing(kind: String) -> Node3D:
+	for g: Node3D in main.hom.goods.loose:
+		if g.kind == kind:
+			return g
+	return null
+
+
+func see(kind: String, away := 1.9, from := PI) -> void:  # stands before it and looks at it
+	var c: Vector3 = thing(kind).center()
+	var at := Vector2(c.x, c.z) + Vector2(sin(from), cos(from)) * away
+	put(at.x, at.y, rad_to_deg(from))
+	await wait(0.15)
+	look(c)
+	await wait(0.15)
+
+
+func look(c: Vector3) -> void:
+	var to: Vector3 = c - main.walker.cam.global_position
+	main.walker.turn = atan2(-to.x, -to.z)
+	main.walker.tilt = atan2(to.y, Vector2(to.x, to.z).length())
+
+
+func turn_to(spot: Vector3) -> void:  # inside the void, with the mouse
+	for i in 5:  # the window may be smaller than the picture, then the mouse counts more
+		var to: Vector3 = spot - main.hom.space.cam.position
+		var off: Vector2 = Vector2(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length())) - main.hom.space.look
+		var e := InputEventMouseMotion.new()
+		e.device = MINE
+		e.relative = Vector2(-wrapf(off.x, -PI, PI), -off.y) / 0.0021 * 0.8
+		Input.parse_input_event(e)
+		await main.get_tree().process_frame
+		await main.get_tree().process_frame
+
+
+func tap() -> void:
+	press(KEY_F, true)
+	await wait(0.08)
+	press(KEY_F, false)
+	await main.get_tree().process_frame
+	await main.get_tree().process_frame
+
+
+func rules() -> void:
+	var h: Node3D = main.hom
+	var all: int = h.goods.loose.size()
+	var low := 0.0
+	for g: Node3D in h.goods.loose:
+		var s: Vector3 = h.Goods.size(g.kind)
+		var b := g.global_basis
+		var half_ := (absf(b.x.y) * s.x + absf(b.y.y) * s.y + absf(b.z.y) * s.z) * 0.5
+		low = maxf(low, absf(g.center().y - half_ - main.ground_at(g.center().x, g.center().z)))
+	ok("%d things lie on the ground, at most %.2f m off it" % [all, low], all == 9 and low < 0.4)
+	ok(
+		"they rest: %d of them" % h.goods.loose.filter(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05).size(),
+		h.goods.loose.all(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05)
+	)
+	main.walker.tilt = 1.2
+	await wait(0.2)
+	await tap()
+	await wait(0.3)
+	ok("F at the sky stores nothing", h.acts.is_empty() and h.inside.is_empty())
+	for kind: String in ["jug_a", "wardrobe_a", "firewood", "firewood", "firewood"]:
+		await see(kind, 1.5 if kind != "wardrobe_a" else 2.6)
+		ok("%s: the eyes find it" % kind, h.target != null and h.target.kind == kind)
+		if h.target == null:
+			var cam: Camera3D = main.walker.cam
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, thing(kind).center(), 7)
+			print(
+				(
+					"    looks %.3f rad beside it, turn %.2f tilt %.2f"
+					% [(-cam.global_basis.z).angle_to(thing(kind).center() - cam.global_position), main.walker.turn, main.walker.tilt]
+				)
+			)
+			print(
+				(
+					"    eyes %s, thing %s, over the ground %.2f, between %s"
+					% [
+						cam.global_position,
+						thing(kind).center(),
+						thing(kind).center().y - main.ground_at(thing(kind).center().x, thing(kind).center().z),
+						main.get_world_3d().direct_space_state.intersect_ray(q)
+					]
+				)
+			)
+			continue
+		var g: Node3D = h.target
+		await tap()
+		await wait(0.1)
+		ok("  it is on its way", h.acts.size() == 1 and g.freeze)
+		await wait(1.7)
+		ok("  and stored: %s" % h.inside, h.inside.has(kind) and not is_instance_valid(g))
+	ok("three of the same are one bundle", h.inside.firewood == 3 and h.goods.loose.size() == all - 5)
+	put(-3, 4, 180, -5)
+	await wait(0.3)
+	press(KEY_F, true)
+	await wait(1.6)
+	await turn_to(h.space.things[0].spot)
+	await wait(0.2)
+	ok("F held: the void is open, %s chosen" % h.chosen, h.open == 1.0 and h.chosen != "")
+	var first: String = h.chosen
+	var before: int = h.inside[first]
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.7)
+	ok("a click throws it out", h.inside.get(first, 0) == before - 1 and main.words.charge == 0.0)
+	await wait(2.0)
+	var g := thing(first)
+	ok(
+		"it lies %.1f m before the player" % g.global_position.distance_to(main.walker.position),
+		not g.freeze and g.global_position.distance_to(main.walker.position) > 1.2
+	)
+	for i in 40:  # looks round for the next one and clicks
+		var rest: Array = h.space.things.filter(func(t: Object) -> bool: return t.age < 0.0)
+		if rest.is_empty():
+			break
+		await turn_to(rest[0].spot)
+		await wait(0.1)
+		click(MOUSE_BUTTON_LEFT, true)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(0.2)
+	press(KEY_F, false)
+	await wait(1.6)
+	ok("one click after the other empties it: %s" % h.inside, h.inside.is_empty() and h.open == 0.0 and h.goods.loose.size() == all)
+	await wait(2.5)
+	var worst := 0.0
+	for q: Node3D in h.goods.loose:
+		worst = minf(worst, q.center().y - main.ground_at(q.center().x, q.center().z))
+	ok("nothing has fallen through the land: %.2f m" % worst, worst > -0.1)
+	ok(
+		"20, 26, 28, 30 m³ with 0 to 3 God Shards",
+		[0, 1, 2, 3].map(func(n: int) -> int: return roundi(h.holds_up_to(n))) == [20, 26, 28, 30]
+	)
+	h.inside = {"wardrobe_a": 18, "chest_a": 2}
+	await see("stool_a", 1.5)
+	var s: Node3D = h.target
+	h.inside.wardrobe_a = floori(20.0 / h.Goods.room("wardrobe_a"))
+	h.inside.chest_a = 0
+	while h.full() + h.Goods.room("stool_a") <= 20.0:
+		h.inside.chest_a += 1
+		if h.full() > 20.0:
+			break
+	await tap()
+	await wait(0.35)
+	await shot("full")
+	await wait(1.5)
+	ok("full: %.2f m³, the stool stays outside" % h.full(), is_instance_valid(s) and not s.freeze and not h.inside.has("stool_a"))
+	h.inside.clear()
+	await see("stool_a", 1.5)
+	main.menu.open = true
+	await tap()
+	await wait(0.3)
+	main.menu.open = false
+	ok("nothing is stored behind the menu", h.acts.is_empty())
+	press(KEY_W, true)  # walks against things
+	await see("chest_a", 3.0)
+	var c := thing("chest_a").global_position
+	await wait(2.0)
+	press(KEY_W, false)
+	ok(
+		"walked against the chest: it moved %.2f m" % thing("chest_a").global_position.distance_to(c),
+		main.walker.position.y - main.ground_at(main.walker.position.x, main.walker.position.z) < 1.0
+	)
+
+
+func stores() -> void:
+	var h: Node3D = main.hom
+	put(-2.6, 4.6, 172, -14)
+	for g: Node3D in h.goods.loose:
+		var x := g.global_position.x
+		var z := g.global_position.z
+		print(
+			(
+				"    %s stands %.0f degrees off, the land %.0f, turns %s"
+				% [
+					g.kind,
+					rad_to_deg(g.global_basis.y.angle_to(Vector3.UP)),
+					rad_to_deg(
+						(
+							Vector3(
+								main.ground_at(x - 0.4, z) - main.ground_at(x + 0.4, z),
+								0.8,
+								main.ground_at(x, z - 0.4) - main.ground_at(x, z + 0.4)
+							)
+							. angle_to(Vector3.UP)
+						)
+					),
+					g.sleeping
+				]
+			)
+		)
+	await wait(0.6)
+	await shot("0-lies")
+	for q: Array in [["stool_a", 1.7], ["wardrobe_a", 2.9], ["oak_log", 2.6]]:
+		await see(q[0], q[1], 2.9)
+		await wait(0.4)
+		await shot("%s-0" % q[0])
+		await tap()
+		var a: Object = h.acts[0]
+		for u: float in [0.10, 0.22, 0.36, 0.50, 0.62, 0.74, 0.86, 0.93]:
+			while h.acts.size() and a.age / a.long < u:
+				await main.get_tree().process_frame
+			await shot("%s-%04.2f" % [q[0], u])
+		await wait(1.2)
+
+
+func looks_in(night: bool) -> void:
+	var h: Node3D = main.hom
+	h.inside = {"stool_a": 1, "wardrobe_a": 1, "oak_log": 1, "jug_a": 1, "chest_a": 1, "firewood": 2, "basket_a": 1}
+	put(-3.0, 5.0, 178, -8)
+	await wait(0.6)
+	main.day.ahead = 60.0 * 18.0 if night else 0.0
+	await wait(0.5)
+	var n := "night" if night else "day"
+	press(KEY_F, true)
+	for u: float in [0.08, 0.2, 0.32, 0.45, 0.6, 0.8]:
+		while h.open < u:
+			await main.get_tree().process_frame
+		await shot("open-%s-%04.2f" % [n, u])
+	await wait(1.0)
+	await shot("open-%s-1" % n)
+	var t: Object = h.space.things.filter(func(q: Object) -> bool: return q.kind == ("chest_a" if night else "wardrobe_a"))[0]
+	await turn_to(t.spot)
+	await wait(0.4)
+	await shot("throw-%s-0" % n)
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.1)
+	ok("the black hole takes the %s" % t.kind, t.age >= 0.0)
+	if t.age < 0.0:
+		return
+	for u: float in [0.2, 0.35, 0.5, 0.65, 0.8, 1.0, 1.25, 1.6, 2.2]:
+		var from: float = t.age
+		while t.age < u * 0.85 and t.age < 0.85:
+			await main.get_tree().process_frame
+		if u > 1.0:
+			await wait(0.25)
+		await shot("throw-%s-%04.2f" % [n, u])
+	press(KEY_F, false)
+	while h.open > 0.35:
+		await main.get_tree().process_frame
+	await shot("throw-%s-back" % n)
+	await wait(1.5)
+
+
+func costs() -> void:  # on the graphics card, and how long a whole picture takes
+	var id: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(id, true)
+	RenderingServer.viewport_set_measure_render_time(main.hom.space.view.get_viewport_rid(), true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var h: Node3D = main.hom
+	h.inside = {"stool_a": 3, "jug_a": 3, "chest_a": 3, "wardrobe_a": 1, "oak_log": 3, "basket_a": 3, "firewood": 3}
+	put(-3, 5, 178, -8)
+	await wait(1.0)
+	for turn in 2:
+		for what: String in ["land", "flies in", "inside"]:
+			var land := []
+			var void_ := []
+			var whole := []
+			if what == "flies in":
+				press(KEY_F, true)
+				while h.open < 0.1:
+					await main.get_tree().process_frame
+			if what == "inside":
+				await wait(1.3)
+			var from := Time.get_ticks_usec()
+			while whole.size() < 120 and not (what == "flies in" and h.open > 0.95):
+				await main.get_tree().process_frame
+				land.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+				void_.append(RenderingServer.viewport_get_measured_render_time_gpu(h.space.view.get_viewport_rid()))
+				whole.append((Time.get_ticks_usec() - from) / 1000.0)
+				from = Time.get_ticks_usec()
+			for l: Array in [land, void_, whole]:
+				l.sort()
+			@warning_ignore("integer_division")
+			var k := whole.size() / 2
+			print(
+				(
+					"COST %s: card %.2f ms for the land, %.2f for the void; whole picture %.2f, slow tenth %.2f (%d pictures)"
+					% [what, land[k], void_[k], whole[k], whole[whole.size() * 9 / 10], whole.size()]
+				)
+			)
+		press(KEY_F, false)
+		await wait(1.5)

@@ -57,6 +57,7 @@ func _init(m: Node3D) -> void:
 		or m.args.has("words")
 		or m.args.has("devtest")
 		or m.args.has("life")
+		or m.args.has("hom")
 	)
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")

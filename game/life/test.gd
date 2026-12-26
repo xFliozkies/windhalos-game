@@ -2,7 +2,7 @@ extends "../ritual/test.gd"
 var fails := 0
 
 
-# uv run play.py --life DIR [--part rules,looks,dies,skills,partner,menu,cost]: wounds, healing, death and waking up. Pictures go to DIR, which must exist. Also --night 1, --at-red 1, --quality low
+# uv run play.py --life DIR [--part rules,looks,dies,bare,void,skills,partner,menu,cost]: wounds, healing, death and waking up. Pictures go to DIR, which must exist. Also --night 1, --at-red 1, --quality low
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.life
@@ -16,6 +16,10 @@ func run(m: Node3D) -> void:
 		await looks()
 	if "dies" in part:
 		await dies()
+	if "bare" in part:
+		await bare()
+	if "void" in part:
+		await void_open()
 	if "rules" in part:
 		await rules()
 	if "skills" in part:
@@ -103,6 +107,44 @@ func dies() -> void:
 		while l.woke < t:
 			await main.get_tree().process_frame
 		await shot("wakes-%04.2f" % t)
+
+
+func bare() -> void:  # death without a God Shard
+	var l: Node3D = main.life
+	main.ritual.holds = 0
+	l.strikes(5.0, 7)
+	ok("dead at once", l.dead())
+	for t: float in [0.3, 0.7, 1.3, 2.4]:
+		while l.died < t:
+			await main.get_tree().process_frame
+		await shot("bare-%04.2f" % t)
+	while l.dead():
+		await main.get_tree().process_frame
+	await wait(0.8)
+	await shot("bare-wakes")
+
+
+func void_open() -> void:  # hurt and dying while they look into the void (hom/hom.gd)
+	var l: Node3D = main.life
+	var h: Node3D = main.hom
+	place()
+	main.ritual.holds = 1
+	await wait(3.0)
+	press(KEY_F, true)
+	while h.open < 1.0:
+		await main.get_tree().process_frame
+	l.hurts(60.0)
+	await wait(1.0)
+	ok("the void stands open, the shard is not before it: %.2f" % l.own.shows, h.open == 1.0 and l.own.shows == 0.0)
+	await shot("void-hurt")
+	l.hurts(100.0)
+	await wait(1.5)
+	ok("death shuts the void: %.2f" % h.open, l.dead() and h.open == 0.0)
+	press(KEY_F, false)
+	while l.dead():
+		await main.get_tree().process_frame
+	await wait(1.0)
+	ok("they can walk and use the void again", not main.walker.held and not main.walker.rooted and h.may())
 
 
 func rules() -> void:

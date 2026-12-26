@@ -213,7 +213,7 @@ func state() -> float:
 
 
 func may() -> bool:
-	return not main.walker.held and not main.menu.open and not main.menu.typing
+	return not (main.hom and main.hom.busy()) and not main.walker.held and not main.menu.open and not main.menu.typing
 
 
 func turn(by: int) -> void:  # the wheel

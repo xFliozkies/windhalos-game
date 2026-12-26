@@ -104,6 +104,7 @@ static func _load() -> void:
 				"arm": raw[k].k_arm,
 				"finger": raw[k].k_fing
 			}
+	poses["void"] = {"hands": [poses.away.hands[0], poses.push.hands[1]], "arm": 170.0, "finger": 190.0}  # one hand alone, so none can touch the other
 
 
 func _init() -> void:
@@ -162,6 +163,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_struggle(x - LIGHT, holds)
 	elif name_ == "cast":
 		_cast(x)
+	elif name_ == "void":
+		_void(x)
 	else:
 		pose(name_)
 
@@ -242,6 +245,13 @@ func _cast(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
 		h.open = 0.4 * blow
+
+
+# The void (hom/hom.gd): the right palm toward the thing, the word on its back before the eyes. x: how far the void stands open before them, then the hand keeps to the side
+func _void(x: float) -> void:
+	pose("void")
+	_strain = 0.25 + 0.25 * x
+	both[1].push = Vector3(0.085 + 0.13 * x, -0.035 - 0.085 * x, 0.03 * x)
 
 
 # The gravest words, "rin rag", wake, Wrath! (words/wake.gd). From CALLS: seconds y of all five seals; at SEALS the hands wait, ready;

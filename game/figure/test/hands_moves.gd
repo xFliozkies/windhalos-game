@@ -90,6 +90,19 @@ func _initialize() -> void:
 					grave(g.MANY + 2.5, 0.0, 0.62)
 				ready_(dice.randf_range(0.0, 0.3))
 			hold("away", dice.randf_range(0.1, 0.5))
+	if "taku" in OS.get_cmdline_user_args():  # "taku": let go early and late, struck, broken, put away in the middle
+		out.clear()
+		for i in 8:
+			grave(g.KEEPS, 0.0, g.SEALED)
+			ready_(dice.randf_range(0.0, 0.3))
+			for k in i % 2 + 1:
+				grave(g.KEEPS + 1.0, 0.01, [0.23, 0.6, 0.99][(i + k) % 3])
+				for n in (i + k) % 3:
+					grave(g.KEEPS + 2.0, 0.01, 0.38)
+				if i < 6:
+					grave(g.KEEPS + (3.5 if i % 3 == 2 else 2.5), 0.01, 0.62)
+				ready_(dice.randf_range(0.0, 0.3))
+			hold("away", dice.randf_range(0.1, 0.5))
 	if "taki" in OS.get_cmdline_user_args():  # "taki": whole, let go early and late, one after the other, and put away
 		out.clear()
 		for i in 8:

@@ -20,7 +20,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 111
+const PROTOCOL := 112
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -445,7 +445,8 @@ func take(from: String, b: PackedByteArray) -> void:
 					and (v[0] != 9 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
 					and (v[0] != 10 or v[2].distance_to(players[who].at) < 24.0 and absf(v[5] - float(clock.call()[0])) < 3.0)
 					and (v[0] != 11 or absf(v[3] - float(clock.call()[0])) < 3.0)
-					and often(who, "wake", 9)
+					and (v[0] != 13 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
+					and often(who, "wake", 12)
 				):
 					everybody(bytes(WAKE, [who] + v))
 					waked.emit(who, v)
@@ -547,6 +548,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 # "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the word, who sent the blow, where it was caught]: this one comes from whoever would have been hit
 # "take" (words/many.gd): [9, five goals, five normals, power]
 # "taki" (words/later.gd): [10, its number, where, normal, which way they look, when], [11, whose, its number, when it was set off]: this one comes from whoever stepped on it
+# "taku" (words/guard.gd): [12, how strong the blow was that it caught, out of which direction], [13, goals, normals, power] let go, up to four, or [14] it broke
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false
@@ -632,7 +634,30 @@ static func a_wake(v: Variant) -> bool:
 			)
 		11:
 			return v.size() == 4 and v[1] is int and v[2] is int and v[3] is float and is_finite(v[3]) and v[3] >= 0.0
-		2, 5, 7:
+		12:
+			return (
+				v.size() == 3
+				and v[1] is float
+				and v[1] >= 0.0
+				and v[1] <= 3.0
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and absf(v[2].length() - 1.0) < 0.01
+			)
+		13:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() <= 4
+				and v[2].size() == v[1].size()
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
+			)
+		2, 5, 7, 14:
 			return v.size() == 1
 	return false
 

@@ -110,6 +110,11 @@ WANT = {
         wrist=[0.105, -0.195, -0.55], elbow=[0.31, -0.30, -0.24], fing=[-0.28, 0.10, -0.95], back=[0.08, 0.98, 0.08],
         at=F([-24, -4, 4, 4], [-6, -12, 6, 4], [-6, -3, 6, 4], [-5, 7, 7, 4], [-4, 17, 8, 5]), cup=0,
         left=dict(wrist=[0.215, -0.215, -0.43], elbow=[0.34, -0.42, -0.20], fing=[-0.40, 0.55, -0.70], back=[0.55, 0.70, 0.35], at=F([-6, 4, 10, 10], [20, -3, 26, 15], [24, 0, 30, 17], [28, 3, 32, 18], [32, 6, 32, 18]), cup=6)),
+    # "taku", do not break! Its only seal: both hands closed, the forearms crossed before the chest. So they stand as long as it holds
+    "cross": dict(
+        wrist=[-0.045, -0.085, -0.50], elbow=[0.21, -0.30, -0.32], fing=[-0.62, 0.66, -0.42], back=[0.10, -0.45, -0.88],
+        at=F([27.7, 10.4, 22.4, 50], [79, 0, 62.7, 42], [78.6, 0.3, 53, 43], [82.7, 1.1, 54.2, 44], [76.9, -1, 83, 43]), cup=4,
+        left=dict(wrist=[-0.045, -0.100, -0.385], elbow=[0.21, -0.315, -0.215])),
     # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
     "sky": dict(
         wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],

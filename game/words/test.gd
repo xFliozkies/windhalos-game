@@ -21,6 +21,8 @@ func run(m: Node3D) -> void:
 		await body()
 	if "later" in part:
 		await later()
+	if "guard" in part:
+		await guards()
 	if "sweep" in part:
 		await sweep()
 	if "take" in part:
@@ -556,6 +558,174 @@ func later_theirs(d: Node) -> void:
 		await main.get_tree().process_frame
 	print("WORDS whoever runs at once is %.1f m away, stun %.2f" % [t.at.distance_to(w.position), main.words.stun])
 	d.act_partner("goes")
+
+
+func blow(by: int, from: Vector3, strong := 7.0) -> bool:  # somebody's word strikes this player on the trunk, out of that direction
+	var w: CharacterBody3D = main.walker
+	return main.words.knocks(w.position + from * 0.38 + Vector3.UP * 1.1, 2.5, 3.0, strong, 3.4, 1, by)
+
+
+func rests() -> void:  # until "taku" can be raised again
+	while main.words.guard.busy() or main.words.guard.rest > 0.0 or main.words.stun > 0.0:
+		await main.get_tree().process_frame
+	await wait(0.2)
+
+
+func guards() -> void:  # "taku" with a real mouse: what it catches and what not, what flies back, when it breaks; then a partner holds it. Also --at-red 1, --night 1
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	var g: Node3D = main.words.guard
+	var id: int = d.PARTNER
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -6)
+	else:
+		put(0, 4, 0, -6)
+	main.dev.run("hour 22" if main.args.has("night") else "hour 10")
+	await wait(0.6)
+	d.act_partner("stands")
+	await word("taku")
+	while main.words.gather == 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.25, 0.44, 0.60]:
+		while main.words.gather < t:
+			await main.get_tree().process_frame
+		await shot("guard-0-seal-%04.2f" % t)
+	await wait(0.6)
+	ok("ready: %.1f" % main.words.state(), main.words.state() == 3.0)
+	var ahead := Vector3(-sin(w.turn), 0, -cos(w.turn))
+	var stood := w.position
+	ok("down it catches nothing", not g.catches(0, stood + ahead * 0.38 + Vector3.UP, id, 7.0))
+	click(MOUSE_BUTTON_LEFT, true)
+	while g.held < 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.06, 0.16, 0.6]:
+		while g.held < t:
+			await main.get_tree().process_frame
+		await shot("guard-1-up-%04.2f" % t)
+	ok("from the front it is caught", not blow(id, ahead) and g.load_of(0) > 0.99)
+	var hit: float = main.time
+	for t: float in [0.04, 0.12, 0.35]:
+		while main.time - hit < t:
+			await main.get_tree().process_frame
+		await shot("guard-2-caught-%04.2f" % t)
+	ok("and they do not move: %.2f m" % stood.distance_to(w.position), stood.distance_to(w.position) < 0.05)
+	blow(id, ahead.rotated(Vector3.UP, 1.0))
+	await wait(0.4)
+	ok("60 degrees to the side as well: %.1f" % g.load_of(0), g.load_of(0) > 1.99)
+	await shot("guard-2-two")
+	d.partner.at = stood + ahead * 7.0
+	d.partner.at.y = main.ground_at(d.partner.at.x, d.partner.at.z)
+	d.partner.speed = Vector3.ZERO
+	w.tilt = atan2(d.partner.at.y + 1.1 - main.walker.cam.global_position.y, 7.0)
+	await wait(0.4)
+	var they: Vector3 = d.partner.at
+	click(MOUSE_BUTTON_LEFT, false)
+	while g.after < 0.0:
+		await main.get_tree().process_frame
+	for t: float in [0.04, 0.10, 0.16, 0.24, 0.34, 0.50]:
+		while g.after >= 0.0 and g.after < t:
+			await main.get_tree().process_frame
+		await shot("guard-3-back-%04.2f" % t)
+	await wait(0.8)
+	ok("both fly back, the partner is thrown %.1f m" % they.distance_to(d.partner.at), they.distance_to(d.partner.at) > 1.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.1)
+	click(MOUSE_BUTTON_LEFT, false)
+	await rests()
+	ok("nothing is left of it", g.all.is_empty() or not g.all[0].up)
+	if main.args.has("at-red") or main.args.has("night"):
+		return
+	# from behind, from below
+	for how: String in ["behind", "below"]:
+		put(0, 4, 0, -6)
+		stood = w.position
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.6)
+		ok("it is up", g.held > 0.3)
+		if how == "behind":
+			d.partner.at = stood - ahead * 5.0
+			blow(id, -ahead)
+		else:
+			d.partner.at = stood + ahead * 5.0
+			main.words.knocks(stood, 3.0, 4.0, 7.5, 8.0, 1, id)
+		await wait(0.5)
+		ok(
+			"from %s it hits: %.1f m, and the word goes out" % [how, stood.distance_to(w.position)],
+			stood.distance_to(w.position) > 0.8 and g.held < 0.0
+		)
+		click(MOUSE_BUTTON_LEFT, false)
+		await rests()
+	# too much, and too long
+	put(0, 4, 0, -6)
+	d.partner.at = w.position + ahead * 7.0
+	stood = w.position
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.5)
+	for i in 3:
+		blow(id, ahead)
+		await wait(0.12)
+	ok("three it bears: %.1f" % g.load_of(0), g.held > 0.0)
+	blow(id, ahead)
+	for t: float in [0.05, 0.15, 0.30]:
+		while g.after >= 0.0 and g.after < t:
+			await main.get_tree().process_frame
+		await shot("guard-4-breaks-%04.2f" % t)
+	await wait(0.6)
+	ok("the fourth breaks it, back %.1f m" % stood.distance_to(w.position), g.broke and stood.distance_to(w.position) > 1.0)
+	click(MOUSE_BUTTON_LEFT, false)
+	await rests()
+	put(0, 4, 0, -6)
+	stood = w.position
+	click(MOUSE_BUTTON_LEFT, true)
+	var long := 0.0
+	while not g.busy():
+		await main.get_tree().process_frame
+	while g.held >= 0.0 and long < 6.0:
+		long += main.get_process_delta_time()
+		await main.get_tree().process_frame
+	ok("held too long it breaks after %.1f s" % long, g.broke and absf(long - 4.0) < 0.2)
+	click(MOUSE_BUTTON_LEFT, false)
+	await rests()
+	await guards_theirs(d)
+
+
+func guards_theirs(d: Node) -> void:  # a partner holds it against this player's "tak"
+	var g: Node3D = main.words.guard
+	var w: CharacterBody3D = main.walker
+	var id: int = d.PARTNER
+	main.words.away()
+	put(0, 4, 0, -4)
+	var stood := w.position
+	d.act_partner("goes")
+	await wait(0.2)
+	d.act_partner("taku")
+	await wait(1.6)
+	await shot("guard-5-partner-up")
+	var at: Vector3 = d.partner.at
+	var c: Node3D = main.words._free()
+	c.take(true)
+	c.from = Transform3D(Basis.from_scale(Vector3.ONE * 0.1), main.walker.cam.global_position + Vector3(0, -0.2, -0.5))
+	c.by = 0
+	c.fly(at + Vector3(0, 1.1, 0.38), Vector3.BACK, 1.0)
+	while g.load_of(id) == 0.0 and c.phase != 0:
+		await main.get_tree().process_frame
+	ok("theirs catches my word: %.1f" % g.load_of(id), g.load_of(id) > 0.5 and at.distance_to(d.partner.at) < 0.1)
+	var hit: float = main.time
+	for t: float in [0.05, 0.4]:
+		while main.time - hit < t:
+			await main.get_tree().process_frame
+		await shot("guard-6-partner-caught-%04.2f" % t)
+	while g.load_of(id) > 0.0:
+		await main.get_tree().process_frame
+	var began: float = main.time
+	for t: float in [0.10, 0.18, 0.26, 0.40]:
+		while main.time - began < t:
+			await main.get_tree().process_frame
+		await shot("guard-7-partner-back-%04.2f" % t)
+	await wait(0.8)
+	ok("and it comes back: I am thrown %.1f m" % stood.distance_to(w.position), stood.distance_to(w.position) > 1.0)
+	main.words.forget()
+	ok("forget leaves nothing", g.all.is_empty())
 
 
 func sweep() -> void:  # "take" as a film: --write-movie FILE.avi --fixed-fps 60 -- --words DIR --part sweep

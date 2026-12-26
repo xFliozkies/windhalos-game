@@ -61,7 +61,7 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "take", "taki", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
+	for n: String in ["tak", "take", "taki", "taku", "rin", "mor", "mulu", "rag", "sen", "lir", "gar", "tur", "hos"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")

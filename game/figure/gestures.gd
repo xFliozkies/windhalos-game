@@ -93,7 +93,7 @@ static func _load() -> void:
 		tips[f] = _v3(rig.tips[f])
 		axes.append(_v3(rig.axes[f]).normalized())
 	thumb = _v3(rig.thumb).normalized()
-	for word: String in ["mul", "tak", "take", "taki", "rin_rag", "tak_mor", "rag_mulu"]:
+	for word: String in ["mul", "tak", "take", "taki", "taku", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
 	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
@@ -197,6 +197,9 @@ const SEALED := LIFTS + (0.45 - OPENS) / UNDONE  # seconds until a light word is
 
 
 func _cast(x: float) -> void:
+	if x >= KEEPS:
+		_keeps(x - KEEPS)
+		return
 	if x >= LATER:
 		_later(x - LATER)
 		return
@@ -494,6 +497,48 @@ func _later(y: float) -> void:
 	pose("grasp")
 	_strain = 0.15
 	right.push = Vector3(0.02, -0.05, 0.0) * (1.0 - smoothstep(0.42, 0.62, s))
+
+
+# "taku", do not break! (words/guard.gd). From KEEPS: seconds of its seal; 1 to 2: how long the forearms have been crossed again; 2 to 2.4: seconds since a blow was caught; from 2.5 since they let go; from 3.5 since it broke
+const KEEPS := 64.0
+
+
+func _keeps(y: float) -> void:
+	if y < SEALED:
+		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "taku")
+		return
+	if y < 2.4:  # the same way as in the seal, twice as fast. A blow drives both arms back, both alike
+		var x := 0.45 if y >= 2.0 else minf(OPENS + (y - 1.0) * 1.6, 0.45)
+		seal(x, "taku")
+		var back := _blow(y - 2.0, 0.03, 0.09) if y >= 2.0 else 0.0
+		var held := smoothstep(0.36, 0.45, x)
+		for h in both:
+			var way := Vector3(0.0, -0.045 * held - 0.012 * back, 0.055 * back)
+			h.to_place += way
+			h.to_elbow += way
+		return
+	var broke := y >= 3.5
+	var s := y - (3.5 if broke else 2.5)
+	if s < 0.09:  # apart, the way they came
+		seal(0.45 - s * 2.3, "taku")
+		return
+	if s < 0.40:  # the arms are flung open
+		pose("push")
+		_strain = 0.4
+		var wide := smoothstep(0.09, 0.18, s)
+		var blow := _blow(s - 0.12, 0.05, 0.14)
+		for h in both:
+			h.push = (
+				Vector3(0.13 * wide + 0.04 * blow, 0.05 * blow, 0.11 * wide + 0.05 * blow)
+				if broke
+				else Vector3(0.10 * wide, 0.02, -0.03 * blow)
+			)
+			h.open = 0.7 * wide
+		return
+	pose("grasp")
+	_strain = 0.2
+	for h in both:
+		h.push = Vector3(0.07, -0.04, 0.0) * (1.0 - smoothstep(0.40, 0.62, s))
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

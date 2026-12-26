@@ -68,6 +68,7 @@ const DOES := {
 	"tak": ["Throws tak at me", "spark"],
 	"take": ["Throws take, five at once", "spark"],
 	"taki": ["Hides taki in the ground before me", "spark"],
+	"taku": ["Holds taku against my blows, and gives them back", "spark"],
 	"walks": ["Walks up to me", "person"],
 	"rin rag": ["Calls the storm on me", "bolt"],
 	"tak mor": ["Tears the land open", "shard"],
@@ -284,7 +285,7 @@ func _words() -> void:
 		"Skills",
 		"partner",
 		"a made-up second player before me",
-		["stands", "tak", "take", "taki", "rin rag", "tak mor", "rag mulu", "walks", "goes"],
+		["stands", "tak", "take", "taki", "taku", "rin rag", "tak mor", "rag mulu", "walks", "goes"],
 		act_partner
 	)
 
@@ -368,8 +369,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "take", "taki", "rin rag", "tak mor", "rag mulu", "walks"]:
-		return "The partner can: stands, tak, take, taki, rin rag, tak mor, rag mulu, walks, goes"
+	if not does in ["stands", "tak", "take", "taki", "taku", "rin rag", "tak mor", "rag mulu", "walks"]:
+		return "The partner can: stands, tak, take, taki, taku, rin rag, tak mor, rag mulu, walks, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -382,7 +383,8 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 	var off: Vector3 = partner.at - foot
 	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, as in words.gd
 	var near := 1.0 - off.length() / reaches
-	if near > 0.0 and only < 0 and main.words.ward.catches(PARTNER, foot, by):
+	var caught: bool = near > 0.0 and only < 0 and main.words.guard.catches(PARTNER, foot, by, most)
+	if caught or near > 0.0 and only < 0 and main.words.ward.catches(PARTNER, foot, by):
 		dev.say("A word has caught it")
 	elif near > 0.0:
 		off.y = 0.0
@@ -429,6 +431,43 @@ func _partner(dt: float) -> void:
 		if off.length() > 2.2 and p.speed == Vector3.ZERO:
 			p.at += off.normalized() * 3.2 * dt
 			p.at.y = main.ground_at(p.at.x, p.at.z)
+	elif p.does == "taku":  # up for 3.4 seconds, then what was caught comes back; again and again
+		var g: Node3D = main.words.guard
+		var y := fposmod(x - 1.0, 6.0) if x > 1.0 else 0.0
+		if x < Gestures.SEALED:
+			now = Gestures.KEEPS + maxf(x, 0.01)
+		elif x < 1.0:
+			now = Gestures.READY
+		elif y < 3.4:
+			p.did = false
+			var s: RefCounted = g.all.get(PARTNER)
+			var hit: float = main.time - s.hit if s else 9.0
+			now = Gestures.KEEPS + (2.0 + maxf(hit, 0.01) if hit < 0.38 else 1.0 + clampf(y, 0.01, 0.99))
+			if s and s.load > g.LIMIT + 0.01:
+				p.since = 1.0 + 4.2
+				p.broke = 0.0
+				main.net.waked.emit(PARTNER, [g.BREAKS])
+		elif p.get("broke", -1.0) >= 0.0:
+			p.broke += dt
+			now = Gestures.KEEPS + 3.5 + minf(p.broke, 0.8)
+			if p.broke > 0.6:
+				p.broke = -1.0
+		elif y < 4.0:
+			now = Gestures.KEEPS + 2.5 + maxf(y - 3.4, 0.01)
+			if not p.did:
+				p.did = true
+				var goals := PackedVector3Array()
+				var normals := PackedVector3Array()
+				var s: RefCounted = g.all.get(PARTNER)
+				for i in mini(s.hits, g.MANY) if s else 0:
+					var from: Vector3 = p.at + Vector3.UP * 1.3
+					var chest: Vector3 = main.walker.position + Vector3.UP * 1.1
+					var hit: Array = main.words.meets(from, from + (chest - from) * 1.2, main.walker.position)
+					goals.append(hit[0] if hit else chest)
+					normals.append(hit[1] if hit else Vector3.UP)
+				main.net.waked.emit(PARTNER, [g.RETURNS, goals, normals, 0.8])
+		else:
+			now = Gestures.READY
 	elif p.does == "taki":
 		if x < Gestures.SEALED:
 			now = Gestures.LATER + maxf(x, 0.01)

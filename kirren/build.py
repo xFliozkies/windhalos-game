@@ -242,6 +242,7 @@ SPOKEN = {
     "tak": "tak.png",
     "take": "take.png",
     "taki": "taki.png",
+    "taku": "taku.png",
     "rin": "rin.png",
     "rag": "rag.png",
     "mor": "mor.png",

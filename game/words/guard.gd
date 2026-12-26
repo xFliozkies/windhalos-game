@@ -20,12 +20,17 @@ const REACH := 34.0  # metres
 const LEAVES := 0.13  # seconds after they let go the first one flies
 const APART := 0.07  # and each next one so much later
 const FALLS := 0.42  # seconds until nothing is left of the broken word
+const ROUND := 1.3  # metres from the chest to the shield, as in guard_veil.gdshader
+const CHEST := 1.2
+static var cap: ArrayMesh
+static var skin: ShaderMaterial
 var main: Node3D
 var all := {}  # player: Shield
 var held := -1.0  # seconds since this player raised it, below 0: down
 var after := -1.0  # seconds since they let go, or since it broke
 var broke := false
 var rest := 0.0
+var veils := {}  # player: [the shield one sees, the last three blows on it: where, when]
 
 
 class Shield:
@@ -51,6 +56,10 @@ func _init(m: Node3D) -> void:
 
 func _ready() -> void:
 	main.net.waked.connect(heard)
+	if cap == null:
+		cap = _cap()
+		skin = Cast.look("guard_veil", 1)
+		skin.set_shader_parameter(&"radius", ROUND)
 
 
 # ---- this player
@@ -160,6 +169,7 @@ func catches(victim: int, foot: Vector3, by: int, most: float) -> bool:
 	if from.dot(main.words.ward.looks(victim)) < FRONT:
 		return false
 	var much := clampf(most / ONE, 0.2, 2.5)
+	from = (from * ROUND + Vector3.UP * clampf(foot.y - at.y - CHEST, -0.75, 0.55)).normalized()  # where on the shield
 	if victim == 0:
 		main.net.wake([CATCH, much, from])
 	_caught(victim, much, from)
@@ -176,7 +186,8 @@ func _caught(id: int, much: float, from: Vector3) -> void:
 	s.hits += 1
 	s.hit = main.time
 	s.from = from
-	_says(s.word, "ward_catch_%d" % (1 + s.hits % 3), s.at.origin, 1.0 + 0.10 * s.hits)
+	_lit(id, from)
+	_says(s.word, "taku_catches_%d" % clampi(ceili(s.load - 0.01), 1, 3), s.at.origin, 1.06 - 0.03 * s.hits, Cast.LEAD - 0.01)
 
 
 func heard(id: int, v: Array) -> void:
@@ -203,7 +214,7 @@ func _returns(id: int, goals: PackedVector3Array, normals: PackedVector3Array, p
 	s.normals = normals
 	s.power = power
 	if goals:
-		_says(s.word, "tak_spoken", s.at.origin, 0.92)
+		_says(s.word, "taku_opens", s.at.origin, 1.0)
 
 
 func _broken(id: int) -> void:
@@ -213,17 +224,31 @@ func _broken(id: int) -> void:
 	s.up = false
 	s.broke = true
 	s.ended = main.time
-	_says(s.word, "take_splits", s.at.origin, 0.75)
+	var ahead: Vector3 = main.words.ward.looks(id)
+	for a: float in [-0.7, 0.0, 0.7]:  # all of it lights up once more
+		_lit(id, (ahead.rotated(Vector3.UP, a) + Vector3.UP * 0.2 * cos(a * 4.0)).normalized())
+	_says(s.word, "taku_fails", s.at.origin, 1.0, Cast.LEAD - 0.01)
 
 
-func _says(c: Cast, file: String, at: Vector3, pitch: float) -> void:
+func _says(c: Cast, file: String, at: Vector3, pitch: float, since := 0.0) -> void:
 	if c.quiet:
 		return
-	c.says.stream = Cast.sounds[file] if Cast.sounds.has(file) else main.words.ward.sounds[file]
+	c.says.stream = Cast.sounds[file]
 	c.says.pitch_scale = pitch
 	c.says.unit_size = 5.0
 	c.says.position = at
-	c.says.play()
+	c.says.play(since)
+
+
+func _warns(c: Cast, at: Vector3, late: float) -> void:  # the last WARNS seconds, beside whatever else it says: let go!
+	if late < 0.0 or c.quiet:
+		return
+	c.breaks.position = at
+	if c.breaks.stream != Cast.sounds.taku_warns:
+		c.breaks.stream = Cast.sounds.taku_warns
+		c.breaks.pitch_scale = 1.0
+		c.breaks.volume_db = -8.0  # this voice carries far, for blows
+		c.breaks.play(late)
 
 
 # ---- what one sees
@@ -260,12 +285,13 @@ func shows(id: int, now: float, palms: Array[Vector3], eye: Vector3, dt: float) 
 			s.load = 0.0
 			s.hits = 0
 			s.hit = -9.0
-			_says(c, "take_spoken", seat, 0.72)
+			_says(c, "taku_rises", seat, 1.0)
 		_stands(id, s, eye, dt)
 		return [seat, 0.55 + 0.25 * s.load / LIMIT + 0.5 * exp(-(main.time - s.hit) / 0.12)]
 	if s.up:  # put away
 		s.up = false
 		c.hums.stop()
+		c.breaks.stream = Cast.sounds.tak_breaks
 	c.words[0].set_instance_shader_parameter(&"flare", 0.0)
 	c.burst.visible = false
 	if x < 0.0 and now != Gestures.READY:
@@ -308,6 +334,7 @@ func _stands(id: int, s: Shield, eye: Vector3, dt: float) -> void:
 	var near := clampf((age - HOLDS + WARNS) / WARNS, 0.0, 1.0)
 	s.at = _place(id, s)
 	c.keep(0.35 + 0.65 * minf(s.load / LIMIT, 1.0), 0.0, s.at.origin, eye, dt)  # it hums
+	_warns(c, s.at.origin, age - HOLDS + WARNS)
 	var hot := s.load / LIMIT
 	var flicker := 1.0 - 0.45 * near * float(sin(main.time * 47.0) * sin(main.time * 31.0) > 0.1)
 	c._shows(0, s.at, smoothstep(0.0, RISES, age), (0.62 if id == 0 else 1.25) * (1.0 + 0.35 * hot) * flicker)
@@ -320,13 +347,81 @@ func _stands(id: int, s: Shield, eye: Vector3, dt: float) -> void:
 	if c.burst.visible:
 		var out := s.from
 		var side := Vector3.UP.cross(out).normalized()
-		c.burst.global_transform = Transform3D(Basis(side, out, side.cross(out)), s.at.origin + out * 0.05)
+		c.burst.global_transform = Transform3D(Basis(side, out, side.cross(out)), _chest(id) + out * ROUND)
 		c.burst.set_instance_shader_parameter(&"age", x)
 		c.burst.set_instance_shader_parameter(&"size", 0.45)
 		c.burst.set_instance_shader_parameter(&"red", 1.0)
 
 
+func _chest(id: int) -> Vector3:
+	return main.words.ward.where(id) + Vector3.UP * CHEST
+
+
+func _lit(id: int, from: Vector3) -> void:
+	if not veils.has(id):
+		var n := MeshInstance3D.new()
+		n.mesh = cap
+		n.material_override = skin
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.top_level = true
+		add_child(n)
+		veils[id] = [n, []]
+	var hits: Array = veils[id][1]
+	hits.push_front([from, main.time])
+	hits.resize(mini(hits.size(), 3))
+
+
+func _veil(id: int) -> void:
+	var n: MeshInstance3D = veils[id][0]
+	var hits: Array = veils[id][1]
+	n.visible = not hits.is_empty() and main.time - hits[0][1] < 1.2
+	if not n.visible:
+		return
+	var ahead: Vector3 = main.words.ward.looks(id)
+	n.global_transform = Transform3D(Basis(Vector3.UP.cross(ahead), Vector3.UP, ahead) * Basis.from_scale(Vector3.ONE * ROUND), _chest(id))
+	for i in hits.size():
+		var at: Vector3 = hits[i][0]
+		n.set_instance_shader_parameter([&"hit_a", &"hit_b", &"hit_c"][i], Vector4(at.x, at.y, at.z, main.time - hits[i][1]))
+	n.set_instance_shader_parameter(&"strength", 0.85 if id == 0 else 1.3)
+
+
+static func _cap() -> ArrayMesh:  # a part of a sphere of one metre, open behind: z is ahead
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for i in 32:
+		for k in 20:
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var u := Vector2((i + q.x) / 32.0, (k + q.y) / 20.0)
+				var side := lerpf(-1.65, 1.65, u.x)
+				var up := lerpf(-0.95, 0.95, u.y)
+				v.append(Vector3(sin(side) * cos(up), sin(up), cos(side) * cos(up)))
+				uv.append(u)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_TEX_UV] = uv
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+
+func warm() -> void:  # behind the loading picture, or the first blow would stop the game for a moment
+	_lit(0, main.words.ward.looks(0))
+	for i in 3:
+		veils[0][1][0][1] = main.time - 0.1
+		await RenderingServer.frame_post_draw
+	_forgets(0)
+
+
+func _forgets(id: int) -> void:
+	if veils.has(id):
+		veils[id][0].queue_free()
+		veils.erase(id)
+
+
 func _process(_dt: float) -> void:
+	for id: int in veils:
+		_veil(id)
 	for id: int in all.keys():
 		var s: Shield = all[id]
 		if s.ended >= 0.0:
@@ -337,6 +432,7 @@ func _ends(id: int, s: Shield) -> void:
 	var c := s.word
 	var x: float = main.time - s.ended
 	c.hums.stop()
+	c.breaks.stop()
 	c.burst.visible = c.burst.visible and x < 0.8
 	if s.broke:  # it breaks in two before them, and the halves fall
 		var u := clampf(x / FALLS, 0.0, 1.0)
@@ -363,7 +459,6 @@ func _ends(id: int, s: Shield) -> void:
 		while s.gone < s.goals.size() and x > LEAVES + s.gone * APART:
 			_flies(id, s)
 	if x > maxf(FALLS, LEAVES + s.goals.size() * APART) + 0.2:
-		c.says.unit_size = 1.5
 		if not c.says.playing:
 			c.stop()
 			all.erase(id)
@@ -386,6 +481,10 @@ func _flies(id: int, s: Shield) -> void:
 	var off := s.at.basis.orthonormalized() * Vector3(_beside(i, s.goals.size()).x * 4.0, 0.12 - 0.08 * i, 0.0)
 	t.from = Transform3D(s.at.basis.orthonormalized() * Basis.from_scale(Vector3(tall * 140.0 / 240.0, tall, 1.0)), s.at.origin + off)
 	t.fly(s.goals[i], s.normals[i], s.power)
+	t.says.stream = Cast.sounds.taku_leaves
+	t.says.pitch_scale = t.tone + 0.05 * i
+	t.says.position = t.from.origin
+	t.says.play()
 
 
 func shakes() -> Vector3:  # the blow goes through the arms into the eye
@@ -397,6 +496,7 @@ func shakes() -> Vector3:  # the blow goes through the arms into the eye
 
 
 func drop(id: int) -> void:
+	_forgets(id)
 	if all.has(id):
 		all[id].word.says.unit_size = 1.5
 		all[id].word.stop()
@@ -404,7 +504,7 @@ func drop(id: int) -> void:
 
 
 func forget() -> void:
-	for id: int in all.keys():
+	for id: int in all.keys() + veils.keys():
 		drop(id)
 	held = -1.0
 	after = -1.0

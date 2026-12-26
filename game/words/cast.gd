@@ -67,8 +67,11 @@ static func prepare(main_: Node3D) -> void:
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
 	chips = _chips()
-	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take" and "taki": tools/word_sounds.py
+	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki" and "taku": tools/word_sounds.py
 	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
+	files += ["taku_seal", "taku_rises", "taku_holds", "taku_warns", "taku_opens", "taku_leaves", "taku_fails"]
+	for i in 3:
+		files.append("taku_catches_%d" % (i + 1))
 	for i in 5:
 		files.append("take_breaks_%d" % (i + 1))
 	for i in 4:
@@ -182,8 +185,10 @@ func take(own_: bool, which := "tak") -> void:
 	tone = 1.0
 	hushed = false
 	burns(false)
-	hums.stream = sounds[which + "_holds"] if which in ["take", "taki"] else sounds.tak_holds
+	hums.stream = sounds[which + "_holds"] if which in ["take", "taki", "taku"] else sounds.tak_holds
 	breaks.stream = sounds.tak_breaks
+	breaks.max_db = 0.0
+	says.unit_size = 1.5
 	if which != name_:
 		name_ = which
 		paint.set_shader_parameter(&"word_map", pictures[which])
@@ -256,7 +261,7 @@ func wait(now: float, seat: Vector3, dt: float) -> void:
 	if now >= Gestures.GATHERS:
 		to = maxf(2.2 * Gestures.spark(y), 0.45 * smoothstep(0.46, 0.7, y))
 		if y > 0.45 - LEAD and not sealed and y < 0.6:
-			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki"] else sounds.seal_1
+			says.stream = sounds[name_ + "_seal"] if name_ in ["take", "taki", "taku"] else sounds.seal_1
 			says.pitch_scale = 1.0
 			says.position = seat
 			says.play()
@@ -407,6 +412,8 @@ func step(dt: float) -> void:
 			breaks.position = goal
 			breaks.pitch_scale = (1.12 - 0.17 * power) * tone
 			breaks.volume_db = lerpf(-5.0, 0.0, power) + linear_to_db(lerpf(0.3, 1.0, small))
+			if main.words.guard.all.values().any(func(s: RefCounted) -> bool: return s.hit == main.time):
+				breaks.max_db = -10.0  # "taku" has caught it: it stops dead, and is heard from there. So near only the upper limit counts
 			breaks.play(LEAD - 0.01)
 	_lights(foot, 3.6 * size * small * (0.35 + 0.65 * dims), 2.6 * dims * exp(-after / 0.16), 0.5 * dims * exp(-after / 0.07), 0.6)
 	scar.visible = after < LASTS and not airy

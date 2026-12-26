@@ -609,6 +609,13 @@ func guards() -> void:  # "taku" with a real mouse: what it catches and what not
 			await main.get_tree().process_frame
 		await shot("guard-2-caught-%04.2f" % t)
 	ok("and they do not move: %.2f m" % stood.distance_to(w.position), stood.distance_to(w.position) < 0.05)
+	blow(id, ahead.rotated(Vector3.UP, 0.5))
+	hit = main.time
+	for t: float in [0.05, 0.15, 0.30]:
+		while main.time - hit < t:
+			await main.get_tree().process_frame
+		await shot("guard-2-side-%04.2f" % t)
+	g.all[0].load = 1.0  # as if that one had not been
 	blow(id, ahead.rotated(Vector3.UP, 1.0))
 	await wait(0.4)
 	ok("60 degrees to the side as well: %.1f" % g.load_of(0), g.load_of(0) > 1.99)

@@ -1,4 +1,4 @@
-"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), and of the light words "take" (many.gd) and "taki" (later.gd), in game/sound/words/.
+"""Makes the sounds of two of the gravest words of Wrath, "rag mulu" (game/words/ward.gd) and "tak mor" (game/words/rift.gd), and of the light words "take" (many.gd), "taki" (later.gd) and "taku" (guard.gd), in game/sound/words/.
 Everything is worked out here, nothing downloaded: fire, stone, earth, a throat, a heart, a little glass. About a minute, the same result every time.
 uv run --with numpy --with scipy tools/word_sounds.py [FOLDER]
 
@@ -843,6 +843,194 @@ def taki_sinks():  # from STANDS on, 2.2 s for each slab and 0.13 s from one to 
     save("taki_sinks", warm(unit(near(x, 0.10)), 4.0), -20.0, less=5, keep_to=-46)
 
 
+# ---- "taku"
+def said(freqs, sec, way, singers, growl, breath, glide):
+    """voice() for something short. Its slow drift needs a second to be one: in less than about 0.3 s it is no drift but a wrong tone. So it is made longer, and cut."""
+    n = int(sec * R)
+    long = max(sec, 1.5)
+    line = np.r_[glide, np.full(int(long * R) - n, glide[-1])]
+    return unit(voice(freqs, long, way, singers, growl, breath, line)[:n])
+
+
+def creaks(sec, slow, tones, wild=0.35):  # something bends and does not give way: it sticks and slips. Circular
+    n = int(round(sec * R))
+    jerks = np.zeros(n)
+    at = 0.0
+    while at < sec - 0.5 / slow:
+        jerks[int(at * R)] += r.lognormal(0, 0.5) * r.choice([-1, 1])
+        at += r.lognormal(0, wild) / slow
+    x = shape(jerks, peaks(*tones))
+    return x / x.std()
+
+
+def taku_seal():  # two sleeves rush, and the forearms are crossed, hard: bone on bone through cloth, the second a blink after the first
+    seed(1401)
+    x = blank(0.50)
+    n = int(0.12 * R)
+    add(x, moving(n, bend((0, 700), (0.8, 2600), (1, 1500)), 0.7) * hill(0.12, 0.095, 1.8, 1.0), 0.0, 0.60)
+    for late, f, much in ((-0.004, 150, 1.0), (0.017, 118, 0.85)):
+        add(x, sub(0.16, f * 1.6, f, 0.012, 0.028), LEAD + late, 0.75 * much)
+        add(x, tap(f * 2.1, 1.2), LEAD + late, 0.75 * much)
+        add(x, air(0.07, 300, 2600, 1) * fall(0.07, 0.012, 0.001), LEAD + late, 1.1 * much)
+    add(x, small_fire(0.28, 850), LEAD + 0.02, 0.45)
+    save("taku_seal", warm(unit(near(x, 0.10)), 1.5), -22.5, less=4)
+
+
+def taku_rises():  # RISES in guard.gd: a door of fire is swung round for 0.16 s and falls shut. Behind it the word, "tak-", and "-u" as the bolt
+    seed(1402)
+    x = blank(0.95)
+    shut = 0.16
+    n = int(0.17 * R)
+    add(x, moving(n, bend((0, 300), (0.8, 1500), (1, 900)), 0.75) * hill(0.17, 0.145, 1.4, 0.8), 0.0, 0.85)
+    for at, sec, mouth, much, lift in ((0.012, 0.115, "a", 0.75, 1.12), (shut + 0.012, 0.22, "u", 1.0, 0.94)):
+        t = clock(sec)
+        v = said(
+            [(note(0, 2), 0.8), (note(0, 3), 1.0), (note(7, 2), 0.5)],
+            sec,
+            [(0, mouth), (sec, mouth)],
+            5,
+            0.8,
+            0.10,
+            lift * (1 - 0.08 * t / sec),
+        )
+        add(x, v * np.clip(t / 0.007, 0, 1) * np.clip((sec - t) / 0.05, 0, 1), at, 0.80 * much)
+    add(x, sub(0.5, 120, 58, 0.03, 0.085), shut, 1.0)
+    add(x, rock(98, 0.4, 0.35, 0.9, 1700), shut, 0.75)
+    add(x, air(0.12, 250, 2600, 1) * fall(0.12, 0.018, 0.001), shut, 1.5)
+    add(x, flames(0.60, 160, 1500, 1.2) * hill(0.60, 0.03, 1.0, 2.6), shut, 0.55)
+    save("taku_rises", warm(unit(near(x, 0.12)), 1.6), -16.5, less=5)
+
+
+def taku_holds():  # a loop of 4 s: fire that leans against something, a throat on two tones too close to each other (they grind, five times a second), and a beam that bends. Its loudness and height follow the load
+    seed(1403)
+    sec = 4.0
+    n = int(sec * R)
+    t = np.arange(n) / R
+    x = flames(sec, 140, 1300, 0.9)
+    x = x / x.std() * (0.80 + 0.12 * np.clip(drift(n, 6), -2, 2))
+    for f, much in ((note(0, 3), 1.0), (note(0, 3) + 5.0, 0.8), (note(7, 3), 0.55), (note(0, 2), 0.6)):
+        p = 2 * np.pi * (np.round(f * sec) * t / sec + 0.02 * drift(n, 1.5))  # whole turns: the end meets the beginning
+        hum = shape(sum(np.sin(h * p + 0.6 * h * h) / h**1.1 for h in range(1, 16)), peaks(*MOUTH["u"]))
+        x += hum / hum.std() * 0.50 * much
+    bends = creaks(sec, 19, ((210, 40, 1.0), (430, 80, 0.8), (870, 160, 0.5), (1650, 400, 0.22)))
+    x += 0.62 * np.tanh(bends) * np.clip(0.45 + 0.55 * drift(n, 1.8), 0, 1.6)
+    save("taku_holds", x, -19.5, loop=True)
+
+
+def taku_warns():
+    """The last WARNS (1.1 s) before it breaks by itself: let go! Cracks run through it, 7 a second and then 24, a thin tone climbs and trembles with them, the fire gutters.
+    It is longer than that by 0.2 s, for friends whose word ends a little later; guard.gd stops it."""
+    seed(1404)
+    sec = 1.32
+    n = int(sec * R)
+    t = clock(sec)
+    u = np.clip(t / 1.1, 0, 1)
+    x = np.zeros(n)
+    beat = np.zeros(n)
+    at = 0.0
+    while at < sec - 0.05:
+        k = min(at / 1.1, 1)
+        add(x, rock(480 * (1 + 0.5 * k) * r.uniform(0.9, 1.1), 0.10, 0.07, 0.9, 4200), at, 0.55 + 0.35 * k)
+        add(beat, fall(0.12, 0.030, 0.004), at, 1.0)
+        at += 1 / (7 * (24 / 7) ** k)
+    v = said(
+        [(note(0, 4), 1.0), (note(1, 4), 0.7), (note(0, 3), 0.6)],
+        sec,
+        [(0, "u"), (0.6, "a"), (sec, "e")],
+        5,
+        0.5,
+        0.10,
+        0.94 + 0.34 * u**1.4,
+    )
+    add(x, v * (0.30 + 0.70 * np.clip(beat, 0, 1)) * (0.65 + 0.35 * u) * np.clip(t / 0.03, 0, 1), 0, 0.60)
+    add(x, flames(sec, 260, 1700, 1.4)[:n] * (0.25 + np.clip(beat, 0, 1)) * (0.5 + 0.5 * u), 0, 0.45)
+    x *= np.clip((sec - t) / 0.15, 0, 1)
+    save("taku_warns", warm(unit(x), 2.2), -15.5, less=3)
+
+
+def taku_catches(k):
+    """A blow runs into it and stops dead, at LEAD. No tone, nothing rings: all of it is over after 0.1 s but for the fire that flares. guard.gd takes the first while the word is empty and the third when it is full,
+    each heavier than the one before, and with more cracks."""
+    seed(1405 + k)
+    heavy = (k - 1) / 2
+    f = 165 * 0.76 ** (k - 1)
+    x = blank(0.70)
+    hit = air(0.10, 260, 4200 - 1000 * heavy, 1) * fall(0.10, 0.011 + 0.006 * heavy, 0.0005) * 2.2
+    add(hit, rock(f * 1.7, 0.09, 0.13, 1.0, 2400), 0, 0.9)
+    add(hit, tap(f * 3.1, 1.3), 0, 0.8)
+    add(x, hit * np.clip((0.10 - clock(0.10)) / 0.02, 0, 1), LEAD, 1.0)
+    add(x, sub(0.22, f * 1.5, f * 0.52, 0.018, 0.030 + 0.022 * heavy), LEAD, 0.75 + 0.45 * heavy)
+    for _ in range(2 * k):
+        add(x, rock(r.uniform(500, 900), 0.08, 0.05, 0.9, 4200), LEAD + r.uniform(0.03, 0.10 + 0.08 * heavy), r.uniform(0.12, 0.30))
+    n = int(0.42 * R)
+    add(x, moving(n, bend((0, 1500), (0.3, 800), (1, 300)), 0.8) * hill(0.42, 0.045, 1.2, 2.6), LEAD + 0.02, 0.24 + 0.16 * heavy)
+    save(f"taku_catches_{k}", warm(unit(x), 4.0), -18.5 + 1.25 * (k - 1), less=5, keep_to=-42)
+
+
+def taku_opens():  # "not" falls off: the bolt springs at once, all that was held presses out, and at LEAVES (0.13 s) it is free. The word that is left is shouted into it: "tak!"
+    seed(1410)
+    x = blank(1.0)
+    add(x, rock(520, 0.12, 0.08, 0.9, 4600), 0.006, 0.8)
+    add(x, air(0.05, 1200, 7000) * fall(0.05, 0.005, 0.0004), 0.006, 0.9)
+    free = 0.13
+    n = int(free * R)
+    add(x, moving(n, bend((0, 260), (1, 1700)), 0.7) * (np.arange(n) / n) ** 1.3, 0.0, 0.7)
+    sec = 0.19
+    t = clock(sec)
+    v = said(
+        [(note(0, 2), 0.7), (note(0, 3), 1.0), (note(7, 3), 0.6)],
+        sec,
+        [(0, "a"), (sec, "a")],
+        5,
+        0.9,
+        0.14,
+        1.06 + 0.10 * np.exp(-t / 0.03) - 0.10 * t / sec,
+    )
+    add(x, v * np.clip(t / 0.006, 0, 1) * np.clip((sec - t) / 0.03, 0, 1), free - 0.02, 0.95)
+    add(x, air(0.05, 1100, 3800) * fall(0.05, 0.009), free + sec - 0.02, 0.9)  # k
+    add(x, sub(0.5, 125, 55, 0.04, 0.09), free, 0.85)
+    add(x, moving(int(0.55 * R), bend((0, 1700), (0.3, 900), (1, 300)), 0.8) * hill(0.55, 0.03, 1.0, 2.2), free, 0.75)
+    save("taku_opens", warm(unit(valley(x, 0.7, 0.12)), 1.6), -16.0, less=5, keep_to=-44)
+
+
+def taku_leaves():  # one of the caught blows flies off: a short, burning tear, up to four in 0.21 s
+    seed(1411)
+    x = blank(0.30)
+    n = int(0.24 * R)
+    add(x, moving(n, bend((0, 700), (0.15, 2300), (1, 600)), 0.55) * hill(0.24, 0.022, 1.0, 2.0), 0.0, 1.0)
+    add(x, tap(300, 1.0), 0.004, 0.55)
+    save("taku_leaves", warm(unit(x), 1.4), -22.0, less=4)
+
+
+def taku_fails():
+    """It breaks before them, at LEAD: one blow, the clay splits, and then what makes it a loss: the throat gives way and sinks a fifth, the breath goes out of it, the last fire with it, and pieces fall.
+    guard.gd has 1.4 s for it."""
+    seed(1412)
+    x = blank(1.46)
+    add(x, sub(0.8, 130, 44, 0.05, 0.14), LEAD, 1.0)
+    add(x, rock(82, 0.5, 0.45, 0.9, 1800), LEAD, 0.85)
+    add(x, air(0.2, 300, 4000, 1) * fall(0.2, 0.024, 0.0008), LEAD, 1.8)
+    for i in range(5):
+        add(x, rock(r.uniform(300, 700), 0.14, 0.11, 0.9, 4000), LEAD + 0.018 * (i + 1) * r.uniform(0.7, 1.4), 0.38)
+    sec = 1.05
+    t = clock(sec)
+    v = said(
+        [(note(0, 3), 1.0), (note(3, 3), 0.6), (note(0, 2), 0.7)],
+        sec,
+        [(0, "a"), (0.25, "u"), (sec, "m")],
+        5,
+        0.9,
+        0.16,
+        2 ** (-7 / 12 * (t / sec) ** 0.7) * 1.04,
+    )
+    add(x, v * np.clip(t / 0.02, 0, 1) * (1 - t / sec) ** 1.4, LEAD + 0.05, 0.75)
+    add(x, moving(int(1.2 * R), bend((0, 1300), (0.4, 520), (1, 180)), 0.7) * hill(1.2, 0.06, 1.0, 2.0), LEAD + 0.03, 0.50)
+    add(x, crumbs(0.75, lambda u: 50 * (1 - u) ** 1.3, 420, 2800), LEAD + 0.22, 0.24)
+    for at in (0.42, 0.50):  # the two halves
+        add(x, rock(r.uniform(170, 250), 0.25, 0.2, 0.9, 1400), LEAD + at, 0.30)
+    save("taku_fails", warm(unit(near(x, 0.10)), 1.6), -15.5, less=5, keep_to=-46)
+
+
 # ---- "tak mor"
 def rift_tak():  # the first word goes into the ground: earth takes it. Turf and soil, no crack of stone yet
     seed(1050)
@@ -960,6 +1148,15 @@ if __name__ == "__main__":
     for i in range(1, 5):
         taki_breaks(i)
     taki_sinks()
+    taku_seal()
+    taku_rises()
+    taku_holds()
+    taku_warns()
+    for i in range(1, 4):
+        taku_catches(i)
+    taku_opens()
+    taku_leaves()
+    taku_fails()
     for i in range(1, 3):
         rift_sinks(i)
     for path in sorted(OUT.glob("*.wav")):

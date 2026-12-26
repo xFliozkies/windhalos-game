@@ -517,6 +517,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	c.stop()
 	c.quiet = false
 	await later.warm()
+	await guard.warm()
 	await wake.warm()
 	for g in graves:
 		await g.warm()

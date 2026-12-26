@@ -4,6 +4,7 @@ extends Node
 #     audio.begin()    # beside the game, then "loaded"
 #     audio.play("note_moon", place)    # a place in the world, or none: it is everywhere. Gives the player back, for loops
 # Each sound has its line of text (strings.json). "sounded" says it also when nothing can be heard: muted, not ready yet, or too many at once.
+const Threads := preload("threads.gd")
 signal loaded
 signal sounded(line: String)
 const RATE := 32000
@@ -72,8 +73,10 @@ func begin() -> void:
 	if _group >= 0 or done:
 		return
 	var t := Time.get_ticks_usec()
-	var names := LINES.keys()
-	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _make(names[i]), names.size())
+	var jobs: Array[Callable] = []
+	for n: String in LINES:
+		jobs.append(_make.bind(n))
+	_group = Threads.begin(jobs)
 	held = Time.get_ticks_usec() - t
 
 
@@ -88,8 +91,9 @@ func _process(_dt: float) -> void:
 
 
 func _exit_tree() -> void:
+	Threads.over = true
 	if _group >= 0:
-		WorkerThreadPool.wait_for_group_task_completion(_group)
+		Threads.finish_group(_group)
 		_group = -1
 
 

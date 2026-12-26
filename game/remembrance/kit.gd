@@ -7,6 +7,18 @@ extends Node
 #     kit.make("Memory_Hoop", "memory")    # pale and translucent
 # The files hold only shape and color of a material by its name; the pictures stand here once. Nothing of this comes through the import of the editor.
 signal loaded
+const Threads := preload("threads.gd")
+# Loaded with this script and never on a thread: there the engine goes on only with the next picture, and that does not come while the game closes
+const SHADERS := [preload("res://shaders/kit.gdshader"), preload("res://shaders/kit_glass.gdshader")]
+const MORE := [  # of the rest of the quest: only kept, so that nobody has to wait when they are first asked for
+	preload("res://shaders/remembrance_vision.gdshader"),
+	preload("res://shaders/remembrance_beam.gdshader"),
+	preload("res://shaders/remembrance_gust.gdshader"),
+	preload("res://shaders/remembrance_water.gdshader"),
+	preload("res://shaders/remembrance_sand.gdshader"),
+	preload("res://shaders/remembrance_mirage.gdshader"),
+	preload("res://shaders/remembrance_kingdom.gdshader")
+]
 const ON_CARD := "rendering/textures/vram_compression/compress_with_gpu"
 const DIR := "res://assets/remembrance/"
 const LOOKS := ["desert", "hall", "vestibule", "echo", "trial", "memory"]  # each room below has its own lamps, so that no light ever jumps when one goes on
@@ -83,8 +95,6 @@ var mats := {}  # look -> name of the surface -> ShaderMaterial
 var _pictures := {}
 var _nothing: ShaderMaterial  # no point of it can be seen, see without()
 var _plain := {}  # name of a surface -> tint, rough, metal, own light, as the kit has them
-var _shaders := []
-var _more := []  # shaders of the quest that are only kept, so that nobody has to wait when they are first asked for
 var _jobs: Array[Callable] = []
 var _left := []  # surfaces still to be made: [look, name]
 var _group := -1
@@ -107,7 +117,7 @@ func begin() -> void:
 	for f: String in DirAccess.get_files_at(DIR):
 		if f.ends_with(".gltf"):
 			_jobs.append(_model.bind(f.get_basename()))
-	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _jobs[i].call(), _jobs.size())
+	_group = Threads.begin(_jobs)
 	held = Time.get_ticks_usec() - t
 
 
@@ -134,25 +144,20 @@ func _process(_dt: float) -> void:
 
 
 func _exit_tree() -> void:
+	Threads.over = true
 	if _group >= 0:
 		_finish()
 
 
 func _finish() -> void:
-	WorkerThreadPool.wait_for_group_task_completion(_group)
+	Threads.finish_group(_group)
 	_group = -1
 	ProjectSettings.set_setting(ON_CARD, _on_card)
 
 
 func _shade() -> void:  # on a thread. The engine reads a shader only when somebody asks it something
-	for n: String in ["kit", "kit_glass"]:
-		var s: Shader = load("res://shaders/%s.gdshader" % n)
+	for s: Shader in SHADERS + MORE:
 		s.get_shader_uniform_list()
-		_shaders.append(s)
-	for n: String in ["vision", "beam", "gust", "water", "sand", "mirage"]:
-		var s: Shader = load("res://shaders/remembrance_%s.gdshader" % n)
-		s.get_shader_uniform_list()
-		_more.append(s)
 	_nothing = ShaderMaterial.new()
 	_nothing.shader = Shader.new()
 	_nothing.shader.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tVERTEX = vec3(0.0);\n}\n"
@@ -209,7 +214,7 @@ func _model(n: String) -> void:  # on a thread
 func _surface(n: String, look: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.resource_name = n
-	m.shader = _shaders[1 if look == "memory" else 0]
+	m.shader = SHADERS[1 if look == "memory" else 0]
 	for k: String in PICTURES:
 		var t: Texture2D = _pictures.get(SAME.get(n, n) + k)
 		if t:

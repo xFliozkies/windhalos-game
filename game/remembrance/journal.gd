@@ -119,6 +119,8 @@ func fresh() -> void:  # writes everything anew
 		left.add_child(text(tr("GOAL_" + stage.to_upper()), 24, menu.INK, menu.thin))
 	elif clues.is_empty():
 		left.add_child(text(tr("JOURNAL_EMPTY"), 24, soft, menu.thin))
+	if quest.snap.get("mine", {}).get("rewarded", false):
+		left.add_child(text(tr("SHARD_FULL"), 24, menu.GOLD))
 	var hints: Array = quest.State.quest.hints[stage]
 	var shown: int = asked.get(stage, 0)
 	for i in shown:
@@ -181,7 +183,11 @@ func leave() -> void:
 
 func back() -> void:
 	close()
-	quest.outside()
+	var city: Node3D = quest.parts[quest.PARTS.find("kingdom")]
+	if city.inside:  # by its light, to where one came from
+		city.back()
+	else:
+		quest.outside()
 
 
 func _process(_dt: float) -> void:

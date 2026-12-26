@@ -34,6 +34,7 @@
 		"PLACE_OASIS": "Oasis of Memories",
 		"PLACE_ARCH": "The great arch",
 		"PLACE_SANCTUARY": "Beneath the sand",
+		"PLACE_KINGDOM": "The remembered city",
 		"PLACE_KINGDOM": "The kingdom, as it was",
 
 		"DO_DOOR": "Open",
@@ -175,6 +176,12 @@
 		"GUARDIAN_1": "You have looked beneath the light.",
 		"GUARDIAN_2": "They gave me one thing to keep. It was never mine.",
 		"GUARDIAN_3": "Take it, and remember them.",
+		"GUARDIAN_ROOM": "Something stirs under the water. Step back a little.",
+		"VOICE_GUARDIAN": "The guardian",
+		"GIFT_TITLE": "The gift of the guardian",
+		"GIFT_NOTE": "A piece of the broken God. It has kept what all others forgot: the kingdom, its people, their names. It is yours for good. Wherever this journey has a use for it, you can leave an echo of yourself.",
+		"GIFT_AGAIN": "You carry this one already, and there is no second. It has grown a little warmer.",
+		"KEPT_GIFT": "What the guardian gave you",
 
 		"SOUND_HOOP": "[Children laugh. A hoop rolls over stone.]",
 		"SOUND_LAUGHTER_FADES": "[The laughter fades.]",

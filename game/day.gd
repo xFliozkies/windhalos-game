@@ -12,6 +12,9 @@ var told := Vector3.UP
 var fixed := -1.0
 # in the sanctuary neither sun nor sky: this much light comes from candles and walls to whoever stands there. The hour outside goes on
 const CLOSED := {"shade": Color(0.17, 0.13, 0.10), "bounce": Color(0.12, 0.07, 0.04), "sky": Color(0.05, 0.035, 0.025)}
+# the kingdom remembered (main.golden) has one golden afternoon for ever, with the light of the desert and more haze. The clock goes on as everywhere: only what is drawn is told another angle
+const REMEMBERED := 139.0
+const HAZE := Vector2(1.0 / 620.0, 0.88)  # see air_set
 const EAST := Vector3(1, 0, 0)
 var high := Vector3.UP
 
@@ -104,10 +107,15 @@ func tell(seconds: float) -> void:
 		var t := at(angle, 2)
 		for n: String in s:
 			s[n] = lerp(s[n], t[n], dry)
-	if main.get("space") == 3:
+	var turn := angle  # of the heaven one sees
+	if main.get("golden"):
+		turn = REMEMBERED
+		s = at(turn, 2)
+		s.air_set.x = HAZE.x
+		s.air_set.y = HAZE.y
+	elif main.get("space") == 3:
 		shut(s)
-	var by_sun := angle < 180.0
-	var a := angle if by_sun else angle - 180.0
+	var a := turn if turn < 180.0 else turn - 180.0
 	var d := way(a)
 	var set := RenderingServer.global_shader_parameter_set
 	var v := func(c: Color, w := 1.0) -> Vector4: return Vector4(c.r, c.g, c.b, w)
@@ -123,11 +131,11 @@ func tell(seconds: float) -> void:
 	set.call("bounce_color", v.call(s.bounce))
 	set.call("sun_dir", Vector4(d.x, d.y, d.z, 0))
 	set.call("sun_arc", Vector4(a, 0, 0, 0))
-	var sun_ := way(angle)
+	var sun_ := way(turn)
 	set.call("sky_sun", Vector4(sun_.x, sun_.y, sun_.z, 1.0))
 	set.call("sky_glow", v.call(s.glow))
-	set.call("sky_stars", Vector4(s.stars, deg_to_rad(angle), 0, 0))
-	set.call("sky_halo", v.call(halo(angle)))
+	set.call("sky_stars", Vector4(s.stars, deg_to_rad(turn), 0, 0))
+	set.call("sky_halo", v.call(halo(turn)))
 	var l := plain[0].lerp(plain[1], share).lerp(plain[2], dry)
 	set.call("day_tint", Vector4((beam.r + s.shade.r) / l.r, (beam.g + s.shade.g) / l.g, (beam.b + s.shade.b) / l.b, 1.0))
 	var sheet: ShaderMaterial = main.mats.sky
@@ -140,7 +148,7 @@ func tell(seconds: float) -> void:
 	main.sun.light_energy = strong
 	main.sun.visible = strong > 0.001
 	main.sun.look_at_from_position(d * 10.0, Vector3.ZERO)
-	if main.meadow:
+	if main.meadow and not main.get("golden"):  # nothing of it grows there, and it must not be sown anew for that sun
 		main.meadow.arc = a
 		if told.angle_to(d) > 0.004:
 			told = d

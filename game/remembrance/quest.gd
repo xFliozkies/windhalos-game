@@ -1,11 +1,11 @@
 extends Node3D
 # Remembrance in the running game. main.gd adds it once; without it everything else goes on as before.
 # It holds the bridge to the rules (net_bridge.gd), the things (kit.gd), the sounds (audio.gd), what is written over the picture (hud.gd, journal.gd)
-# and the parts: desert.gd and sanctuary.gd. All of it is read beside the game, and built in pieces of at most BUDGET microseconds a frame.
+# and the parts: desert.gd and sanctuary.gd. All of it is read beside the game, and built in pieces: of LOADING microseconds a frame behind the loading picture, of BUDGET while one plays.
 #
 # A PART is a script that begins with: extends "res://remembrance/quest.gd".Part
 # It may answer to these; all but plan() can stay as they are:
-#     plan()          once, when kit and sounds are there: jobs.append(some Callable) for each small piece of work. One should take less than 2 ms
+#     plan()          once, when the kit is there: jobs.append(some Callable) for each small piece of work. One should take less than 2 ms
 #     follow(snap)    how the own run stands, see snapshot() in state.gd. Also after loading: build that state, play no scene
 #     event(e)        something has just happened: {what, who, ...}. Here belong scenes and sounds
 #     answer(action, code)    to a wish of ours, see ACCEPTED in state.gd
@@ -25,9 +25,11 @@ extends Node3D
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
 const PARTS := ["desert", "sanctuary", "hall", "echo", "trial", "gift", "kingdom"]
-const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people", "guardian"] + PARTS
+const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people", "guardian", "threads"] + PARTS
 const TEXTS := ["strings.json", "strings_kingdom.json"]
 const BUDGET := 1000
+const LOADING := 8000
+const PATIENCE := 20000  # milliseconds
 const VAULT := 3  # the number of the sanctuary among the spaces, see space_at() in main.gd
 static var spoken := false
 var main: Node3D
@@ -46,10 +48,13 @@ var snap := {}
 var offered := {}  # what F would use now
 var hands := {}  # what one holds, see hold()
 var kept := {}  # key of a line -> Callable: what one has heard and seen, to be called up again in the journal
-var held := 0  # the longest time the main thread was needed at once, microseconds
+var held := 0  # the longest time the main thread was needed at once while everything was built, behind the loading picture; microseconds
+var busy := 0  # and since then, while one plays
+var waited := 0  # so long the loading picture stood only for the quest, milliseconds
 var dark := 0.0  # on the way through a dark door
 var planned := false
 var plans := 0  # so many parts have said what they need
+var budget := LOADING
 var lamps_of := -1
 var was_in := -1
 
@@ -345,13 +350,20 @@ func recall(title: String, big: String, note: String, picture: Callable) -> void
 
 
 var spoken_ := []  # what a voice still has to say
+var speaks := ""  # the name of that voice
 var breath := 0.0
 
 
 func voice(name_: String, lines: Array) -> void:  # one line after the other; again in the journal
 	keep(name_, voice.bind(name_, lines))
+	speaks = name_
 	spoken_ = lines.duplicate()
 	breath = 0.0
+
+
+func hush(names: Array) -> void:  # one has gone away from these voices: what they still had to say is not said elsewhere
+	if speaks in names:
+		spoken_.clear()
 
 
 # Takes something in the hands. at: where it is; reach: metres, further away one lets go; words() -> what stands beside the key F;
@@ -458,9 +470,9 @@ var warming := false
 
 
 func warm() -> void:
-	var end := Time.get_ticks_msec() + 20000
-	while not ready_() and Time.get_ticks_msec() < end:
-		await get_tree().process_frame
+	if not await waits_for(ready_):  # a very slow computer: the rest is built while one plays, far from here
+		budget = BUDGET
+		return
 	var w: Node3D = main.walker
 	warming = true
 	for p: Part in parts:
@@ -495,6 +507,17 @@ func warm() -> void:
 		p.warm(false)
 		p.follow(snap)
 	warming = false
+	budget = BUDGET
+	await waits_for(func() -> bool: return audio.done)
+
+
+func waits_for(good: Callable) -> bool:  # behind the loading picture, but in all no longer than PATIENCE
+	var before := waited
+	var began := Time.get_ticks_msec()
+	while not good.call() and waited < PATIENCE:
+		await get_tree().process_frame
+		waited = before + Time.get_ticks_msec() - began
+	return good.call()
 
 
 # ---- news
@@ -513,6 +536,8 @@ func _event(e: Dictionary) -> void:
 		p.event(e)
 	if e.what == "clue_shown":
 		clue_shown(e)
+		return
+	if e.what == "reward":  # each hears of it at the end of their own scene, see gift.gd
 		return
 	var key: String = "NEWS_" + e.what.to_upper()
 	if not has(key):
@@ -545,14 +570,14 @@ func _answered(action: String, code: String) -> void:
 # ---- each frame
 func _process(dt: float) -> void:
 	var began := Time.get_ticks_usec()
-	if not planned and kit.done and audio.done:
+	if not planned and kit.done:  # the sounds may still be on their way: until then play() is silent
 		parts[plans].plan()  # one in each picture
 		plans += 1
 		planned = plans == parts.size()
 	for p: Part in parts:
 		if not planned:
 			break
-		while not p.jobs.is_empty() and Time.get_ticks_usec() - began < BUDGET:
+		while not p.jobs.is_empty() and Time.get_ticks_usec() - began < budget:
 			p.jobs.pop_front().call()
 	if not ready_():
 		held = maxi(maxi(held, Time.get_ticks_usec() - began), maxi(kit.held, audio.held))
@@ -584,6 +609,8 @@ func _process(dt: float) -> void:
 	if offered.is_empty() and hud.card.visible and may():  # a page called up in the journal lies on nothing
 		offered = {"text": "DO_CLOSE", "use": func() -> void: hud.card.visible = false}
 	hud.offer(offered)
+	if ready_() and not warming and not main.walker.held:
+		busy = maxi(busy, Time.get_ticks_usec() - began)
 
 
 func move_hands(dt: float) -> void:

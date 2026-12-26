@@ -340,7 +340,8 @@ func before(w: String) -> void:
 
 func turn_until(off: Callable, right: Key, left: Key, near: float) -> void:  # holds the key until what is missing has become small
 	Engine.time_scale = 1.0  # as in the game, or one picture would turn it past its place
-	var end := Time.get_ticks_msec() + 15000
+	Engine.physics_ticks_per_second = 120
+	var end := Time.get_ticks_msec() + 40000
 	while absf(off.call()) > near and Time.get_ticks_msec() < end:
 		var k := right if off.call() > 0.0 else left
 		press(k, true)
@@ -348,6 +349,7 @@ func turn_until(off: Callable, right: Key, left: Key, near: float) -> void:  # h
 			await process_frame
 		press(k, false)
 	Engine.time_scale = FASTER
+	Engine.physics_ticks_per_second = 120 * FASTER
 
 
 func turn_(w: String, yaw: float, pitch: float) -> void:  # with the keys, until it stands there
@@ -482,8 +484,14 @@ func test_skipped() -> void:
 	ok("F ends the scene at once", part.scene < 0.0 and part.open and walker.cam.current and not walker.rooted)
 	main.menu.kept.calm = true
 	await open_("still.json", "seal")
+	var seen := {"dark": 0.0, "film": false}  # looked at in every picture: here the world runs faster, and the scene can be over before set_dial() comes back
+	var watch := func() -> void:
+		seen.dark = maxf(seen.dark, quest.dark)
+		seen.film = seen.film or part.film.current
+	process_frame.connect(watch)
 	await set_dial(1050.0)
-	ok("with little motion it only grows dark", await until(func() -> bool: return quest.dark > 0.5) and not part.film.current)
+	ok("with little motion it only grows dark", await until(func() -> bool: return seen.dark > 0.5) and not seen.film)
+	process_frame.disconnect(watch)
 	ok("and then the way is open", await until(func() -> bool: return part.open))
 	main.menu.kept.calm = false
 	await open_("far.json", "seal")

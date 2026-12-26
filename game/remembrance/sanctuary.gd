@@ -1,7 +1,7 @@
 extends "res://remembrance/quest.gd".Part
 # What lies beneath the sand, a space of its own (SANCTUARY in main.gd): one room behind the other, towards -z. Everything counts from the middle of the space.
 # This part has the first room, the vestibule (x -4 to 4, z -4 to 4), with the way out at its south side, and what all rooms share: class Room.
-# hall.gd, echo.gd and trial.gd are the rooms behind it. The next slice adds the guardian (trial.gd, waits()) and the kingdom.
+# hall.gd, echo.gd and trial.gd are the rooms behind it. gift.gd is the scene in the last of them, and how all rooms look after it.
 # A room is drawn while one stands in it or next to it. No sky and no sun: candles, reckoned in the shaders; each room wears its own look of the kit, so a light never jumps when one goes on.
 # Everything that stands there is made of the pieces of the kit, some of them larger than in a house.
 const Desert := preload("desert.gd")

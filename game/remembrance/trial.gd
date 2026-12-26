@@ -4,7 +4,7 @@ extends "res://remembrance/sanctuary.gd".Room
 # reflect_mask of the snapshot names. The rules send that number only to who stands in this room; nothing here is prepared before, and nothing else depends on it.
 # Whoever cannot see it switches on a sign in the journal ("sign" in menu.kept): a star on the water at the same place, and a ringing from there.
 # A false one falls to golden sand, shows two children with a hoop for a moment and comes back. The true one: the others fade, it goes before the rings and waits there.
-# FOR THE NEXT SLICE: from stage "guardian" on it stands at REST_AT, and the room does nothing more. Guardian, gift and kingdom begin there; x beyond 10 is kept free on both sides.
+# From stage "guardian" on it stands at REST_AT, and what happens then is in gift.gd: it turns the rings into one plane (aligned) and lets the shard go to whoever takes it (given, to).
 const WIDE := 16.0
 const FROM := -62.0
 const TO := -92.0
@@ -17,6 +17,9 @@ const OVER := 1.0  # metres from the floor to the lower tip
 const REST_AT := Vector3(0, 1.35, -82.0)
 const FALL := 1.3  # seconds
 const RINGS := 1.9
+const PLANES := [Vector3(0, 0, 1), Vector3(0.089, -0.593, 0.8), Vector3(0.412, 0.767, 0.492)]  # what the three rings look towards in the kit
+const RESTS := 5.0  # seconds after it was touched the true one has come to REST_AT
+const GIVEN := 1.4  # seconds until the shard has come to whoever takes it
 var stones: Array[Dictionary] = []  # node, sand, t (seconds since it fell, below 0: it stands), slot
 var mirage: MeshInstance3D
 var sign_: MeshInstance3D
@@ -25,6 +28,10 @@ var children: Array[Node3D] = []
 var hoop: Node3D
 var goes := -1.0  # seconds since the true one was touched; 1e3: it rests
 var from_slot := -1
+var aligned := 0.0  # 1: the three rings stand in one plane
+var given := -1.0  # seconds since the shard was taken; below 0: it waits
+var to := Vector3.ZERO  # where it goes then, from the middle of the space
+var spins := [0.0, 0.0, 0.0]
 var clock := 0.0
 var rung := 0.0
 var spoke := false
@@ -270,8 +277,12 @@ func room(dt: float) -> void:
 	if rings_:
 		for i in 3:
 			var o: Node3D = rings_.get_node_or_null("Orbit_%d" % (i + 1))
-			if o and not calm:
-				o.rotation.y += dt * [0.05, -0.035, 0.025][i] * (3.0 if open else 1.0)
+			if o == null:
+				continue
+			if not calm:
+				spins[i] += dt * [0.05, -0.035, 0.025][i] * (3.0 if open else 1.0) * (1.0 - aligned)
+			var even := Quaternion(PLANES[i].normalized(), Vector3.BACK)
+			o.quaternion = Quaternion(Vector3.UP, spins[i]).slerp(even, aligned)
 	_water(bob, calm, dt)
 
 
@@ -299,10 +310,20 @@ func _stone(s: Dictionary, dt: float, bob: float, calm: bool) -> void:
 		var k := smoothstep(0.0, 1.6, goes)
 		var is_it: bool = s.slot == (from_slot if from_slot >= 0 else 3)
 		if is_it:  # after loading nobody knows which one it was, and it is of no matter
-			var way := smoothstep(1.2, 5.0, goes)
+			var way := smoothstep(1.2, RESTS, goes)
 			s.node.position = home(s.slot).lerp(REST_AT, way) + Vector3.UP * (bob + (0.0 if calm else sin(way * PI) * 0.8))
-			there = true
+			there = given < GIVEN
 			sand_ = 0.0
+			s.node.scale = Vector3.ONE * STONE
+			if given >= 0.0:
+				given += dt
+				var gone := smoothstep(0.0, GIVEN, given)
+				if calm:  # it fades where it is
+					there = given < 0.05
+					sand_ = 1.0 - gone
+				else:
+					s.node.position = s.node.position.lerp(to, gone)
+					s.node.scale = Vector3.ONE * STONE * (1.0 - gone * 0.92)
 		else:
 			there = false
 			sand_ = 1.0 - k
@@ -313,9 +334,15 @@ func _stone(s: Dictionary, dt: float, bob: float, calm: bool) -> void:
 	s.node.visible = there
 	s.sand.visible = sand_ > 0.003 or quest.warming
 	if s.sand.visible:
-		s.sand.position = home(s.slot) + Vector3.UP * bob
+		s.sand.position = s.node.position if given >= 0.0 else home(s.slot) + Vector3.UP * bob
 		s.sand.set_instance_shader_parameter(&"fallen", fallen)
 		s.sand.set_instance_shader_parameter(&"seen", sand_)
+
+
+func shard_at() -> Vector3:  # where the true one floats, from the middle of the space; not finite: it is not there
+	if goes < RESTS or given >= 0.0:
+		return Vector3.INF
+	return REST_AT + Vector3.UP * 0.5
 
 
 func _children(s: Dictionary, dt: float, calm: bool) -> void:  # small as the sand they are made of, round the foot of the stone that was none

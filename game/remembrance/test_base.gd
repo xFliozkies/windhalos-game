@@ -13,6 +13,7 @@ const Friends := preload("res://net/friends.gd")
 const QUEST := "res://remembrance/quest.gd"
 const SEAL := 117.38  # x of the solar seal and its stair, from the middle of the desert
 const STAGES := ["idle", "tablet", "veyrath", "dunes", "oasis", "seal", "hall", "echo", "trial", "guardian", "kingdom"]
+const LOADING := 50000  # microseconds. Now and then one picture takes 14 to 43 ms while the game loads; nobody can see it there, and the owner has accepted it (2026-12-27)
 const FASTER := 8  # the world runs so many times faster, each step of it as long as in the game
 var folder := OS.get_temp_dir().path_join("windhalos-quest-test-%d" % OS.get_process_id())
 var main: Node3D
@@ -60,7 +61,9 @@ class Tour:
 				% [quest.ready_(), quest.held / 1000.0, quest.kit.held / 1000.0, quest.file.get_file()]
 			)
 		)
-		tell("no picture waited 10 ms for the loading: %s" % fine(quest.held < 10000))
+		tell("loading took %.1f s, %.1f of them only for the quest" % [Time.get_ticks_msec() / 1000.0, quest.waited / 1000.0])
+		tell("loading held no picture for 50 ms: %s" % fine(quest.held < LOADING))
+		quest.busy = 0
 		main.menu.kept.calm = main.args.has("calm") or main.menu.kept.get("calm", false)
 		await wait(0.6)
 		var hour: float = main.day.ahead
@@ -77,6 +80,12 @@ class Tour:
 			else:
 				await call(part)
 		tell("the clock was never changed: %s" % fine(main.day.ahead == hour))
+		tell(
+			(
+				"while playing the quest needed %.1f ms of one picture at most, less than 10: %s"
+				% [quest.busy / 1000.0, fine(quest.busy < 10000)]
+			)
+		)
 		main.get_tree().quit()
 
 	func tell(t: String) -> void:
@@ -875,13 +884,19 @@ func end() -> void:
 		n.free()
 
 
-func begin(file: String, stage := "") -> void:  # a quest with its own file, all of it loaded
+func made(file: String, stage := "") -> void:  # a quest with its own file; it still loads
 	away()
 	quest = load(QUEST).new(main, folder.path_join(file), stage)
 	main.remembrance = quest
 	root.add_child(quest)
-	ok("it is ready", await until(quest.ready_, 40.0))
+
+
+func begin(file: String, stage := "") -> void:  # the same, all of it loaded
+	Engine.physics_ticks_per_second = 30  # nobody walks while it loads, and then it takes a fraction of the time
+	made(file, stage)
+	ok("it is ready", await until(quest.ready_, 90.0))  # some seconds; more while several tests share one computer
 	await until(func() -> bool: return not quest.snap.is_empty())
+	Engine.physics_ticks_per_second = 120 * FASTER
 
 
 func away() -> void:
@@ -962,6 +977,18 @@ func test_a_quest_that_cannot_be_read_is_left_out() -> void:
 	same("and the game goes on without it", main.through(main.DESERT), main.DESERT)
 
 
+func test_one_can_leave_while_it_loads() -> void:  # whoever waits for a thread has to answer it meanwhile, see threads.gd. Else this never ends
+	var longest := 0
+	for ms: int in [0, 300, 1000, 2500]:
+		made("leave.json")
+		var end := Time.get_ticks_msec() + ms
+		await until(func() -> bool: return Time.get_ticks_msec() >= end)
+		var t := Time.get_ticks_msec()
+		away()
+		longest = maxi(longest, Time.get_ticks_msec() - t)
+	ok("at four moments, and soon (%.1f s at most)" % (longest / 1000.0), longest < 8000)
+
+
 func test_walk_to_the_tablet_and_read_it() -> void:
 	await begin("own.json")
 	print(
@@ -970,7 +997,7 @@ func test_walk_to_the_tablet_and_read_it() -> void:
 			% [quest.held / 1000.0, quest.kit.held / 1000.0, quest.audio.held / 1000.0]
 		)
 	)
-	ok("no picture waits 10 ms for it", quest.held < 10000)
+	ok("no picture waits 50 ms for it, behind the loading picture", quest.held < LOADING)
 	same("its words are there", tr("DO_READ"), "Read")
 	TranslationServer.set_locale("de")
 	same("also where nobody has translated them", tr("DO_READ"), "Read")

@@ -37,6 +37,7 @@ const FILM := Vector3(113.6, 12.6, 150.4)  # from there one sees the seal and th
 var open := false
 var stair := Node3D.new()
 var snap := {}
+var back := {}  # the stone at the oasis: node, shapes
 var run := ""  # its number
 var kit: Node
 var parts := {}  # name -> what moves: door, leaf, chest, pieces, seal
@@ -87,8 +88,9 @@ func plan() -> void:
 		jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, y, 143.8 if y < 8.1 else 143.86), 0.0, true))
 	jobs.append(func() -> void: night(Vector3(X, FLOOR, DOOR - STEP - 0.15), Vector2(2.2, 2.0)).reparent(stair, false))
 	jobs.append(slope)
-	jobs.append(quest.vision.build)
+	jobs.append(water_shows)
 	jobs.append_array(quest.people.jobs())
+	jobs.append(way_back)
 	jobs.append(func() -> void: follow(quest.snap))
 
 
@@ -170,6 +172,14 @@ func solids_of(m: Node, on: bool) -> void:
 
 static func rise() -> float:
 	return (TOP - FLOOR) / STEPS
+
+
+func water_shows() -> void:  # its picture is read on a thread: if that is not done yet, look again
+	if quest.vision.read():
+		quest.vision.build()
+	else:
+		jobs.push_front(water_shows)
+		OS.delay_usec(50)
 
 
 func survey() -> void:
@@ -537,6 +547,40 @@ func sway(m: Node3D, much: float, t: float) -> void:
 
 
 # ---- the oasis
+func stone_at() -> Vector3:  # on the bank, for whoever carries the shard: from here the kingdom is one step away. Beside it, two metres to the west, one comes back
+	var p := quest.place("oasis") as Vector3 + Vector3(-17.5, 0, -4.0)
+	return Vector3(p.x, main.ground_at(p.x, p.z) - 0.05, p.z)
+
+
+func stone_shown() -> bool:
+	return snap.get("mine", {}).get("rewarded", false)
+
+
+func way_back() -> void:
+	back.node = put("Shard_Platform", stone_at() - main.DESERT, 24.0)
+	back.shapes = back.node.find_children("*", "CollisionShape3D", true, false) if back.node else []
+	quest.kit.tell(back.node, &"woken", Color(1.0, 0.72, 0.34, 0.9))
+	offers.append(
+		{
+			"at": stone_at() + Vector3.UP * 0.4,
+			"text": "DO_VISIT",
+			"reach": 3.2,
+			"thick": 0.9,
+			"use": func() -> void: quest.do("visit_kingdom"),
+			"when": stone_shown
+		}
+	)
+	show_back()
+
+
+func show_back() -> void:  # nobody else sees it or bumps into it
+	if back.get("node") == null:
+		return
+	back.node.visible = stone_shown() or quest.warming and not snap.has("mine")  # once behind the loading picture
+	for c: CollisionShape3D in back.shapes:
+		c.set_deferred("disabled", not stone_shown())
+
+
 func near(eye: Vector3, way: Vector3) -> Dictionary:
 	var o := super(eye, way)
 	if not o.is_empty() or way.y > -0.03 or quest.State.to_shore(main.walker.position) > quest.State.quest.reach.inspect_oasis - 0.2:
@@ -823,6 +867,7 @@ func slope() -> void:  # a foot that comes down on an edge would catch: what one
 
 func follow(s: Dictionary) -> void:
 	snap = s
+	show_back()
 	if snap.get("id", "") != run:  # another journey: what only this player had done begins anew too
 		run = snap.get("id", "")
 		lid = false

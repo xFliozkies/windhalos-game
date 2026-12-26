@@ -116,6 +116,7 @@ void fragment() {
 }
 """
 const Vision := preload("vision.gd")
+const Threads := preload("threads.gd")
 const NOTES := ["note_moon", "note_star", "note_sun"]
 const CLEARS := 2.4  # seconds until the city stands in the water
 const GOES := 3.0
@@ -135,12 +136,19 @@ var task := -1
 func _init(q: Node3D) -> void:
 	quest = q
 	main = q.main
-	task = WorkerThreadPool.add_task(prepare)  # reading a shader takes the engine longer than a picture may wait
+	task = WorkerThreadPool.add_task(prepare, true)  # reading a shader takes the engine longer than a picture may wait
 
 
 func _exit_tree() -> void:
+	Threads.over = true
+	_finish()
+	if water.get_parent() == null:  # never built
+		water.free()
+
+
+func _finish() -> void:
 	if task >= 0:
-		WorkerThreadPool.wait_for_task_completion(task)
+		Threads.finish(task)
 		task = -1
 
 
@@ -150,8 +158,12 @@ func prepare() -> void:  # on a thread
 	paint.get_shader_uniform_list()
 
 
+func read() -> bool:  # only then build() has not to wait
+	return task < 0 or WorkerThreadPool.is_task_completed(task)
+
+
 func build() -> void:
-	_exit_tree()
+	_finish()
 	painting = SubViewport.new()
 	painting.size = Vector2i(1024, 512)
 	painting.transparent_bg = true

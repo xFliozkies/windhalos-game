@@ -61,13 +61,13 @@
 		"celestial_rings": {"in": "sanctuary", "at": [0, 5.5, -84]},
 		"guardian": {"in": "sanctuary", "at": [0, 0, -83]},
 		"kingdom_gate": {"in": "sanctuary", "at": [0, 0, -90]},
-		"kingdom_entry": {"in": "sanctuary", "at": [130, 0, 0]},
-		"market": {"in": "sanctuary", "at": [152, 0, 0]},
-		"hoop_children": {"in": "sanctuary", "at": [158, 0, 12]},
+		"kingdom_entry": {"in": "sanctuary", "at": [130, 3, 0]},
+		"market": {"in": "sanctuary", "at": [152, 1.2, 0]},
+		"hoop_children": {"in": "sanctuary", "at": [155.5, 1.2, 13]},
 		"waterway": {"in": "sanctuary", "at": [166, 0, 0]},
-		"garden": {"in": "sanctuary", "at": [176, 0, -10]},
-		"dome": {"in": "sanctuary", "at": [195, 0, 0]},
-		"return_arch": {"in": "sanctuary", "at": [126, 0, 0]}
+		"garden": {"in": "sanctuary", "at": [176, 1.2, -10]},
+		"dome": {"in": "sanctuary", "at": [195, 2.4, 0]},
+		"return_arch": {"in": "sanctuary", "at": [126, 3, 0]}
 	},
 	"rooms": {
 		"vestibule": {"x": [-4, 4], "z": [-4, 6]},
@@ -92,7 +92,7 @@
 		"step_plate": 3,
 		"reset_echo": 4,
 		"inspect_shard": 4,
-		"visit_kingdom": 5,
+		"visit_kingdom": 22,
 		"return_present": 5
 	},
 	"fragments": ["left", "center", "right"],
@@ -113,7 +113,16 @@
 	"echoes_each": 3,
 	"script_made": {
 		"statue": {"what": "statue without a name in the hall, four of them; STAND-IN: the figure of the game in limestone", "made_of": {"limestone slab": 24}},
-		"guardian": {"what": "the guardian of the sanctuary, five metres; STAND-IN", "made_of": {"pale limestone": 120, "bronze": 40}}
+		"guardian": {"what": "the guardian of the sanctuary, five metres; STAND-IN", "made_of": {"pale limestone": 120, "bronze": 40}},
+		"kingdom_houses": {"what": "the houses of the kingdom remembered, one of them; STAND-IN, built by kingdom.gd", "made_of": {"mud brick": 1800, "desert plaster": 60, "limestone slab": 20, "cedar beam": 12, "cedar board": 10, "lapis glaze": 2}},
+		"kingdom_dome": {"what": "the hall with the turquoise dome; STAND-IN", "made_of": {"limestone slab": 420, "mud brick": 5200, "desert plaster": 140, "glazed tile": 900, "turquoise glaze": 30, "lapis glaze": 12, "gold leaf": 40, "cedar beam": 24}},
+		"kingdom_tower": {"what": "a slender tower beside the dome or at the gate, with a glazed cap; STAND-IN", "made_of": {"mud brick": 2600, "desert plaster": 50, "glazed tile": 90, "turquoise glaze": 4, "lapis glaze": 2, "gold leaf": 3}},
+		"kingdom_aqueduct": {"what": "the aqueduct, one arch of it; STAND-IN", "made_of": {"limestone slab": 260, "lime mortar": 30}},
+		"kingdom_wall": {"what": "city wall, garden wall and parapet, six metres of it; STAND-IN", "made_of": {"mud brick": 900, "desert plaster": 24, "limestone slab": 18}},
+		"kingdom_ground": {"what": "terraces, stairs, quays and paving, ten square metres of it; STAND-IN", "made_of": {"limestone slab": 14, "lime mortar": 4}},
+		"kingdom_bridge": {"what": "the bridge over the waterway; STAND-IN", "made_of": {"limestone slab": 180, "lime mortar": 24}},
+		"kingdom_basin": {"what": "the basin under the dome; STAND-IN", "made_of": {"pale limestone": 14, "glazed tile": 24, "lapis glaze": 1, "well water": 30}},
+		"kingdom_awning": {"what": "an awning of the market on its four poles; STAND-IN", "made_of": {"linen": 9, "indigo dye": 1, "cedar rail": 4, "palm cord": 6}}
 	},
 	"hold_seconds": 1.2,
 	"shard_slots": 7,

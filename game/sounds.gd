@@ -304,7 +304,10 @@ func closed() -> void:  # in the sanctuary: no wind, no birds, no shore, only st
 
 func third(n: int, dt: float) -> void:
 	if main.space_at(ear) == 3:
-		return closed()
+		closed()
+		if main.golden:  # the kingdom remembered lies under the open sky: a light wind that never grows. Its market and its water are played by the quest
+			air.volume_db = mix.air - 5.
+		return
 	# 1. the wind. The wide gust makes the large swell, the small waves only ripple on it. In the calm the grass nearly falls silent
 	if n == 0:
 		wind = Vector3(main.look.wind.x, 0, main.look.wind.z).normalized()
@@ -456,7 +459,7 @@ func shot(s: AudioStream, at: Vector3, db: float, pitch: float, dull := 20500.) 
 func ground() -> Array:  # what the foot meets: [kind, how much], the strongest two
 	var p: Vector3 = walker.global_position
 	var u: Dictionary = main.under(p.x, p.z)
-	var w: float = u.water if p.y < main.pond_at(p.z).level + .05 else 0.
+	var w: float = u.water if main.golden or p.y < main.pond_at(p.z).level + .05 else 0.
 	if walker.on_rock:
 		return [["stone", 1.]]
 	if w > .32:

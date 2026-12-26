@@ -1,0 +1,112 @@
+extends "res://remembrance/test_base.gd"
+# Remembrance from one stage into the next, with real keys and real physics: the ways between parts that are each tested alone elsewhere. Where somebody is set down, the test says so.
+# uv run play.py remembrance
+# needs the land
+# parts: end
+const PLAYED := {"end": ["from_the_gift_into_the_kingdom_and_home", "from_the_oasis_on_another_day"]}
+var gift: Node3D
+var city: Node3D
+var news := []
+
+
+func chosen(which: String) -> Array:
+	var out := []
+	for p: String in PLAYED:
+		if which in ["", p]:
+			out.append_array(PLAYED[p].map(func(n: String) -> String: return "test_" + n))
+	return out
+
+
+func open_(file: String, stage := "") -> void:
+	await begin(file, stage)
+	gift = quest.get_node("gift")
+	city = quest.get_node("kingdom")
+	quest.bridge.event.connect(func(e: Dictionary) -> void: news.append(e.what))
+
+
+func way(path: Array, near := 0.4) -> bool:  # on foot from point to point, from the middle of the sanctuary: [x, z]
+	for q: Array in path:
+		if not await go(main.SANCTUARY + Vector3(q[0], 0, q[1]), near, 16.0):
+			print("    stands at %.2v, wanted %s" % [walker.position - main.SANCTUARY, q])
+			return false
+	return true
+
+
+func use(what: String, p: Vector3, text: String) -> void:  # looks there and presses F
+	await look_at_(p)
+	var there := await until(func() -> bool: return quest.offered.get("text") == text)
+	ok(what if there else "%s: F offers %s" % [what, quest.offered.get("text")], there)
+	await tap(KEY_F)
+
+
+func in_city() -> bool:
+	return await until(func() -> bool: return quest.State.in_room(walker.position, "kingdom") and city.goes == "" and not walker.rooted)
+
+
+func in_trial() -> bool:
+	return await until(func() -> bool: return quest.State.in_room(walker.position, "trial") and city.goes == "" and not walker.rooted)
+
+
+func on_the_bank() -> bool:
+	return await until(func() -> bool: return main.space_at(walker.position) == 2 and city.goes == "" and not walker.rooted)
+
+
+func out_by_the_arch() -> void:
+	ok("through the market and back to the arch", await way([[136, 0], [143, 0], [152, 0], [143, 0], [136, 0], [129.4, 0]]))
+	await use("the arch leads out", quest.place("return_arch") + Vector3.UP * 1.5, "DO_RETURN")
+
+
+func test_from_the_gift_into_the_kingdom_and_home() -> void:  # set down before the door of the trial, and later at the oasis: between them lies only sand that test_desert.gd has walked
+	await open_("end.json", "guardian")
+	await stand(main.SANCTUARY + Vector3(0, 0.05, -62.0))
+	ok("into the room", await way([[0, -66]]))
+	ok("skipped", await until(func() -> bool: return quest.offered.get("text") == "DO_SKIP"))
+	await tap(KEY_F)
+	ok("the shard is one's own", await until(func() -> bool: return quest.snap.mine.rewarded and quest.hud.card.visible))
+	await tap(KEY_F)
+	ok("the gate opens", await until(func() -> bool: return gift.gate.open))
+	ok("on foot round the guardian", await way([[2.1, -80.4], [2.1, -87.6], [0.0, -88.2]]))
+	await use("F leads on", quest.place("kingdom_gate") + Vector3.UP * 1.3, "DO_VISIT")
+	ok("into the city", await in_city())
+	ok("which is drawn, and has its people", city.shell.visible and city.citizens.size() > 0)
+	ok("and its sounds", city.sings.size() == 4)
+	await out_by_the_arch()
+	ok("before the gate again", await in_trial())
+	ok("the city is gone, and its sounds", not city.shell.visible and city.sings.is_empty())
+	await use("in once more", quest.place("kingdom_gate") + Vector3.UP * 1.3, "DO_VISIT")
+	ok("the city", await in_city())
+	await tap(KEY_J)
+	var back: Array = quest.journal.foot.get_children().filter(func(b: Node) -> bool: return b is Button and b.text == tr("DO_RETURN"))
+	same("the journal leads out as well", back.size(), 1)
+	ok("while the city still speaks to one", quest.speaks == "KINGDOM_NAME" and not quest.spoken_.is_empty())
+	if back.size() == 1:
+		back[0].pressed.emit()
+	ok("before the gate", await in_trial())
+	ok("the journal is closed", not quest.journal.visible)
+	ok("and what it still had to say is not said here", quest.spoken_.is_empty())
+	var bank: Vector3 = quest.place("oasis") + Vector3(-23.0, 0, -4.0)
+	await stand(Vector3(bank.x, main.ground_at(bank.x, bank.z) + 0.05, bank.z))
+	await from_the_bank()
+	same("one reward in all this", news.count("reward"), 1)
+	same("the journey is whole", quest.snap.stage, "kingdom")
+
+
+func from_the_bank() -> void:
+	var stone: Vector3 = quest.get_node("desert").stone_at()
+	await go(stone + Vector3(-2.2, 0, 0), 0.4)
+	await use("the stone at the oasis", stone + Vector3.UP * 0.4, "DO_VISIT")
+	ok("leads there too", await in_city())
+	await out_by_the_arch()
+	ok("and back to its bank", await on_the_bank())
+	ok("beside the stone (%.1f m)" % walker.position.distance_to(stone), walker.position.distance_to(stone) < 3.5)
+	ok("on the sand", absf(walker.position.y - main.ground_at(walker.position.x, walker.position.z)) < 0.2)
+
+
+func test_from_the_oasis_on_another_day() -> void:  # the game was closed meanwhile
+	news.clear()
+	await open_("end.json")
+	ok("the shard is still one's own", quest.snap.mine.rewarded)
+	var bank: Vector3 = quest.place("oasis") + Vector3(-23.0, 0, -4.0)
+	await stand(Vector3(bank.x, main.ground_at(bank.x, bank.z) + 0.05, bank.z))
+	await from_the_bank()
+	same("nothing is given a second time", news.count("reward"), 0)

@@ -266,7 +266,7 @@ func heights(z: float) -> PackedFloat32Array:
 
 func ground_at(x: float, z: float) -> float:
 	if z > VAULT_LINE:
-		return 0.0
+		return city().height(x - SANCTUARY.x, z - SANCTUARY.z) if golden_at(Vector3(x, 0, z)) and city() else 0.0
 	var g := grid(z)
 	var h := heights(z)
 	var n := int(g.nx)
@@ -343,7 +343,8 @@ func depth_at(x: float, z: float) -> float:
 
 func under(x: float, z: float) -> Dictionary:  # what lies under a foot, each 0..1; water in metres
 	if z > VAULT_LINE:
-		return {"path": 0.0, "turf": 0.0, "tall": 0.0, "heather": 0.0, "stone": 1.0, "wet": 0.0, "water": 0.0}
+		var deep: float = maxf(city().WATER - ground_at(x, z), 0.0) if golden_at(Vector3(x, 0, z)) and city() else 0.0
+		return {"path": 0.0, "turf": 0.0, "tall": 0.0, "heather": 0.0, "stone": 1.0, "wet": 0.0, "water": deep}
 	var g := value("fine_grows", x, z)
 	var m := value("fine_more", x, z)
 	if z > BORDER:  # the maps of the desert say other things: green, path, bare ground; path, ripples, slip face, wet
@@ -792,7 +793,7 @@ const IN := Vector3(0, 0, -2048)  # and here the island
 const LINE := -1900.0  # smaller z: the space of the island
 const DESERT := Vector3(0, 0, 4096)  # and here the desert
 const BORDER := 2600.0  # greater z: the space of the desert
-const SANCTUARY := Vector3(0, 0, 12288)  # and the rooms of Remembrance (remembrance/sanctuary.gd): no land, no sky, no wind; its floor is at 0
+const SANCTUARY := Vector3(0, 0, 12288)  # and the rooms of Remembrance (remembrance/sanctuary.gd): no land, no sky, no wind; its floor is at 0. Only the kingdom has a sky, see golden_at()
 const VAULT_LINE := 9000.0  # greater z: the space of the sanctuary
 const VAULT := {"x": -1024.0, "z": 11264.0, "s": 1.0, "nx": 2048.0, "nz": 2048.0}  # how far one could walk there, like the maps of the others
 const DRY := {"x": 0.0, "z": 12288.0, "rx": 1.0, "rz": 1.0, "level": -100.0}
@@ -804,6 +805,7 @@ var ranges := Node3D.new()  # the range outside
 var sky: MeshInstance3D
 var inside := false  # on the island
 var space := 0  # where the eye is: 0 outside, 1 on the island, 2 in the desert, 3 in the sanctuary
+var golden := false  # and in the sanctuary: is it in the kingdom remembered? There, and only there, the space has a sky and a day of its own
 
 
 func place_spaces() -> void:
@@ -825,6 +827,14 @@ func within(p: Vector3) -> bool:
 
 func space_at(p: Vector3) -> int:
 	return 1 if p.z < LINE else 3 if p.z > VAULT_LINE else 2 if p.z > BORDER else 0
+
+
+func golden_at(p: Vector3) -> bool:  # the kingdom remembered (remembrance/kingdom.gd) lies beside the rooms, far off in x
+	return p.z > VAULT_LINE and p.x > SANCTUARY.x + 100.0
+
+
+func city() -> Node3D:  # the part of the quest that knows its ground; null: there is no quest
+	return remembrance.get_node_or_null(^"kingdom") if remembrance else null
 
 
 # Can one player see and hear another? Nobody sees into another space, and in the sanctuary everybody meets only those of the own run
@@ -895,6 +905,11 @@ func crack_at(z: float) -> float:  # x of the middle of the crack, in the space 
 	return crack[-1].x
 
 
+func open_land() -> Vector4:  # like spread(), for the kingdom, which has no map of its own: all of it lies on one bare place of the desert, where no hill ever stands in the way of the sun
+	const FAR := 1e7
+	return Vector4(-0.488 * FAR, SANCTUARY.z - 0.684 * FAR, 1.0 / FAR, 1.0 / FAR)
+
+
 func enter_space(eye: Vector3, now := false) -> void:
 	if not deep_down.is_empty():
 		var off := Vector2(eye.x - red.isle.middle[0], eye.z - red.isle.middle[1]).length() > 650.0 or eye.y < 0.0
@@ -902,9 +917,16 @@ func enter_space(eye: Vector3, now := false) -> void:
 			for e in deep_down:
 				e.visible = off
 	var k := space_at(eye)
+	var bright := golden_at(eye)
 	if k == space and not now:
+		if bright != golden:  # from the rooms into the kingdom or back: nothing changes but the sky
+			golden = bright
+			sky.visible = golden
+			RenderingServer.global_shader_parameter_set("fine_map", open_land() if golden else spread(sands.fine))
 		return
+	var same_maps := k >= 2 and space >= 2 and not now  # handing over a map makes the engine look at every material that uses it
 	space = k
+	golden = bright
 	var i := k == 1
 	inside = i
 	outer.visible = k == 0
@@ -913,15 +935,16 @@ func enter_space(eye: Vector3, now := false) -> void:
 	if things:
 		things.outer.visible = k == 0
 		things.inner.visible = i
-	sky.visible = k != 3
+	sky.visible = k != 3 or golden
 	var set := RenderingServer.global_shader_parameter_set
 	var m: Array = red.isle.middle
 	set.call("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
 	var maps_of := mini(k, 2)  # the sanctuary has none of its own
-	for n: String in sheets[maps_of]:
-		set.call(n, sheets[maps_of][n])
+	if not same_maps:
+		for n: String in sheets[maps_of]:
+			set.call(n, sheets[maps_of][n])
 	var g: Dictionary = [place, red, sands][maps_of].fine
-	set.call("fine_map", spread(g))
+	set.call("fine_map", open_land() if golden else spread(g))
 	var arch: Dictionary = gates[k / 2]
 	set.call("dune_gate", Vector4(arch.x, arch.y + 2.7, arch.z, 0.0 if i or k == 3 else 1.0))
 	if meadow:
@@ -1177,7 +1200,7 @@ func moved(eye: Vector3) -> void:  # the meadow leaves room for the stones neare
 	var p := Vector2(eye.x, eye.z)
 	enter_space(eye, last.x > 9e5)
 	share = share_at(eye.x, eye.z)
-	sand = 1.0 if space == 2 else 0.0 if inside else 1.0 - smoothstep(2.0, 15.0, eye.distance_to(Vector3(gates[0].x, gates[0].y + 1.7, gates[0].z)))
+	sand = 1.0 if space == 2 or golden else 0.0 if inside else 1.0 - smoothstep(2.0, 15.0, eye.distance_to(Vector3(gates[0].x, gates[0].y + 1.7, gates[0].z)))
 	if space == 2:
 		dune.lamps(eye - DESERT)
 		dune.near(p - Vector2(DESERT.x, DESERT.z))

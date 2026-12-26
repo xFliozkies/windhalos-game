@@ -2,6 +2,7 @@ extends RefCounted
 # Keeps what is reached in Remembrance: the token that tells who comes back, the runs we have the say over, and what each player has reached.
 # Written to a second file first and then renamed. A file that cannot be read is put aside and never overwritten.
 const State := preload("state.gd")
+const Threads := preload("threads.gd")
 var path: String
 var token := ""
 var state: State
@@ -65,7 +66,7 @@ func save_soon() -> void:  # in a thread: the disk takes up to 10 ms, longer tha
 func finish() -> void:
 	if task < 0:
 		return
-	WorkerThreadPool.wait_for_task_completion(task)
+	Threads.finish(task)
 	task = -1
 	if not written:
 		state.dirty = true

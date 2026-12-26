@@ -377,7 +377,7 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 	var off: Vector3 = partner.at - foot
 	var near := 1.0 - off.length() / reaches
 	if near > 0.0 and only < 0 and main.words.ward.catches(PARTNER, foot, by):
-		dev.say("A splinter has caught it")
+		dev.say("A word has caught it")
 	elif near > 0.0:
 		off.y = 0.0
 		partner.speed = (

@@ -33,6 +33,8 @@ void fragment() {
 	if (inside <= 0.0 || r > 4.4)
 		discard;
 	float far = length(v.xyz / v.w);
+	inside *= 1.0 - smoothstep(0.35, 0.75, p.y); // it lies on the ground and the grass, not on the coat of whoever stands there
+	inside *= smoothstep(0.7, 1.3, far); // not on the own sleeves: they are drawn nearer than they are
 	float dot_ = 2.0 * far / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); // metres of a pixel
 	vec4 haze = air(there, CAMERA_POSITION_WORLD);
 	vec3 light = vec3(0.0);

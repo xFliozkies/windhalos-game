@@ -39,6 +39,8 @@ func run(m: Node3D) -> void:
 		await torn()
 	if "ward" in part:
 		await ward()
+	if "shown" in part:
+		await shown()
 	if "answer" in part:
 		await answer()
 	if "cost" in part:
@@ -856,11 +858,11 @@ func ward() -> void:
 	click(MOUSE_BUTTON_LEFT, false)
 	while not g.shells.has(0):
 		await main.get_tree().process_frame
-	for t: float in [0.1, 0.2, 0.7, 1.2, 1.7, 1.95, 2.02, 2.2, 2.5, 2.7, 2.85, 3.1, 3.5, 4.5, 5.5]:
+	for t: float in [0.1, 0.2, 0.7, 1.2, 1.7, 1.95, 2.02, 2.2, 2.5, 2.66, 2.75, 2.9, 3.1, 3.5, 4.5, 5.5]:
 		while g.shells[0].since() < t:
 			await main.get_tree().process_frame
 		await shot("ward-03-%05.2f" % t)
-	ok("nine splinters, open", g.shells[0].open() and g.shells[0].spent.is_empty())
+	ok("nine words, open", g.shells[0].open() and g.shells[0].spent.is_empty())
 	await word("tak")
 	await wait(1.3)
 	ok("with it round them they throw other words: %.1f" % main.words.state(), main.words.state() == 3.0)
@@ -876,6 +878,45 @@ func ward() -> void:
 	await wait(1.6)
 	ok("then it is gone, and the hands are stone", not g.shells.has(0) and main.words.wake.heavy())
 	await shot("ward-06-stone")
+
+
+func shown() -> void:  # "rag mulu" as a film: --write-movie FILE.avi --fixed-fps 60 -- --words DIR --part shown [--side 1]. Through the own eyes, or, with side, a partner's
+	var g: Node3D = main.words.ward
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	put(0, 4, 0, -25.0 if main.args.has("side") else -6.0)
+	main.dev.run("hour 17")
+	if main.args.has("side"):
+		d.act_partner("rag mulu")
+		await wait(13.0)
+		await word("tak")
+		await wait(1.4)
+		for i in 2:
+			click(MOUSE_BUTTON_LEFT, true)
+			await wait(0.55)
+			click(MOUSE_BUTTON_LEFT, false)
+			await wait(3.2)
+		g.shells[d.PARTNER].ends = g.shells[d.PARTNER].since() + 0.1
+		await wait(2.4)
+		return
+	await word("rag mulu")
+	await wait(4.4)
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.9)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(5.2)
+	var turn: float = w.turn
+	var began: float = main.time
+	while main.time < began + 6.0:  # once round
+		w.turn = turn + TAU * smoothstep(0.0, 6.0, main.time - began)
+		await main.get_tree().process_frame
+	w.turn = turn
+	for i in 2:
+		d.act_partner("goes")
+		d.act_partner("tak")
+		await wait(4.9)
+	g.shells[0].ends = g.shells[0].since() + 0.1
+	await wait(3.6)
 
 
 func answer() -> void:
@@ -908,7 +949,7 @@ func answer() -> void:
 	var pictures := [0.06, 0.18, 0.40, 0.62]
 	while g.shells[id].spent.is_empty() and c.phase != 0:
 		await main.get_tree().process_frame
-	ok("a splinter catches it", g.shells[id].spent.size() == 1)
+	ok("a word catches it", g.shells[id].spent.size() == 1)
 	var s: float = g.shells[id].since()
 	while g.shells[id].since() < s + 1.6:
 		await main.get_tree().process_frame

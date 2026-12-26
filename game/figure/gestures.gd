@@ -417,7 +417,8 @@ func _ward(y: float) -> void:
 		_strain = lerpf(0.25, 1.0, crush)
 		for i in 2:
 			var h := both[i]
-			h.push = Vector3(-0.026 * crush + 0.050 * free, 0.055 + 0.012 * free, 0.015 * crush + 0.02 * free)
+			var shudder := 0.006 * crush * Vector3(0.0, sin(s * 118.0), 0.7 * sin(s * 97.0))  # both the same way: they stay together
+			h.push = Vector3(-0.026 * crush + 0.062 * free, 0.055 + 0.022 * free, 0.015 * crush + 0.03 * free) + shudder
 			h.open = 0.35 - 0.9 * crush + 0.6 * free
 		return
 	if s < 3.05:  # the arms open wide
@@ -426,7 +427,7 @@ func _ward(y: float) -> void:
 		var wide := smoothstep(2.55, 2.72, s)
 		var blow := _blow(s - 2.66, 0.06, 0.18)
 		for h in both:
-			h.push = Vector3(0.135 * wide + 0.014 * blow, 0.015 + 0.012 * blow, 0.02 * blow)
+			h.push = Vector3(0.150 * wide + 0.045 * blow, 0.015 + 0.045 * blow, 0.045 * blow)
 			h.open = 0.75
 		return
 	pose("grasp" if s < 3.7 else "away")
@@ -434,7 +435,7 @@ func _ward(y: float) -> void:
 		_strain = 0.45 * (1.0 - smoothstep(3.0, 3.7, s))
 		var sink := smoothstep(3.0, 3.7, s)
 		for h in both:
-			h.push = Vector3(0.10 * (1.0 - sink), -0.06 * sink, 0.0)
+			h.push = Vector3(0.115 * (1.0 - sink), -0.06 * sink, 0.0)
 
 
 # How strongly the seal of a word glows, y seconds after the hands began

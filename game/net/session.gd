@@ -541,7 +541,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 
 # The gravest words. The storm (words/wake.gd): [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2], broken off.
 # "tak mor" (words/rift.gd): [3, like 0], [4, which way it tears] or [5]
-# "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the splinter, who sent the blow, where it was caught]: this one comes from whoever would have been hit
+# "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the word, who sent the blow, where it was caught]: this one comes from whoever would have been hit
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false

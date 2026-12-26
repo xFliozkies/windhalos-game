@@ -11,6 +11,7 @@ game/assets/kirren/gate.png     the words on the gate of the red land: how far e
 game/assets/kirren/spoken.png   the word that the hands push into a God Shard, alone and whole, made the same way
 game/assets/kirren/tak.png      the word that the player throws, the same
 game/assets/kirren/rin.png, rag.png   the two words that call the storm, the same
+game/assets/kirren/sen.png, lir.png, gar.png, tur.png, hos.png   with those above, the words that keep watch round the player (game/words/ward.gd), the same
 kirren/signs.svg                the table of signs for README.md
 It also checks that every word in README.md can be spoken, stands there only once, and becomes exactly one glyph in the font.
 """
@@ -243,6 +244,11 @@ SPOKEN = {
     "rag": "rag.png",
     "mor": "mor.png",
     "mulu": "mulu.png",
+    "sen": "sen.png",
+    "lir": "lir.png",
+    "gar": "gar.png",
+    "tur": "tur.png",
+    "hos": "hos.png",
 }  # the word of the ritual, and those the player throws (game/words/words.gd)
 AROUND = (
     20  # units of the drawing left free on each side: 140 wide, 240 high. game/ritual/god_shard.gd and word.gdshader know these numbers

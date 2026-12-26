@@ -17,6 +17,8 @@ func run(m: Node3D) -> void:
 		await throws()
 	if "friend" in part:
 		await friend()
+	if "body" in part:
+		await body()
 	if "film" in part:
 		await films()
 	if "storm" in part:
@@ -257,6 +259,64 @@ func friend() -> void:
 		var went := stood.distance_to(w.position)
 		ok("tak %.1f m away pushes this player %.1f m" % [q[0], went], went > 0.8 and went < 6.0 if q[1] else went < 0.1)
 	main.friends.drop(2)
+
+
+func body() -> void:  # "tak" stops at the first player in its way, here a made-up one, and this player when that one throws
+	var d: Node = main.dev.parts
+	var w: CharacterBody3D = main.walker
+	put(0, 4, 0, -4)
+	main.dev.run("hour 10")
+	d.act_partner("stands")
+	await word("tak")
+	await wait(1.4)
+	for q: Array in [[1.0, 0.0, true], [1.6, 14.0, false]]:  # at them, and past them
+		d.act_partner("goes")
+		d.act_partner("stands")
+		await wait(0.4)
+		var they: Vector3 = d.partner.at
+		var turn: float = w.turn
+		var chest: Vector3 = they + Vector3.UP * 1.1 - w.cam.global_position
+		w.tilt = atan2(chest.y, Vector2(chest.x, chest.z).length())
+		w.turn += deg_to_rad(q[1])
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(q[0])
+		await shot("body-mark-%d" % int(q[1]))
+		click(MOUSE_BUTTON_LEFT, false)
+		while flying().is_empty() or flying().all(func(c: Node3D) -> bool: return c.age > 1.0):
+			await main.get_tree().process_frame
+		var c: Node3D = flying().filter(func(c: Node3D) -> bool: return c.age < 1.0)[0]
+		var off: float = ((c.goal - they) * Vector3(1, 0, 1)).length()
+		ok("tak strikes %.2f m from the middle of the partner" % off, off < 0.45 if q[2] else off > 1.0)
+		for t: float in [0.02, 0.12, 0.3, 0.8]:
+			while c.age < c.long + t:
+				await main.get_tree().process_frame
+			await shot("body-%d-%04.2f" % [int(q[1]), t])
+		ok("a mark in the ground: %s" % c.scar.visible, c.scar.visible != q[2])
+		await wait(1.0)
+		var went: float = they.distance_to(d.partner.at)
+		ok("they are pushed %.1f m, away from me" % went, went > 0.8 and d.partner.at.z < they.z if q[2] else went < 0.1)
+		w.turn = turn
+	d.act_partner("goes")
+	d.act_partner("tak")
+	var stood := w.position
+	while d.partner.since < 2.45:
+		await main.get_tree().process_frame
+	var c: Node3D = null
+	while c == null or c.phase != 3:
+		await main.get_tree().process_frame
+		for one: Node3D in main.words.pool:
+			if one.by == d.PARTNER and one.phase >= 2:
+				c = one
+	for t: float in [0.02, 0.12, 0.3]:
+		while c.age < c.long + t:
+			await main.get_tree().process_frame
+		await shot("body-me-%04.2f" % t)
+	await wait(1.4)
+	ok(
+		"theirs strikes me and pushes me %.1f m, away from them" % stood.distance_to(w.position),
+		stood.distance_to(w.position) > 0.8 and w.position.z > stood.z
+	)
+	d.act_partner("goes")
 
 
 func films() -> void:  # GODOT --path game --write-movie FILE.avi --fixed-fps 60 -- --words DIR --part film

@@ -31,6 +31,7 @@ var goal := Vector3.ZERO
 var normal := Vector3.UP
 var long := 0.2  # seconds of its flight
 var struck := false
+var airy := false  # it struck a body: nothing stays in the ground
 var by := -1  # who has thrown it; 0 is this player
 var sealed := false  # the sound of the seal has begun
 var words: Array[MeshInstance3D] = []
@@ -359,6 +360,9 @@ func step(dt: float) -> void:
 	if not struck:
 		struck = true
 		phase = STRUCK
+		airy = main.words.in_air(goal)
+		if airy and goal.distance_to(main.walker.cam.global_position) < 2.0:  # this player is the one: hit, not blind
+			dims = minf(dims, 0.3)
 		scar.global_transform = end
 		scar.set_instance_shader_parameter(&"kind", 0.0)
 		scar.set_instance_shader_parameter(&"size", size)
@@ -373,7 +377,7 @@ func step(dt: float) -> void:
 			breaks.volume_db = lerpf(-5.0, 0.0, power)
 			breaks.play(LEAD - 0.01)
 	_lights(foot, 3.6 * size * (0.35 + 0.65 * dims), 2.6 * dims * exp(-after / 0.16), 0.5 * dims * exp(-after / 0.07), 0.6)
-	scar.visible = after < LASTS
+	scar.visible = after < LASTS and not airy
 	scar.set_instance_shader_parameter(&"age", after)
 	scar.set_instance_shader_parameter(&"strength", 1.0 - smoothstep(LASTS * 0.55, LASTS, after))
 	burst.visible = after < 2.6

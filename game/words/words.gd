@@ -30,6 +30,8 @@ const WRITTEN := 0.30  # seconds until the hands are up and the word is there. W
 const THROWN := 0.46  # seconds of the thrust
 const LEAVES := 0.05  # after so long the palm has it before it
 const SHAKES := 0.055  # radians: so far beside its goal a word can fly that was hurried from beginning to end
+const WIDE := 0.38  # metres: so far round its middle a body stops a word
+const TALL := 1.85
 const POOL := 8  # so many can be in the air or in the ground at the same time
 var main: Node3D
 var known := false  # they have turned the wheel: no more hint
@@ -261,7 +263,49 @@ func reach() -> float:
 	return lerpf(FROM, TO, charge)
 
 
-# Where a word strikes that is thrown now. -> goal, normal, whether there is anything to strike
+# Where the way of a word meets a body that stands at feet. -> goal, normal, or nothing
+static func meets(from: Vector3, end: Vector3, feet: Vector3) -> Array:
+	var a := Vector2(from.x - feet.x, from.z - feet.z)  # from above: a line and a circle
+	var way := Vector2(end.x - from.x, end.z - from.z)
+	var u := 0.0
+	if a.length() > WIDE:
+		u = Geometry2D.segment_intersects_circle(a, a + way, Vector2.ZERO, WIDE)
+	if u < 0.0:
+		return []
+	var at := from.lerp(end, u)
+	if at.y < feet.y or at.y > feet.y + TALL:
+		return []
+	at.y = clampf(at.y, feet.y + 0.75, feet.y + 1.45)  # on the trunk: neither in the grass nor over the head
+	var out := (from - feet) * Vector3(1, 0, 1)
+	return [at, out.normalized() if out.length() > 0.05 else Vector3.BACK]
+
+
+func _body(from: Vector3, end: Vector3) -> Array:  # the first of the other players on this way, where one sees them. -> goal, normal, feet
+	var out := []
+	for id: int in main.friends.all:
+		var n: Node3D = main.friends.all[id].node
+		if not n.visible:
+			continue
+		var hit := meets(from, end, n.global_position)
+		if hit and (out.is_empty() or from.distance_squared_to(hit[0]) < from.distance_squared_to(out[0])):
+			out = [hit[0], hit[1], n.global_position]
+	return out
+
+
+func in_air(at: Vector3) -> bool:  # it struck a body: here is no ground that a word could burn into
+	if at.y - main.ground_at(at.x, at.z) < 0.6:
+		return false
+	var ball := SphereShape3D.new()
+	ball.radius = 0.3
+	var asks := PhysicsShapeQueryParameters3D.new()
+	asks.shape = ball
+	asks.transform.origin = at
+	asks.collision_mask = 1 | main.ROCK
+	asks.exclude = [main.walker.get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(asks, 1).is_empty()
+
+
+# Where a word strikes that is thrown now. -> goal, normal, whether there is anything to strike, and the feet of the player it strikes
 func aim(beside := Vector2.ZERO) -> Array:
 	var cam: Camera3D = main.walker.cam
 	var from := cam.global_position
@@ -271,6 +315,9 @@ func aim(beside := Vector2.ZERO) -> Array:
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(from, end, 1 | main.ROCK, [main.walker.get_rid()])
 	var hit := space.intersect_ray(ray)
+	var body := _body(from, hit.position if hit else end)
+	if body:
+		return [body[0], body[1], true, body[2]]
 	if hit:
 		return [hit.position, _even(hit.position, hit.normal), true]
 	ray.from = end  # nothing so near: at the end of its strength it falls on the ground there
@@ -380,6 +427,9 @@ func _show_mark(on: bool) -> void:
 	var to := aim()
 	if not to[2]:
 		return
+	if to.size() > 3:  # somebody stands in its way: the mark lies round their feet
+		to[0] = to[3]
+		to[1] = Vector3.UP
 	mark.visible = true
 	mark.global_transform = Cast.laid(
 		to[0], to[1], to[0] - main.walker.cam.global_position, 1.0 + to[0].distance_to(main.walker.cam.global_position) * 0.022

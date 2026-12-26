@@ -375,6 +375,7 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 	if partner.is_empty() or only >= 0 and only != PARTNER:
 		return
 	var off: Vector3 = partner.at - foot
+	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, as in words.gd
 	var near := 1.0 - off.length() / reaches
 	if near > 0.0 and only < 0 and main.words.ward.catches(PARTNER, foot, by):
 		dev.say("A word has caught it")
@@ -433,7 +434,12 @@ func _partner(dt: float) -> void:
 				p.did = true
 				var goal: Vector3 = p.at + to * 8.5  # beside whoever stands seven metres before them
 				goal.y = main.ground_at(goal.x, goal.z)
-				main.net.thrown.emit(PARTNER, goal, Vector3.UP, 0.7)
+				var from: Vector3 = p.at + Vector3.UP * 1.46
+				var chest: Vector3 = main.walker.position + Vector3.UP * 1.1
+				var away := maxf(((chest - from) * Vector3(1, 0, 1)).length(), 1.0)
+				var end := from + (to + Vector3.UP * (chest.y - from.y) / away) * minf(away + 1.0, 24.0)
+				var hit: Array = main.words.meets(from, end, main.walker.position)
+				main.net.thrown.emit(PARTNER, hit[0] if hit else goal, hit[1] if hit else Vector3.UP, 0.7)
 	elif p.does == "rin rag":
 		var k: Node3D = main.words.wake
 		if x < Gestures.SEALS:

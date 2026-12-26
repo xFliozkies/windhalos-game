@@ -1589,9 +1589,7 @@ if __name__ == "__main__":
     take_seal()
     take_splits()
     take_holds()
-    take_spoken()
-    for i in range(1, 6):
-        take_breaks(i)
+    # take_spoken, take_breaks and ren_shout are made by skill_sounds.py now
     taki_seal()
     taki_holds()
     taki_planted()
@@ -1620,7 +1618,6 @@ if __name__ == "__main__":
     gar_dies()
     ren_seal()
     ren_holds()
-    ren_shout()
     for i in range(1, 4):
         ren_passes(i)
     for i in range(1, 3):

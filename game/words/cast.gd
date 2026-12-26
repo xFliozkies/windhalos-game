@@ -19,6 +19,7 @@ static var box := BoxMesh.new()
 static var chips := ArrayMesh.new()
 static var pictures := {}  # of the words
 static var veil: Texture2D
+static var last_take := 0
 static var sounds := {}
 var main: Node3D
 var phase := NONE
@@ -70,7 +71,7 @@ static func prepare(main_: Node3D) -> void:
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
 	box.size = Vector3(SPAN, 4.0, SPAN)
 	chips = _chips()
-	var files := ["tak_holds", "tak_spoken", "tak_breaks", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku", "gar" and "ren": tools/word_sounds.py
+	var files := ["tak_holds", "tak_spoken", "take_seal", "take_splits", "take_holds", "take_spoken"]  # those of "take", "taki", "taku", "gar" and "ren": tools/word_sounds.py, and the spoken and breaking ones of "tak", "take", "ren": tools/skill_sounds.py
 	files += ["taki_seal", "taki_holds", "taki_planted", "taki_waits", "taki_hush", "taki_sinks"]
 	files += ["taku_seal", "taku_rises", "taku_holds", "taku_warns", "taku_opens", "taku_leaves", "taku_fails"]
 	files += ["gar_seal", "gar_holds", "gar_lashed", "gar_runs", "gar_burns", "gar_burning", "gar_dies"]
@@ -83,6 +84,7 @@ static func prepare(main_: Node3D) -> void:
 		files.append("take_breaks_%d" % (i + 1))
 	for i in 4:
 		files.append("taki_breaks_%d" % (i + 1))
+		files.append("tak_breaks_%d" % (i + 1))
 	for n: String in files:
 		var w := AudioStreamWAV.load_from_file("res://sound/words/%s.wav" % n)
 		if n.ends_with("_holds") or n in ["taki_waits", "gar_burns", "gar_burning"]:
@@ -93,6 +95,7 @@ static func prepare(main_: Node3D) -> void:
 			raw.append_array(raw.slice(0, 64))  # the engine reads a little past the end when a loop turns
 			w.data = raw
 		sounds[n] = w
+	sounds.tak_breaks = sounds.tak_breaks_1
 
 
 # Dust, stones and sparks in one mesh. color: luck, luck, luck, kind (0 dust, 0.5 stone, 1 spark); vertex: the way it flies; custom0: the corner
@@ -222,6 +225,11 @@ func stop() -> void:
 		n.visible = false
 	for p: AudioStreamPlayer3D in [hums, says, breaks]:
 		p.stop()
+
+
+static func _another() -> AudioStreamWAV:  # one of the four takes of a breaking "tak", never the same twice in a row
+	last_take = (last_take + randi_range(1, 3)) % 4
+	return sounds["tak_breaks_%d" % (last_take + 1)]
 
 
 func gone_out() -> bool:
@@ -422,6 +430,8 @@ func step(dt: float) -> void:
 				-1,
 				HARMS_SMALL if small < 0.8 else lerpf(HARMS_LEAST, HARMS, power)
 			)  # a push, no more: the storm is what throws people
+			if breaks.stream == sounds.tak_breaks:
+				breaks.stream = _another()
 			breaks.position = goal
 			breaks.pitch_scale = (1.12 - 0.17 * power) * tone
 			breaks.volume_db = lerpf(-5.0, 0.0, power) + linear_to_db(lerpf(0.3, 1.0, small))

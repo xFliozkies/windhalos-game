@@ -222,7 +222,7 @@ func acts(f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and mak
 	b.gesture(eyes, pose != "away", dt)
 	if f.rite == null:
 		f.rite = main.ritual.rite()
-	var palms: Array[Vector3] = [eyes * b.arms.gestures.hollow(-1), eyes * b.arms.gestures.hollow(1)]
+	var palms: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]
 	f.rite.visible = f.node.visible
 	f.rite.follow(dt, main.time, now, main.storm.shard, eyes.origin, palms)
 	var l: Array = f.rite.shine()

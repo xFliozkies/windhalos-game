@@ -317,33 +317,36 @@ def fingers(axes, thumb, at, cup):
 THUMB_ROLL = 0.5
 
 
-BACK = 0.083  # on raised arms a sleeve slides back: in the figure's hanging arms it covers half of the palm
-NARROW = 0.93
-
-
 class Sleeve:
-    """The end of the coat's sleeve on the straight forearm, in the space of the hand. It moves with the forearm only."""
+    """The end of the short sleeve and its cuff on the straight forearm, in the space of the hand. They move with the forearm only."""
+
+    RING = 0.005  # metres from one ring of the solid rod to the next
 
     def __init__(self, glb: Glb, side: str, hand: Hand):
-        a, t, names, w, _ = glb.piece("coat")
-        on = w[:, [i for i, n in enumerate(names) if n in (side + "LowerArm", side + "LowerArmTwist", side + "Hand")]].sum(1)
-        t = t[(on[t] >= 0.35).all(1)]
-        ids, back = np.unique(t, return_inverse=True)
-        self.tris = back.reshape(-1, 3)
-        if side == "Left":
-            self.tris = self.tris[:, ::-1]
-        self.fore = hand.g @ swing(np.array([0, 0, -1.0]), hand.fore)
-        self.ids, self.raw = ids, a
-        v = (a["POSITION"][ids] * hand.mirror - hand.wrist) @ self.fore
-        mid = np.array([0.002, -0.013, 0])
-        self.v = (v - mid) * [NARROW, NARROW, 1] + [0, 0.001, BACK]
+        self.shape(glb, side, hand)
         # for sums it is a solid rod: how far it reaches in each direction, ring by ring
-        self.z0, self.dz, self.n = self.v[:, 2].min(), 0.02, 24
+        self.z0, self.dz, self.n = self.v[:, 2].min(), self.RING, 24
         k = int((self.v[:, 2].max() - self.z0) / self.dz) + 1
         self.reach = np.zeros((k, self.n))
         fine = np.concatenate([np.einsum("k,ikj->ij", b, self.v[self.tris]) for b in self.shares()])
         i, j = self.cell(fine)
         np.maximum.at(self.reach, (i.clip(0, k - 1), j), np.hypot(fine[:, 0], fine[:, 1]))
+
+    def shape(self, glb, side, hand):
+        self.fore = hand.g @ swing(np.array([0, 0, -1.0]), hand.fore)
+        self.parts = []  # coat, cuff: places, triangles, which points of the figure's piece, that piece
+        for name in ("coat", "cuff-" + side.lower()):
+            a, t, names, w, _ = glb.piece(name)
+            if name == "coat":
+                on = w[:, [i for i, n in enumerate(names) if n in (side + "LowerArm", side + "LowerArmTwist", side + "Hand")]].sum(1)
+                t = t[(on[t] >= 0.35).all(1)]
+            ids, back = np.unique(t, return_inverse=True)
+            t = back.reshape(-1, 3)
+            if side == "Left":
+                t = t[:, ::-1]
+            self.parts.append(((a["POSITION"][ids] * hand.mirror - hand.wrist) @ self.fore, t, ids, a))
+        self.v = np.concatenate([p[0] for p in self.parts])
+        self.tris = np.concatenate([self.parts[0][1], self.parts[1][1] + len(self.parts[0][0])])
 
     @staticmethod
     def shares(n=6):  # points spread over a triangle

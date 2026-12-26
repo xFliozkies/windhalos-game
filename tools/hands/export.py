@@ -1,10 +1,10 @@
-"""Writes what the game needs: hand_rig.json (skeleton), poses.json (the poses it moves between by itself), hands.bin (skin of the right hand and its sleeve)."""
+"""Writes what the game needs: hand_rig.json (skeleton), poses.json (the poses it moves between by itself), hands.bin (skin of the right hand, its sleeve and its cuff)."""
 
 import json
 
 import numpy as np
 from collide import Glb, unit
-from model import BACK, FINGERS, GAME, HALF, NAMES, NARROW, PARENT, THUMB_ROLL, Hand, Sleeve
+from model import FINGERS, GAME, HALF, NAMES, PARENT, THUMB_ROLL, Hand, Sleeve
 from signs import HERE, unpack
 from motion import as_row
 
@@ -70,11 +70,11 @@ if __name__ == "__main__":
     tan = np.concatenate([np.einsum("nij,nj->ni", back, h.raw["TANGENT"][:, :3] @ h.g), h.raw["TANGENT"][:, 3:]], 1)
     best = np.argsort(-h.w, axis=1)[:, :8]
     data = block(h.v, n, tan, h.uv, best, np.take_along_axis(h.w, best, 1), h.tris)
-    k, i = len(s.v), s.ids
-    one = np.zeros((k, 8))
-    one[:, 0] = 1
-    squash = np.array([1 / NARROW, 1 / NARROW, 1])
-    tan = np.concatenate([s.raw["TANGENT"][i, :3] @ s.fore, s.raw["TANGENT"][i, 3:]], 1)
-    data += block(s.v, (s.raw["NORMAL"][i] @ s.fore) * squash, tan, s.raw["TEXCOORD_0"][i], np.zeros((k, 8)), one, s.tris)
+    for v, tris, i, raw in s.parts:
+        k = len(v)
+        one = np.zeros((k, 8))
+        one[:, 0] = 1
+        tan = np.concatenate([raw["TANGENT"][i, :3] @ s.fore, raw["TANGENT"][i, 3:]], 1)
+        data += block(v, (raw["NORMAL"][i] @ s.fore), tan, raw["TEXCOORD_0"][i], np.zeros((k, 8)), one, tris)
     (GAME / "figure/hands.bin").write_bytes(data)
     print("hands.bin", len(data) // 1024, "KB")

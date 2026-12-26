@@ -4,14 +4,14 @@ extends Node3D
 #     pattern.read(...)    # 1.5 s, may run beside the game
 #     var f := pattern.copy()    # one for each player; add it to the scene
 #     f.move(way, air, dt)    # every frame
-# The workshop: character-black-coat. A new movement comes from there.
+# The workshop: character-body (before it: character-black-coat). A new movement comes from there.
 const Arms := preload("arms.gd")
 const Gestures := preload("gestures.gd")
 const Hands := preload("hands.gd")
 # name -> speed over the ground in m/s, rounds of steps in the file. Written by the workshop
 const MOVES := {"Idle": [0.00, 1], "Walk": [1.17, 1], "Jog": [4.20, 1], "Run": [7.60, 1], "Air": [0.00, 1]}
 # Share of the usual reflection for each material: cloth throws back far less of the sky than leather
-const DULL := {"coat": 0.30, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "gloves": 0.75, "boots": 0.85}
+const DULL := {"coat": 0.30, "cuffs": 0.50, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "gloves": 0.75, "boots": 0.85}
 # Values for the shader that are not the same for all
 const MORE := {
 	"stole": {"crisp": 0.7}, "hat": {"bright": 1.4}, "coat": {"fluff": 0.05}, "wrap": {"fluff": 0.05}, "trousers": {"fluff": 0.05}
@@ -136,14 +136,14 @@ func own(shader: Shader) -> void:  # this one is the player's own body: hat and 
 		if kind == "hat":
 			i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			continue
-		if not kind in ["coat", "gloves", "wrap"]:
+		if not kind in ["coat", "gloves", "cuffs", "wrap"]:
 			continue
 		if kind == "wrap":
 			i.set_instance_shader_parameter("bare", 1.0)
 		if not made.has(kind):
 			made[kind] = i.material_override.duplicate()
 			made[kind].shader = shader
-			made[kind].set_shader_parameter("forearm", 1.0 if kind == "gloves" else 0.0)
+			made[kind].set_shader_parameter("forearm", 1.0 if kind in ["gloves", "cuffs"] else 0.0)
 		i.material_override = made[kind]
 	# looking straight down one would still see into the neck: a dome of the same dark cloth closes it
 	var cloth := ShaderMaterial.new()

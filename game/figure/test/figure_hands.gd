@@ -41,7 +41,7 @@ func run() -> void:
 		far = 0.0
 		for h in b.arms.gestures.both:
 			var hand := s.get_bone_global_pose(s.find_bone("RightHand" if h.s > 0.0 else "LeftHand")).origin
-			far = maxf(far, hand.distance_to(b.arms.eyes * h.bones[1].origin))
+			far = maxf(far, hand.distance_to(b.arms._lie(h.bones[1].origin)))
 		far = maxf(far, one)
 		for i in gloves:
 			var a := i.mesh.surface_get_arrays(0)

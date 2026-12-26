@@ -8,17 +8,20 @@ extends Node3D
 #     plan()          once, when kit and sounds are there: jobs.append(some Callable) for each small piece of work. One should take less than 2 ms
 #     follow(snap)    how the own run stands, see snapshot() in state.gd. Also after loading: build that state, play no scene
 #     event(e)        something has just happened: {what, who, ...}. Here belong scenes and sounds
+#     answer(action, code)    to a wish of ours, see ACCEPTED in state.gd
+#     warm(on)        behind the loading picture: show everything once that is not always to be seen, so that nothing has to be prepared later
 #     near(eye, way)  the thing one stands at and looks at, or {}. The common one chooses from "offers", which is nearly always enough
 #     tick(dt)        each frame while one is in its space
 #     leave()         one has just left its space
 # and has: quest, main, space (2 the desert, 3 the sanctuary; it counts from the middle of that space), jobs, offers, put(), dark
-# An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing}
+# An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing,
+#     "thick": how far before "at" the thing itself may begin, 0.4 if nothing is said}
 #
-# For the parts: do(), snap, play(), keep(), say(), read(), place(), calm(). Angles and other things that glide go to do() when the hand lets go:
+# For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until F lets go. Angles and other things that glide go to do() when the hand lets go:
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
 const PARTS := ["desert", "sanctuary"]
-const FILES := ["net_bridge", "kit", "audio", "hud", "journal"] + PARTS
+const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people"] + PARTS
 const BUDGET := 2000
 const VAULT := 3  # the number of the sanctuary among the spaces, see space_at() in main.gd
 static var spoken := false
@@ -31,9 +34,12 @@ var kit: Node
 var audio: Node
 var hud: CanvasLayer
 var journal: CanvasLayer
+var vision: Node3D  # what the water shows, and the drawings on the pages
+var people: Node3D  # the echoes one meets
 var parts: Array[Node] = []
 var snap := {}
 var offered := {}  # what F would use now
+var hands := {}  # what one holds, see hold()
 var kept := {}  # key of a line -> Callable: what one has heard and seen, to be called up again in the journal
 var held := 0  # the longest time the main thread was needed at once, microseconds
 var dark := 0.0  # on the way through a dark door
@@ -60,6 +66,12 @@ class Part:
 	func event(_e: Dictionary) -> void:
 		pass
 
+	func answer(_action: String, _code: String) -> void:
+		pass
+
+	func warm(_on: bool) -> void:
+		pass
+
 	func tick(_dt: float) -> void:
 		pass
 
@@ -80,8 +92,8 @@ class Part:
 				best = o
 		return best
 
-	# a thing of the kit, with what one bumps into. at: from the middle of the space; turn: degrees; open: how much sky reaches it
-	func put(thing: String, at: Vector3, turn := 0.0, solid := true, open := 1.0) -> Node3D:
+	# a thing of the kit, with what one bumps into. at: from the middle of the space; turn: degrees; open: how much sky reaches it; far: from there on it is not drawn, 0: always
+	func put(thing: String, at: Vector3, turn := 0.0, solid := true, open := 1.0, far := 0.0) -> Node3D:
 		var m: Node3D = quest.kit.make(thing, "hall" if space == VAULT else "desert")
 		if m == null:
 			return null
@@ -89,6 +101,9 @@ class Part:
 		m.rotation.y = deg_to_rad(turn)
 		if open < 1.0:
 			quest.kit.tell(m, &"open", open)
+		if far > 0.0:
+			for e: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
+				e.visibility_range_end = far
 		add_child(m)
 		var shapes: Dictionary = quest.kit.solid(thing) if solid else {}
 		for part: String in shapes:
@@ -195,6 +210,12 @@ func _ready() -> void:
 		add_child(n)
 	kit.begin()
 	audio.begin()
+	vision = load(DIR + "vision.gd").new(self)
+	people = load(DIR + "people.gd").new(self)
+	people.position = main.DESERT
+	vision.position = main.DESERT
+	add_child(vision)
+	add_child(people)
 
 
 func _exit_tree() -> void:
@@ -263,6 +284,8 @@ func place(n: String) -> Vector3:  # one of quest.json, in the world
 
 
 func play(n: String, at: Variant = null, again := true) -> Node:  # again: one can hear it once more in the journal
+	if warming:
+		return null
 	if again:
 		keep(audio.LINES[n], func() -> void: audio.play(n))
 	return audio.play(n, at)
@@ -276,8 +299,40 @@ func say(key: String) -> void:
 	hud.say(tr(key))
 
 
-func read(title: String, big: String, note: String, at: Vector3) -> void:  # what stands on a thing, until one goes on
-	hud.read(tr(title), tr(big), tr(note), at)
+func read(title: String, big: String, note: String, at: Vector3, picture: Control = null) -> void:  # what stands on a thing, until one goes on
+	hud.read(tr(title), tr(big), tr(note), at, picture)
+
+
+func recall(title: String, big: String, note: String, picture: Callable) -> void:  # the same page out of the journal, wherever one is
+	journal.close()
+	hud.card.visible = false
+	read(title, big, note, main.walker.position, picture.call())
+
+
+var spoken_ := []  # what a voice still has to say
+var breath := 0.0
+
+
+func voice(name_: String, lines: Array) -> void:  # one line after the other; again in the journal
+	keep(name_, voice.bind(name_, lines))
+	spoken_ = lines.duplicate()
+	breath = 0.0
+
+
+# Takes something in the hands. at: where it is; reach: metres, further away one lets go; words() -> what stands beside the key F;
+# move(way, dt): x to the right, y forward, each frame; done(): F, or one was taken away
+func hold(at: Vector3, reach: float, words: Callable, move: Callable, done: Callable) -> void:
+	let_go()
+	hands = {"at": at, "reach": reach, "words": words, "move": move, "done": done}
+
+
+func let_go() -> void:
+	if hands.is_empty():
+		return
+	var done: Callable = hands.done
+	hands = {}
+	main.walker.rooted = false
+	done.call()
 
 
 func calm() -> bool:  # the player wants little motion
@@ -364,8 +419,16 @@ func warm() -> void:
 	warming = true
 	for p: Part in parts:
 		p.follow({"seal_open": true})
+		p.warm(true)
 	for q: Array in [
-		[place("archivist_door"), 0.0], [place("stair_top") + Vector3(0, 2, 1), 0.0], [place("vestibule"), 0.0], [place("vestibule"), PI]
+		[place("archivist_door"), 0.0],
+		[place("elder_table") + Vector3(0, 0, 3), 0.0],
+		[place("marker_0") + Vector3(8, 0, 6), 0.9],
+		[place("oasis") + Vector3(0, 0, 13), 0.0],
+		[place("sun_dial") + Vector3(-3, 0, 6), -0.9],
+		[place("stair_top") + Vector3(0, 2, 1), 0.0],
+		[place("vestibule"), 0.0],
+		[place("vestibule"), PI]
 	]:
 		w.position = q[0]
 		w.turn = q[1]
@@ -374,6 +437,7 @@ func warm() -> void:
 		for i in 4:
 			await RenderingServer.frame_post_draw
 	for p: Part in parts:
+		p.warm(false)
 		p.follow(snap)
 	warming = false
 
@@ -392,6 +456,9 @@ func _told(s: Dictionary) -> void:
 func _event(e: Dictionary) -> void:
 	for p: Part in parts:
 		p.event(e)
+	if e.what == "clue_shown":
+		clue_shown(e)
+		return
 	var key: String = "NEWS_" + e.what.to_upper()
 	if not has(key):
 		return
@@ -403,7 +470,18 @@ func _event(e: Dictionary) -> void:
 	hud.say(line)
 
 
-func _answered(_action: String, code: String) -> void:
+func clue_shown(e: Dictionary) -> void:
+	if not e.get("clue") is String or not e.clue in State.quest.clues:  # a host may say what it likes
+		return
+	if e.who == main.net.me:
+		say("NEWS_CLUE_SENT")
+	elif main.net.players.has(e.who):
+		hud.say(tr("NEWS_CLUE_SHOWN") % [main.net.players[e.who].name, tr("CLUE_" + e.clue.to_upper())])
+
+
+func _answered(action: String, code: String) -> void:
+	for p: Part in parts:
+		p.answer(action, code)
 	var key := "SAY_" + code.to_upper()
 	if has(key):
 		say(key)
@@ -437,8 +515,27 @@ func _process(dt: float) -> void:
 	if kit.done and main.dune and main.dune.near_ != lamps_of:  # the fires of the village light its things too
 		lamps_of = main.dune.near_
 		kit.light("desert", {"lamps": main.dune.fires})
-	offered = look() if may() else {}
+	if not spoken_.is_empty():
+		breath -= dt
+		if breath <= 0.0:
+			var line := tr(spoken_.pop_front())
+			hud.say(line)
+			breath = 1.8 + line.length() * 0.045
+	if not hands.is_empty():
+		move_hands(dt)
+	offered = {"words": hands.words.call(), "text": "", "use": let_go} if not hands.is_empty() else look() if may() else {}
+	if offered.is_empty() and hud.card.visible and may():  # a page called up in the journal lies on nothing
+		offered = {"text": "DO_CLOSE", "use": func() -> void: hud.card.visible = false}
 	hud.offer(offered)
+
+
+func move_hands(dt: float) -> void:
+	var w: Node3D = main.walker
+	if w.held or w.position.distance_to(hands.at) > hands.reach:
+		let_go()
+		return
+	w.rooted = true  # said anew each frame: the ritual says it too
+	hands.move.call(Vector2(w.key(KEY_D) - w.key(KEY_A), w.key(KEY_W) - w.key(KEY_S)), dt)
 
 
 func may() -> bool:
@@ -456,13 +553,20 @@ func look() -> Dictionary:  # what one stands at and looks at, with nothing in b
 			continue
 		var ray := PhysicsRayQueryParameters3D.create(eye, o.at, main.ROCK)
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		if hit.is_empty() or hit.position.distance_to(o.at) < 0.4:
+		if hit.is_empty() or hit.position.distance_to(o.at) < o.get("thick", 0.4):
 			return o
 	return {}
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.pressed or e.echo or not may():
+	if not e.pressed or e.echo:
+		return
+	if not hands.is_empty():
+		if e.physical_keycode == KEY_F and not main.menu.open and not main.menu.typing:
+			let_go()
+			get_viewport().set_input_as_handled()
+		return
+	if not may():
 		return
 	if e.physical_keycode == KEY_F and not offered.is_empty():
 		offered.use.call()

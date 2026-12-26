@@ -669,3 +669,32 @@ func test_every_word_is_there() -> void:
 	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "147 W / 032 N", "17:30"]:
 		ok(t, all.contains(t))
 	same("every stage has a hint", State.quest.stages.filter(func(s: String) -> bool: return not State.quest.hints.has(s)), [])
+
+
+func test_a_clue_is_shown_only_to_the_own_run() -> void:
+	fresh([A, B, C])
+	same("without a journey there is nobody to show it to", act(A, "show_clue", {"clue": "coord_147w_032n"}), "no_run")
+	act(A, "examine_tablet", {}, "tablet")
+	act(B, "examine_tablet", {}, "tablet")
+	at(A, "azhara")
+	at(B, "azhara")
+	act(C, "examine_tablet", {}, "tablet")
+	ok("two walk together, the third alone", see(A).id == see(B).id and see(C).id != see(A).id)
+	q.dirty = false
+	var r := q.apply(A, "show_clue", {"clue": "coord_147w_032n"}, here)
+	same("it is accepted", r.code, "ok")
+	same("only the own run hears of it", r.news.keys(), [see(A).id])
+	same("who and what", r.news.get(see(A).id), [{"what": "clue_shown", "who": 1, "clue": "coord_147w_032n"}])
+	same("nothing is to be saved for it", [r.changed, q.dirty], [false, false])
+	same("not again at once", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")
+	same("another may", act(B, "show_clue", {"clue": "coord_147w_032n"}), "ok")
+	wait(3.2)
+	same("after a while again", act(A, "show_clue", {"clue": "coord_147w_032n"}), "ok")
+	wait(3.2)
+	same("not what one has not found", act(A, "show_clue", {"clue": "time_1730"}), "bad_args")
+	for odd: Variant in [null, 7, "", "x".repeat(4000), ["coord_147w_032n"]]:
+		same("nor nonsense", act(A, "show_clue", {"clue": odd}), "bad_args")
+	act(A, "show_clue", {"clue": "coord_147w_032n"})
+	gone(A)
+	come(A)
+	same("going and coming back does not help", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")

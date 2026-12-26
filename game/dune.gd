@@ -59,14 +59,16 @@ func setup() -> void:
 	mats.ground = look("")
 	mats.ground_open = look("")
 	mats.ground_open.shader.code = HEAD.replace("#define GROUND", "#define GROUND\n#define PIT")
+	mats.ground_trail = look("")
+	mats.ground_trail.shader.code = HEAD.replace("#define GROUND", "#define GROUND\n#define TRAIL")
 	for n: String in ["light", "sun", "grows", "more"]:
 		var wide := main.picture(DATA + "far_%s.png" % n) as Texture2D
-		for m: ShaderMaterial in [mats.ground, mats.ground_open]:
+		for m: ShaderMaterial in [mats.ground, mats.ground_open, mats.ground_trail]:
 			m.set_shader_parameter("wide_" + n, wide)
 	var far: Dictionary = place.far.duplicate()
 	far.x += main.DESERT.x
 	far.z += main.DESERT.z
-	for m: ShaderMaterial in [mats.ground, mats.ground_open]:
+	for m: ShaderMaterial in [mats.ground, mats.ground_open, mats.ground_trail]:
 		m.set_shader_parameter("wide_map", main.spread(far))
 	for n: String in ["rock", "building", "cloth", "water", "drift", "bird"]:
 		mats[n] = look(n)
@@ -88,10 +90,28 @@ func pit(r: Rect2, open: bool) -> void:
 	if not mats.has("ground_open"):  # a test without pictures
 		return
 	mats.ground_open.set_shader_parameter("pit", Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+	wears(mats.ground_open, r, open)
+
+
+# Footprints of somebody one does not see (remembrance/desert.gd): x, z in the world, how strong, and how many metres from this point to the next are bare. Also this only on the pieces of ground they cross
+func trail(points: PackedVector4Array) -> void:
+	if not mats.has("ground_trail") or points.is_empty():
+		return
+	mats.ground_trail.set_shader_parameter("trail", points)
+	var r := Rect2(points[0].x, points[0].y, 0, 0)
+	for p in points:
+		r = r.expand(Vector2(p.x, p.y))
+	wears(mats.ground_trail, r.grow(1.0), Array(points).any(func(p: Vector4) -> bool: return p.z > 0.0))
+
+
+func wears(with: ShaderMaterial, r: Rect2, on: bool) -> void:
 	for e in grounds:
 		var b := e.mesh.get_aabb()
 		var lies := Rect2(b.position.x + main.DESERT.x, b.position.z + main.DESERT.z, b.size.x, b.size.z)
-		e.material_override = mats.ground_open if open and lies.intersects(r) else mats.ground
+		if on and lies.intersects(r):
+			e.material_override = with
+		elif e.material_override == with:
+			e.material_override = mats.ground
 
 
 func step(foot: int, speed: float) -> void:
@@ -114,6 +134,7 @@ func stamp(p: Vector3, turn: float, side: float) -> void:
 	next_print = (next_print + 1) % prints.size()
 	mats.ground.set_shader_parameter("prints", prints)
 	mats.ground_open.set_shader_parameter("prints", prints)
+	mats.ground_trail.set_shader_parameter("prints", prints)
 
 
 func look(n: String) -> ShaderMaterial:
@@ -500,6 +521,17 @@ func tell(m: ShaderMaterial, values: Dictionary) -> void:
 var near_ := -1  # the village whose fires burn now, and where they are
 var fires := PackedVector4Array()
 
+var guest := Vector3.INF  # one small fire that burns instead of the one furthest from it (remembrance/desert.gd); set near_ to -1 with it
+
+
+func more(places: Array, near: Vector3) -> void:  # small fires of somebody else, from the middle of the desert: they shine with those of the village there, as long as it has fewer than 12
+	for c: Dictionary in village.lamps:
+		if Vector3(c.middle[0], c.middle[1], c.middle[2]).distance_to(near) < 60.0:
+			for p: Vector3 in places:
+				if c.at.size() < 12:
+					c.at.append([p.x, p.y, p.z])
+	near_ = -1  # all of them anew
+
 
 func lamps(eye: Vector3) -> void:  # eye: from the middle of the desert. The small fires of the nearest village light its walls, its ground and its palms
 	var best := -1
@@ -524,8 +556,18 @@ func lamps(eye: Vector3) -> void:  # eye: from the middle of the desert. The sma
 	all.resize(12)
 	for i in c.at.size():
 		all[i] = Vector4(c.at[i][0] + main.DESERT.x, c.at[i][1] + 0.05, c.at[i][2] + main.DESERT.z, fposmod(i * 0.381 + 0.13, 1.0))
+	if guest.is_finite():
+		var out := 0
+		for i in 12:
+			if all[i].w <= 0.0:
+				out = i
+				break
+			var far := Vector3(all[i].x, all[i].y, all[i].z).distance_to(guest + main.DESERT)
+			if far > Vector3(all[out].x, all[out].y, all[out].z).distance_to(guest + main.DESERT):
+				out = i
+		all[out] = Vector4(guest.x + main.DESERT.x, guest.y, guest.z + main.DESERT.z, 0.5)
 	fires = all
-	for n: String in ["building", "ground", "ground_open", "cloth", "rock"]:
+	for n: String in ["building", "ground", "ground_open", "ground_trail", "cloth", "rock"]:
 		mats[n].set_shader_parameter("lamps", all)
 	for kind: Dictionary in kinds:
 		for q: Array in kind.draw:

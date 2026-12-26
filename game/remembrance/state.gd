@@ -7,15 +7,17 @@ extends RefCounted
 # hello {rewarded}   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}   inspect_oasis
 # adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
-# visit_kingdom   return_present   leave_run   disconnect
+# visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
 const VERSION := 1
 const MOST_RUNS := 64
 const MOST_NAMED := 32  # so many players of a run are named in a snapshot, or it would not fit into one message (session.gd, QUEST_MOST)
+const CLUE_REST := 3.0
 const SLOTS: Array[String] = ["left", "center", "right"]
 # accepted; everything else is a refusal
 const ACCEPTED: Array[String] = ["ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "wrong_time", "wrong_plate", "false_shard"]
 # from which stage on a member of a run may do it
 const FROM := {
+	"show_clue": "tablet",
 	"take_fragment": "tablet",
 	"place_fragment": "tablet",
 	"request_gust": "dunes",
@@ -54,6 +56,7 @@ var players := {}  # token: {shards, clues, finished}
 var dirty := false  # something has changed that must be saved
 var member_of := {}  # token: id of the run
 var hold := {}  # id of a run: seconds all four plates are held
+var shown := {}  # token: seconds until this one may show a clue again. It counts on when they go, so that coming back does not help
 var in_trial := {}  # token: stands in the room of the seven shards
 var news := {}
 var dice := RandomNumberGenerator.new()
@@ -275,6 +278,8 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 	if quest.stages.find(run.stage) < quest.stages.find(FROM[action]):
 		return "too_early"
 	match action:
+		"show_clue":
+			return _show(run, token, args, here)
 		"take_fragment":
 			return _take(run, token, args, here)
 		"place_fragment":
@@ -363,6 +368,17 @@ func _leave(run: Dictionary, token: String, here: Dictionary) -> String:
 	if run.members.is_empty():
 		runs.erase(run.id)
 		hold.erase(run.id)
+	return "ok"
+
+
+func _show(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
+	var clue := _word(args, "clue", _me(token).clues)
+	if clue == "":
+		return "bad_args"
+	if shown.has(token):
+		return "too_soon"
+	shown[token] = CLUE_REST
+	_event(run, "clue_shown", token, here, {"clue": clue})
 	return "ok"
 
 
@@ -580,6 +596,10 @@ func _reset(run: Dictionary, token: String, here: Dictionary) -> String:
 
 func tick(dt: float, here: Dictionary) -> Dictionary:  # news, like apply()
 	news = {}
+	for t: String in shown.keys():
+		shown[t] -= dt
+		if shown[t] <= 0.0:
+			shown.erase(t)
 	var awake := {}
 	for t: String in here:
 		var run := run_of(t)

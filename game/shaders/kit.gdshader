@@ -25,12 +25,18 @@ uniform vec4 shaft_color : source_color = vec4(1.0, 0.86, 0.62, 1.0);
 uniform float shaft_strong = 1.5;
 instance uniform vec4 woken = vec4(0.0);  // color, and how strong: something has woken
 instance uniform float open = 1.0;       // how much sky reaches it; about 0.3 in the middle of a house
+instance uniform float blown = 0.0;       // 0 to 1: a gust takes it (cloth, which hangs from its upper edge)
 varying vec3 world;
 varying vec3 at;
 varying vec3 side;
 varying flat vec3 eye;
 varying float seen;
 void vertex() {
+    if (blown > 0.0) {
+        float hangs = clamp((1.93 - VERTEX.y) / 1.93, 0.0, 1.0);
+        VERTEX.z += blown * hangs * (0.55 + 0.26 * sin(wind.w * 7.0 + VERTEX.x * 3.0 - hangs * 5.0));
+        VERTEX.y += blown * hangs * hangs * 0.35;
+    }
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     at = VERTEX;
     side = NORMAL;

@@ -27,6 +27,7 @@ class Player:
 	var events := []
 	var answers := []
 	var times := []
+	var chat := []
 
 	func _init(n: String, file: String) -> void:
 		net = Ear.new()
@@ -34,6 +35,7 @@ class Player:
 		net.clock = func() -> Array: return [1234.5, 60.0]
 		net.pose = func() -> Array: return [at, 0.0, 0.0, 0, Vector3.ZERO, 0.0]
 		net.clocked.connect(func(t: float, ahead: float) -> void: times.append([t, ahead]))
+		net.said.connect(func(_id: int, t: String) -> void: chat.append(t))
 		add_child(net)
 		quest = Bridge.new(net, file)
 		quest.event.connect(func(e: Dictionary) -> void: events.append(e))
@@ -143,6 +145,13 @@ func story() -> void:
 		await act(b, "take_fragment", {"fragment": "left", "at": State.place("fragment_left"), "pos": [0, 0, 0]}),
 		"too_far"
 	)
+
+	same("a clue is shown", await act(a, "show_clue", {"clue": "coord_147w_032n"}), "ok")
+	await until(func() -> bool: return [host, b, c].all(func(p: Player) -> bool: return p.count("clue_shown") == 1))
+	same("all of the own run read it", party.map(func(p: Player) -> int: return p.count("clue_shown")), [1, 1, 1, 1])
+	same("not again at once", await act(a, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")
+	same("nobody of another run, and it stands in no chat", [other.count("clue_shown"), other.chat, c.chat], [0, [], []])
+	await pause(1.0)  # a host hears at most ten wishes a second from one guest, and Ana has many left
 
 	var pieces := {"left": a, "center": b, "right": c}
 	for f: String in pieces:

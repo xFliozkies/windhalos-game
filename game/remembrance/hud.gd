@@ -42,7 +42,7 @@ func text(t: String, size: int, c: Color = main.menu.INK, font: Font = main.menu
 
 
 func _ready() -> void:
-	for q: Array in [[prompt, 200], [lines, 84], [card, 270]]:
+	for q: Array in [[prompt, 232], [lines, 84], [card, 300]]:
 		var c: Control = q[0]
 		c.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, q[1])
 		c.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -68,7 +68,7 @@ func _ready() -> void:
 
 func offer(o: Dictionary) -> void:  # what one stands at, or {}. While one reads, the same key closes the page
 	if not o.is_empty():
-		does.text = tr("DO_CLOSE" if card.visible else o.text)
+		does.text = o.words if o.has("words") else tr("DO_CLOSE" if card.visible else o.text)
 	wanted = 0.0 if o.is_empty() else 1.0
 
 
@@ -99,15 +99,21 @@ func say(t: String, c: Color = main.menu.INK, font: Font = main.menu.font) -> vo
 		o.queue_free()
 
 
-func read(title: String, big: String, note: String, at: Vector3) -> void:
+func read(title: String, big: String, note: String, at: Vector3, picture: Control = null) -> void:
 	if card.visible:
 		card.visible = false
+		if picture:
+			picture.free()
 		return
 	for c: Node in column.get_children():
 		column.remove_child(c)
 		c.queue_free()
 	column.add_child(text(title, 21, Color(main.menu.INK, 0.72), main.menu.thin))
-	column.add_child(text(big, 40, main.menu.GOLD))
+	if picture:
+		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(picture)
+	if big != "":
+		column.add_child(text(big, 40, main.menu.GOLD))
 	var l := text(note, 22)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 620

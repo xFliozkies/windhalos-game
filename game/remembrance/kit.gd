@@ -83,6 +83,7 @@ var mats := {}  # look -> name of the surface -> ShaderMaterial
 var _pictures := {}
 var _plain := {}  # name of a surface -> tint, rough, metal, own light, as the kit has them
 var _shaders := []
+var _more := []  # shaders of the quest that are only kept, so that nobody has to wait when they are first asked for
 var _jobs: Array[Callable] = []
 var _left := []  # surfaces still to be made: [look, name]
 var _group := -1
@@ -147,6 +148,10 @@ func _shade() -> void:  # on a thread. The engine reads a shader only when someb
 		var s: Shader = load("res://shaders/%s.gdshader" % n)
 		s.get_shader_uniform_list()
 		_shaders.append(s)
+	for n: String in ["vision", "beam", "gust"]:
+		var s: Shader = load("res://shaders/remembrance_%s.gdshader" % n)
+		s.get_shader_uniform_list()
+		_more.append(s)
 
 
 # On a thread: packed for the graphics card, a quarter or less of the memory. Color and the three numbers 0.7 MB, relief 1.4 MB

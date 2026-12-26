@@ -127,6 +127,33 @@ float boot(vec2 p, float grain, float pixel) {
     return relief;
 }
 
+#ifdef TRAIL  // naked feet, one before the other along a line (dune.gd, trail()): computed, so no picture and no number of them
+uniform vec4 trail[7];  // x, z, how strong, how many metres from here to the next are bare
+float barefoot(vec2 p) {
+    float relief = 0.0;
+    for (int i = 0; i < 6; i++) {
+        vec2 go = trail[i + 1].xy - trail[i].xy, q = p - trail[i].xy;
+        float long_ = max(length(go), 0.01);
+        go /= long_;
+        vec2 at = vec2(dot(q, vec2(-go.y, go.x)), dot(q, go));
+        if (trail[i].z <= 0.0 || at.y < 0.0 || at.y > trail[i].w || abs(at.x) > 0.9)
+            continue;
+        at.x -= 0.42 * sin(at.y * 0.55) * sin(3.1416 * at.y / long_);  // nobody walks like a ruler
+        float step_ = floor(at.y / 0.62), side = mod(step_, 2.0) * 2.0 - 1.0;
+        vec2 f = vec2((at.x - side * 0.085) * side, at.y - (step_ + 0.5) * 0.62);  // x: outwards
+        f.x -= f.y * 0.10;
+        float ball = length((f - vec2(0.0, 0.055)) / vec2(0.052, 0.058)), heel = length((f - vec2(0.004, -0.095)) / vec2(0.036, 0.044));
+        float edge = length((f - vec2(0.022, -0.020)) / vec2(0.026, 0.085));  // the outer side; the arch leaves nothing
+        float foot = min(min(ball, heel), edge);
+        for (float k = 0.0; k < 5.0; k++)  // the great toe is the inner one
+            foot = min(foot, length(f - vec2(-0.036 + k * 0.0195, 0.128 - k * k * 0.0022)) / (0.0165 - k * 0.0018));
+        float hollow = 1.0 - smoothstep(0.70, 1.08, foot), ridge = smoothstep(1.02, 1.16, foot) * (1.0 - smoothstep(1.16, 1.65, foot));
+        relief = max(abs(relief), 0.0) > hollow ? relief : (hollow - 0.30 * ridge) * trail[i].z;
+    }
+    return relief;
+}
+#endif
+
 uniform sampler2D wide_light : filter_linear_mipmap_anisotropic, repeat_disable;  // the coarse maps of the desert, 8 m, on to the horizon
 uniform sampler2D wide_sun : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wide_grows : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -257,6 +284,12 @@ void fragment() {
         dent = boot(p, grit, pixel) * (1.0 - smoothstep(0.009, 0.035, pixel)) * (1.0 - smoothstep(8.0, 12.0, d));
         dent *= (1.0 - bare) * (1.0 - g.r);
     }
+#ifdef TRAIL
+    if (d < 26.0) {
+        float steps = barefoot(p) * (1.0 - smoothstep(0.03, 0.09, pixel)) * (1.0 - smoothstep(16.0, 26.0, d));
+        dent = abs(steps) > abs(dent) ? steps * 1.25 : dent;
+    }
+#endif
     float det = dx.x * dy.y - dx.y * dy.x;
     vec2 slope = dFdx(dent) * vec2(dy.y, -dy.x) + dFdy(dent) * vec2(-dx.y, dx.x);
     slope *= 0.008 * sign(det) / max(abs(det), 1e-8);

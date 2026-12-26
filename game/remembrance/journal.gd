@@ -130,7 +130,7 @@ func fresh() -> void:  # writes everything anew
 			var words := tr("CLUE_" + c.to_upper())
 			left.add_child(text(words, 24))
 			if not quest.companions().is_empty():
-				left.add_child(button(tr("DO_SHOW_CLUE"), func() -> void: main.net.say(words), 21))
+				left.add_child(button(tr("DO_SHOW_CLUE"), quest.do.bind("show_clue", {"clue": c}), 21))
 	if not quest.kept.is_empty():
 		right.add_child(text(tr("JOURNAL_KEPT"), 23, soft, menu.thin))
 		for line: String in quest.kept:

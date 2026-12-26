@@ -1,0 +1,33 @@
+# The desert of dunes
+A space of its own, entered on foot through an arch full of dust west of the start of the highland. Its look follows a picture and four textures from the owner of the project. Everything counts in metres from the middle of the desert; `DESERT` in `../../game/main.gd` says where that lies in the world. x goes right, z towards the viewer: one comes out of the arch looking to -z, and before one lies the first view.
+
+Only this folder has been changed? Then `uv run play.py land` builds the desert alone, in less than a minute: every other part is taken from `.local/kept/`.
+
+| To change | Edit |
+|---|---|
+| where the arches, the pond, the villages and the ways lie | `dune_plan.py` |
+| the great dunes and the crests of the first view | `RIDGES`, `LOW` in `dune_plan.py`: the line of a crest with its heights, and how steep it falls to both sides. A slope steeper than the sun stands high (about 22 degrees in the first view) lies in shade: that draws the picture |
+| all other dunes | `height()` in `dune_ground.py`: families of waves across the wind |
+| level ground, the hollow of the oasis, the open sight of the water | `places()` in `dune_ground.py` |
+| sand against walls | `banks()` in `dune_ground.py` |
+| where sand is rippled, bare, green, trodden, wet | `lies()` in `dune_ground.py` |
+| rocks and arches: form; those of the first view; all others | `SHAPES`, `FIRST`, `scatter()` in `dune_rocks.py` |
+| plants: form; those of the first view; all others | the function of each plant, `FIRST`, `scatter()` in `dune_flora.py` |
+| houses, tower, well, awnings, jars, lamps | `dune_village.py`; what stands where: `stands()`, `furnish()` |
+| colors and light in the afternoon; the whole day | `../../game/look_dune.json`; `../../game/day_dune.json` (the land is not built again) |
+
+| File | Writes to `game/data/dune/` |
+|---|---|
+| `dune_ground.py` | heights, baked light, what lies where: 1 m on 2 x 2 km, 8 m on to the horizon. At the edge of the fine land both are the same; `place.json`; the crests from which sand blows |
+| `dune_mesh.py` | the ground in pieces; also the tools the other scripts share (bodies cut out of fields of distance, their colors, the files) |
+| `dune_rocks.py` | two arches, slabs, boulders, small stones |
+| `dune_flora.py` | date palms, acacia, scrub, herbs, grasses, reeds, barrel cactus, prickly pear, each in three levels |
+| `dune_village.py` | the houses in three levels, what stands around them, the cloths, the lamps |
+| `dune_textures.py` | nothing: it has once turned the owner's pictures into the WebP files in `game/assets/dune/` |
+
+## Keep
+- The four materials and their size, in metres for one picture: `dune` 1.5, `ripple` 2.4, `wash` 1.6, `sandstone` 2.0. `dune.gdshaderinc` lays each one twice and moves it from place to place, so nobody finds a repeat. The roughness and metal of the originals are not used: everything in this world is dull.
+- `sand_color()` in `../../game/shaders/dune.gdshaderinc` is the one color of the sand. What stands on it takes the color from there.
+- The wind that heaped the dunes is the wind of the game (`WIND`).
+- Whoever bends a pattern with noise must take a smooth one (`bent()`): the fine noise folds ripples and streaks into swirls.
+- After a change: `uv run play.py check`, both arches (`check --at -106,34 --turn 90` and `check --at 4,4404 --turn 180`), and pictures of `dune_main@157`, the hour of the owner's picture.

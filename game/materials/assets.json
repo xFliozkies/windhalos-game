@@ -2,6 +2,7 @@
  {"files": "assets/flora/*", "kind": "nature"},
  {"files": "assets/tree/*", "kind": "nature"},
  {"files": "assets/rocks/*", "kind": "nature"},
+ {"files": "assets/dune/*", "kind": "nature"},
  {"files": "assets/soil_*.png", "kind": "nature"},
  {"files": "assets/shard/*", "kind": "wonder"},
  {"files": "assets/sky/*", "kind": "picture"},

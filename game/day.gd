@@ -3,7 +3,7 @@ extends RefCounted
 # The sun and the moon take the same way (land/ground.py, EAST and HIGH), one half a round behind the other; only one of them lights the land, and they change over while both give no light.
 var main: Node3D
 var day: Dictionary
-var rows := [[], []]  # the moments of the highland and of the red land; main.share says how much of which
+var rows := [[], [], []]  # the moments of the highland, of the red land and of the desert; main.share and main.sand say how much of which
 var plain: Array[Color] = []  # the light of the approved afternoon in both
 var angle := 0.0
 var ahead := 0.0
@@ -25,6 +25,7 @@ func _init(m: Node3D) -> void:
 		fixed = float(main.args.sun)
 	read(0, day, main.look)
 	read(1, main.read("res://day_red.json"), main.look_red)
+	read(2, main.read("res://day_dune.json"), main.look_dune)
 
 
 func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in linear light, each complete
@@ -39,7 +40,8 @@ func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in
 					row[part + "_" + k] = Color(d[k]).srgb_to_linear()
 		for part: String in ["sun", "shade", "bounce"]:
 			row[part] = bright(m.get(part, look[part]))
-		var a: Dictionary = look.air
+		var a: Dictionary = look.air.duplicate()
+		a.merge(m.get("air", {}), true)
 		row.air_set = Vector4(1.0 / a.distance, a.most, a.height, a.begin)
 		rows[land].append(row)
 
@@ -95,6 +97,11 @@ func tell(seconds: float) -> void:
 		var t := at(angle, 1)
 		for n: String in s:
 			s[n] = lerp(s[n], t[n], share)
+	var dry: float = main.sand
+	if dry > 0.0:
+		var t := at(angle, 2)
+		for n: String in s:
+			s[n] = lerp(s[n], t[n], dry)
 	var by_sun := angle < 180.0
 	var a := angle if by_sun else angle - 180.0
 	var d := way(a)
@@ -117,11 +124,12 @@ func tell(seconds: float) -> void:
 	set.call("sky_glow", v.call(s.glow))
 	set.call("sky_stars", Vector4(s.stars, deg_to_rad(angle), 0, 0))
 	set.call("sky_halo", v.call(halo(angle)))
-	var l := plain[0].lerp(plain[1], share)
+	var l := plain[0].lerp(plain[1], share).lerp(plain[2], dry)
 	set.call("day_tint", Vector4((beam.r + s.shade.r) / l.r, (beam.g + s.shade.g) / l.g, (beam.b + s.shade.b) / l.b, 1.0))
 	var sheet: ShaderMaterial = main.mats.sky
 	sheet.set_shader_parameter("cloud", s.sky_sheet_cloud.linear_to_srgb())
 	sheet.set_shader_parameter("cloud_low", s.sky_sheet_cloud_low.linear_to_srgb())
+	sheet.set_shader_parameter("sand", dry)
 	var strong := maxf(maxf(beam.r, beam.g), maxf(beam.b, 0.0001))
 	var c := Color(beam.r / strong, beam.g / strong, beam.b / strong)
 	main.sun.light_color = c.linear_to_srgb()

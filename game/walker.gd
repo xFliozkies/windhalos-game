@@ -107,15 +107,21 @@ func key(a: Key) -> float:
 func _physics_process(dt: float) -> void:
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space
+		var by: float = main.turned(position, there)
 		cam.position += there - position
 		position = there
-		make_room()
+		if by == 0.0:
+			make_room()
+		else:  # through an arch: it is the same stone on both sides, but it looks another way
+			turn += by
+			velocity = velocity.rotated(Vector3.UP, by)
+			step_y = there.y
 		reset_physics_interpolation()
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	if rooted:
 		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
-	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.place.pond.level else 0.0
+	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.pond_at(position.z).level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
 	var want := way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(

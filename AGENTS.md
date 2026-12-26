@@ -21,7 +21,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 ## Where things are
 | Path | Holds | Read first |
 |---|---|---|
-| `land/` | scripts that build the land: here the highland and the one map of everything outside, in `land/red/` the red land | **`land/README.md`: what to change where**, `land/red/README.md` |
+| `land/` | scripts that build the land: here the highland and the one map of everything outside, in `land/red/` the red land, in `land/dune/` the desert | **`land/README.md`: what to change where**, `land/red/README.md`, `land/dune/README.md` |
 | `game/` | the Godot project | `game/README.md`: every file and every test |
 | `game/materials/` | **what everything people made is made of, and where that comes from** | `game/materials/README.md` |
 | `game/data/` | the built land; never edit by hand, not in Git | |
@@ -34,6 +34,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 |---|---|---|
 | anything in `game/assets/` or `game/materials/`, any new model | `uv run play.py materials` | No faults. |
 | land, stones, walker | `uv run play.py check` | 0 without a reason, 0 falls through the land |
+| the desert or its arches | also `check --at -106,34 --turn 90` and `check --at 4,4404 --turn 180`; pictures `dune_main@157,dune_square@220` | everybody goes through, 0 and 0 |
 | the way or the red land | also `uv run play.py check --route 1 --many 4 --seconds 800` (five minutes) | 4 of 4 come to the end of the path |
 | `game/net/` | `uv run play.py friends` | All good. |
 | anything one can see | `uv run play.py --pics DIR --views start,pond,high,red_way,red_climb`; then look at the pictures | |
@@ -42,7 +43,7 @@ Without a graphics chip (cloud) there are no pictures. Say then that nobody has 
 Report faults first. Say what you did not test.
 
 ## Rules
-- One world: highland, red land and the island behind the crack hang together (`game/README.md`). A change for one region must not change how the other looks: compare pictures of both.
+- One world: highland, red land, the island behind the crack and the desert behind the arch hang together (`game/README.md`). A change for one region must not change how the other looks: compare pictures of all.
 - **Everything people made must be reproducible** (director, 2026-12-26). Players build this world, so every made thing they see says in `made_of` what it is made of and how much; every material stands in `game/materials/materials.json` with its source in the land. If the source has no model yet, it is listed as `missing`, never left out. New models go into `game/materials/assets.json` in the same commit. The hook before each commit and GitHub refuse anything else.
 - One step at a time: something one can walk through, shown early.
 - Everything must run on Linux and Windows. No paths of one computer.

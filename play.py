@@ -218,7 +218,7 @@ def make(job: str) -> bool:
     began = time.time()
     if name == "engine":
         return make_meshes(job, args[0], began)
-    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
+    land = "dune" if name.startswith("dune/") else "red" if name.startswith("red/") and name != "red/range" else "highland"
     with tempfile.TemporaryDirectory() as folder:
         notes = Path(folder) / "notes.json"
         r = subprocess.run(
@@ -230,7 +230,7 @@ def make(job: str) -> bool:
             env={
                 **os.environ,
                 "PYTHONUTF8": "1",
-                "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
+                "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red"), str(LAND / "dune")]),
                 "LAND": land,
             },
         )
@@ -244,6 +244,7 @@ def make(job: str) -> bool:
 MESHES = {  # what build.gd makes for the engine: from which files, which files
     "highland": (("ground.bin", "range.bin"), ("ground.res", "range.res"), ()),
     "red": (("ground.bin", "isle.bin"), ("ground.res", "isle.res", "buildings.res", "flora.res"), ("wrath", "flora")),
+    "dune": (("ground.bin", "rocks.bin", "houses.bin", "plants.bin"), ("ground.res", "rocks.res", "houses.res", "plants.res"), ()),
 }
 
 
@@ -288,6 +289,12 @@ STEPS = {
     "rock": ("ground fine", "red/range"),
     "engine highland": ("mesh", "red/range", "rock"),
     "engine red": ("red/sculpt", "red/isle_mesh"),
+    "dune/dune_ground": (),
+    "dune/dune_mesh": ("dune/dune_ground",),
+    "dune/dune_rocks": ("dune/dune_ground",),
+    "dune/dune_flora": ("dune/dune_rocks",),
+    "dune/dune_village": ("dune/dune_ground",),
+    "engine dune": ("dune/dune_mesh", "dune/dune_rocks", "dune/dune_flora", "dune/dune_village"),
 }
 
 
@@ -339,7 +346,7 @@ def build_land() -> None:
     except RuntimeError as e:
         sys.exit(str(e))
     for name in MESHES:  # only the build needed them
-        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
+        for big in ("rocks.bin", "houses.bin", "plants.bin", "ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
             (data / name / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text(state + "\n")  # if a script has changed meanwhile, the next start builds again
     tidy()

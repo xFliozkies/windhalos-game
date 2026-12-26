@@ -18,6 +18,20 @@ global uniform vec4 sky_glow;      // the band of light over the horizon where t
 global uniform vec4 sky_sun;       // towards the sun itself, also when it is down and the moon lights the land
 global uniform vec4 day_tint;      // how bright the land is against the afternoon: 1
 
+global uniform vec4 dune_gate;     // the dust in the arch between highland and desert, in the space where the eye is: x, y, z; w: 0 on the island, where there is none
+
+vec4 gate_dust(vec3 eye, vec3 dir, float d) {  // light, and how much it hides. Exactly nothing where it would be too thin to see
+    if (dune_gate.w <= 0.0)
+        return vec4(0.0);
+    vec3 q = eye + dir * min(d, distance(eye, dune_gate.xyz));
+    float a = ball(eye, dir, d, dune_gate.xyz, 2.7) * 2.6;
+    if (a < 0.05)
+        return vec4(0.0);
+    float t = wind.w, n = textureLod(noise, vec2(q.x + q.z - t * 1.9, q.y * 1.7 + t * 0.5) / 9.0, 1.0).r * 0.6 + textureLod(noise, vec2(q.x + q.z + t * 1.1, q.y * 1.3 - t * 0.8) / 4.3, 1.0).g * 0.4;
+    a = 1.0 - exp(-(a - 0.05) * (0.75 + 1.1 * n));
+    vec3 c = vec3(0.60, 0.40, 0.23) * (day_tint.rgb * 0.92) * (0.80 + 0.40 * n);
+    return vec4(c * a, a);
+}
 vec3 glow(vec3 dir) {  // nothing by day
     float side = dot(dir.xz, sky_sun.xz) / max(length(dir.xz) * length(sky_sun.xz), 1e-4) * 0.5 + 0.5, up = max(dir.y, 0.0);
     return sky_glow.rgb * side * side * side * (0.70 * exp(-up * 9.0) + 0.30 * exp(-up * 3.0));
@@ -29,7 +43,8 @@ vec4 air(vec3 world, vec3 eye) {
     float thin = exp(-max(eye.y, 0.0) / h) * (abs(up) > 0.001 ? (1.0 - exp(-up)) / up : 1.0);  // thinner higher up, summed along the way
     float a = 1.0 - exp(-pow(max(d - 40.0, 0.0) * thin * air_set.x, air_set.w));
     vec4 veil = vec4(mix(air_near.rgb, air_far.rgb, a * a) + glow(v / max(d, 0.01)) * a * 0.8, min(a, air_set.y));
-    vec4 fog = dust(eye, v / max(d, 0.01), d);
+    vec4 fog = dust(eye, v / max(d, 0.01), d), sand = gate_dust(eye, v / max(d, 0.01), d);
+    fog = vec4(fog.rgb * (1.0 - sand.a) + sand.rgb, 1.0 - (1.0 - fog.a) * (1.0 - sand.a));
     float all = max(1.0 - (1.0 - veil.a) * (1.0 - fog.a), 0.004);  // the dust lies in front of the blue
     vec4 sum = vec4((veil.rgb * veil.a * (1.0 - fog.a) + fog.rgb) / all, all);
     float sunk = isle_set.w * smoothstep(-70.0, -185.0, world.y);  // the root of the island goes down into the clouds

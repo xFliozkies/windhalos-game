@@ -1,6 +1,7 @@
 extends Node3D
 # THE SOUND OF THE OPEN HIGHLAND. main.gd adds it: add_child(load("res://sounds.gd").new(self)). Everything plays through the bus "Sounds".
-# It asks the land and never remembers it: gust_at, under, ground_at, place.pond. Only the lone tree has a fixed spot, until the land can answer "which trees are near".
+# It asks the land and never remembers it: gust_at, under, ground_at, pond_at. Only the lone tree has a fixed spot; the palms of the desert are known to dune.gd.
+# The desert has no files of its own: its sand hisses with the grass at a higher pitch, and a foot in it is the path, deeper and dull.
 const TREES := [Vector3(20.2, 9., -24.)]  # x, height of the crown's middle over the ground, z
 # metres a second
 const DIR := "res://sound/"
@@ -234,7 +235,7 @@ func hours(a: float, b: float, soft := 6.) -> float:
 
 func dark() -> void:  # crickets and the still night, from dusk to first light; quieter while a gust goes over
 	var k := hours(184., 354., 14.)
-	var db: float = mix.night + linear_to_db(maxf(k, .0001)) - 4. * blow + 2. * near
+	var db: float = mix.night - 7. * main.sand + linear_to_db(maxf(k, .0001)) - 4. * blow + 2. * near
 	if k < .01:
 		if night.playing:
 			night.stop()
@@ -298,10 +299,17 @@ func third(n: int, dt: float) -> void:
 			v.s = s
 			v.g = ease_(v.g, v.grass, .4, dt)
 			var db: float = (
-				mix.grass + linear_to_db(maxf(v.g, .05)) * .8 - 11.5 * (1. - front) - 6. * (1. - s) + (1.5 if v.way.x < 0. else 0.)
+				mix.grass
+				- 3. * main.sand
+				+ linear_to_db(maxf(v.g, .05)) * .8
+				- 11.5 * (1. - front)
+				- 6. * (1. - s)
+				+ (1.5 if v.way.x < 0. else 0.)
 			)
 			var m := smoothstep(.45, .75, .6 * front + .4 * s)
 			at.y -= 1.2
+			v.soft.pitch_scale = lerpf(1., 1.7, main.sand)  # sand that runs over sand
+			v.strong.pitch_scale = lerpf(1., 1.45, main.sand)
 			set_voice(v.soft, at, db + linear_to_db(maxf(cos(m * PI / 2.), .0001)))
 			set_voice(v.strong, at, db + linear_to_db(maxf(sin(m * PI / 2.), .0001)))
 		# how loud the gust is out there: the nearer, the louder, so it grows while it comes
@@ -315,7 +323,7 @@ func third(n: int, dt: float) -> void:
 		return
 	if n == 1:
 		blow = ease_(blow, front, .8, dt)
-		air.volume_db = mix.air - 11. * (1. - blow) - 5. * wall_near + .8 * near
+		air.volume_db = mix.air + 2.5 * main.sand - 11. * (1. - blow) - 5. * wall_near + .8 * near
 		bird(dt)
 		dark()
 		hop(hoppers[0], dt)
@@ -340,9 +348,16 @@ func third(n: int, dt: float) -> void:
 		var u: Dictionary = main.under(at.x, at.z)
 		var w := rim[(frame / 12) % 2]
 		u = main.under(ear.x + wind.x * w.way * 24., ear.z + wind.z * w.way * 24.)
-		w.grass = ease_(w.grass, clampf(.4 * u.turf + u.tall + .7 * u.heather, .15, 1.) * (1. - .7 * smoothstep(.05, .3, u.water)), .5, .1)
+		var bare: float = .45 * u.get("sand", 0.)
+		w.grass = ease_(
+			w.grass, clampf(bare + .4 * u.turf + u.tall + .7 * u.heather, .15, 1.) * (1. - .7 * smoothstep(.05, .3, u.water)), .5, .1
+		)
 		u = main.under(at.x, at.z)
-		v.grass = clampf(.3 * u.turf + u.tall + .6 * u.heather, .1, 1.) * (1. - smoothstep(.05, .3, u.water)) * (1. - .8 * u.stone)
+		v.grass = (
+			clampf(.45 * u.get("sand", 0.) + .3 * u.turf + u.tall + .6 * u.heather, .1, 1.)
+			* (1. - smoothstep(.05, .3, u.water))
+			* (1. - .8 * u.stone)
+		)
 	var dw: float = wall.d
 	wall_near = ease_(wall_near, 1. - smoothstep(12., 75., dw), .8, dt)
 	set_voice(
@@ -350,8 +365,10 @@ func third(n: int, dt: float) -> void:
 	)
 
 
-func tree(dt: float) -> void:  # leaves only at the tree
+func tree(dt: float) -> void:  # leaves only at the tree, and at the nearest palm
 	var best := Vector3.INF
+	if ear.z > main.BORDER:
+		best = main.dune.leaves(ear - main.DESERT) + main.DESERT
 	for t: Vector3 in TREES:
 		var c := Vector3(t.x, main.ground_at(t.x, t.z) + t.y, t.z)
 		if c.distance_to(ear) < best.distance_to(ear):
@@ -369,7 +386,7 @@ func tree(dt: float) -> void:  # leaves only at the tree
 
 
 func shore() -> void:  # small waves at the nearest edge of the pond
-	var p: Dictionary = main.place.pond
+	var p: Dictionary = main.pond_at(ear.z)
 	var q := Vector2((ear.x - p.x) / p.rx, (ear.z - p.z) / p.rz)
 	var l := maxf(q.length(), .001)
 	var at := Vector3(p.x + q.x / l * p.rx, p.level, p.z + q.y / l * p.rz)
@@ -422,7 +439,7 @@ func shot(s: AudioStream, at: Vector3, db: float, pitch: float, dull := 20500.) 
 func ground() -> Array:  # what the foot meets: [kind, how much], the strongest two
 	var p: Vector3 = walker.global_position
 	var u: Dictionary = main.under(p.x, p.z)
-	var w: float = u.water if p.y < main.place.pond.level + .05 else 0.
+	var w: float = u.water if p.y < main.pond_at(p.z).level + .05 else 0.
 	if walker.on_rock:
 		return [["stone", 1.]]
 	if w > .32:
@@ -436,6 +453,8 @@ func ground() -> Array:  # what the foot meets: [kind, how much], the strongest 
 		["heather", u.heather],
 		["turf", .25 + .6 * maxf(u.turf, u.tall) * (1. - u.path)]
 	]
+	if u.has("sand"):
+		l = [["path", 1.], ["wet", 1.5 * u.wet], ["turf", u.tall]]
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	return l.slice(0, 2 if l[1][1] > .3 else 1)
 
@@ -453,16 +472,24 @@ func hit(foot: int, db: float, pitch: float, fast: float) -> void:
 	var p: Vector3 = walker.global_position
 	var side: Vector3 = walker.cam.global_basis.x * (.16 if foot == 1 else -.16)
 	var g := ground()
+	var u: Dictionary = main.under(p.x, p.z)
+	var deep: float = u.get("sand", 0.) * (1. - .7 * u.path)  # loose sand gives way under the foot
 	var sum := 0.
 	for k in g:
 		sum += k[1]
 	for k in g:
-		shot(pick(k[0]), p + side, db + 10. * log(k[1] / sum) / log(10.), pitch)
+		var into: float = deep if k[0] == "path" else 0.
+		shot(
+			pick(k[0]),
+			p + side,
+			db - 1.5 * into + 10. * log(k[1] / sum) / log(10.),
+			pitch * (1. - .2 * into),
+			lerpf(20500., 2600., sqrt(into))
+		)
 		log_.append(k[0])
 	if g[0][0] == "path" and rng.randf() < .6:
-		shot(pick("grit"), p + side, db - 2. + rng.randf_range(-4., 2.), rng.randf_range(.92, 1.1))
+		shot(pick("grit"), p + side, db - 2. - 7. * deep + rng.randf_range(-4., 2.), rng.randf_range(.92, 1.1))
 	# stalks along the legs
-	var u: Dictionary = main.under(p.x, p.z)
 	if u.tall > .25 and u.water < .1 and not walker.on_rock:
 		shot(
 			pick("tall"),
@@ -517,7 +544,7 @@ func land(fell: float) -> void:  # by the ground and by how fast one fell: 4.6 m
 
 # 4. the birds
 func bird(dt: float) -> void:
-	var red: bool = main.share > .4  # nothing sings in the red land
+	var red: bool = main.share > .4 or main.sand > .4  # nothing sings in the red land and in the desert
 	var lift := 3. * near
 	if lark.playing:  # it hangs in the sky and drifts slowly against the wind; before it falls silent it sinks away
 		lark_left = minf(lark_left, 6.) - dt if red else lark_left - dt
@@ -583,7 +610,7 @@ func patch(c: Vector2i) -> Vector3:
 		return Vector3.INF
 	var x := (c.x + .15 + .7 * ((h >> 8) & 255) / 255.) * 14.
 	var z := (c.y + .15 + .7 * ((h >> 16) & 255) / 255.) * 14.
-	if main.share_at(x, z) > .4:  # nor there
+	if main.share_at(x, z) > .4 or z > main.BORDER:  # nor there
 		return Vector3.INF
 	var u: Dictionary = main.under(x, z)
 	return Vector3(x, main.ground_at(x, z) + .3, z) if u.tall > .4 and u.path < .2 and u.wet < .2 and u.water <= 0. else Vector3.INF

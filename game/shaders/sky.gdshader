@@ -63,6 +63,16 @@ float layer(vec3 d, float scale, vec2 off, float turn) {
     q = vec2(q.x * c - q.y * s, q.x * s + q.y * c) + off + wind.xy * wind.w * 0.00045 * scale;
     return texture(feathers, q).r;
 }
+uniform float sand = 0.0;  // 1 in the desert: there the wind frays the clouds into feathers
+float combed(vec3 d) {  // no thread runs straight or far: the sheet is bent twice, torn into patches, and thins out inside them
+    vec2 q = d.xz / (d.y + 0.24), k = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34) + vec2(-wind.w * 0.0008, 0.0);
+    vec2 slow = vec2(textureLod(noise, k * 0.045 + 0.13, 2.0).r, textureLod(noise, k * 0.045 + 0.57, 2.0).r) - 0.5;
+    vec2 quick = vec2(textureLod(noise, k * 0.05 + 0.31, 2.0).g, textureLod(noise, k * 0.05 + 0.83, 2.0).g) - 0.5;
+    vec2 u = k + slow * vec2(0.7, 1.1) + quick * vec2(0.06, 0.12);
+    float a = texture(feathers, u * 0.23 + 0.17).r, b = texture(feathers, vec2(u.x * 0.86 - u.y * 0.50, u.x * 0.50 + u.y * 0.86) * 0.37 + 0.61).r;
+    float there = smoothstep(0.30, 0.72, textureLod(noise, k * 0.060 + 0.41, 2.0).r), torn = 0.55 + 0.45 * smoothstep(0.25, 0.70, textureLod(noise, u * vec2(0.09, 0.14), 1.0).g);
+    return (1.0 - (1.0 - a * 0.95) * (1.0 - b * 0.50)) * mix(0.25, 1.0, there) * torn;
+}
 uniform vec4 storm_dark : source_color;
 uniform vec4 storm_pale : source_color;
 uniform float storm_high = 230.0;
@@ -184,6 +194,8 @@ void fragment() {
     }
     float a = layer(d, lay.x, lay.yz, lay.w), b = layer(d, lay.x * 0.62, vec2(0.41, 0.13) - lay.yz, lay.w + 0.5);
     float veil = 1.0 - (1.0 - a * 0.85) * (1.0 - b * 0.55);
+    if (sand > 0.0)
+        veil = mix(veil, combed(d) * 0.86, sand);
     veil *= smoothstep(0.015, 0.20, d.y) * amount * (1.0 - 0.55 * smoothstep(0.35, 1.0, sky_stars.x));
     c = mix(c, mix(cloud_low.rgb, cloud.rgb, smoothstep(0.05, 0.5, d.y)), veil);
     float s = max(dot(d, sky_sun.xyz), 0.0);
@@ -207,5 +219,7 @@ void fragment() {
         vec4 fog = dust_seen(CAMERA_POSITION_WORLD, d, isle_set.w > 0.5 ? min(leaves_isle(d), d.y < 0.0 ? max((eye_.y + 20.0) / -d.y, 1.0) : 5000.0) : 5000.0, 1.0 - isle_set.w);
         c = c * (1.0 - fog.a) + fog.rgb;
     }
+    vec4 near = gate_dust(CAMERA_POSITION_WORLD, d, 400.0);
+    c = c * (1.0 - near.a) + near.rgb;
     ALBEDO = c;
 }

@@ -1,5 +1,5 @@
 # The game
-**One world** (`main.gd`): outside, the highland, where one begins, and two kilometres east of it the red land with its range (`data/highland/`); behind the crack in the range the island in the clouds (`data/red/`), a space of its own. Everything is loaded at once.
+**One world** (`main.gd`): outside, the highland, where one begins, and two kilometres east of it the red land with its range (`data/highland/`); behind the crack in the range the island in the clouds (`data/red/`), a space of its own; and behind an arch full of dust, 118 m west of the start, the desert of dunes (`data/dune/`), the third space. Everything is loaded at once.
 
 Two things make the highland good, and both are rules: **ground and grass share one color** (one source, `shaders/place.gdshaderinc`), and **no swap of a model can be seen**. Its first view was made after a picture the director chose on 2026-12-25; it must stay as it is.
 
@@ -7,8 +7,9 @@ Two things make the highland good, and both are rules: **ground and grass share 
 |---|---|
 | `uv run play.py` | walk. Esc: menu. F3: FPS and the place where one stands, written like a view: `--pics DIR --views` takes it as it is. T: time runs faster |
 | `uv run play.py --pics DIR --views red_way,red_plain` | pictures of the red land; its views begin with `red_` and count from its own middle |
+| `uv run play.py --pics DIR --views dune_main@157,dune_square@220` | pictures of the desert; its views begin with `dune_` and count from its middle (only `dune_out`, the arch in the highland, does not). At 157 the sun stands as in the owner's picture |
 | `uv run play.py --at shard` | begins beside the God Shard, to try the ritual without the long way |
-| `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere, every third one on the island, without a picture, about a minute. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place |
+| `uv run play.py check` | **after every change of land, stones or walker:** 200 walkers run everywhere, every fourth one on the island and every fourth in the desert, without a picture, about a minute. Stops without a reason and falls through the land must both be 0. `check --many 200 --seconds 20 --at 480,-1030` starts all at one place. Through the arch into the desert: `check --at -106,34 --turn 90`, and back: `check --at 4,4404 --turn 180` |
 | `uv run play.py check --route 1 --many 4 --seconds 800` | walkers follow the whole way from the start to the shard; all must come to its end. About five minutes |
 | `uv run play.py materials` | **after every new model:** does everything people made say what it is made of, and can one get it with bare hands to begin with? Also lists what the land still lacks. The rule: `materials/README.md` |
 | `uv run play.py friends` | **after every change in `net/`:** a host and 5 guests without a picture, about 12 s. `--code 1`: over the internet, by invite code |
@@ -35,6 +36,11 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | File | Holds |
 |---|---|
 | `main.gd`: `through()`, `enter_space()`, `share_at()` | **how the regions hang together.** `OUT` and `IN` say where the red land and the island lie. In the crack, where the fog hides everything, `through()` moves whoever walks there from one space to the other; then other maps, other things. `share_at()`: how much red air, light and storm there is at a place (0 highland, 1 red), from `data/highland/realm.png` |
+| `gate_way()`, `space_at()`, `turned()` in `main.gd` | **the arches of the desert.** Only the place decides in which space somebody is: z above `BORDER` is the desert, so it works for guests without a message. The two arches look different ways, so whoever walks through is turned with their speed. `gate_dust()` in `shaders/air.gdshaderinc` hides the step |
+| `dune.gd`, `look_dune.json`, `day_dune.json` | **the desert:** sand, rocks, plants, two villages, pond, birds, drifting sand; what one bumps into; its light |
+| `shaders/dune.gdshaderinc` | what everything in the desert shares: the four materials, the one color of the sand, `running()` (sand that a gust drives over the ground, by the same `front()` as grass and sound), and the shader of the sand itself, to which `dune.gd` adds a head |
+| `shaders/dune_*.gdshader` | rock, plants, houses, cloth, water, birds, and the thin veils of sand near the ground and behind the crests (`dune_drift`). The lamps are the formula of `lamps.gdshaderinc` |
+| `combed()` in `shaders/sky.gdshader` | the long thin clouds over the desert, calculated |
 | `red_at()` in `shaders/place.gdshaderinc` | **how red the land is.** Ground, blades, bushes and stones hold every color twice, for the highland and as `red_...`, and ask here how much of which. At 0 the highland is exactly what it was |
 | `look.json`, `look_red.json` | every color and light value of the afternoon in the highland (the approved look) and in the red land; on the way from one to the other they are mixed. Change it, start again, done |
 | `day.json`, `day_red.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
@@ -43,7 +49,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/ground.gdshader`, `cliff.gdshader` | the ground everywhere; rock walls of the highland |
 | `shaders/earth.gdshaderinc` | bare red earth, one source for ground and rock: where they meet nobody can say where one ends |
 | `cracked()` in `shaders/ground.gdshader`, `shaders/sparks.gdshader` | cracks round the shard with real depth and no more triangles; sparks as thin curved lines, the way of one spark in 1/22 second. The method and why it looks right: `cracks()` and `strips()` in `storm.gd` |
-| `within()` in `main.gd` | which of the two spaces a place belongs to: the island lies at z below `LINE`. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
+| `within()` in `main.gd` | is a place on the island: the island lies at z below `LINE`. Whoever falls off the island is put back where they last stood (`over_the_edge()` in `walker.gd`) |
 | `village.gd`, `shaders/building.gdshader` | villages and ruins: four levels that melt into each other, floors of the terraces, what one bumps into. `CARVED` and `cut()`: words cut into a stone, with real depth and no more triangles (view `red_words`) |
 | `assets/kirren/` | the font of Kirren, the language of the ruins, the words on the gate, and the word of the ritual. Made by `../kirren/build.py`; the language: `../kirren/README.md` |
 | `storm.gd`: `crystal()`, `shaders/god_shard.gdshader`, `assets/shard/` | the God Shard, the same stone as in the forest, with the light of Wrath, and the plates of crust it pushed up. `life`, `drain` and `exit_point` belong to the ritual |
@@ -60,7 +66,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/lamps.gdshaderinc`, `flame.gdshader` | the fires of the villages: a formula on walls and ground, no real lights |
 | `quality.gd` | **Low, Medium, High.** The rule stands at its top: every setting draws every pixel with the same light, colors and surfaces; only number and fineness of things differ |
 | `menu.gd` | loading picture, menu, what the player has chosen (`user://settings.json`, for each graphics chip by itself) |
-| `sounds.gd`, `sound/` | (bus "World" inside "Sounds": the ritual turns it down, `_hush()` in `ritual.gd`) wind, steps, echo; birds and grasshoppers by day, crickets at night. Sources: `CREDITS.md` |
+| `sounds.gd`, `sound/` | (bus "World" inside "Sounds": the ritual turns it down, `_hush()` in `ritual.gd`) wind, steps, echo; birds and grasshoppers by day, crickets at night. The desert uses the same files: hissing sand is the grass at a higher pitch, a step in sand the path, deeper and dull. Sources: `CREDITS.md` |
 | `storm_wind.gd`, `sound/storm_*.wav` | **the sound of the turning storm** over the red land: the whole wheel from afar, the arm of cloud that passes overhead (asked with the formula of the sky, so it is heard where it is seen), the roar that circles in the shaft over the shard. `mix` holds the loudness by distance to the heart. A bus of its own, "Storm", plays into "World", so the ritual turns it down like the rest; in the highland nothing of it runs. Files: `../tools/storm_wind.py` |
 | `music.gd`, `sound/menu.ogg` | **the music** of the loading picture and the main menu. It sinks when one walks into the world and comes back in the main menu; its own slider in the settings. The notes and how it is played: `../tools/menu_music.py`; if the form changes, `LOOP` changes too |
 | `net/session.gd` | **playing together:** the host passes on places, chat and voices; same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
@@ -72,6 +78,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `../land/cliffs.py` | the table mountains: rock walls in broken blocks, with grass over the rim |
 | `../land/red/` | the scripts of the red land |
 | `../land/red/sculpt.py`, `range.py`, `sculpt.c` | the island and the outside range, cut out of solid stone |
+| `../land/dune/` | the scripts of the desert |
 | `../land/mesh.py`, `mesh.c` | cuts the ground into pieces with levels by error |
 | `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
@@ -79,7 +86,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
 | `shaders/beat.gdshaderinc` | one clock for cracks and sparks: a crack glows up before sparks leave it |
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
-| `data/` | `data/highland/` (everything outside), `data/red/` (the island) and what both share. Made by the scripts in `../land/`, not in Git |
+| `data/` | `data/highland/` (everything outside), `data/red/` (the island), `data/dune/` (the desert) and what both share. Made by the scripts in `../land/`, not in Git |
 
 **The storm over the red land** (`swirl()` and `sea()` in `shaders/sky.gdshader`): one wheel round the heart, to the horizon. Its clouds are laid out in turns and in the logarithm of the distance, so that every spiral is a straight line there and turning is only a shift: it never winds up. `roof()` is its height (sunken round the heart, with a shaft going up in the middle; `deck()` in `storm.gd` holds the same numbers, for the top of the lightning), `bellies()` its relief, the third and fourth number of `along()` how fast it turns and is sucked in.
 

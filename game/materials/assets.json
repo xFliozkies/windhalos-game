@@ -7,6 +7,7 @@
  {"files": "assets/sky/*", "kind": "picture"},
  {"files": "assets/ui/*", "kind": "picture"},
  {"files": "assets/kirren/*", "kind": "picture"},
+ {"files": "assets/goods/*", "kind": "made", "what": "things that can be carried and stored (game/hom/goods.gd)", "pieces": "assets/goods/pieces.json"},
  {"files": "assets/SOURCES.md", "kind": "text"},
  {"files": "figure/hands.bin", "kind": "body"},
  {"files": "figure/seals.bin", "kind": "body"},
@@ -46,5 +47,12 @@
  {"files": "assets/wrath/ruin_wall.glb", "kind": "made", "what": "ruin of the first builders, fitted blocks", "made_of": {"red stone": 180}},
  {"files": "assets/wrath/ruin_wall_low.glb", "kind": "made", "what": "ruin of the first builders, fitted blocks", "made_of": {"red stone": 80}},
  {"files": "assets/wrath/*.json", "kind": "plan"},
- {"files": "assets/wrath/*.png", "kind": "picture"}
+ {"files": "assets/wrath/*.png", "kind": "picture"},
+ {"files": "assets/town/kit.*", "kind": "made", "what": "houses, their rooms and yards, as pieces", "pieces": "assets/town/kit.json"},
+ {"files": "assets/town/pictures/*", "kind": "picture"},
+ {"files": "assets/town/sets/house-fronts.*", "kind": "made", "what": "front doors with their leaves, small roofs over them", "pieces": "assets/town/sets/house-fronts.json"},
+ {"files": "assets/town/sets/furniture-and-cloth.*", "kind": "made", "what": "furniture, beds, blankets, curtains, rugs, clothes, sacks", "pieces": "assets/town/sets/furniture-and-cloth.json"},
+ {"files": "assets/town/sets/hearth-and-kitchen.*", "kind": "made", "what": "pottery, pan, mortar, bread board", "pieces": "assets/town/sets/hearth-and-kitchen.json"},
+ {"files": "assets/town/sets/trades-and-tools.*", "kind": "made", "what": "tools of the trades", "pieces": "assets/town/sets/trades-and-tools.json"},
+ {"files": "assets/town/sets/list.json", "kind": "plan"}
 ]

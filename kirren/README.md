@@ -47,6 +47,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island**; the player answers blows with it (`game/words/ward.gd`) |
 | `mul` | sleep | Sleep! A command. **The hands push it into the shard of Wrath** at the end of their seals (`SPOKEN` in `build.py`), and it stays cut into the stone |
 | `tak` | break | Break! **The player throws it** (`game/words/`) |
+| `hom` | void, keep | **Engraved on the back of everybody's right hand** (`game/hom/`). Whoever carries it needs no seals to store a thing in the void |
 | `take` | break-many | Break, all of you! **The player sweeps five small ones out at once** (`game/words/many.gd`) |
 | `taki` | break-to-come | It will break. **The player hides it in the ground, and it breaks under the feet of others** (`game/words/later.gd`) |
 | `taku` | break-not | Do not break! **The player holds it before them like a shield**; let go, the "not" falls off, and it flies back as `tak` (`game/words/guard.gd`) |
@@ -90,6 +91,7 @@ Only words without endings. One meaning may be a thing and a deed at once: `vem`
 | `ren` | voice, to speak |
 | `tak` | to break |
 | `mal` | to remember |
+| `hom` | the void; to keep in it |
 | `sil` | light |
 | `hal` | wind |
 | `los` | ring |

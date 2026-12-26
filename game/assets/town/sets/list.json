@@ -1,0 +1,254 @@
+{
+ "sets": [
+  "house-fronts",
+  "hearth-and-kitchen",
+  "furniture-and-cloth",
+  "trades-and-tools"
+ ],
+ "shared": [
+  "oak-worn",
+  "slate-split",
+  "slate-roof",
+  "linen",
+  "straw",
+  "wool",
+  "ash-planed",
+  "iron-forged",
+  "oak-end",
+  "cord",
+  "leather",
+  "willow",
+  "wool-tapestry",
+  "rag-braid",
+  "turf-earth",
+  "oak-bark",
+  "fleece",
+  "clay-fired"
+ ],
+ "own": {
+  "house-fronts2": [
+   0,
+   0,
+   2048,
+   2048,
+   1
+  ],
+  "house-fronts3": [
+   0,
+   0,
+   2048,
+   2048,
+   2
+  ],
+  "house-fronts": [
+   0,
+   0,
+   2048,
+   2048,
+   0
+  ],
+  "house-fronts4": [
+   0,
+   0,
+   2048,
+   2048,
+   3
+  ],
+  "furniture-and-cloth": [
+   0,
+   0,
+   2048,
+   1024,
+   4
+  ],
+  "furniture-and-cloth2": [
+   0,
+   0,
+   2048,
+   2048,
+   5
+  ],
+  "furniture-and-cloth3": [
+   0,
+   0,
+   2048,
+   2048,
+   6
+  ],
+  "furniture-and-cloth4": [
+   0,
+   0,
+   2048,
+   2048,
+   7
+  ],
+  "furniture-and-cloth5": [
+   0,
+   1024,
+   2048,
+   1024,
+   4
+  ],
+  "hearth-and-kitchen2": [
+   0,
+   0,
+   2048,
+   2048,
+   8
+  ],
+  "hearth-and-kitchen": [
+   0,
+   0,
+   2048,
+   2048,
+   9
+  ],
+  "hearth-and-kitchen3": [
+   0,
+   0,
+   2048,
+   2048,
+   10
+  ],
+  "trades-and-tools3": [
+   0,
+   0,
+   2048,
+   2048,
+   11
+  ],
+  "furniture-and-cloth6": [
+   0,
+   0,
+   2048,
+   2048,
+   12
+  ],
+  "house-fronts7": [
+   0,
+   0,
+   2048,
+   2048,
+   13
+  ],
+  "house-fronts8": [
+   0,
+   0,
+   2048,
+   2048,
+   14
+  ],
+  "house-fronts-far": [
+   0,
+   0,
+   2048,
+   1024,
+   15
+  ],
+  "furniture-and-cloth7": [
+   0,
+   0,
+   2048,
+   2048,
+   16
+  ],
+  "furniture-and-cloth8": [
+   0,
+   0,
+   2048,
+   2048,
+   17
+  ],
+  "hearth-and-kitchen5": [
+   0,
+   0,
+   2048,
+   2048,
+   18
+  ],
+  "hearth-and-kitchen6": [
+   0,
+   0,
+   2048,
+   2048,
+   19
+  ],
+  "trades-and-tools": [
+   0,
+   0,
+   2048,
+   2048,
+   20
+  ],
+  "trades-and-tools5": [
+   0,
+   0,
+   2048,
+   2048,
+   21
+  ],
+  "trades-and-tools6": [
+   0,
+   0,
+   2048,
+   2048,
+   22
+  ],
+  "trades-and-tools7": [
+   0,
+   0,
+   2048,
+   2048,
+   23
+  ],
+  "trades-and-tools_cut": [
+   0,
+   1024,
+   1024,
+   1024,
+   15
+  ],
+  "trades-and-tools4": [
+   0,
+   0,
+   2048,
+   2048,
+   24
+  ],
+  "house-fronts9": [
+   0,
+   0,
+   2048,
+   2048,
+   25
+  ],
+  "trades-and-tools2": [
+   0,
+   0,
+   2048,
+   2048,
+   26
+  ],
+  "trades-and-tools9": [
+   0,
+   0,
+   2048,
+   2048,
+   27
+  ],
+  "trades-and-tools8": [
+   0,
+   0,
+   2048,
+   2048,
+   28
+  ],
+  "trades-and-tools_glow": [
+   1024,
+   1024,
+   1024,
+   1024,
+   15
+  ]
+ }
+}

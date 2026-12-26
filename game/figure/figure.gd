@@ -76,6 +76,8 @@ func read(path: String, shader: Shader) -> bool:
 			# the shader reads only two of the colors of these: half the memory
 			m.set_shader_parameter("bumps", _smaller(o.normal_texture, true, Image.FORMAT_RG8))
 			m.set_shader_parameter("orm", _smaller(o.roughness_texture, false, Image.FORMAT_RG8))
+			if o.resource_name == "hands":
+				Hands.inked(m)
 			m.set_shader_parameter("shine", DULL.get(o.resource_name, 1.0))
 			for k: String in MORE.get(o.resource_name, {}):
 				m.set_shader_parameter(k, MORE[o.resource_name][k])

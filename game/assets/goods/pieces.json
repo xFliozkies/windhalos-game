@@ -1,0 +1,94 @@
+[
+ {
+  "name": "stool_a",
+  "what": "three-legged stool with a hollowed seat, the legs wedged from above",
+  "size": [
+   0.36,
+   0.43,
+   0.38
+  ],
+  "made_of": {
+   "oak board": 1,
+   "oak rail": 1,
+   "oak peg": 3
+  }
+ },
+ {
+  "name": "basket_a",
+  "what": "round basket with a high wound handle, a dark band below the border",
+  "size": [
+   0.42,
+   0.43,
+   0.41
+  ],
+  "made_of": {
+   "willow rod": 46
+  }
+ },
+ {
+  "name": "chest_a",
+  "what": "joined chest: dovetailed corners, waves cut into the front, a lock, straps of iron over the lid, a till for small things inside at the left",
+  "size": [
+   1.0,
+   0.49,
+   0.46
+  ],
+  "made_of": {
+   "oak board": 8,
+   "oak peg": 6,
+   "iron": 2
+  }
+ },
+ {
+  "name": "wardrobe_a",
+  "what": "wardrobe of ash poles and thin split boards, the doors woven of willow, turning on pins of wood; a pole for clothes and a shelf for hats",
+  "size": [
+   1.09,
+   1.88,
+   0.51
+  ],
+  "made_of": {
+   "ash pole": 8,
+   "ash rail": 9,
+   "ash board": 11,
+   "willow rod": 128
+  }
+ },
+ {
+  "name": "jug_a",
+  "what": "jug by the first potter: heavy, red-brown, finger grooves, honey glaze inside that has run over the lip",
+  "size": [
+   0.2061,
+   0.2427,
+   0.1742
+  ],
+  "made_of": {
+   "fired clay": 2,
+   "glaze": 0.5
+  }
+ },
+ {
+  "name": "firewood",
+  "what": "a quarter of a log, split along the grain",
+  "size": [
+   0.403,
+   0.122,
+   0.117
+  ],
+  "made_of": {
+   "firewood": 1
+  }
+ },
+ {
+  "name": "oak_log",
+  "what": "oak log with its bark: one end felled with a slanted notch, the other chopped from two sides",
+  "size": [
+   2.012,
+   0.268,
+   0.275
+  ],
+  "made_of": {
+   "oak log": 1
+  }
+ }
+]

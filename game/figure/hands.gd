@@ -30,6 +30,8 @@ func _init(pattern: Figure, g: Gestures) -> void:
 				material = i.material_override.duplicate()
 		material.shader = shader
 		material.set_shader_parameter("fov", FOV)
+		if kind == "hands":
+			inked(material)
 		for k: String in NEAR[kind]:
 			material.set_shader_parameter(k, NEAR[kind][k])
 		for s in 2:
@@ -57,6 +59,20 @@ static func hang(to: Skeleton3D) -> Array[Skin]:
 			skin.add_named_bind(n, Transform3D(Basis.IDENTITY, -at * Vector3(-1.0 if s == 0 else 1.0, 1, 1)))
 		skins.append(skin)
 	return skins
+
+
+# The word on the back of the right hand (hom/): for each point its place in the picture of the word, and whether it lies on the back. The top of the word points to the fingers
+const INK := Vector3(0.0, 0.56, 0.058)  # metres sideways from the line wrist to middle finger; how far along it; metres the word is long
+static var ink: ImageTexture
+
+
+static func inked(m: ShaderMaterial) -> void:
+	if ink == null:
+		var i := Image.load_from_file(ProjectSettings.globalize_path("res://assets/kirren/hom.png"))
+		i.generate_mipmaps()
+		ink = ImageTexture.create_from_image(i)
+	m.set_shader_parameter(&"ink_map", ink)
+	m.set_shader_parameter(&"inked", 1.0)
 
 
 static func made() -> Array[ArrayMesh]:
@@ -93,6 +109,14 @@ static func _read() -> void:
 				picture.append(Vector2(uv[i * 2], uv[i * 2 + 1]))
 				tan_[i * 4] *= x
 				tan_[i * 4 + 3] *= x
+			var marks := PackedFloat32Array()
+			var from: Vector3 = Gestures.heads[1]
+			var to: Vector3 = Gestures.heads[8]
+			for i in many:
+				var on := place[i] - from.lerp(to, INK.y) - Vector3(INK.x, 0, 0)
+				var back := normal[i].y if piece == 0 and x > 0.0 else -1.0
+				marks.append_array([on.x / (INK.z * 140.0 / 240.0) + 0.5, on.z / INK.z + 0.5, back])
+			a[Mesh.ARRAY_CUSTOM0] = marks
 			var turned := ix.duplicate()
 			if x < 0.0:
 				for i in range(0, corners, 3):
@@ -104,7 +128,13 @@ static func _read() -> void:
 			a[Mesh.ARRAY_TEX_UV] = picture
 			a[Mesh.ARRAY_INDEX] = turned
 			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+			m.add_surface_from_arrays(
+				Mesh.PRIMITIVE_TRIANGLES,
+				a,
+				[],
+				{},
+				Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS | Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+			)
 			_made.append(m)
 
 

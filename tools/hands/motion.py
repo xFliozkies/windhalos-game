@@ -1,4 +1,4 @@
-"""The series of signs of each word as one movement: game/figure/seals.bin ("mul", the ritual), seals_tak.bin, seals_rin_rag.bin. Every moment of it is asked: does any skin go through another? Where it would, the hands go round.
+"""The series of signs of each word as one movement: game/figure/seals.bin ("mul", the ritual), seals_tak.bin, seals_rin_rag.bin and so on. Every moment of it is asked: does any skin go through another? Where it would, the hands go round.
 motion.py WORD     (one of WORDS) works it out, tests it and writes the file
 motion.py check    only tests the files the game plays, stored moments and those halfway between
 motion.py moves FILE   tests what the game itself did (game/figure/test/hands_moves.gd): springs, letting go, beginning again

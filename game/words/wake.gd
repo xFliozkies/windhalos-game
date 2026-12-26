@@ -750,7 +750,7 @@ func _hits(s: float) -> void:  # each computer decides for its own player
 		q.done = true
 		if s > q.at + 0.5 or w.held:
 			continue
-		main.words.knocks(q.foot, HURTS, 7.0, 16.0, 7.5, seed_ + i)
+		main.words.knocks(q.foot, HURTS, 7.0, 16.0, 7.5, seed_ + i, caller)
 
 
 func land(i: int, foot: Vector3, when: float) -> void:  # bolt i will strike there

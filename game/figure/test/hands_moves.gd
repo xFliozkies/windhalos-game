@@ -71,6 +71,14 @@ func _initialize() -> void:
 		if i < 3:
 			call_(g.STIFF, g.STIFF + 2.0)
 			hold("away", 0.5)
+	if "graves" in OS.get_cmdline_user_args():  # "tak mor" and "rag mulu", whole and broken off
+		out.clear()
+		for base: float in [g.RIFTS, g.WARDS]:
+			for i in 5:
+				grave(base, 0.0, g.SEALS)
+				grave(base, g.SPEAKS, g.SPEAKS + [0.35, 1.0, 1.0, 0.6, 1.0][i])
+				grave(base, g.RISES, g.RISES + (4.0 if i < 3 else dice.randf_range(0.2, 3.4)))
+				hold("away", dice.randf_range(0.2, 0.6))
 	seals(0.0, 0.6)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_buffer(out.to_byte_array())
@@ -90,6 +98,14 @@ func call_(from: float, to: float) -> void:
 	while x < to:
 		x += 1.0 / FPS
 		g.follow("cast", g.CALLS + minf(x, to))
+		note(fposmod(x, 0.1 if from == 0.0 else 0.04) < 1.0 / FPS)
+
+
+func grave(base: float, from: float, to: float) -> void:
+	var x := from
+	while x < to:
+		x += 1.0 / FPS
+		g.follow("cast", base + minf(x, to))
 		note(fposmod(x, 0.1 if from == 0.0 else 0.04) < 1.0 / FPS)
 
 

@@ -465,7 +465,7 @@ func _hits(s: float) -> void:
 		return
 	hit = true
 	if s < arrives(best) + 0.4:
-		main.words.knocks(points[best], HURTS, 6.0, 11.0, 9.0, seed_ + best)
+		main.words.knocks(points[best], HURTS, 6.0, 11.0, 9.0, seed_ + best, caller)
 
 
 func _sounds(s: float, last: float) -> void:

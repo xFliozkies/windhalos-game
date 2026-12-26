@@ -440,7 +440,9 @@ func take(from: String, b: PackedByteArray) -> void:
 					and players[who].has("at")
 					and (not v[0] in [0, 3] or absf(v[4] - float(clock.call()[0])) < 3.0 and v[1].distance_to(players[who].at) < 12.0)
 					and (v[0] != 1 or v[2].distance_to(players[who].at) < 3600.0)
-					and often(who, "wake", 4)
+					and (v[0] != 6 or absf(v[1] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 8 or v[4].distance_to(players[who].at) < 12.0)
+					and often(who, "wake", 6)
 				):
 					everybody(bytes(WAKE, [who] + v))
 					waked.emit(who, v)
@@ -539,6 +541,7 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 
 # The gravest words. The storm (words/wake.gd): [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2], broken off.
 # "tak mor" (words/rift.gd): [3, like 0], [4, which way it tears] or [5]
+# "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the splinter, who sent the blow, where it was caught]: this one comes from whoever would have been hit
 static func a_wake(v: Variant) -> bool:
 	if not (v is Array and v.size() > 0 and v[0] is int):
 		return false
@@ -581,7 +584,20 @@ static func a_wake(v: Variant) -> bool:
 			)
 		4:
 			return v.size() == 2 and v[1] is float and is_finite(v[1])
-		2, 5:
+		6:
+			return v.size() == 2 and v[1] is float and is_finite(v[1]) and v[1] >= 0.0
+		8:
+			return (
+				v.size() == 5
+				and v[1] is int
+				and v[2] is int
+				and v[2] >= 0
+				and v[2] < 9
+				and v[3] is int
+				and v[4] is Vector3
+				and v[4].is_finite()
+			)
+		2, 5, 7:
 			return v.size() == 1
 	return false
 

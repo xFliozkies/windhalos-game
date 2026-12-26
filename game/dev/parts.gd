@@ -68,6 +68,7 @@ const DOES := {
 	"tak": ["Throws tak at me", "spark"],
 	"rin rag": ["Calls the storm on me", "bolt"],
 	"tak mor": ["Tears the land open", "shard"],
+	"rag mulu": ["Answers my blows", "shard"],
 	"goes": ["Goes away", "back"]
 }
 const HOW := {
@@ -277,7 +278,9 @@ func _words() -> void:
 	dev.act("Skills", "storm", "rin rag stands in the sky, I aim the lightning", storm)
 	dev.act("Skills", "calm", "and hands of stone are hands again", func() -> void: main.words.forget())
 	dev.act("Skills", "fill the shard", "so that it can be absorbed again", func() -> void: main.ritual.again())
-	dev.pick("Skills", "partner", "a made-up second player before me", ["stands", "tak", "rin rag", "tak mor", "goes"], act_partner)
+	dev.pick(
+		"Skills", "partner", "a made-up second player before me", ["stands", "tak", "rin rag", "tak mor", "rag mulu", "goes"], act_partner
+	)
 
 
 func skills() -> Array:  # those that must be won
@@ -359,21 +362,23 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI}
-	if not does in ["stands", "tak", "rin rag", "tak mor"]:
-		return "The partner can: stands, tak, rin rag, tak mor, goes"
+	if not does in ["stands", "tak", "rin rag", "tak mor", "rag mulu"]:
+		return "The partner can: stands, tak, rin rag, tak mor, rag mulu, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
 	return "partner " + does
 
 
-func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float) -> void:  # a word of anybody: the partner feels it as a player would
+func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int) -> void:  # a word of anybody: the partner feels it as a player would
 	_ring(foot, reaches)
-	if partner.is_empty():
+	if partner.is_empty() or only >= 0 and only != PARTNER:
 		return
 	var off: Vector3 = partner.at - foot
 	var near := 1.0 - off.length() / reaches
-	if near > 0.0:
+	if near > 0.0 and only < 0 and main.words.ward.catches(PARTNER, foot, by):
+		dev.say("A splinter has caught it")
+	elif near > 0.0:
 		off.y = 0.0
 		partner.speed = (
 			(off.normalized() if off.length() > 0.2 else Vector3.RIGHT) * lerpf(least, most, near) + Vector3.UP * up * (0.55 + 0.45 * near)
@@ -474,6 +479,18 @@ func _partner(dt: float) -> void:
 				if s > g.LOCKS and p.next == 0:
 					p.next = 1
 					main.net.waked.emit(PARTNER, [g.TEAR, p.turn])
+	elif p.does == "rag mulu":
+		var g: Node3D = main.words.ward
+		if x < Gestures.SEALS:
+			now = g.base + maxf(x, 0.01)
+		elif x < Gestures.SEALS + 1.0:
+			now = g.base + Gestures.SPEAKS + x - Gestures.SEALS
+		else:
+			if not p.did:
+				p.did = true
+				main.net.waked.emit(PARTNER, [g.BEGIN, main.time])
+			var s := x - Gestures.SEALS - 1.0
+			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
 	main.friends.moved(PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3.ZERO, now)
 
 

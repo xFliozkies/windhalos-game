@@ -20,6 +20,7 @@ var seed_ := 0
 var place := Vector3.ZERO
 var held := {}  # player: the word in their hands
 var sealed := {}
+var thrown := {}  # players whose first word has left their hands: they get no second one out of the same thrust
 var played := {}
 
 
@@ -144,9 +145,11 @@ func tick(dt: float) -> bool:  # -> the hands are busy with it
 func shows(id: int, now: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:
 	var seat := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
 	var x := now - base
+	if x < Gestures.RISES:
+		thrown.erase(id)
 	var c: Cast = held.get(id)
 	if c == null:
-		if x < 0.0 or x > Gestures.RISES + 0.4:
+		if x < 0.0 or x > Gestures.RISES + 0.4 or thrown.has(id):
 			return [seat, light(x - Gestures.RISES) if x > 0.0 else 0.0]
 		c = main.words._free()
 		c.take(id == 0, first)
@@ -178,6 +181,7 @@ func shows(id: int, now: float, palms: Array[Vector3], eye: Vector3, dt: float) 
 		c.keep(clampf(x - Gestures.SPEAKS, 0.02, 1.0), 0.0, seat, eye, dt)
 		return [seat, c.shines()]
 	held.erase(id)
+	thrown[id] = true
 	leaves(id, c)
 	return [seat, 1.0]
 

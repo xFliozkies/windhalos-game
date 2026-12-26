@@ -37,6 +37,10 @@ func run(m: Node3D) -> void:
 		await undo()
 	if "torn" in part:
 		await torn()
+	if "ward" in part:
+		await ward()
+	if "answer" in part:
+		await answer()
 	if "cost" in part:
 		await costs()
 	main.get_tree().quit()
@@ -827,3 +831,172 @@ func gap() -> void:
 		g.began = main.time - t
 		await wait(0.2)
 		await shot("gap-2-%05.2f" % t)
+
+
+# --part ward: "rag mulu" before the own eyes; --part answer: who is hit, who is not, the price. Both also --at-red 1, --night 1
+func ward() -> void:
+	var g: Node3D = main.words.ward
+	if main.args.has("night"):
+		main.day.ahead = 60.0 * 18.0
+	if main.args.has("at-red"):
+		put(main.storm.heart.x + 6, main.storm.heart.z + 16, 40, -6)
+	else:
+		put(0, 4, 0, -8)
+	await wait(1.0)
+	await word("rag mulu")
+	for t: float in g.series:
+		while g.y < t:
+			await main.get_tree().process_frame
+		await shot("ward-01-seal-%04.2f" % t)
+	await wait(1.4)
+	ok("after five seals it is ready: %.2f" % g.y, absf(g.y - 3.6) < 0.001 and g.idle())
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.9)
+	await shot("ward-02-rag")
+	click(MOUSE_BUTTON_LEFT, false)
+	while not g.shells.has(0):
+		await main.get_tree().process_frame
+	for t: float in [0.1, 0.2, 0.7, 1.2, 1.7, 1.95, 2.02, 2.2, 2.5, 2.7, 2.85, 3.1, 3.5, 4.5, 5.5]:
+		while g.shells[0].since() < t:
+			await main.get_tree().process_frame
+		await shot("ward-03-%05.2f" % t)
+	ok("nine splinters, open", g.shells[0].open() and g.shells[0].spent.is_empty())
+	await word("tak")
+	await wait(1.3)
+	ok("with it round them they throw other words: %.1f" % main.words.state(), main.words.state() == 3.0)
+	await shot("ward-04-hands")
+	main.words.away()
+	g.shells[0].ends = g.shells[0].since() + 0.1
+	g.costs(g.shells[0])
+	var e: float = g.shells[0].ends
+	for t: float in [0.4, 0.8, 1.2, 1.4]:
+		while g.shells.has(0) and g.shells[0].since() < e + t:
+			await main.get_tree().process_frame
+		await shot("ward-05-%04.2f" % t)
+	await wait(1.6)
+	ok("then it is gone, and the hands are stone", not g.shells.has(0) and main.words.wake.heavy())
+	await shot("ward-06-stone")
+
+
+func answer() -> void:
+	var g: Node3D = main.words.ward
+	var w: CharacterBody3D = main.walker
+	var d: Node = main.dev.parts
+	put(0, 4, 0, -4)
+	main.dev.run("hour 10")
+	d.act_partner("rag mulu")
+	await wait(5.4 + 1.6)
+	await shot("answer-01-partner-shard")
+	await wait(1.4)
+	await shot("answer-02-partner-opens")
+	await wait(1.5)
+	await shot("answer-03-partner-ward")
+	var id: int = d.PARTNER
+	ok("the partner carries it", g.shells.has(id) and g.shells[id].open())
+	# a word of mine against them comes back
+	var stood := w.position
+	var at: Vector3 = d.partner.at
+	main.words.coming[0] = [at + Vector3(0, 0, 1), Vector3.UP, 1.0, 0.0]
+	main.words.known = true
+	var c: Node3D = main.words._free()
+	c.take(true)
+	c.from = Transform3D(Basis.from_scale(Vector3.ONE * 0.1), main.walker.cam.global_position + Vector3(0, -0.3, -0.5))
+	c.by = 0
+	main.words.coming.clear()
+	c.fly(at + Vector3(0, 0, 0.8), Vector3.UP, 1.0)
+	var high := 0.0
+	var pictures := [0.06, 0.18, 0.40, 0.62]
+	while g.shells[id].spent.is_empty() and c.phase != 0:
+		await main.get_tree().process_frame
+	ok("a splinter catches it", g.shells[id].spent.size() == 1)
+	var s: float = g.shells[id].since()
+	while g.shells[id].since() < s + 1.6:
+		await main.get_tree().process_frame
+		high = maxf(high, w.position.y - stood.y)
+		if pictures and g.shells[id].since() > s + pictures[0]:
+			await shot("answer-04-%04.2f" % pictures.pop_front())
+	ok("they are not moved: %.2f m" % at.distance_to(d.partner.at), at.distance_to(d.partner.at) < 0.1)
+	ok("and I am thrown: %.1f m, %.1f m up" % [stood.distance_to(w.position), high], stood.distance_to(w.position) > 2.0 and high > 0.3)
+	# whoever moves at the end is missed
+	put(0, 4, 0, -4)
+	await wait(0.3)
+	stood = w.position
+	g.shells[id].catch(g.shells[id].nearest(at), 0, at + Vector3.UP)
+	var q: Dictionary = g.shells[id].spent.values().back()
+	while g.shells[id].since() < q.at + g.HOLDS + q.long - g.LOCKS + 0.02:
+		await main.get_tree().process_frame
+	w.position.x += 2.6
+	w.reset_physics_interpolation()
+	stood = w.position
+	await wait(0.7)
+	ok("whoever is 2.6 m away at the end is missed: %.2f m" % stood.distance_to(w.position), stood.distance_to(w.position) < 0.4)
+	# mine protects me, and a friend beside me; not from my own word
+	main.words.forget()
+	put(0, 4, 0, -4)
+	await wait(0.3)
+	g.begin(0, main.time - 5.0)
+	d.act_partner("stands")
+	stood = w.position
+	ok("my own word is not answered", not g.catches(0, stood, 0))
+	ok("a blow from nobody neither", not g.catches(0, stood, -1))
+	ok(
+		"a blow of the partner does not hit me",
+		not main.words.knocks(stood + Vector3(1, 0, 0), 3.0, 5.0, 9.0, 5.0, 1, id) and g.shells[0].spent.size() == 1
+	)
+	var they: Vector3 = d.partner.at
+	await wait(0.35)
+	await shot("answer-05-mine")
+	await wait(1.0)
+	ok(
+		"the partner gets it back: %.1f m" % they.distance_to(d.partner.at),
+		they.distance_to(d.partner.at) > 1.5 and stood.distance_to(w.position) < 0.1
+	)
+	d.partner.at = stood + Vector3(4, 0, 0)
+	await wait(0.4)
+	ok("a friend 4 m beside me is covered", g.catches(id, d.partner.at, 7))
+	d.partner.at = stood + Vector3(12, 0, 0)
+	await wait(0.4)
+	ok("12 m away they are not", not g.catches(id, d.partner.at, 7))
+	for i in 9:
+		main.words.knocks(stood + Vector3(1, 0, 0), 3.0, 5.0, 9.0, 5.0, 1, id)
+	ok("nine blows, then it is spent: %d" % g.shells[0].spent.size(), g.shells[0].spent.size() == 9 and not g.shells[0].open())
+	ok("the tenth hits", stood.distance_to(w.position) > 0.0 or w.velocity.length() > 3.0)
+	await wait(0.5)
+	await shot("answer-06-all")
+	while g.shells.has(0):
+		await main.get_tree().process_frame
+	await wait(0.4)
+	ok("they are one again, and the hands are stone", not g.shells.has(0) and main.words.wake.heavy())
+	# two that carry it: the answer is not answered
+	main.words.forget()
+	main.words.wake.tired.clear()
+	put(0, 4, 0, -4)
+	d.act_partner("stands")
+	await wait(0.4)
+	g.begin(0, main.time - 5.0)
+	g.begin(id, main.time - 5.0)
+	main.words.knocks(w.position + Vector3(1, 0, 0), 3.0, 5.0, 9.0, 5.0, 1, id)
+	await wait(2.0)
+	ok(
+		"no endless back and forth: %d, %d" % [g.shells[0].spent.size(), g.shells[id].spent.size()],
+		g.shells[0].spent.size() == 1 and g.shells[id].spent.is_empty()
+	)
+	# what it costs the card
+	main.words.forget()
+	var view: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	var price := []
+	for k in 2:
+		if k:
+			g.begin(0, main.time - 5.0)
+			g.begin(id, main.time - 5.0)
+		await wait(0.3)
+		var all := []
+		for i in 60:
+			await main.get_tree().process_frame
+			all.append(RenderingServer.viewport_get_measured_render_time_gpu(view))
+		all.sort()
+		price.append(all[30])
+	print("COST ward: card %.2f ms without, %.2f ms with two of them" % price)
+	main.words.forget()
+	ok("forget leaves nothing", g.shells.is_empty())

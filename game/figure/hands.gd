@@ -128,6 +128,11 @@ func turn_to_stone(much: float) -> void:
 		pieces[i].set_instance_shader_parameter("stony", much)
 
 
+func burn(much: float) -> void:
+	for i in 2:
+		pieces[i].set_instance_shader_parameter("burning", much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:
 	for m in pieces:
 		m.set_instance_shader_parameter("held_at", Vector4(at.x, at.y, at.z, power))

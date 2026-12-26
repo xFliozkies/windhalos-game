@@ -180,6 +180,12 @@ func turn_to_stone(much: float) -> void:  # the hands, after the gravest words (
 			i.set_instance_shader_parameter("stony", much)
 
 
+func burn(much: float) -> void:  # red light in the cracks of the hands (words/ward.gd)
+	for i in parts():
+		if i.get_meta("kind") == "hands":
+			i.set_instance_shader_parameter("burning", much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:  # the light between the hands falls on the clothes
 	for i in parts():
 		i.set_instance_shader_parameter("held_at", Vector4(at.x, at.y, at.z, power))

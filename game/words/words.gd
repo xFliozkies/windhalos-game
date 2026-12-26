@@ -5,19 +5,21 @@ extends Node3D
 # Hold the left mouse button: the word writes itself between the hands, and a mark on the ground runs outward and shows how far it will fly. The right button as well: faster, but the word shakes and flies less straight.
 # Let go: the palm throws it. It never leaves by itself. The throw is nothing but a thrust (_cast() in figure/gestures.gd).
 # One number says what the hands do (_cast()). It goes over the network with the place; where the word strikes is a message of its own (net/session.gd, WORD).
-signal struck(foot: Vector3, reaches: float, least: float, most: float, up: float)  # any word, before it is asked whom it hits
+signal struck(foot: Vector3, reaches: float, least: float, most: float, up: float, by: int, only: int)  # any word, before it is asked whom it hits
 const Cast := preload("cast.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Wheel := preload("wheel.gd")
 const Wake := preload("wake.gd")
 const Grave := preload("grave.gd")
 const Rift := preload("rift.gd")
+const Ward := preload("ward.gd")
 const LIST := {
 	"pan": ["empty hands", 0],
 	"mul": ["mul, sleep!  Absorb a God Shard", 0],
 	"tak": ["tak, break!", 1],
 	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
-	"tak mor": ["tak mor, break the land!", 1]
+	"tak mor": ["tak mor, break the land!", 1],
+	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1]
 }  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once
@@ -33,6 +35,7 @@ var main: Node3D
 var known := false  # they have turned the wheel: no more hint
 var wheel: Wheel
 var wake: Wake  # "rin rag" is a storm and has a file of its own
+var ward: Ward
 var graves: Array[Grave] = []  # the other gravest words, by rising base
 var given := {}  # words they may use without having won them (dev/parts.gd, "give")
 var chosen := "pan"
@@ -73,7 +76,8 @@ func _ready() -> void:
 	add_child(wheel)
 	wake = Wake.new(main)
 	add_child(wake)
-	for g: Grave in [Rift.new(main)]:
+	ward = Ward.new(main)
+	for g: Grave in [Rift.new(main), ward]:
 		add_child(g)
 		graves.append(g)
 	mark.mesh = Cast.box
@@ -84,16 +88,19 @@ func _ready() -> void:
 	main.net.thrown.connect(func(id: int, goal: Vector3, normal: Vector3, power: float) -> void: coming[id] = [goal, normal, power, 0.0])
 
 
-# A word has struck at foot. Each computer asks only for its own player, whoever has thrown it, them too. least and most: metres a second at the rim and in the middle. -> it has hit
-func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int) -> bool:
-	struck.emit(foot, reaches, least, most, up)
+# A word has struck at foot. Each computer asks only for its own player, whoever has thrown it, them too. least and most: metres a second at the rim and in the middle.
+# by: who has done it, 0 this player, -1 nobody: "rag mulu" answers them (ward.gd). only: such an answer, it hits nobody else. -> it has hit
+func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float, seed_: int, by := -1, only := -1) -> bool:
+	struck.emit(foot, reaches, least, most, up, by, only)
+	if only > 0:
+		return false
 	var w: CharacterBody3D = main.walker
 	if w.held or main.within(w.position) != main.within(foot):
 		return false
 	var off: Vector3 = w.position - foot
 	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, not only the feet
 	var near := 1.0 - off.length() / reaches
-	if near <= 0.0:
+	if near <= 0.0 or only < 0 and ward.catches(0, foot, by):
 		return false
 	off.y = 0.0
 	var to := off.normalized() if off.length() > 0.2 else Vector3(sin(seed_), 0, cos(seed_))
@@ -321,6 +328,7 @@ func hold(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3
 		var to: Array = coming[id]
 		to[3] += dt
 		if now > 1.0 + LEAVES or to[3] > 0.6:  # the palm of a friend is seen a little later than the message comes
+			c.by = id
 			c.fly(to[0], to[1], to[2])
 			held.erase(id)
 			coming.erase(id)

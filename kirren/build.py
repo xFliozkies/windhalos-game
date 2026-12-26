@@ -255,9 +255,13 @@ def spoken(text, file):
     wide, high = (100 + 2 * AROUND) * dots, (200 + 2 * AROUND) * dots
     img = Image.new("L", (wide * fine, high * fine))
     draw = ImageDraw.Draw(img)
-    for stroke in word(text):
-        for ring, hole in rings(outline([stroke])):
-            draw.polygon([((x + AROUND) * dots * fine, (y + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255)
+    all_ = [r for stroke in word(text) for r in rings(outline([stroke]))]
+    size = min(1, 200 / max(y for ring, _ in all_ for _, y in ring))  # an ending hangs below the foot: the whole word becomes smaller
+    left = 50 * (1 - size)
+    for ring, hole in all_:
+        draw.polygon(
+            [((x * size + left + AROUND) * dots * fine, (y * size + AROUND) * dots * fine) for x, y in ring], fill=0 if hole else 255
+        )
     inside = np.asarray(img) > 127
     far = distance_transform_edt(inside) - distance_transform_edt(~inside)
     far = far.reshape(high, fine, wide, fine).mean((1, 3)) / (dots * fine)

@@ -31,6 +31,7 @@ var goal := Vector3.ZERO
 var normal := Vector3.UP
 var long := 0.2  # seconds of its flight
 var struck := false
+var by := -1  # who has thrown it; 0 is this player
 var sealed := false  # the sound of the seal has begun
 var words: Array[MeshInstance3D] = []
 var name_ := "tak"  # which word it is
@@ -55,7 +56,7 @@ static func look(file: String, order: int) -> ShaderMaterial:
 
 
 static func prepare(main_: Node3D) -> void:
-	for n: String in ["tak", "rin", "mor", "mulu"]:
+	for n: String in ["tak", "rin", "mor", "mulu", "rag"]:
 		pictures[n] = main_.picture("res://assets/kirren/%s.png" % n)
 	veil = main_.storm.shard_look.get_shader_parameter("veil_map")
 	sounds.seal_1 = AudioStreamWAV.load_from_file("res://sound/ritual/seal_1.wav")
@@ -164,6 +165,7 @@ func _ready() -> void:
 func take(own_: bool, which := "tak") -> void:
 	stop()
 	quiet = false
+	by = -1
 	dims = 1.0
 	if which != name_:
 		name_ = which
@@ -365,7 +367,7 @@ func step(dt: float) -> void:
 		burst.set_instance_shader_parameter(&"size", size)
 		burst.set_instance_shader_parameter(&"red", main.share_at(goal.x, goal.z))
 		if not quiet:
-			main.words.knocks(goal, 1.6 + 0.9 * power, 3.0, 4.0 + 3.0 * power, 3.4, int(goal.x * 7.0))  # a push, no more: the storm is what throws people
+			main.words.knocks(goal, 1.6 + 0.9 * power, 3.0, 4.0 + 3.0 * power, 3.4, int(goal.x * 7.0), by)  # a push, no more: the storm is what throws people
 			breaks.position = goal
 			breaks.pitch_scale = 1.12 - 0.17 * power
 			breaks.volume_db = lerpf(-5.0, 0.0, power)

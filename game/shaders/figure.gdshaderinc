@@ -12,6 +12,7 @@ uniform float bright = 1.0;  // the straw hat has dark gaps between its white st
 uniform float crisp = 0.0;  // the picture one step finer than usual at a distance, for writing
 instance uniform vec4 held_at = vec4(0.0);  // light between the hands (ritual.gd): its place in the world, w: how strong. No real light
 instance uniform float stony = 0.0;  // 0 to 1: the hands have turned to gray stone (words/wake.gd). It creeps up from the fingertips
+instance uniform float burning = 0.0;  // the cracks in them glow (words/ward.gd)
 instance uniform vec3 held_color : source_color = vec3(1.0);
 #ifdef OWN
 instance uniform float bare = 0.0;  // 1: the forearms are not drawn, the hands before the eyes take their place. Their shadow stays
@@ -68,6 +69,13 @@ void fragment() {
     vec3 sky = mix(sky_color(vec3(r.x, max(r.y, 0.0), r.z)) * smoothstep(-0.4, 0.3, r.y), ambient(r), ROUGHNESS);
     float mirror = shine * (0.04 + 0.96 * edge * (1.0 - ROUGHNESS)) * (1.0 - 0.6 * ROUGHNESS);
     EMISSION = (ALBEDO * ambient(n) + sky * (mirror + fluff * edge)) * o.r;
+    if (burning > 0.0) {  // few thin cracks, as in the stone, with embers under them
+        float grain = textureLod(noise, UV * 1.25 + 0.17, 1.0).r, off = abs(grain - 0.5), px = max(fwidth(grain), 1e-4);
+        float swells = smoothstep(0.44, 0.66, textureLod(noise, UV * 2.7 + 0.4, 1.0).g);  // here wide, there gone
+        float wide = 0.017 * swells, crack = swells * (1.0 - smoothstep(wide * 0.4, wide + 1.2 * px, off)) * min(1.0, wide / px + 0.25);
+        ALBEDO *= 1.0 - 0.85 * exp(-off / 0.034) * swells * burning;
+        EMISSION += (mix(vec3(0.75, 0.03, 0.02), vec3(1.0, 0.30, 0.16), crack * crack) * 2.6 * crack + vec3(0.42, 0.012, 0.010) * 0.55 * exp(-off / 0.035) * swells) * burning;
+    }
     if (held_at.w > 0.0) {
         vec3 q = held_at.xyz - world;
         float r2 = dot(q, q), l = dot(n, q / sqrt(max(r2, 1e-5)));

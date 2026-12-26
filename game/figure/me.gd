@@ -63,6 +63,11 @@ func turn_to_stone(much: float) -> void:
 	hands.turn_to_stone(much)
 
 
+func burn(much: float) -> void:
+	figure.burn(much)
+	hands.burn(much)
+
+
 func shine(at: Vector3, power: float, color: Color) -> void:
 	figure.shine(at, power, color)
 	hands.shine(at, power, color)

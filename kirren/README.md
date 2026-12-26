@@ -44,7 +44,7 @@ A word takes at most two endings: `kireo`, of the shards.
 
 | Kirren | Word for word | Means |
 |---|---|---|
-| `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island** |
+| `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island**; the player answers blows with it (`game/words/ward.gd`) |
 | `mul` | sleep | Sleep! A command. **The hands push it into the shard of Wrath** at the end of their seals (`SPOKEN` in `build.py`), and it stays cut into the stone |
 | `tak` | break | Break! **The player throws it** (`game/words/`) |
 | `rin rag` | wake wrath | Wake, Wrath! **The player calls a storm with it** (`game/words/wake.gd`): "rin" flies into the sky, "rag" stands in the clouds |

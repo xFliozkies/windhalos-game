@@ -23,6 +23,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 |---|---|---|
 | `land/` | scripts that build the land: here the highland and the one map of everything outside, in `land/red/` the red land | **`land/README.md`: what to change where**, `land/red/README.md` |
 | `game/` | the Godot project | `game/README.md`: every file and every test |
+| `game/materials/` | **what everything people made is made of, and where that comes from** | `game/materials/README.md` |
 | `game/data/` | the built land; never edit by hand, not in Git | |
 | `kirren/` | Kirren, the language of the ruins: grammar, dictionary, and the script that makes its font and the carved words | `kirren/README.md` |
 | `play.py`, `play.bat` | setup, start, tests, copies | the top of `play.py` |
@@ -31,6 +32,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 ## Checks
 | After a change of | Run | Must say |
 |---|---|---|
+| anything in `game/assets/` or `game/materials/`, any new model | `uv run play.py materials` | No faults. |
 | land, stones, walker | `uv run play.py check` | 0 without a reason, 0 falls through the land |
 | the way or the red land | also `uv run play.py check --route 1 --many 4 --seconds 800` (five minutes) | 4 of 4 come to the end of the path |
 | `game/net/` | `uv run play.py friends` | All good. |
@@ -41,6 +43,7 @@ Report faults first. Say what you did not test.
 
 ## Rules
 - One world: highland, red land and the island behind the crack hang together (`game/README.md`). A change for one region must not change how the other looks: compare pictures of both.
+- **Everything people made must be reproducible** (director, 2026-12-26). Players build this world, so every made thing they see says in `made_of` what it is made of and how much; every material stands in `game/materials/materials.json` with its source in the land. If the source has no model yet, it is listed as `missing`, never left out. New models go into `game/materials/assets.json` in the same commit. The hook before each commit and GitHub refuse anything else.
 - One step at a time: something one can walk through, shown early.
 - Everything must run on Linux and Windows. No paths of one computer.
 - The same land on every computer: random numbers only from a fixed seed. Raise `PROTOCOL` in `game/net/session.gd` when the network messages change.

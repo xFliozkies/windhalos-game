@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project python tools/materials.py      # everything people made says what it is made of
       - run: uv run play.py setup
       - run: uv run play.py check
       - run: uv run play.py friends

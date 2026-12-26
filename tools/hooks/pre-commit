@@ -1,8 +1,18 @@
 #!/bin/sh
-# main always works, so nobody commits to it directly. play.py switches this on.
-[ "$(git symbolic-ref --short -q HEAD)" = main ] || exit 0
-[ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
-echo 'Stopped: this is the branch "main". Nothing is lost.' >&2
-echo 'To change the world, make a copy: uv run play.py world NAME, then work in worlds/NAME.' >&2
-echo 'For anything else, make a branch: git switch -c NAME' >&2
-exit 1
+# 1. main always works, so nobody commits to it directly. play.py switches this on.
+if [ "$(git symbolic-ref --short -q HEAD)" = main ] && [ ! -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
+  echo 'Stopped: this is the branch "main". Nothing is lost.' >&2
+  echo 'To change the world, make a copy: uv run play.py world NAME, then work in worlds/NAME.' >&2
+  echo 'For anything else, make a branch: git switch -c NAME' >&2
+  exit 1
+fi
+# 2. Everything people made says what it is made of (game/materials/README.md). Takes a tenth of a second.
+for uv in uv .local/uv/uv.exe ../../.local/uv/uv.exe; do # the last two: what play.bat brought to a Windows without uv
+  if command -v "$uv" >/dev/null 2>&1; then
+    "$uv" run -q --no-project python tools/materials.py >&2 && exit 0
+    echo 'Stopped: nothing is lost. Correct the lines above, then commit again.' >&2
+    exit 1
+  fi
+done
+echo 'uv was not found, so the materials were not checked here. GitHub checks them.' >&2
+exit 0

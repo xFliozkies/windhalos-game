@@ -9,6 +9,7 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again (land highland: only what lies outside, land red: only the island in the red land)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
+uv run play.py materials    does everything people made say what it is made of, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
@@ -431,6 +432,12 @@ def setup() -> None:
     (GAME / "data" / "world.txt").write_text(f"{ROOT.name if COPY else 'main'}\n{fingerprint()}\n", newline="\n")
 
 
+def materials(files: list[str]) -> None:
+    """The rule of game/materials/README.md. Stops here if it is broken."""
+    if code := subprocess.run([sys.executable, str(ROOT / "tools/materials.py"), *files]).returncode:
+        sys.exit(code)
+
+
 def run(args: list[str], engine_args: list[str], game: Path) -> None:
     """Starts the game and becomes it."""
     env = dict(os.environ)
@@ -503,10 +510,14 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials"):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
+    if word == "materials":
+        return materials(args)
+    if word == "check":
+        materials([])
     if word == "land":
         return build_land([args[0]] if args and args[0] in LANDS and not set(old_lands()) - {args[0]} else list(LANDS))
     if word == "share":

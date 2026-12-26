@@ -70,7 +70,7 @@ func hour() -> float:
 
 func clock() -> String:
 	var m := int(hour() * 60.0)
-	return "%d:%02d" % [m / 60, m % 60]
+	return "%d:%02d %s" % [(m / 60 + 11) % 12 + 1, m % 60, "AM" if m < 720 else "PM"]
 
 
 func at(a: float, land: int) -> Dictionary:

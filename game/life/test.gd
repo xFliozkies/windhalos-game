@@ -303,6 +303,7 @@ func cost() -> void:  # milliseconds on the card, every other quarter of a secon
 	var l: Node3D = main.life
 	var id: RID = main.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(id, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # or the card has time to spare, runs slowly, and every picture seems dear
 	main.dev.parts.act_partner("stands")
 	var all := [[], []]
 	for turn in 16:

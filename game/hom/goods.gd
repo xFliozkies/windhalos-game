@@ -7,6 +7,7 @@ const SMALLER := 14.0  # metres: from here on the smaller model
 static var list := {}
 static var meshes := {}  # name: [near, far]
 static var skins := {}
+static var hulls := {}  # name: its shape for the physics, worked out once
 var main: Node3D
 var loose: Array[Good] = []
 
@@ -50,27 +51,31 @@ static func read() -> void:  # may run beside the game
 	for kind: String in told:
 		var both := []
 		for level: Array in told[kind].levels:
-			var m := ArrayMesh.new()
-			for p: Dictionary in level:
-				var n := int(p.points)
-				f.seek(int(p.at))
-				var a := []
-				a.resize(Mesh.ARRAY_MAX)
-				a[Mesh.ARRAY_VERTEX] = f.get_buffer(n * 12).to_vector3_array()
-				a[Mesh.ARRAY_NORMAL] = f.get_buffer(n * 12).to_vector3_array()
-				a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n * 8).to_vector2_array()
-				var c := f.get_buffer(n * 4)
-				var colors := PackedColorArray()
-				colors.resize(n)
-				for i in n:
-					colors[i] = Color8(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3])
-				a[Mesh.ARRAY_COLOR] = colors
-				a[Mesh.ARRAY_INDEX] = f.get_buffer(int(p.corners) * 4).to_int32_array()
-				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-				m.surface_set_material(m.get_surface_count() - 1, _skin(p.surface))
-			both.append(m)
+			both.append(net(f, level))
 		meshes[kind] = both
 	list = told
+
+
+static func net(f: FileAccess, level: Array) -> ArrayMesh:  # one model out of a file, with all its surfaces
+	var m := ArrayMesh.new()
+	for p: Dictionary in level:
+		var n := int(p.points)
+		f.seek(int(p.at))
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = f.get_buffer(n * 12).to_vector3_array()
+		a[Mesh.ARRAY_NORMAL] = f.get_buffer(n * 12).to_vector3_array()
+		a[Mesh.ARRAY_TEX_UV] = f.get_buffer(n * 8).to_vector2_array()
+		var c := f.get_buffer(n * 4)
+		var colors := PackedColorArray()
+		colors.resize(n)
+		for i in n:
+			colors[i] = Color8(c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3])
+		a[Mesh.ARRAY_COLOR] = colors
+		a[Mesh.ARRAY_INDEX] = f.get_buffer(int(p.corners) * 4).to_int32_array()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(m.get_surface_count() - 1, _skin(p.surface))
+	return m
 
 
 static func _skin(n: String) -> ShaderMaterial:
@@ -122,7 +127,9 @@ func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
 		c.shape = rod
 		c.position = middle(kind)
 	else:
-		c.shape = (meshes[kind][1] as ArrayMesh).create_convex_shape(true, true)
+		if not hulls.has(kind):
+			hulls[kind] = (meshes[kind][1] as ArrayMesh).create_convex_shape(true, true)
+		c.shape = hulls[kind]
 	g.add_child(c)
 	g.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	g.center_of_mass = middle(kind)

@@ -123,6 +123,7 @@ func lay() -> void:
 			b = b * Basis(Vector3.BACK, PI * 0.5)
 			y -= Goods.list[q[0]].low[0]
 		goods.put(q[0], Transform3D(b, Vector3(q[1], y, q[2]))).sleeping = true  # until somebody touches it
+	main.craft.finds.clear()
 
 
 func full() -> float:  # cubic metres

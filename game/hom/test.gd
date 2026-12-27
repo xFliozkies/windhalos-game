@@ -23,7 +23,7 @@ func click(b: MouseButton, on: bool) -> void:
 	Input.parse_input_event(e)
 
 
-# uv run play.py --hom DIR [--part rules,stores,void,night,cost]: a player with real keys stores things, looks into the void and throws them out. Pictures go to DIR, which must exist
+# uv run play.py --hom DIR [--part rules,stores,void,night,cost,craft,offer,pull,finds,stand,drop]: a player with real keys stores things, looks into the void and throws them out. Pictures go to DIR, which must exist
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.hom
@@ -50,6 +50,10 @@ func run(m: Node3D) -> void:
 		await crafts()
 	if "offer" in part:
 		await offers()
+	if "pull" in part:
+		await pulls()
+	if "finds" in part:
+		await finds()
 	if "stand" in part:
 		await stands()
 	if "drop" in part:
@@ -86,7 +90,7 @@ func ok(what: String, good: bool) -> void:
 
 func thing(kind: String) -> Node3D:
 	for g: Node3D in main.hom.goods.loose:
-		if g.kind == kind:
+		if g.kind == kind and not main.craft.finds.mine(g):  # not the stones along the path
 			return g
 	return null
 
@@ -134,13 +138,17 @@ func tap(k := KEY_F) -> void:
 func rules() -> void:
 	var h: Node3D = main.hom
 	var all: int = h.goods.loose.size()
+	var stones: int = h.goods.loose.filter(func(g: Node3D) -> bool: return main.craft.finds.mine(g)).size()  # those along the path
 	var low := 0.0
 	for g: Node3D in h.goods.loose:
 		var s: Vector3 = h.Goods.size(g.kind)
 		var b := g.global_basis
 		var half_ := (absf(b.x.y) * s.x + absf(b.y.y) * s.y + absf(b.z.y) * s.z) * 0.5
 		low = maxf(low, absf(g.center().y - half_ - main.ground_at(g.center().x, g.center().z)))
-	ok("%d things lie on the ground, at most %.2f m off it" % [all, low], all == 13 and low < 0.4)
+	ok(
+		"%d things and %d stones lie on the ground, at most %.2f m off it" % [all - stones, stones, low],
+		all - stones == 13 and stones > 0 and low < 0.4
+	)
 	ok(
 		"they rest: %d of them" % h.goods.loose.filter(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05).size(),
 		h.goods.loose.all(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05)
@@ -400,6 +408,145 @@ func offers() -> void:
 	)
 
 
+func pulls() -> void:  # the branch of the tree
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	for i in c.pull.limbs.size():
+		var l: RefCounted = c.pull.limbs[i]
+		var eyes: Vector3 = l.eyes.origin
+		var middle: Vector3 = l.foot * Vector3(0, 0.3, 0)
+		var back := ((eyes - middle) * Vector3(1, 0, 1)).normalized()
+		var at := middle + back * 2.0
+		put(at.x, at.z, rad_to_deg(atan2(back.x, back.z)))
+		await wait(0.3)
+		look(middle)
+		await shot("pull%d-far" % i)
+		at = middle + back * 1.3
+		put(at.x, at.z, rad_to_deg(atan2(back.x, back.z)))
+		await wait(0.3)
+		look(middle)
+		await wait(0.5)
+		ok("%d, one looks at it: %s, %s" % [i, c.says.text, c.small.text], c.offer.get("limb") == l and c.told == 1.0)
+		await shot("pull%d-offer" % i)
+		if not c.offer.has("limb"):
+			continue
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.1)
+		ok("%d, the button, and one steps up to it" % i, c.on())
+		while c.on() and c.pull.s < 1.3:
+			await main.get_tree().process_frame
+		var feet: Vector3 = main.walker.position
+		ok(
+			(
+				"%d, stands %.2f m beside the right place, eyes %.2f m lower than usual"
+				% [i, Vector2(feet.x - eyes.x, feet.z - eyes.z).length(), feet.y + 1.7 - eyes.y]
+			),
+			Vector2(feet.x - eyes.x, feet.z - eyes.z).length() < 0.25 and absf(feet.y + 1.7 - eyes.y) < 0.25
+		)
+		if i == 0:
+			click(MOUSE_BUTTON_LEFT, false)
+			await wait(2.2)
+			ok(
+				"let go too early: nothing has happened",
+				not c.on() and l.there() and h.goods.loose.filter(func(g: Node3D) -> bool: return g.kind == "branch").size() == 1
+			)
+			await shot("pull-letgo")
+			look(middle)
+			await wait(0.3)
+			click(MOUSE_BUTTON_LEFT, true)
+		for u: float in [0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.5, 2.2, 2.35, 2.7, 3.3, 3.7]:
+			while c.on() and c.pull.s < u:
+				await main.get_tree().process_frame
+			await shot("pull%d-%.2f" % [i, u])
+		while c.on():
+			await main.get_tree().process_frame
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(1.2)
+		var new_: Array = h.goods.loose.filter(func(g: Node3D) -> bool: return g.kind == "branch")
+		ok(
+			(
+				"%d, the branch is off: %d of them, %.2f m from the feet"
+				% [i, new_.size(), new_[-1].center().distance_to(main.walker.position)]
+			),
+			not l.there() and new_.size() == 2
+		)
+		await shot("pull%d-off" % i)
+		look(new_[-1].center())
+		await wait(0.3)
+		await tap()
+		await wait(1.6)
+		ok("%d, F, and it is in the void: %s" % [i, h.inside], h.inside.get("branch", 0) == i + 1)
+		look(middle)
+		await wait(0.3)
+		await shot("pull%d-stump" % i)
+	main.day.ahead += main.day.day.minutes_of_light * 60.0 * 4.0
+	await wait(0.5)
+	ok("days later, but one stands before it: nothing grows while one looks", not c.pull.limbs[0].there())
+	put(0, 60, 0)
+	await wait(0.5)
+	ok("one was away, and it has grown again", c.pull.limbs.all(func(l: RefCounted) -> bool: return l.there()))
+
+
+func finds() -> void:  # the stones along the path and at the pond
+	var f: Node3D = main.craft.finds
+	var h: Node3D = main.hom
+	var out: Array = f.spots.filter(func(s: RefCounted) -> bool: return s.out)
+	var kinds := {}
+	for s: RefCounted in out:
+		if s.at.distance_to(main.walker.position) < 40.0:
+			kinds[s.kind] = kinds.get(s.kind, 0) + 1
+	ok("%d places, %d stones there now, within 40 m: %s" % [f.spots.size(), out.size(), kinds], kinds.size() == 2)
+	out.sort_custom(
+		func(a: RefCounted, b: RefCounted) -> bool: return a.at.distance_to(main.walker.position) < b.at.distance_to(main.walker.position)
+	)
+	for i in mini(6, out.size()):
+		var s: RefCounted = out[i]
+		put(s.at.x, s.at.z + 1.7, 0)
+		await wait(0.2)
+		look(s.at)
+		await wait(0.3)
+		await shot("find%d" % i)
+	var alone := func(q: RefCounted) -> bool:  # none of the things of the other tests beside it
+		return h.goods.loose.all(func(g: Node3D) -> bool: return f.mine(g) or g.center().distance_to(q.at) > 4.0)
+	var one: RefCounted = out.filter(alone)[0]
+	put(one.at.x, one.at.z + 1.7, 0)
+	await wait(0.2)
+	look(one.at)
+	await wait(0.4)
+	await tap()
+	await wait(1.6)
+	ok("F takes it: %s" % h.inside, h.inside.has(one.kind) and not one.out and one.gone >= 0.0)
+	put(one.at.x + 130.0, one.at.z, 0)
+	await wait(1.0)
+	put(one.at.x, one.at.z + 8.0, 0)
+	await wait(1.0)
+	ok("one comes back: it is still gone", not one.out)
+	main.day.ahead += main.day.day.minutes_of_light * 60.0 * 4.0
+	await wait(0.6)
+	ok("days later, but one stands there: still gone", not one.out)
+	put(one.at.x + 130.0, one.at.z, 0)
+	await wait(1.0)
+	put(one.at.x, one.at.z + 8.0, 0)
+	await wait(4.0)
+	ok("one was away: another one lies there", one.out)
+	var red: float = f.spots.reduce(func(m: float, q: RefCounted) -> float: return maxf(m, main.share_at(q.at.x, q.at.z)), 0.0)
+	ok("none in the red land: at most %.2f red" % red, red < 0.03)
+	var pond: Dictionary = main.place.pond
+	var shore: Array = f.spots.filter(func(s: RefCounted) -> bool: return Vector2(s.at.x - pond.x, s.at.z - pond.z).length() < 80.0)
+	ok(
+		"%d at the pond, none in the water" % shore.size(),
+		shore.size() > 15 and shore.all(func(s: RefCounted) -> bool: return main.depth_at(s.at.x, s.at.z) < 0.05)
+	)
+	for i: int in [2, 9]:
+		var s: RefCounted = shore[i]
+		put(s.at.x, s.at.z + 2.4, 0)
+		await wait(2.5)
+		look(s.at)
+		await wait(0.3)
+		await shot("shore%d" % i)
+
+
 func stands() -> void:  # what is laid down stands as it should, on flat ground and on a slope
 	var h: Node3D = main.hom
 	for spot: Array in [[-3.0, 4.5, 180.0], [-6.0, -8.0, 40.0]]:
@@ -552,6 +699,38 @@ func costs() -> void:  # on the graphics card, and how long a whole picture take
 	RenderingServer.viewport_set_measure_render_time(id, true)
 	RenderingServer.viewport_set_measure_render_time(main.hom.space.view.get_viewport_rid(), true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	put(24.0, -14.0, 0, 4)  # the tree with its branch, and the stones by the path: there, away, there, away
+	await wait(1.5)
+	var more := [[], []]  # card and processor: how much more a picture takes with them, pair by pair, so that a card that gets warm or slow does not count
+	var was := [0.0, 0.0]
+	for turn in 61:
+		var there := turn % 2 == 0
+		for n: Node in main.craft.pull.get_children():
+			if n is Node3D:
+				n.visible = there
+		for q: RefCounted in main.craft.finds.spots:
+			if q.good:
+				q.good.visible = there
+		var took := [[], []]
+		for i in 36:
+			await main.get_tree().process_frame
+			if i > 5:
+				took[0].append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+				took[1].append(RenderingServer.viewport_get_measured_render_time_cpu(id))
+		for k in 2:
+			took[k].sort()
+			var here: float = took[k][15]
+			if turn > 0:
+				more[k].append((here - was[k]) * (1.0 if there else -1.0))
+			was[k] = here
+	for k in 2:
+		more[k].sort()
+	print(
+		(
+			"HOM the branch and the stones by the path cost %.3f ms on the card, %.3f ms on the processor; a whole picture %.1f ms"
+			% [more[0][30], more[1][30], was[0]]
+		)
+	)
 	var h: Node3D = main.hom
 	h.inside = {"stool_a": 3, "jug_a": 3, "chest_a": 3, "wardrobe_a": 1, "oak_log": 3, "basket_a": 3, "firewood": 3}
 	put(-3, 5, 178, -8)

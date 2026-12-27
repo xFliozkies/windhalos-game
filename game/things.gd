@@ -12,6 +12,7 @@ var stones := []
 var spots := PackedVector2Array()
 var rocks := {}
 var tree: Node3D
+var pieces := {}  # number of a cell in back0.json: its MultiMeshes (craft/pull.gd takes a branch out)
 var solid := []
 
 var outer := Node3D.new()  # what stands in the land outside, and what stands on the island
@@ -213,7 +214,8 @@ func lone_tree() -> void:
 	var plan: Dictionary = main.read("res://assets/tree/back0.json")
 	var raw := FileAccess.get_file_as_bytes("res://assets/tree/back0.bin")
 	var made := {}
-	for q: Dictionary in plan.cells:
+	for k: int in plan.cells.size():
+		var q: Dictionary = plan.cells[k]
 		if q.what == "thin":
 			continue
 		for l in [0, 1] if q.what == "spray" else [2]:
@@ -229,6 +231,7 @@ func lone_tree() -> void:
 			for i in int(q.n):
 				b[i * 16 + 7] *= tall
 			mm.buffer = b
+			pieces.get_or_add(k, []).append(mm)
 			var n := MultiMeshInstance3D.new()
 			n.multimesh = mm
 			n.extra_cull_margin = 0.5

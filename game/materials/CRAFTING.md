@@ -24,7 +24,7 @@ Nature (trees, plants, stones) needs no `craft`, but says what one takes from it
 - **A thing that needs a workplace is not mentioned on the ground.** No line ever says "needs a carpenter's bench".
 - **The void only stores.** No drawings or blueprints float in it.
 - **Hands are animated for each kind of work, never for each thing:** hammer, saw, chop, tie and so on, and the thing grows under them. The stone axe is the only one with a movement of its own.
-- **The first materials come with bare hands from what stands near the start:** dry branches broken off a tree, stones from the path, cord twisted out of long grass. Living wood needs the axe.
+- **The first materials come with bare hands from what stands near the start:** a thin branch pulled off a tree, stones from the path and the shore of the pond, cord twisted out of long grass. Logs need the axe. **Only some trees have such a branch, and it is one of their own:** a side shoot of the crown within reach, never a lone stick low on the trunk. It bends, creaks, snaps, and grows again after some days.
 - **Parts are not held together piece by piece in two hands** either. That does not scale to a chest of sixteen parts. The ground, a table or a workplace holds them.
 - **Two ways.** A simple one for casual players, and a sophisticated one for veterans "that engineers would actually like".
 - **Blueprints are learned once and burn away.** From then on the player knows the thing. Nobody carries a book or pages.
@@ -57,7 +57,7 @@ The director has heard these and not turned them down; **they get their shape wh
 | a workplace: `carpenters_bench`, `slate_bench`, `forge`, `kiln`, `bloomery`, `loom`, `spinning_wheel`, `chainpot`, `bread_oven`, `tanner_frame`, `campfire`, `charcoal_pile` | its own material |
 
 ## From bare hands to boards
-Dry branch, stones, long grass → cord → **stone axe** and **wooden spade** → logs, turf → **charcoal pile** → ore from the bog → *the smithy of a town: blueprint of the furnace* → **furnace** → iron → **hand saw** → boards → everything else, from blueprints.
+Branch, stones, long grass → cord → **stone axe** and **wooden spade** → logs, turf → **charcoal pile** → ore from the bog → *the smithy of a town: blueprint of the furnace* → **furnace** → iron → **hand saw** → boards → everything else, from blueprints.
 
 **The basics alone must never leave anybody stuck.** The check walks this way with only `known` and `always_found`, and stops if iron or boards (`must_reach`) are out of reach or if one of the known things cannot be made.
 

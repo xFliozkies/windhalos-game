@@ -4,6 +4,8 @@ extends Node3D
 # The movement of the hands and of the things is worked out beforehand (tools/craft/): NAME.json what belongs to it, NAME.bin every moment, NAME_props.bin the things as they change.
 const Goods := preload("../hom/goods.gd")
 const Quality := preload("../quality.gd")
+const Pull := preload("pull.gd")
+const Finds := preload("finds.gd")
 const FOLDER := "res://craft/"
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 0.8  # seconds until everything lies where the hands need it
@@ -18,6 +20,8 @@ const LOOK := Vector2(0.30, 0.22)  # how far one can look round meanwhile
 const LEAVES := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_F, KEY_E]
 enum { HEAD = 0, HAFT = 7, HAM = 14, PINCH = 21, BLOWS = 24, GROUND, BARE, BARE2, GAP, JOINED, CORD, INHAND, LEAN, COIL }  # columns of a moment
 var main: Node3D
+var pull: Pull  # dry branches on the tree
+var finds: Finds  # stones along the path
 var book := {}  # name of the thing: what belongs to it
 var begun := {}  # name: seconds of work already done. It lies there
 var offer := {}  # what could be made of the things one looks at: name, have (the things), miss (what is still needed), at (where)
@@ -73,6 +77,10 @@ func _ready() -> void:
 	_scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
 	bark.one_shot = false
 	bark.explosiveness = 0.0
+	pull = Pull.new(main, self)
+	add_child(pull)
+	finds = Finds.new(main)
+	add_child(finds)
 	var layer := CanvasLayer.new()
 	layer.layer = 41
 	add_child(layer)
@@ -181,11 +189,11 @@ func _scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: 
 
 # ---- what the void asks
 func on() -> bool:
-	return now != ""
+	return now != "" or pull.on()
 
 
 func closer() -> float:  # degrees the field of view is narrower
-	return (main.hom.space.FOV - WIDE) * smoothstep(0.0, 1.0, near)
+	return (main.hom.space.FOV - WIDE) * smoothstep(0.0, 1.0, maxf(near, pull.near))
 
 
 func _process(dt: float) -> void:  # the offer, written over the things
@@ -200,15 +208,23 @@ func _process(dt: float) -> void:  # the offer, written over the things
 		var p := cam.unproject_position(at).clamp(Vector2(220, 60), wide_ - Vector2(220, 160))
 		says.position = Vector2(p.x - 450, p.y - 40)
 		small.position = says.position + Vector2(0, 40)
-		says.text = book[offer.name].says.left(1).to_upper() + book[offer.name].says.substr(1)
-		small.text = "E   go on" if not offer.have else "E   make it"
-		if offer.miss:
-			small.text = "needs " + ", ".join(offer.miss)
-		elif offer.get("waits", false):  # the hands have only one work at a time
-			small.text = "something else is not finished yet"
+		if offer.has("limb"):
+			says.text = "Branch"
+			small.text = "Hold the left mouse button"
+		else:
+			_name()
 	told = move_toward(told, 1.0 if there else 0.0, dt * 6.0)
 	says.modulate.a = told
 	small.modulate.a = told
+
+
+func _name() -> void:
+	says.text = book[offer.name].says.left(1).to_upper() + book[offer.name].says.substr(1)
+	small.text = "E   go on" if not offer.have else "E   make it"
+	if offer.miss:
+		small.text = "needs " + ", ".join(offer.miss)
+	elif offer.get("waits", false):  # the hands have only one work at a time
+		small.text = "something else is not finished yet"
 
 
 func _look(dt: float) -> void:  # does what lies together there make something?
@@ -217,6 +233,7 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 		return
 	since = 0.0
 	offer = {}
+	pull.watch()
 	if not main.hom.may() or main.hom.busy():
 		return
 	var cam: Camera3D = main.walker.cam
@@ -229,6 +246,10 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 	var target: Variant = main.hom.target
 	if is_instance_valid(target):
 		offer = find(target)
+	else:
+		var l := pull.find()
+		if l:
+			offer = {"limb": l, "at": l.foot * Vector3(0, 0.3, 0)}
 
 
 func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whatever lies beside it. Two that belong together are enough to say what is still missing
@@ -267,12 +288,12 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.physical_keycode == KEY_E and e.pressed and not e.echo and not offer.is_empty():
+	if e is InputEventKey and e.physical_keycode == KEY_E and e.pressed and not e.echo and offer.has("name"):
 		if on() or door or not main.hom.may():
 			return
 		since = LOOKS
 		_look(0.0)  # as it lies there now
-		if offer.is_empty():
+		if not offer.has("name"):
 			return
 		if offer.miss or offer.get("waits", false):
 			main.hom.gate.say("refuses", -8.0, 1.2)
@@ -356,8 +377,9 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 
 
 func clear() -> void:  # a new beginning: nothing half made is left
-	if on():
+	if now != "":
 		_end(true)
+	pull.clear()
 	begun.clear()
 	offer = {}
 	_hide()
@@ -417,11 +439,15 @@ func _input(e: InputEvent) -> void:
 # ---- every picture, after the walker has moved its eyes and before the body follows them
 func tick(dt: float) -> void:
 	var w: CharacterBody3D = main.walker
+	if pull.on():
+		_press(minf(dt, 0.05))
+		pull.tick(dt)
+		return
 	if now == "":
 		door = w.at_hand
 		_press(minf(dt, 0.05))
 		_look(dt)
-		w.at_hand = door or not offer.is_empty()  # then E does not show their God Shard
+		w.at_hand = door or offer.has("name")  # then E does not show their God Shard
 		return
 	dt = minf(dt, 0.05)
 	if main.menu.open or main.menu.typing:
@@ -693,7 +719,7 @@ func _tell(dt: float) -> void:
 func _hear(was: float) -> void:  # the sounds of the work, at their moments
 	for q: Array in book[now].sounds:
 		if was < q[1] and s >= q[1]:
-			_say(q[0])
+			say(q[0], foot * Vector3(0, 0.4, -0.5))
 	for n: String in ["grind", "scrape", "wind"]:  # they stop when the hands stop
 		if voices.has(n):
 			voices[n].stream_paused = pace < 0.2
@@ -704,7 +730,7 @@ func _hear(was: float) -> void:  # the sounds of the work, at their moments
 			chips.restart()
 
 
-func _say(n: String) -> void:
+func say(n: String, at: Vector3) -> void:
 	if not voices.has(n):
 		var p := AudioStreamPlayer3D.new()
 		var some := AudioStreamRandomizer.new()  # stone never sounds twice alike
@@ -720,7 +746,7 @@ func _say(n: String) -> void:
 		add_child(p)
 		voices[n] = p
 	var v: AudioStreamPlayer3D = voices[n]
-	v.global_position = foot * Vector3(0, 0.4, -0.5)
+	v.global_position = at
 	v.stream_paused = false
 	v.play()
 
@@ -735,6 +761,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	for p: CPUParticles3D in [chips, bark]:
 		p.global_position = ahead
 		p.restart()
+	await pull.warm()
 	main.me.hands.whole(true)
 	for i in 3:
 		await RenderingServer.frame_post_draw

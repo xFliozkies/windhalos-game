@@ -74,6 +74,12 @@ The wood that splits and grips the stone while one makes an axe (`sound/craft/sp
 | Tearing pieces of wood | melle_teich | https://freesound.org/people/melle_teich/sounds/628398/ |
 | Branch Crack | lukabea | https://freesound.org/people/lukabea/sounds/660471/ |
 
+The dry branch that creaks and snaps (`sound/craft/creak_*.wav`, `snap.wav`), cut and mixed from Wood crack, splitting an old tree trunk, splitting logs and Branch Crack of the table above, and from this one, CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Foley_Wood_Medium_Friction_Short_Sequence_Stereo.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/699644/ |
+
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
 

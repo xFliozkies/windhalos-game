@@ -9,6 +9,13 @@ instance uniform vec4 axis = vec4(0.0, 1.0, 0.0, 1.0); // the long way of the te
 instance uniform float inside = 0.0; // it floats in the void: no sun there
 instance uniform float chosen = 0.0; // the eyes rest on it
 varying vec3 world;
+#ifdef BENDS // a dry branch that is being broken off (craft/pull.gd). The same as bent() in tools/craft/pull.py
+uniform float much = 0.0; // radians
+uniform vec4 bends = vec4(0.0, 0.0, 1.0, 0.36); // that way; w: metres from its foot in which it bends
+uniform float low = 0.0; // where its foot is
+uniform sampler2D trunk : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // the bark of the tree it grows on, and its color (shaders/bark.gdshader)
+uniform vec4 trunk_tint : source_color = vec4(1.0);
+#endif
 #ifdef MAKING // under the hands (craft/craft.gd): every point knows where it lay on the raw thing, and what brings it to its place
 uniform sampler2D raw_base : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D raw_relief : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -39,6 +46,15 @@ vec3 drawn(vec3 p) {
 }
 
 void vertex() {
+#ifdef BENDS
+	if (much != 0.0) {
+		float up = VERTEX.y - low, u = clamp(up / bends.w, 0.0, 1.0), side = dot(VERTEX, bends.xyz);
+		float turn = much * (2.0 * u - u * u), off = much * (bends.w * (u * u - u * u * u / 3.0) + max(up - bends.w, 0.0));
+		VERTEX += bends.xyz * (off + side * cos(turn) - side) - vec3(0.0, side * sin(turn), 0.0);
+		float along = NORMAL.y, across = dot(NORMAL, bends.xyz);
+		NORMAL += bends.xyz * (across * cos(turn) + along * sin(turn) - across) + vec3(0.0, along * cos(turn) - across * sin(turn) - along, 0.0);
+	}
+#endif
 #ifdef MAKING
 	raw_uv = CUSTOM2.xy;
 	state = vec4(1.0, CUSTOM0.w, CUSTOM1.w, 0.0);
@@ -53,6 +69,7 @@ void vertex() {
 	} else if (part == 1) {
 		float off = smoothstep(bare.y - 0.004, bare.y + 0.012, VERTEX.y);
 		VERTEX = mix(CUSTOM0.xyz, VERTEX, off);
+		NORMAL = normalize(mix(CUSTOM1.xyz, NORMAL, off));
 		float up = max(VERTEX.y - split, 0.0) / (0.10 * large);
 		VERTEX.x += CUSTOM1.w * gap * 0.0165 * large * up * (2.0 - min(up, 1.0)) * 0.72;
 	}
@@ -68,6 +85,11 @@ void fragment() {
 	vec4 m = texture(relief, UV);
 	vec3 c = texture(base, UV).rgb * COLOR.rgb;
 	float open = COLOR.a;
+#ifdef BENDS
+	c = texture(base, UV).rgb;
+	if (COLOR.r < 1.0) // where the stump grows out of the trunk, the one bark becomes the other
+		c = mix(texture(trunk, UV * vec2(0.6, 0.9)).rgb * trunk_tint.rgb * 4.63, c, smoothstep(0.0, 1.0, COLOR.r));
+#endif
 #ifdef MAKING
 	open = mix(1.0, COLOR.a, joined);
 	if (part == 2 && state.z > cord || part == 3 && state.z > cord)

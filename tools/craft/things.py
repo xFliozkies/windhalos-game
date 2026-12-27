@@ -21,7 +21,7 @@ BLOWS = [
 
 
 def young_bark(size):
-    """The skin of a thin branch: smooth, gray-brown, with short pale marks across it. A tile is 9 cm round and 30 cm long. -> color, relief, both 0 to 255"""
+    """The skin of a thin dry branch: gray-brown, fibres and short cracks along it, a few small pale warts. A tile is 9 cm round and 30 cm long. -> color, relief, both 0 to 255"""
     r = np.random.default_rng(12)
     fy, fx = np.meshgrid(np.fft.fftfreq(size, 0.30 / size), np.fft.fftfreq(size, 0.09 / size), indexing="ij")  # waves for each metre
 
@@ -30,24 +30,37 @@ def young_bark(size):
         x = np.fft.ifft2(np.fft.fft2(n) * np.exp(-((fx * across) ** 2 + (fy * along) ** 2) * 4)).real
         return x / x.std()
 
-    x, y = np.meshgrid(np.arange(size) / size * 0.09, np.arange(size) / size * 0.30)
-    marks = np.zeros((size, size))
-    for _ in range(210):
-        at, long, high = r.uniform(0, [0.09, 0.30]), r.uniform(0.0012, 0.0045), r.uniform(0.0004, 0.0008)
+    side = np.arange(size)
+    sway = cloud(0.020, 0.030, 5) * 0.0016 / 0.09 * size  # the fibres run in soft waves
+
+    def swayed(a):  # each row moved aside, point by point
+        at = side[None] + sway
+        k = np.floor(at).astype(int)
+        u = at - k
+        rows = side[:, None]
+        return a[rows, k % size] * (1 - u) + a[rows, (k + 1) % size] * u
+
+    x, y = np.meshgrid(side / size * 0.09, side / size * 0.30)
+    warts = np.zeros((size, size))
+    for _ in range(46):
+        at, long, high = r.uniform(0, [0.09, 0.30]), r.uniform(0.0008, 0.0020), r.uniform(0.0006, 0.0011)
         dx, dy = (x - at[0] + 0.045) % 0.09 - 0.045, (y - at[1] + 0.15) % 0.30 - 0.15
-        marks = np.maximum(marks, np.exp(-((dx / long) ** 4) - (dy / high) ** 2) * r.uniform(0.4, 1.0))
-    soft, fine, folds = cloud(0.016, 0.05, 1), cloud(0.0009, 0.006, 2), cloud(0.004, 0.0016, 3)
-    tone = 1 + 0.13 * soft + 0.07 * fine + 0.05 * folds
+        warts = np.maximum(warts, np.exp(-((dx / long) ** 2) - (dy / high) ** 2) * r.uniform(0.5, 1.0))
+    soft, fine, folds = cloud(0.016, 0.05, 1), swayed(cloud(0.0007, 0.022, 2)), swayed(cloud(0.0022, 0.045, 3))
+    where = np.clip(cloud(0.006, 0.03, 6) + 0.4, 0, 1.5)
+    crack = np.exp(-((swayed(cloud(0.0030, 0.030, 4)) / 0.10) ** 2)) * where  # thin lines where the noise goes through nothing
+    crack = np.clip(crack, 0, 1)
+    tone = 1 + 0.09 * soft + 0.055 * fine + 0.06 * folds - 0.42 * crack
     color = (
-        np.array([101, 84, 64])[None, None] * tone[..., None]
-        + marks[..., None] * np.array([52, 47, 38])
-        + np.maximum(soft - 0.6, 0)[..., None] * [2, 12, 4]
+        np.array([156, 126, 95])[None, None] * tone[..., None]
+        + warts[..., None] * np.array([26, 23, 18])
+        + np.maximum(soft - 0.9, 0)[..., None] * [0, 7, 2]
     )
-    high = 0.00010 * fine + 0.00013 * folds + 0.00035 * marks + 0.0002 * soft  # metres
+    high = 0.00007 * fine + 0.00020 * folds + 0.00030 * warts + 0.00015 * soft - 0.00040 * crack  # metres
     gx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) / (2 * 0.09 / size)
     gy = (np.roll(high, -1, 0) - np.roll(high, 1, 0)) / (2 * 0.30 / size)
     n = unit(np.stack([-gx, gy, np.ones_like(gx)], -1))
-    relief = np.stack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, 0.80 - 0.06 * fine.clip(-1, 1)], -1) * 255
+    relief = np.stack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, 0.84 - 0.05 * fine.clip(-1, 1)], -1) * 255
     return color.clip(0, 255).astype(np.uint8), relief.clip(0, 255).astype(np.uint8)
 
 
@@ -168,7 +181,38 @@ def handle(parts):
     inner[-2 * 2 * len(ys) :] = True
     raw[inner] = p[inner]
     raw_uv = np.stack([np.abs(ang) / np.pi * 0.5, p[:, 1] * S / 0.30], 1)  # to and fro round the branch: so no seam shows
-    return dict(p=p * S, n=n, uv=uv, c=c, f=f, raw=raw * S, raw_n=n, raw_uv=raw_uv, when=half, more=inner.astype(float))
+    # both ends are broken, not cut: fresh wood in short splinters
+    ends = (np.minimum(p[:, 1] - p[:, 1].min(), p[:, 1].max() - p[:, 1]) < 0.006) & (np.abs(n[:, 1]) > 0.55) & ~inner
+    broken = np.zeros(len(p), bool)
+    broken[f[ends[f].all(1)]] = True
+    low = p[:, 1] < 0
+    for m in (broken & low, broken & ~low):
+        mid = p[m][:, [0, 2]].mean(0)
+        far = np.hypot(*(p[m][:, [0, 2]] - mid).T)
+        deep = np.clip((far.max() - far) / 0.004, 0, 1) * (
+            0.5 + 0.9 * lumps(raw[m] * [1, 0, 1], 8, 0.0055, 1.0) + 0.6 * lumps(raw[m] * [1, 0, 1], 9, 0.013, 1.0)
+        )
+        raw[m, 1] -= np.sign(n[m, 1]) * 0.009 * deep.clip(-0.4, 1.6)
+    raw_n = n.copy()
+    g = f[broken[f].all(1)]
+    face = unit(np.cross(raw[g[:, 1]] - raw[g[:, 0]], raw[g[:, 2]] - raw[g[:, 0]]))
+    face *= np.sign((face * n[g[:, 0]]).sum(1, keepdims=True))
+    for k in range(3):  # no two triangles share a point here
+        raw_n[g[:, k]] = face
+    return dict(
+        p=p * S,
+        n=n,
+        uv=uv,
+        c=c,
+        f=f,
+        raw=raw * S,
+        raw_n=raw_n,
+        raw_uv=raw_uv,
+        when=half,
+        more=(inner | broken).astype(float),
+        inner=inner,
+        broken=broken,
+    )
 
 
 ORDER = [0, 1, 2, 3]  # rings below, rings above, then crosswise over both
@@ -212,6 +256,11 @@ def load(glb, node="stone_axe_0"):
 HAMMER = np.array([0.033, 0.037, 0.066])  # half the size of the stone one strikes with
 
 
+def only(p, n, uv, c, f):  # without the points no triangle needs
+    k, f = np.unique(f, return_inverse=True)
+    return p[k], n[k], uv[k], c[k], f.reshape(-1, 3)
+
+
 def raw(parts):
     """Pebble, branch and the stone to strike with, as they are found. {name: {surface: points, normals, uv, color, triangles as the engine turns them}}"""
     h, w = head(parts), handle(parts)
@@ -221,12 +270,16 @@ def raw(parts):
     n = normals(stone, h["f"], key)
     n = n if (stone * n).sum() > 0 else -n
     turn = lambda f: f[:, [0, 2, 1]]  # noqa: E731
-    outside = w["f"][~(w["more"][w["f"]] > 0).any(1)]  # the inner sides of the split do not show yet
+    outside = w["f"][~w["inner"][w["f"]].any(1)]  # the inner sides of the split do not show yet
+    ends = w["broken"][outside].all(1)
     bark = np.ones((len(w["p"]), 4))
     return {
         "cobble": {STONE: (h["raw"] - MID, h["raw_n"], h["raw_uv"], white, turn(h["f"]))},
         "hammer_stone": {STONE: (stone, n, h["raw_uv"] * 0.72, white, turn(h["f"]))},
-        "branch": {BARK: (w["raw"], w["raw_n"], w["raw_uv"], bark, turn(outside))},
+        "branch": {
+            BARK: only(w["raw"], w["raw_n"], w["raw_uv"], bark, turn(outside[~ends])),
+            WOOD: only(w["raw"], w["raw_n"], w["uv"], w["c"], turn(outside[ends])),
+        },
     }
 
 

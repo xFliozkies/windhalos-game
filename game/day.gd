@@ -64,6 +64,10 @@ func angle_at(seconds: float) -> float:  # the sun on its way, 0..360
 	return t / by * 180.0 if t < by else 180.0 + (t - by) / night * 180.0
 
 
+func days(seconds: float) -> float:  # how many have gone by since the start
+	return (seconds + ahead) / ((day.minutes_of_light + day.minutes_of_night) * 60.0)
+
+
 func hour() -> float:
 	return fposmod(6.0 + angle / 15.0, 24.0)
 

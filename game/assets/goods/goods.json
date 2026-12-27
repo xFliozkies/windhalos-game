@@ -1,0 +1,310 @@
+{
+ "stool_a": {
+  "low": [
+   -0.17924703657627106,
+   0.0,
+   -0.1779310256242752
+  ],
+  "high": [
+   0.17792896926403046,
+   0.42738664150238037,
+   0.1984187364578247
+  ],
+  "says": "stool",
+  "heavy": 4.0,
+  "levels": [
+   [
+    {
+     "surface": "furniture-and-cloth2",
+     "at": 0,
+     "points": 2911,
+     "corners": 14829
+    }
+   ],
+   [
+    {
+     "surface": "furniture-and-cloth2",
+     "at": 164112,
+     "points": 816,
+     "corners": 3576
+    }
+   ]
+  ]
+ },
+ "basket_a": {
+  "low": [
+   -0.21109876036643982,
+   0.0033229978289455175,
+   -0.20268598198890686
+  ],
+  "high": [
+   0.21115075051784515,
+   0.4381762742996216,
+   0.20333698391914368
+  ],
+  "says": "basket",
+  "heavy": 1.2,
+  "levels": [
+   [
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 207792,
+     "points": 4132,
+     "corners": 21504
+    },
+    {
+     "surface": "willow",
+     "at": 442560,
+     "points": 5677,
+     "corners": 22137
+    }
+   ],
+   [
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 735480,
+     "points": 475,
+     "corners": 1716
+    },
+    {
+     "surface": "willow",
+     "at": 759444,
+     "points": 631,
+     "corners": 2856
+    }
+   ]
+  ]
+ },
+ "chest_a": {
+  "low": [
+   -0.5020847320556641,
+   -0.01295915711671114,
+   0.037512458860874176
+  ],
+  "high": [
+   0.5028473138809204,
+   0.4771280400454998,
+   0.4935358054935932
+  ],
+  "says": "chest",
+  "heavy": 34.0,
+  "levels": [
+   [
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 793584,
+     "points": 994,
+     "corners": 5184
+    },
+    {
+     "surface": "iron-forged",
+     "at": 850104,
+     "points": 2004,
+     "corners": 9093
+    },
+    {
+     "surface": "oak-end",
+     "at": 958620,
+     "points": 64,
+     "corners": 96
+    },
+    {
+     "surface": "oak-worn",
+     "at": 961308,
+     "points": 2555,
+     "corners": 8892
+    }
+   ],
+   [
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 1088856,
+     "points": 194,
+     "corners": 861
+    },
+    {
+     "surface": "iron-forged",
+     "at": 1099284,
+     "points": 926,
+     "corners": 4029
+    },
+    {
+     "surface": "oak-end",
+     "at": 1148736,
+     "points": 64,
+     "corners": 96
+    },
+    {
+     "surface": "oak-worn",
+     "at": 1151424,
+     "points": 1773,
+     "corners": 5478
+    }
+   ]
+  ]
+ },
+ "wardrobe_a": {
+  "low": [
+   -0.5454511046409607,
+   7.941391231724992e-05,
+   -0.0023676445707678795
+  ],
+  "high": [
+   0.5454511046409607,
+   1.8788509368896484,
+   0.5097730159759521
+  ],
+  "says": "wardrobe",
+  "heavy": 90.0,
+  "levels": [
+   [
+    {
+     "surface": "ash-planed",
+     "at": 1237164,
+     "points": 6785,
+     "corners": 29391
+    },
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 1598988,
+     "points": 7664,
+     "corners": 37134
+    },
+    {
+     "surface": "willow",
+     "at": 2023428,
+     "points": 625,
+     "corners": 2976
+    }
+   ],
+   [
+    {
+     "surface": "ash-planed",
+     "at": 2057832,
+     "points": 2455,
+     "corners": 8793
+    },
+    {
+     "surface": "furniture-and-cloth3",
+     "at": 2181384,
+     "points": 1125,
+     "corners": 3723
+    },
+    {
+     "surface": "willow",
+     "at": 2236776,
+     "points": 132,
+     "corners": 594
+    }
+   ]
+  ]
+ },
+ "jug_a": {
+  "low": [
+   -0.08936747908592224,
+   0.0002231924154330045,
+   -0.08792976289987564
+  ],
+  "high": [
+   0.1166943609714508,
+   0.2429729551076889,
+   0.08630399405956268
+  ],
+  "says": "jug",
+  "heavy": 1.6,
+  "levels": [
+   [
+    {
+     "surface": "hearth-and-kitchen2",
+     "at": 2243904,
+     "points": 1836,
+     "corners": 10008
+    }
+   ],
+   [
+    {
+     "surface": "hearth-and-kitchen2",
+     "at": 2350032,
+     "points": 448,
+     "corners": 2160
+    }
+   ]
+  ]
+ },
+ "firewood": {
+  "low": [
+   -0.20411236584186554,
+   -0.009999999776482582,
+   -0.11700907349586487
+  ],
+  "high": [
+   0.19862541556358337,
+   0.11182349175214767,
+   -0.00046697206562384963
+  ],
+  "says": "firewood",
+  "heavy": 2.0,
+  "levels": [
+   [
+    {
+     "surface": "trades-and-tools4",
+     "at": 2374800,
+     "points": 2551,
+     "corners": 6846
+    }
+   ],
+   [
+    {
+     "surface": "trades-and-tools4",
+     "at": 2494020,
+     "points": 811,
+     "corners": 1824
+    }
+   ]
+  ]
+ },
+ "oak_log": {
+  "low": [
+   -1.003884196281433,
+   -0.002873028162866831,
+   -0.1341317594051361
+  ],
+  "high": [
+   1.0079704523086548,
+   0.2654778063297272,
+   0.14105308055877686
+  ],
+  "says": "oak log",
+  "heavy": 85.0,
+  "levels": [
+   [
+    {
+     "surface": "trades-and-tools4",
+     "at": 2530512,
+     "points": 304,
+     "corners": 1464
+    },
+    {
+     "surface": "oak-bark",
+     "at": 2547312,
+     "points": 2333,
+     "corners": 4524
+    }
+   ],
+   [
+    {
+     "surface": "trades-and-tools4",
+     "at": 2649396,
+     "points": 70,
+     "corners": 276
+    },
+    {
+     "surface": "oak-bark",
+     "at": 2653020,
+     "points": 558,
+     "corners": 1056
+    }
+   ]
+  ]
+ }
+}

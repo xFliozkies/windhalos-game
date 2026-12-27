@@ -1,5 +1,5 @@
 extends CanvasLayer
-# What Remembrance writes over the picture: what F would do, a line for each sound and voice, and what stands on a thing one reads.
+# What Remembrance writes over the picture: what E would do, a line for each sound and voice, and what stands on a thing one reads.
 # Never an arrow, a distance or an answer. How large, and whether sounds are written: menu.gd, wants().
 const LONG := 4.5  # seconds a line stays
 const MOST := 3
@@ -7,6 +7,7 @@ var quest: Node3D
 var main: Node3D
 var prompt := HBoxContainer.new()
 var does: Label
+var edge := plate(0.72)  # of the key: it fills with gold while one holds it
 var lines := VBoxContainer.new()
 var card := PanelContainer.new()
 var column := VBoxContainer.new()
@@ -52,12 +53,11 @@ func _ready() -> void:
 	prompt.add_theme_constant_override("separation", 12)
 	prompt.modulate.a = 0.0
 	var key := PanelContainer.new()
-	var edge := plate(0.72)
 	edge.border_color = Color(main.menu.INK, 0.55)
 	edge.set_border_width_all(1)
 	edge.border_width_bottom = 3
 	key.add_theme_stylebox_override("panel", edge)
-	key.add_child(text("F", 22))
+	key.add_child(text("E", 22))
 	prompt.add_child(key)
 	does = text("", 24)
 	prompt.add_child(does)
@@ -66,10 +66,11 @@ func _ready() -> void:
 	card.visible = false
 
 
-func offer(o: Dictionary) -> void:  # what one stands at, or {}. While one reads, the same key closes the page
+func offer(o: Dictionary, full := 0.0) -> void:  # what one stands at, or {}. While one reads, the same key closes the page
 	if not o.is_empty():
 		does.text = o.words if o.has("words") else tr("DO_CLOSE" if card.visible else o.text)
 	wanted = 0.0 if o.is_empty() else 1.0
+	edge.bg_color = Color(0.05, 0.08, 0.11, 0.72).lerp(Color(main.menu.GOLD, 0.9), clampf(full, 0.0, 1.0))
 
 
 var wanted := 0.0

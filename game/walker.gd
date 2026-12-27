@@ -37,7 +37,8 @@ func setup(m: Node3D, at: Vector3) -> void:
 	floor_max_angle = deg_to_rad(50)
 	floor_constant_speed = true
 	safe_margin = 0.02
-	collision_mask = 1 | main.ROCK
+	collision_mask = 1 | main.ROCK | 4  # 4: things (hom/goods.gd)
+	platform_floor_layers = 1 | main.ROCK
 	cam.top_level = true
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cam.fov = 70
@@ -61,7 +62,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 		l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      F  use      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      E  use      F  store, hold: the void      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42)
 	rate.position = Vector2(24, 18)
 	rate.visible = false
@@ -70,6 +71,8 @@ func setup(m: Node3D, at: Vector3) -> void:
 
 
 var rooted := false  # during the ritual the feet stand still
+var using := false  # the same for what the quest offers (remembrance/quest.gd)
+var at_hand := false  # something to use with E stands before the player (town/hands.gd): then E does not show their God Shard
 var held := true  # nobody walks behind the loading picture or behind the menu
 
 
@@ -98,6 +101,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		rate.visible = not rate.visible
 
 
+var thrown := 0.0  # seconds in which a blow lifts them off the ground (words/wake.gd)
 var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
@@ -132,11 +136,14 @@ func _physics_process(dt: float) -> void:
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
 	var want := way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(
-		want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (1.0 if is_on_floor() else 0.25)
+		want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (0.0 if thrown > 0.0 else (1.0 if is_on_floor() else 0.25))
 	)
 	velocity.x = now.x
 	velocity.z = now.y
-	if is_on_floor():
+	thrown = maxf(thrown - dt, 0.0)
+	if thrown > 0.0:
+		velocity.y -= 13.0 * dt
+	elif is_on_floor():
 		if key(KEY_SPACE) > 0.0 and not rooted:
 			velocity.y = JUMP
 			jumped.emit()
@@ -294,12 +301,22 @@ func _process(dt: float) -> void:
 	var sway := 0.0 if main.menu.wants("calm") else swing
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * sway, p.z) + cam.basis.x * sin(bob) * 0.016 * sway
 	cam.rotation = Vector3(tilt, turn, 0)
+	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
+		var by: Vector3 = main.words.shakes()
+		cam.position += cam.basis * by * 0.35
+		cam.rotation += Vector3(by.y, by.x, by.z) * 0.10
+	if main.life:
+		var down: Vector3 = main.life.sinks()
+		cam.position.y -= down.x
+		cam.rotation += Vector3(down.y, 0, down.z)
 	if main.me:
 		main.me.tick(dt)
 	if main.ritual:
 		main.ritual.tick(dt)
 	if main.words:
 		main.words.tick(dt)
+	if main.hom:
+		main.hom.tick(dt)
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
 	veil.visible = maxf(mist, dim) > 0.0
@@ -308,7 +325,11 @@ func _process(dt: float) -> void:
 	elif mist > 0.0:
 		var l: float = 0.12 + 0.88 * main.day.light
 		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
-	note.modulate.a = 0.0 if held or main.menu.open else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0)
+	note.modulate.a = (
+		0.0
+		if held or main.menu.open or main.hom and main.hom.open > 0.0
+		else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0) * (1.0 - main.life.own.shows if main.life else 1.0)
+	)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0
 	if rate.visible:
 		var w := get_window().size

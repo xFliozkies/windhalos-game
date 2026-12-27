@@ -8,7 +8,8 @@ void vertex() {
     own = INSTANCE_CUSTOM.x;
     far_ = length(to);
     vec3 side = normalize(vec3(to.z, 0.0, -to.x));
-    vec3 p = root + side * VERTEX.x + vec3(0.0, VERTEX.y, 0.0) + to / max(far_, 0.1) * 0.04;
+    float big = length(MODEL_MATRIX[1].xyz);
+    vec3 p = root + (side * VERTEX.x + vec3(0.0, VERTEX.y, 0.0)) * big + to / max(far_, 0.1) * 0.04;
     VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 }
 void fragment() {

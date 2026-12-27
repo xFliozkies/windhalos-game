@@ -7,7 +7,8 @@ signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
-signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float)  # rite, word: see pose
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int)  # rite, word, life: see pose
+signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
 signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
 signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
@@ -21,8 +22,10 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 109
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, QUEST_ACT, QUEST_STATE }
+const PROTOCOL := 118
+enum {
+	HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE, QUEST_ACT, QUEST_STATE
+}
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -32,7 +35,7 @@ const ACT_MOST := 200
 const QUEST_MOST := 2048
 const TICK := 0.05
 const QUIET := 15000
-const ROW := 31
+const ROW := 32
 var state := "alone"  # alone, joining, hosting, visiting
 # id: {name, ping}; the host is 1
 var me := 1
@@ -40,9 +43,10 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
-# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word]. flags: 1 microphone on, 2 speaking, 4 in the air.
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word, life]. flags: 1 microphone on, 2 speaking, 4 in the air.
 # rite: seconds since the hands began (first the seals, then the light), how far the own God Shard is out, how many shards that is made of (ritual.gd)
 # word: what the hands do with a word, _cast() in figure/gestures.gd
+# life: health, 1 to 100, 0 while the shard of a player shatters (life/life.gd)
 var clock: Callable
 var pose: Callable
 var apart: Callable  # (id, id, where) -> bool: near each other and yet in two worlds of their own (remembrance/net_bridge.gd). The host sends no voice across
@@ -68,6 +72,7 @@ var ear: PacketPeerUDP
 var worlds := {}
 var next_shout := 0
 var public := false
+var fights := true  # players can hurt each other. The host decides it, everybody hears it with the clock
 var gray := false  # the God Shard of this world has lost its light. The host knows it, everybody hears it
 var next_notice := 0
 var post: HTTPRequest
@@ -403,7 +408,7 @@ func take(from: String, b: PackedByteArray) -> void:
 			next_id += 1
 			links[from] = who
 			players[who] = {"name": free_name(clean(v[1])), "ping": -1}
-			send(from, bytes(WELCOME, [who] + clock.call() + [gray]))
+			send(from, bytes(WELCOME, [who] + clock.call() + [gray, fights]))
 			tell()
 			joined.emit(who)
 			changed.emit()
@@ -439,6 +444,25 @@ func take(from: String, b: PackedByteArray) -> void:
 				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
 					everybody(bytes(WORD, [who] + v))
 					thrown.emit(who, v[0], v[1], v[2])
+			WAKE:
+				var v: Variant = read(b)
+				if (
+					a_wake(v)
+					and players[who].has("at")
+					and (not v[0] in [0, 3] or absf(v[4] - float(clock.call()[0])) < 3.0 and v[1].distance_to(players[who].at) < 12.0)
+					and (v[0] != 1 or v[2].distance_to(players[who].at) < 3600.0)
+					and (v[0] != 6 or absf(v[1] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 8 or v[4].distance_to(players[who].at) < 12.0)
+					and (v[0] != 9 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
+					and (v[0] != 10 or v[2].distance_to(players[who].at) < 24.0 and absf(v[5] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 11 or absf(v[3] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 13 or Array(v[1]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < THROW))
+					and (not v[0] in [15, 18] or v[1].distance_to(players[who].at) < 12.0 and absf(v[4] - float(clock.call()[0])) < 3.0)
+					and (v[0] != 16 or Array(v[2]).all(func(p: Vector3) -> bool: return p.distance_to(players[who].at) < 60.0))
+					and often(who, "wake", 20)
+				):
+					everybody(bytes(WAKE, [who] + v))
+					waked.emit(who, v)
 			QUEST_ACT:
 				var v: Variant = read(b) if b.size() <= ACT_MOST and often(who, "quest", 10) else null
 				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
@@ -454,9 +478,10 @@ func take(from: String, b: PackedByteArray) -> void:
 	match kind:
 		WELCOME:
 			var v: Variant = read(b)
-			if state == "joining" and v is Array and v.size() == 4:
+			if state == "joining" and v is Array and v.size() == 5:
 				state = "visiting"
 				gray = v[3] == true
+				fights = v[4] == true
 				me = int(v[0])
 				players = {me: {"name": my_name, "ping": -1}}
 				clocked.emit(float(v[1]), float(v[2]))
@@ -495,7 +520,8 @@ func take(from: String, b: PackedByteArray) -> void:
 			send(from, b, false)
 		CLOCK:
 			var v: Variant = read(b)
-			if state == "visiting" and players.has(me) and v is Array and v.size() == 2:
+			if state == "visiting" and players.has(me) and v is Array and v.size() == 3:
+				fights = v[2] == true
 				clocked.emit(float(v[0]) + maxf(players[me].ping, 0) / 2000.0, float(v[1]))
 		CHAT:
 			var v: Variant = read(b)
@@ -508,6 +534,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() == 4 and v[0] is int and v[0] != me and players.has(v[0]) and a_word(v.slice(1)):
 				thrown.emit(v[0], v[1], v[2], v[3])
+		WAKE:
+			var v: Variant = read(b)
+			if v is Array and v.size() > 1 and v[0] is int and v[0] != me and players.has(v[0]) and a_wake(v.slice(1)):
+				waked.emit(v[0], v.slice(1))
 		QUEST_STATE:
 			var v: Variant = read(b) if state == "visiting" and b.size() <= QUEST_MOST else null
 			if v is Dictionary:
@@ -534,6 +564,159 @@ func throw(goal: Vector3, normal: Vector3, power: float) -> void:
 		send(way_out(), bytes(WORD, [goal, normal, power]))
 	elif together():
 		everybody(bytes(WORD, [me, goal, normal, power]))
+
+
+# The gravest words. The storm (words/wake.gd): [0, where they stand, which way they look, a number for its luck, the time of the first thrust], [1, number of the bolt, where it strikes, how many seconds after the first thrust] or [2], broken off.
+# "tak mor" (words/rift.gd): [3, like 0], [4, which way it tears] or [5]
+# "rag mulu" (words/ward.gd): [6, the time of the first thrust], [7] broken off, [8, who carries it, number of the word, who sent the blow, where it was caught]: this one comes from whoever would have been hit
+# "take" (words/many.gd): [9, five goals, five normals, power]
+# "taki" (words/later.gd): [10, its number, where, normal, which way they look, when], [11, whose, its number, when it was set off]: this one comes from whoever stepped on it
+# "taku" (words/guard.gd): [12, how strong the blow was that it caught, out of which direction], [13, goals, normals, power] let go, up to four, or [14] it broke
+# "gar" (words/fire.gd): [15, where it begins, which way it runs, how far it may come, when], then again and again, as they lead it, [16, number of the next point, the points of its way, how long it is at the end, -1 before that], or [17]: this player has caught fire
+# "ren" (words/voice.gd): [18, where they stand, which way they look, how far it goes, when]
+static func a_wake(v: Variant) -> bool:
+	if not (v is Array and v.size() > 0 and v[0] is int):
+		return false
+	match v[0]:
+		0:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is int
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		1:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 0
+				and v[1] < 9
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and v[3] is float
+				and v[3] > 4.0
+				and v[3] < 17.0
+			)
+		3:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is int
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		4:
+			return v.size() == 2 and v[1] is float and is_finite(v[1])
+		6:
+			return v.size() == 2 and v[1] is float and is_finite(v[1]) and v[1] >= 0.0
+		8:
+			return (
+				v.size() == 5
+				and v[1] is int
+				and v[2] is int
+				and v[2] >= 0
+				and v[2] < 9
+				and v[3] is int
+				and v[4] is Vector3
+				and v[4].is_finite()
+			)
+		9:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() == 5
+				and v[2].size() == 5
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
+			)
+		10:
+			return (
+				v.size() == 6
+				and v[1] is int
+				and v[2] is Vector3
+				and v[3] is Vector3
+				and v[4] is float
+				and v[5] is float
+				and v[2].is_finite()
+				and v[3].is_finite()
+				and absf(v[3].length() - 1.0) < 0.01
+				and is_finite(v[4])
+				and is_finite(v[5])
+				and v[5] >= 0.0
+			)
+		11:
+			return v.size() == 4 and v[1] is int and v[2] is int and v[3] is float and is_finite(v[3]) and v[3] >= 0.0
+		15, 18:
+			return (
+				v.size() == 5
+				and v[1] is Vector3
+				and v[2] is float
+				and v[3] is float
+				and v[4] is float
+				and v[1].is_finite()
+				and is_finite(v[2])
+				and v[3] >= 1.0
+				and v[3] <= 18.1
+				and is_finite(v[4])
+				and v[4] >= 0.0
+			)
+		16:
+			return (
+				v.size() == 4
+				and v[1] is int
+				and v[1] >= 1
+				and v[2] is PackedVector3Array
+				and v[1] + v[2].size() <= 20
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and v[3] is float
+				and (v[3] == -1.0 or v[3] >= 0.0 and v[3] <= 19.0)
+			)
+		12:
+			return (
+				v.size() == 3
+				and v[1] is float
+				and v[1] >= 0.0
+				and v[1] <= 3.0
+				and v[2] is Vector3
+				and v[2].is_finite()
+				and absf(v[2].length() - 1.0) < 0.01
+			)
+		13:
+			return (
+				v.size() == 4
+				and v[1] is PackedVector3Array
+				and v[2] is PackedVector3Array
+				and v[3] is float
+				and v[1].size() <= 4
+				and v[2].size() == v[1].size()
+				and Array(v[1]).all(func(p: Vector3) -> bool: return p.is_finite())
+				and Array(v[2]).all(func(p: Vector3) -> bool: return p.is_finite() and absf(p.length() - 1.0) < 0.01)
+				and v[3] >= 0.0
+				and v[3] <= 1.0
+			)
+		2, 5, 7, 14, 17:
+			return v.size() == 1
+	return false
+
+
+func wake(v: Array) -> void:
+	if state == "visiting":
+		send(way_out(), bytes(WAKE, v))
+	elif together():
+		everybody(bytes(WAKE, [me] + v))
 
 
 func quest_act(action: String, args: Dictionary) -> void:  # a guest to the host, at most ten a second
@@ -634,7 +817,8 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b.decode_u16(i + 22) / 100.0,
 			b[i + 24],
 			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
-			b.decode_u16(i + 29) / 1000.0
+			b.decode_u16(i + 29) / 500.0,  # the numbers of the hands go beyond 65 (figure/gestures.gd)
+			mini(b[i + 31], 100)
 		)
 
 
@@ -652,7 +836,8 @@ func my_row() -> PackedByteArray:
 	b.encode_u16(21, clampi(roundi(p[4].x * 1000.0), 0, 65535))
 	b[23] = clampi(roundi(p[4].y * 100.0), 0, 255)
 	b[24] = clampi(int(p[4].z), 0, 255)
-	b.encode_u16(25, clampi(ceili(p[5] * 1000.0), 0, 65535))
+	b.encode_u16(25, clampi(ceili(p[5] * 500.0), 0, 65535))
+	b[27] = clampi(int(p[6]), 0, 100)
 	return b
 
 
@@ -697,7 +882,7 @@ func _process(dt: float) -> void:
 	var c: Array = clock.call()
 	if beat % 40 == 0 or c[1] != ahead and beat % 2 == 0:
 		ahead = c[1]
-		everybody(bytes(CLOCK, c), false)
+		everybody(bytes(CLOCK, c + [fights]), false)
 	if beat % 20 == 0:
 		for k: String in links:
 			if links[k] > 0:

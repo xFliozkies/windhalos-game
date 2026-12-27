@@ -146,7 +146,7 @@ func _input(e: InputEvent) -> void:
 			shut()
 			get_viewport().set_input_as_handled()
 		return
-	if not playing():
+	if not playing() or main.menu.typing:  # or somebody writes a command (dev/)
 		return
 	if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()
@@ -176,5 +176,5 @@ func _process(dt: float) -> void:
 		mic.texture = Friends.sign_(s[0])
 		mic.modulate = s[1]
 		mic.scale = Vector2.ONE * (1.0 + 0.35 * voice.level if voice.speaking() else 1.0)
-	var want := playing() and not line.visible and Input.is_physical_key_pressed(KEY_TAB)
+	var want: bool = playing() and not main.menu.typing and not line.visible and Input.is_physical_key_pressed(KEY_TAB)
 	list.show_while(want, dt)

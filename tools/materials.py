@@ -1,4 +1,5 @@
-"""Everything people made is made of something, and that comes from somewhere. This script holds the project to it; game/materials/README.md explains the rule.
+"""Everything people made is made of something, and that comes from somewhere; and it is made at a place, by a kind of work that hands can show.
+This script holds the project to it; game/materials/README.md and game/materials/CRAFTING.md explain the two rules.
 
 uv run play.py materials                 check everything, then say what is still missing in the world
 uv run play.py materials FILE.json ...   check the pieces of a set that is not in the game yet (the workshop's final/pieces.json)
@@ -6,6 +7,9 @@ uv run play.py materials FILE.json ...   check the pieces of a set that is not i
 It stops with an error if
 - a file in game/assets, or a model anywhere in game/, is not listed in game/materials/assets.json
 - something made has no made_of, or names a material that materials.json does not know, or an amount that is not above 0
+- something made does not say at which place and by which work it is made (crafting.json, or "craft" in its own facts)
+- what every player knows from the start, and the blueprints that are always found, do not lead as far as iron and boards
+- an "asset" names a file or a piece that is not there
 - a material cannot be reached with bare hands from what grows and lies in the land, step by step, tools and places included
 Only Python itself is needed: it runs in the hook before every commit and on GitHub."""
 
@@ -69,6 +73,17 @@ def pieces(path: Path) -> dict:
     return found
 
 
+def reach(known: dict, tools: dict, places: dict) -> tuple[set, set, set]:
+    """With bare hands to the end: take what can be taken, make what can be made, until nothing new comes. Returns materials, jobs, places."""
+    have, can, stand, before = set(), {"hand"}, set(), -1
+    while before != len(have) + len(can) + len(stand):
+        before = len(have) + len(can) + len(stand)
+        have |= {n for n, m in known.items() if m["by"] in can and m.get("at") in stand | {None} and have.issuperset(m.get("made_of", {}))}
+        can |= {job for t in tools.values() if have.issuperset(t["made_of"]) for job in t["does"]}
+        stand |= {n for n, p in places.items() if have.issuperset(p["made_of"])}
+    return have, can, stand
+
+
 def check_list(book: dict, faults: list) -> None:
     """Is every material explained, and can it be reached?"""
     nature, known, tools, places = (book.get(k, {}) for k in ("nature", "materials", "tools", "places"))
@@ -97,13 +112,7 @@ def check_list(book: dict, faults: list) -> None:
             amounts(f'{kind} "{name}"', t.get("made_of"), known, faults)
     if faults:
         return
-    # with bare hands to the end: take what can be taken, make what can be made, until nothing new comes
-    have, can, stand, before = set(), {"hand"}, set(), -1
-    while before != len(have) + len(can) + len(stand):
-        before = len(have) + len(can) + len(stand)
-        have |= {n for n, m in known.items() if m["by"] in can and m.get("at") in stand | {None} and have.issuperset(m.get("made_of", {}))}
-        can |= {job for t in tools.values() if have.issuperset(t["made_of"]) for job in t["does"]}
-        stand |= {n for n, p in places.items() if have.issuperset(p["made_of"])}
+    have, can, stand = reach(known, tools, places)
     for name in known:
         if name not in have:
             m = known[name]
@@ -115,10 +124,91 @@ def check_list(book: dict, faults: list) -> None:
             faults.append(f'material "{name}": nobody can ever get it. Out of reach before it: {", ".join(lack)}')
 
 
-def check_game(known: dict, faults: list) -> dict:
-    """Is every file listed, and does everything made say what it is made of? Returns the made things."""
+def there(asset: str) -> bool:
+    """ "missing", the beginning of a path in game/, or "FILE.json: PIECE"."""
+    file, _, piece = asset.partition(": ")
+    return asset == "missing" or (piece in pieces(GAME / file) if piece else any(GAME.glob(asset + "*")))
+
+
+def craft_of(name: str, thing: dict, craft: dict) -> dict:
+    """Where and how a thing is made: its own word first, then the list. A state such as cask~open is made like the thing itself."""
+    if "craft" in thing:
+        return thing["craft"]
+    for row in craft["things"]:
+        if any(fnmatch(n, p) for n in (name, name.split("~")[0]) for p in row["names"]):
+            return row
+    return craft["known"].get(name.replace("_", " "), {})
+
+
+def check_craft(made: list, book: dict, craft: dict, faults: list, whole: bool) -> None:
+    """Can everything made be made by hands, at a place? And do the first drawings lead out of the stone age?"""
+    known, tools, places = book["materials"], book["tools"], book["places"]
+    spots = set(places) | set(craft["anywhere"])
+    jobs = {job for t in tools.values() for job in t["does"]} | {"hand"}
+
+    def sound(where: str, c: dict) -> None:
+        if c.get("at") not in spots:
+            faults.append(f'{where}: made at "{c.get("at")}"? Say one of {", ".join(sorted(spots))}')
+        if not c.get("work"):
+            faults.append(f"{where}: work is missing. Which movements of the hands make it?")
+        for w in c.get("work", []):
+            if w not in craft["work"]:
+                faults.append(f'{where}: unknown work "{w}". Say one of {", ".join(craft["work"])}, or add it there with its tool')
+
+    for name, w in craft["work"].items():
+        if w.get("with") not in jobs | set(places):
+            faults.append(f'crafting.json, work "{name}": no tool and no place does "{w.get("with")}"')
+    for name, thing in made:
+        c = craft_of(name, thing, craft)
+        if c:
+            sound(f'"{name}"', c)
+        else:
+            faults.append(
+                f'"{name}": nobody knows how it is made. Give it "craft": {{"at": "carpenters_bench", "work": ["saw", "hammer"]}}, or a line under things in crafting.json'
+            )
+    if not whole or faults:
+        return
+    for row in craft["things"]:
+        sound(f"crafting.json, things {row['names'][0]} ...", row)
+        for p in row["names"]:
+            if not any(fnmatch(n, p) or fnmatch(n.split("~")[0], p) for n, _ in made):
+                faults.append(f'crafting.json, things: "{p}" fits nothing any more')
+    # what one knows from the start, and what is always found
+    first = {}
+    for name, c in craft["known"].items():
+        first[name] = c if "made_of" in c else next((x[name] for x in (tools, places, known) if name in x), {})
+        sound(f'crafting.json, known "{name}"', c)
+        amounts(f'crafting.json, known "{name}"', first[name].get("made_of"), known, faults)
+    for name in craft["always_found"]:
+        if name not in tools and name not in places:
+            faults.append(f'crafting.json, always_found: "{name}" is neither a tool nor a place')
+    if faults:
+        return
+    learned = set(first) | set(craft["always_found"])
+    have, _, stand = reach(known, {n: t for n, t in tools.items() if n in learned}, {n: p for n, p in places.items() if n in learned})
+    for name, x in first.items():
+        lack = [m for m in x["made_of"] if m not in have] + [
+            p for p in (craft["known"][name]["at"],) if p not in stand | set(craft["anywhere"])
+        ]
+        if lack:
+            faults.append(
+                f'crafting.json, known "{name}": known from the start, but nobody can make it then. Out of reach: {", ".join(lack)}'
+            )
+    for name in craft["must_reach"]:
+        if name not in have:
+            faults.append(
+                f'crafting.json: with what one knows from the start and always finds, nobody ever gets "{name}". Players would be stuck'
+            )
+    for part in (book["nature"], tools, places, craft["known"]):
+        for name, x in part.items():
+            if "asset" in x and not there(x["asset"]):
+                faults.append(f'"{name}": there is no {x["asset"]} in game/')
+
+
+def check_game(known: dict, faults: list) -> list:
+    """Is every file listed, and does everything made say what it is made of? Returns the made things: two sets may have one of the same name."""
     rows = read(GAME / "materials/assets.json")
-    used, made = set(), {}
+    used, made = set(), []
     for path in sorted(GAME.rglob("*")):
         name = path.relative_to(GAME).as_posix()
         if not path.is_file() or name.split("/")[0] in SKIP or path.suffix in (".import", ".uid") or path.name == ".gdignore":
@@ -142,30 +232,33 @@ def check_game(known: dict, faults: list) -> dict:
         elif r["kind"] == "made" and "pieces" in r:
             for name, piece in pieces(GAME / r["pieces"]).items():
                 amounts(f'{r["pieces"]}, "{name}"', piece.get("made_of"), known, faults)
-                made[name] = piece
+                made.append((name, piece))
         elif r["kind"] == "made":
             amounts(where, r.get("made_of"), known, faults)
-            made[r["files"]] = r
+            made.append((r["files"], r))
     return made
 
 
 def main(files: list[str]) -> None:
-    book, faults = read(GAME / "materials/materials.json"), []
+    book, craft, faults = read(GAME / "materials/materials.json"), read(GAME / "materials/crafting.json"), []
     known = book.get("materials", {})
     check_list(book, faults)
-    made = {}
+    made = []
     if files:
         for f in files:
             for name, piece in pieces(Path(f)).items():
                 amounts(f'{f}, "{name}"', piece.get("made_of"), known, faults)
-                made[name] = piece
+                made.append((name, piece))
     else:
         made = check_game(known, faults)
+    if not faults:
+        check_craft(made, book, craft, faults, not files)
     if faults:
         print("\n".join(faults))
-        sys.exit(f"materials: {len(faults)} faults. The rule: game/materials/README.md")
+        sys.exit(f"materials: {len(faults)} faults. The rules: game/materials/README.md, game/materials/CRAFTING.md")
     print(
-        f"materials: {len(made)} made things, {len(known)} materials, all of them can be reached from {len(book['nature'])} things in nature. No faults."
+        f"materials: {len(made)} made things, {len(known)} materials, all of them can be reached from {len(book['nature'])} things in nature; "
+        f"every thing has its place and its work; {len(craft['known'])} are known from the start. No faults."
     )
     if not files:
         for part, title in (
@@ -174,6 +267,9 @@ def main(files: list[str]) -> None:
             ("places", "Places still without a model"),
         ):
             print(f"{title}: " + ", ".join(n for n, x in book[part].items() if x.get("asset") == "missing"))
+        print(
+            "Known from the start, still without a model: " + ", ".join(n for n, x in craft["known"].items() if x.get("asset") == "missing")
+        )
 
 
 if __name__ == "__main__":

@@ -812,7 +812,7 @@ func begin_scene() -> void:
 	seal_(0.0)
 	scene = 0.0
 	quest.play("seal", quest.place("solar_seal"))
-	quest.hold(main.walker.position, 1e3, func() -> String: return tr("DO_SKIP"), play_scene, end_scene)
+	quest.hold(main.walker.position, 1e3, func() -> String: return tr("DO_SKIP"), play_scene, end_scene, true)
 
 
 func play_scene(_way: Vector2, dt: float) -> void:

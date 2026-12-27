@@ -21,7 +21,7 @@ extends Node3D
 # An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing,
 #     "thick": how far before "at" the thing itself may begin, 0.4 if nothing is said}
 #
-# For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until F lets go. Angles and other things that glide go to do() when the hand lets go:
+# For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until E lets go. Angles and other things that glide go to do() when the hand lets go:
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
 const PARTS := ["desert", "sanctuary", "hall", "echo", "trial", "gift", "kingdom"]
@@ -30,6 +30,7 @@ const TEXTS := ["strings.json", "strings_kingdom.json"]
 const BUDGET := 1000
 const LOADING := 8000
 const PATIENCE := 20000  # milliseconds
+const LONG := 0.9  # seconds one holds E to skip a scene, so that nobody does it who only wants to see their God Shard
 const VAULT := 3  # the number of the sanctuary among the spaces, see space_at() in main.gd
 static var spoken := false
 var main: Node3D
@@ -45,7 +46,9 @@ var vision: Node3D  # what the water shows, and the drawings on the pages
 var people: Node3D  # the echoes one meets
 var parts: Array[Node] = []
 var snap := {}
-var offered := {}  # what F would use now
+var offered := {}  # what E would use now
+var down := false  # E went down for something of the quest: until it is let go it shows no God Shard (walker.gd, using)
+var pressing := -1.0  # seconds E is held for what needs a long press, "long" in an offer: skipping a scene. Below 0: it is not
 var hands := {}  # what one holds, see hold()
 var kept := {}  # key of a line -> Callable: what one has heard and seen, to be called up again in the journal
 var held := 0  # the longest time the main thread was needed at once while everything was built, behind the loading picture; microseconds
@@ -366,11 +369,11 @@ func hush(names: Array) -> void:  # one has gone away from these voices: what th
 		spoken_.clear()
 
 
-# Takes something in the hands. at: where it is; reach: metres, further away one lets go; words() -> what stands beside the key F;
-# move(way, dt): x to the right, y forward, each frame; done(): F, or one was taken away
-func hold(at: Vector3, reach: float, words: Callable, move: Callable, done: Callable) -> void:
+# Takes something in the hands. at: where it is; reach: metres, further away one lets go; words() -> what stands beside the key E;
+# move(way, dt): x to the right, y forward, each frame; done(): E, or one was taken away. long: E must be held for LONG
+func hold(at: Vector3, reach: float, words: Callable, move: Callable, done: Callable, long := false) -> void:
 	let_go()
-	hands = {"at": at, "reach": reach, "words": words, "move": move, "done": done}
+	hands = {"at": at, "reach": reach, "words": words, "move": move, "done": done, "long": long}
 
 
 func let_go() -> void:
@@ -605,12 +608,27 @@ func _process(dt: float) -> void:
 			breath = 1.8 + line.length() * 0.045
 	if not hands.is_empty():
 		move_hands(dt)
-	offered = {"words": hands.words.call(), "text": "", "use": let_go} if not hands.is_empty() else look() if may() else {}
+	offered = (
+		{"words": hands.words.call(), "text": "", "use": let_go, "long": hands.long} if not hands.is_empty() else look() if may() else {}
+	)
 	if offered.is_empty() and hud.card.visible and may():  # a page called up in the journal lies on nothing
 		offered = {"text": "DO_CLOSE", "use": func() -> void: hud.card.visible = false}
-	hud.offer(offered)
+	presses(dt)
+	hud.offer(offered, pressing / LONG)
 	if ready_() and not warming and not main.walker.held:
 		busy = maxi(busy, Time.get_ticks_usec() - began)
+
+
+func presses(dt: float) -> void:  # E belongs to what one stands at, and stays with it until it is let go
+	var w: Node3D = main.walker
+	if w.key(KEY_E) == 0.0:
+		down = false
+	if pressing >= 0.0:
+		pressing = pressing + dt if down and offered.get("long", false) else -1.0
+		if pressing >= LONG:
+			pressing = -1.0
+			offered.use.call()
+	w.using = down or not offered.is_empty()
 
 
 func move_hands(dt: float) -> void:
@@ -623,7 +641,13 @@ func move_hands(dt: float) -> void:
 
 
 func may() -> bool:
-	return not main.walker.held and not main.walker.rooted and not main.menu.open and not main.menu.typing
+	return (
+		not main.walker.held
+		and not main.walker.rooted
+		and not main.menu.open
+		and not main.menu.typing
+		and not (main.hom and main.hom.busy())
+	)  # one looks into the void
 
 
 func look() -> Dictionary:  # what one stands at and looks at, with nothing in between
@@ -645,16 +669,17 @@ func look() -> Dictionary:  # what one stands at and looks at, with nothing in b
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo:
 		return
-	if not hands.is_empty():
-		if e.physical_keycode == KEY_F and not main.menu.open and not main.menu.typing:
-			let_go()
-			get_viewport().set_input_as_handled()
-		return
-	if not may():
-		return
-	if e.physical_keycode == KEY_F and not offered.is_empty():
-		offered.use.call()
+	if (
+		e.physical_keycode == KEY_E
+		and not offered.is_empty()
+		and (may() or not hands.is_empty() and not main.menu.open and not main.menu.typing)
+	):
+		down = true
+		if offered.get("long", false):
+			pressing = 0.0
+		else:
+			offered.use.call()
 		get_viewport().set_input_as_handled()
-	elif e.physical_keycode == KEY_J:
+	elif e.physical_keycode == KEY_J and hands.is_empty() and may():
 		journal.open()
 		get_viewport().set_input_as_handled()

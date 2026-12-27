@@ -209,13 +209,13 @@ def shone(name):  # the baked light
     gz, gx = np.gradient(h, g["s"])
     lit, sky = light(h, h, g["s"], 500 if name == "fine" else 4000)
     k = 1 / np.sqrt(1 + gx * gx + gz * gz)
-    picture(np.stack([0.5 - 0.5 * gx * k, 0.5 - 0.5 * gz * k, lit, sky], -1), f"{name}_light.png")
+    return np.stack([0.5 - 0.5 * gx * k, 0.5 - 0.5 * gz * k, lit, sky], -1), f"{name}_light.png"
 
 
 def shadows(name):  # when the sun comes over the dunes, and when it goes
     g = P.FAR if name == "far" else P.FINE
     h = np.fromfile(OUT / f"{name}_height.f32", np.float32).reshape(g["nz"], g["nx"])
-    picture(np.stack(rising(h, h, g["s"], 700 if name == "fine" else 4000), -1), f"{name}_sun.png")
+    return np.stack(rising(h, h, g["s"], 700 if name == "fine" else 4000), -1), f"{name}_sun.png"
 
 
 def shelter(x, z):
@@ -276,12 +276,12 @@ def main():
     fine = heights("fine", P.FINE, far)
     for n, h in (("far", far), ("fine", fine)):
         print("%s heights, %.1f to %.1f m, %.1f s" % (n, h.min(), h.max(), time.time() - t0), flush=True)
-    with ProcessPoolExecutor(4) as e:  # the longest work, side by side
+    with ProcessPoolExecutor(4) as e:  # the longest work, side by side. They only reckon: a file that another process writes is not seen by tools/job.py, and would be missing in every later build
         jobs = [e.submit(f, n) for f in (shadows, shone) for n in ("fine", "far")]
         lies("fine", P.FINE, fine)
         lies("far", P.FAR, far)
         for j in jobs:
-            j.result()
+            picture(*j.result())
     json.dump(
         dict(fine=P.FINE, far=P.FAR, sun=SUN.tolist(), pond=P.POND, gate=P.GATE, arch=P.ARCH, stand=P.STAND, ways=[w.round(2).tolist() for w in P.WAYS], villages=P.VILLAGES),
         open(OUT / "place.json", "w"),

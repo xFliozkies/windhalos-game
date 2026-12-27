@@ -122,6 +122,12 @@ class Tour:
 		press(k, false)
 		await wait(0.3)
 
+	func long(k: Key) -> void:  # held, until it has done what it does
+		press(k, true)
+		await wait(1.1)
+		press(k, false)
+		await wait(0.3)
+
 	func shot(n: String) -> void:
 		await RenderingServer.frame_post_draw
 		main.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [main.args["quest-tour"], n])
@@ -167,8 +173,8 @@ class Tour:
 		await look_at_(quest.place("tablet") + Vector3.UP * 1.05)
 		fresh("into the house")
 		await shot("2-prompt")
-		tell("F offers: %s" % quest.offered.get("text", "FAULT, nothing"))
-		await tap(KEY_F)
+		tell("E offers: %s" % quest.offered.get("text", "FAULT, nothing"))
+		await tap(KEY_E)
 		await wait(0.3)
 		await shot("3-page")
 		tell("stage %s, clues %s" % [quest.snap.stage, quest.snap.mine.clues])
@@ -212,7 +218,7 @@ class Tour:
 		await stand(door(0.9, 4.9), -14.0)
 		await look_at_(door(0.9, 2.9) + Vector3.UP * 1.2)
 		await shot("a2-door")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await wait(1.6)
 		await shot("a3-open")
 		await go(door(0.4, 0.9))
@@ -224,13 +230,13 @@ class Tour:
 		await stand(door(0.4, -0.75), 0.0)
 		await look_at_(quest.place("tablet") + Vector3(-0.52, 0.86, 0.18).rotated(Vector3.UP, deg_to_rad(-14.0)))
 		await shot("a6-map-on-desk")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await shot("a7-map")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await look_at_(quest.place("tablet") + Vector3.UP * 1.05)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await wait(1.2)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await shot("a8-voice")
 
 	func home(f: String, x: float, z: float) -> Vector3:
@@ -263,10 +269,10 @@ class Tour:
 			await look_at_(at)
 			await shot("b4-%s" % f)
 			if f == "center":
-				await tap(KEY_F)
+				await tap(KEY_E)
 				await wait(1.4)
 				await shot("b4-center-open")
-			await tap(KEY_F)
+			await tap(KEY_E)
 			await wait(0.4)
 			tell("%s is %s" % [f, quest.snap.fragments[f]])
 		await stand(home("elder_table", 0.0, 0.3), 0.0)
@@ -284,7 +290,7 @@ class Tour:
 		await wait(0.9)
 		await shot("b6-page")
 		tell("stage %s" % quest.snap.stage)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await wait(0.4)
 		await shot("b7-whole")
 
@@ -304,7 +310,7 @@ class Tour:
 			await stand(a - way * 2.3 + way.cross(Vector3.UP) * 0.5, 0.0)
 			await look_at_(a + Vector3.UP * 0.95)
 			await shot("c2-marker%d" % i)
-			await tap(KEY_F)
+			await tap(KEY_E)
 			walker.tilt = deg_to_rad(-9.0)
 			walker.turn = atan2(-way.x, -way.z)
 			for k in 4:
@@ -320,7 +326,7 @@ class Tour:
 		await stand(at + Vector3(-19.5, 0, 2.5), 0.0)
 		await look_at_(at + Vector3(-9.0, 0.0, 1.0))
 		await shot("d1-shore")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		for k in 4:
 			await wait([1.8, 1.7, 1.7, 2.2][k])
 			await shot("d2-water%d" % k)
@@ -331,7 +337,7 @@ class Tour:
 		quest.vision.end()
 		await stand(at + Vector3(3.0, 0, 14.0), 0.0)
 		await look_at_(at + Vector3(1.0, 0.0, 6.0))
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await wait(7.6)
 		await shot("d3-south")
 		quest.vision.end()
@@ -355,7 +361,7 @@ class Tour:
 			await stand(o + to.normalized().rotated(Vector3.UP, 0.8) * 2.2, 0.0)
 			await look_at_(o + Vector3.UP * 1.5)
 			await shot("e2-%s" % w)
-			await tap(KEY_F)
+			await tap(KEY_E)
 			var aim: Dictionary = quest.State.quest.obelisks[w]
 			part.mirrors[w].yaw = fposmod(aim.yaw - 22.0, 360.0)
 			part.mirrors[w].pitch = aim.pitch - 5.0
@@ -367,7 +373,7 @@ class Tour:
 			tell("%s yaw %.1f pitch %.1f" % [w, part.mirrors[w].yaw, part.mirrors[w].pitch])
 			part.mirrors[w].yaw = float(aim.yaw)
 			part.mirrors[w].pitch = float(aim.pitch)
-			await tap(KEY_F)
+			await tap(KEY_E)
 			await wait(0.4)
 			tell("%s latched %s" % [w, fine(quest.snap.obelisks[w].latched)])
 			await stand(main.DESERT + Vector3(110, 0, 155), 0.0)
@@ -376,11 +382,11 @@ class Tour:
 		await stand(quest.place("sun_dial") + Vector3(-1.2, 0, 1.5), 0.0)
 		await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
 		await shot("e5-dial")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		part.dial = 1000.0
 		await wait(0.3)
 		await shot("e5-dial-held")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await look_at_(quest.place("solar_seal") + Vector3(0, 1.0, 0))
 		await shot("e6-near-the-hour")
 		tell("stage %s" % quest.snap.stage)
@@ -390,11 +396,11 @@ class Tour:
 		var part: Node3D = quest.parts[0]
 		await stand(quest.place("sun_dial") + Vector3(-1.2, 0, 1.5), 0.0)
 		await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		part.dial = 1050.0
 		await wait(0.2)
 		slow = 0.0
-		await tap(KEY_F)
+		await tap(KEY_E)
 		for k in 5:
 			await wait(1.0)
 			await shot("f1-scene%d" % k)
@@ -487,9 +493,9 @@ class Tour:
 		await under(0, -11.0, Vector3(0, 8.5, -17))
 		await shot("h5-roof")
 		await under(7.7, -8.0, Vector3(9.6, 2.1, -8))
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await shot("h6-page")
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await wait(0.6)
 		await shot("h7-taken")
 		await under(-7.6, -8.0, Vector3(-9, 2.0, -8))
@@ -532,7 +538,7 @@ class Tour:
 		await shot("i5-bowl")
 		await under(-4.6, -39.4, Vector3(4.6, 0.6, -39.4), 0.15)
 		await wait(0.6)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await under(4.6, -39.4, Vector3(-4.6, 1.0, -39.4), 0.15)
 		await wait(1.2)
 		await shot("i6-echo")
@@ -540,10 +546,10 @@ class Tour:
 		await shot("i7-echo-near")
 		await under(4.6, -39.4, Vector3(4.6, 0.6, -48.6), 0.15)
 		await wait(0.4)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await under(4.6, -48.6, Vector3(0, 1.8, -57), 0.15)
 		await wait(0.4)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await under(-4.6, -48.6, Vector3(1, 1.8, -57), 0.15)
 		await wait(2.0)
 		await shot("i8-solved")
@@ -581,7 +587,7 @@ class Tour:
 		main.menu.kept.erase("sign")
 		var b: float = part.angle((it + 1) % 7)
 		await under(sin(b) * 6.6, -77.0 - cos(b) * 6.6, Vector3(sin(b) * 9.0, 1.1, -77.0 - cos(b) * 9.0))
-		await tap(KEY_F)
+		await tap(KEY_E)
 		for k in 3:
 			await wait([0.1, 1.2, 2.2][k])
 			await shot("j6-sand%d" % k)
@@ -590,7 +596,7 @@ class Tour:
 		await under(0.6, -63.6, Vector3(2.0, 0.9, -65.0))
 		await shot("j8-whisper-stone")
 		await under(sin(a) * 6.6, -77.0 - cos(a) * 6.6, Vector3(sin(a) * 9.0, 1.4, -77.0 - cos(a) * 9.0))
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await under(0, -72.0, Vector3(0, 2.0, -88))
 		for k in 3:
 			await wait(1.6)
@@ -808,6 +814,14 @@ func tap(k: Key) -> void:
 	await frames(2)
 
 
+func long(k: Key) -> void:  # held, until it has done what it does
+	press(k, true)
+	await frames(2)
+	await until(func() -> bool: return quest.pressing < 0.0)
+	press(k, false)
+	await frames(2)
+
+
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	await process_frame
@@ -881,7 +895,7 @@ func world() -> void:  # the desert as in the game, as far as one can bump into 
 	walker.held = false
 	main.net = Session.new()
 	main.net.clock = func() -> Array: return [0.0, 0.0]
-	main.net.pose = func() -> Array: return [walker.position, walker.turn, 0.0, 0, Vector3.ZERO, 0.0]
+	main.net.pose = func() -> Array: return [walker.position, walker.turn, 0.0, 0, Vector3.ZERO, 0.0, 100.0]
 	root.add_child(main.net)
 	main.friends = Friends.new(main, main.net)
 	root.add_child(main.friends)
@@ -1022,7 +1036,7 @@ func test_walk_to_the_tablet_and_read_it() -> void:
 	ok("the door is shut", not await go(room(0.9, 1.6), 0.25, 3.0))
 	await look_at_(room(0.9, 2.9) + Vector3.UP * 1.1)
 	same("it can be opened", quest.offered.get("text"), "DO_OPEN")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("one gets in by the door", await go(room(0.9, 0.0)))
 	await look_at_(tablet)
 	ok("before the tablet one can read it", "Read" in texts(quest.hud))
@@ -1031,11 +1045,11 @@ func test_walk_to_the_tablet_and_read_it() -> void:
 	same("not with the back to it", quest.offered, {})
 	await look_at_(tablet)
 	main.menu.typing = true
-	await tap(KEY_F)
+	await tap(KEY_E)
 	same("not while one writes", quest.snap.stage, "idle")
 	main.menu.typing = false
-	await tap(KEY_F)
-	ok("F begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
+	await tap(KEY_E)
+	ok("E begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	ok("one sees what stands there", "147 W / 032 N" in texts(quest.hud))
 	same("the clue is one's own", quest.snap.mine.clues, ["coord_147w_032n"])
 

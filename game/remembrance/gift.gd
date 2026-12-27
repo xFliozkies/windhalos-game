@@ -15,7 +15,7 @@ const KNEEL := 6.5
 const OFFER := 9.5
 const READY := 12.0  # now one can take it
 const CALM := {"comes": 1.0, "ready": 4.2}  # little motion: it fades in as it will stay
-const SPOKEN := 21.0  # and until here one can skip
+const SPOKEN := 21.0  # and until here one can skip: E held
 const GATE := Vector3(0, 0, -89.55)
 const SIZE := 1.2  # of the door
 const DOOR_AT := {"light": 2.0, "stands": 3.4, "opens": 4.6, "end": 7.0}  # seconds after the gift
@@ -366,7 +366,7 @@ func warm(on: bool) -> void:
 func near(eye: Vector3, way: Vector3) -> Dictionary:
 	var o := super(eye, way)
 	if o.is_empty() and t >= 0.0 and t < SPOKEN and asked <= 0.0:
-		o = {"at": eye + way * 0.5, "text": "DO_SKIP", "use": take, "reach": 1.0}
+		o = {"at": eye + way * 0.5, "text": "DO_SKIP", "use": take, "reach": 1.0, "long": true}
 	return o
 
 

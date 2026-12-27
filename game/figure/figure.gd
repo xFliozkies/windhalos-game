@@ -76,6 +76,8 @@ func read(path: String, shader: Shader) -> bool:
 			# the shader reads only two of the colors of these: half the memory
 			m.set_shader_parameter("bumps", _smaller(o.normal_texture, true, Image.FORMAT_RG8))
 			m.set_shader_parameter("orm", _smaller(o.roughness_texture, false, Image.FORMAT_RG8))
+			if o.resource_name == "hands":
+				Hands.inked(m)
 			m.set_shader_parameter("shine", DULL.get(o.resource_name, 1.0))
 			for k: String in MORE.get(o.resource_name, {}):
 				m.set_shader_parameter(k, MORE[o.resource_name][k])
@@ -172,6 +174,18 @@ func own(shader: Shader) -> void:  # this one is the player's own body: hat and 
 		bones.get_bone_global_rest(bones.find_bone("Neck")).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.600, 0.012))
 	)
 	hold.add_child(lid)
+
+
+func turn_to_stone(much: float) -> void:  # the hands, after the gravest words (words/wake.gd)
+	for i in parts():
+		if i.get_meta("kind") == "hands":
+			i.set_instance_shader_parameter("stony", much)
+
+
+func burn(much: float) -> void:  # red light in the cracks of the hands (words/ward.gd)
+	for i in parts():
+		if i.get_meta("kind") == "hands":
+			i.set_instance_shader_parameter("burning", much)
 
 
 func shine(at: Vector3, power: float, color: Color) -> void:  # the light between the hands falls on the clothes

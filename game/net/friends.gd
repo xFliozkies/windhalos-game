@@ -87,11 +87,12 @@ func body(id: int) -> Dictionary:
 		"rite": null,
 		"now": Vector3.ZERO,
 		"word": 0.0,
+		"life": 100.0,  # health, 0: their shard shatters (life/life.gd)
 		"casts": false
 	}
 
 
-func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0) -> void:
+func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0, life := 100) -> void:
 	if not all.has(id):
 		all[id] = body(id)
 		names()
@@ -111,6 +112,7 @@ func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: 
 		f.rows.clear()
 	f.last = now
 	f.flags = flags
+	f.life = float(life)
 	f.rows.append([stamp, at, turn, flags, rite, word])
 	if f.rows.size() > 24:
 		f.rows.pop_front()
@@ -170,7 +172,9 @@ func _process(dt: float) -> void:
 		var x: Vector3 = a[4]
 		var y: Vector3 = b[4]
 		f.now = Vector3(lerpf(x.x, y.x, k) if absf(x.x - y.x) < 1.0 else y.x, lerpf(x.y, y.y, k) if absf(x.y - y.y) < 1.0 else y.y, y.z)
-		f.word = lerpf(a[5], b[5], k) if ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 else b[5]
+		var calls: bool = a[5] >= 10.0 and b[5] >= 10.0 and absf(a[5] - b[5]) < 0.6  # the numbers of figure/gestures.gd
+		var same: bool = ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 and maxf(a[5], b[5]) < 10.0
+		f.word = lerpf(a[5], b[5], k) if calls or same else b[5]
 		var way: Vector3 = (
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
@@ -183,7 +187,7 @@ func _process(dt: float) -> void:
 		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
 		var l: Label3D = f.label
 		var s: Sprite3D = f.mic
-		var near := d < 130.0
+		var near: bool = d < 130.0 and f.life > 0.0
 		l.visible = near
 		s.visible = near
 		if not near:
@@ -212,6 +216,9 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		return
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
+	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
+		f.stony = true
+		b.turn_to_stone(main.words.wake.stone_of(id))
 	if main.words and not busy and (f.word > 0.0 or f.casts):
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)
@@ -220,6 +227,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		)
 		b.gesture(sees, f.word > 0.0, dt)
 		var hollows: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]
+		for k in 5:
+			hollows.append(b.skeleton.global_transform * b.arms.tip(k))
 		var lit: Array = main.words.hold(id, f.word, 0.0, hollows, sees.origin, dt)
 		b.shine(lit[0], lit[1], main.ritual.WRATH.glow_color)
 		return

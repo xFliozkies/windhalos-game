@@ -165,7 +165,7 @@ func can_take() -> bool:
 
 func tick(dt: float) -> void:  # after the walker and the body
 	var w: CharacterBody3D = main.walker
-	var shows: bool = w.key(KEY_E) > 0.0  # they want to see their own God Shard
+	var shows: bool = w.key(KEY_E) > 0.0 and not w.at_hand and not w.using  # they want to see their own God Shard
 	var picked: bool = main.words != null and main.words.takes()  # the wheel stands on the word of the ritual
 	var pulls: bool = picked and main.words.pulls()
 	if t == 0.0 and s == 0.0 and shows and holds and not picked:
@@ -189,6 +189,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 	if t > 0.0 and t == long and not hold:
 		t = 0.0
 		holds += 1
+		main.life.heals()  # melted anew, it has no cracks
 		taker = false
 		s = RitualLight.OWN
 		told = 0.0
@@ -300,6 +301,8 @@ func _hush(dt: float) -> void:
 		to = -10.0
 		if t > Gestures.TEARS and t < Gestures.STRIKES and t != Gestures.HELD or t > one - 0.6 and t < one:
 			to = -26.0
+	if main.words:
+		to = minf(to, main.words.hushes())
 	hushed = move_toward(hushed, to, dt * (70.0 if to < hushed else 12.0))
 	if hushed != AudioServer.get_bus_volume_db(i):
 		AudioServer.set_bus_volume_db(i, hushed)
@@ -321,6 +324,8 @@ func _say(dt: float, hold: bool, long: float) -> void:
 	var text := ""
 	if t == long:
 		text = "Let go"
+	elif main.words and main.words.wake.y >= Gestures.WIELDS and not main.words.wake.told:
+		text = "Hold the left mouse button and look: there the lightning strikes"
 	elif t == 0.0 and s == 0.0 and can_take():
 		text = "Turn the mouse wheel to the word mul, sleep!"
 	elif t == Gestures.SEALS and s == 0.0 and can_take():
@@ -339,4 +344,4 @@ func _say(dt: float, hold: bool, long: float) -> void:
 		hint.text = text
 	var free: bool = not main.walker.held and not main.menu.open
 	shown = move_toward(shown, 1.0 if text != "" and free else 0.0, dt * 2.5)
-	hint.modulate.a = shown
+	hint.modulate.a = shown * (1.0 - main.life.own.shows if main.life else 1.0)  # the shard in the chest beats there

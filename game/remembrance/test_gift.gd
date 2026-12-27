@@ -99,7 +99,7 @@ func test_the_guardian_gives_the_shard() -> void:  # set down before the door of
 	await stand(below(0.2, -59.0))
 	ok("on foot into the room", await way([[0.0, -66.0]]))
 	ok("one may skip", await offers("DO_SKIP"))
-	ok("and reads which key", "F" in texts(quest.hud) and said("DO_SKIP"))
+	ok("and reads which key", "E" in texts(quest.hud) and said("DO_SKIP"))
 	var poses := []
 	var lines := []
 	var free := [true]
@@ -121,7 +121,7 @@ func test_the_guardian_gives_the_shard() -> void:  # set down before the door of
 	ok("the rings stand in one plane", trial.rings_ == null or trial.aligned > 0.99)
 	same("nothing has been given yet", [quest.snap.mine.rewarded, quest.snap.stage], [false, "guardian"])
 	await to_the_hands()
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the rules give it", await until(func() -> bool: return quest.snap.mine.rewarded))
 	same("the reward, once", rewards(), 1)
 	same("the stage", quest.snap.stage, "kingdom")
@@ -129,8 +129,8 @@ func test_the_guardian_gives_the_shard() -> void:  # set down before the door of
 	ok("the shard has left the hands", await until(func() -> bool: return not shard_there()))
 	ok("the guardian rests", await until(func() -> bool: return gift.figure.pose == "rest"))
 	ok("the clue is one's own", "kingdom_remembered" in quest.snap.mine.clues)
-	await tap(KEY_F)
-	ok("F closes the page", not quest.hud.card.visible)
+	await tap(KEY_E)
+	ok("E closes the page", not quest.hud.card.visible)
 	await tap(KEY_J)
 	ok("the journal has the clue", tr("CLUE_KINGDOM_REMEMBERED") in texts(quest.journal))
 	ok("what one carries", tr("SHARD_FULL") in texts(quest.journal))
@@ -145,8 +145,8 @@ func test_the_gate_leads_to_the_kingdom() -> void:  # goes on where the last one
 	ok("it stands open", await until(func() -> bool: return gift.gate.open))
 	ok("on foot round the guardian", await way([[2.1, -80.4], [2.1, -87.6], [0.0, -88.2]]))
 	await look_at_(quest.place("kingdom_gate") + Vector3.UP * 1.3)
-	ok("F leads on", await offers("DO_VISIT"))
-	await tap(KEY_F)
+	ok("E leads on", await offers("DO_VISIT"))
+	await tap(KEY_E)
 	ok("into the kingdom", await until(func() -> bool: return kingdom.came == 1))
 	await stand(below(0.0, -70.0))
 	await look_at_(quest.place("kingdom_gate") + Vector3.UP * 1.3)
@@ -158,7 +158,11 @@ func test_skipped_and_still_rewarded() -> void:  # set down in the room
 	await open_("skip.json", "guardian")
 	await stand(below(0.0, -66.0))
 	ok("one may skip", await offers("DO_SKIP"))
-	await tap(KEY_F)
+	await tap(KEY_E)
+	await frames(20)
+	ok("but not by a short press: that may be for the own God Shard", not quest.snap.mine.rewarded and gift.t >= 0.0)
+	ok("which stays away as long as E belongs to the scene", walker.using)
+	await long(KEY_E)
 	ok("the reward comes all the same", await until(func() -> bool: return quest.snap.mine.rewarded))
 	same("once", rewards(), 1)
 	ok("and one reads what it is", await until(func() -> bool: return said("SHARD_FULL")))
@@ -167,9 +171,9 @@ func test_skipped_and_still_rewarded() -> void:  # set down in the room
 		"the guardian rests, the shard is gone",
 		await until(func() -> bool: return gift.figure.visible and gift.figure.pose == "rest" and not shard_there())
 	)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await frames(30)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await frames(10)
 	same("pressed again it does nothing", [rewards(), kingdom.came], [1, 0])
 
@@ -227,7 +231,7 @@ func test_with_little_motion_and_no_sound() -> void:
 		if gift.figure._k < 1.0:
 			bad[0] = "it moved"
 	process_frame.connect(watch)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the reward", await until(func() -> bool: return quest.snap.mine.rewarded))
 	ok("it rests in the end", await until(func() -> bool: return gift.figure.pose == "rest" and gift.figure.seen >= 1.0, 10.0))
 	process_frame.disconnect(watch)
@@ -256,7 +260,7 @@ func test_loaded_before_in_and_after_the_scene() -> void:
 	ok("one may skip what one has seen", await offers("DO_SKIP"))
 	await until(func() -> bool: return gift.offered, 20.0)
 	await to_the_hands()
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the shard is given", await until(func() -> bool: return quest.snap.mine.rewarded))
 	await again_from_file("saved.json")
 	await stand(below(0.0, -66.0))
@@ -281,7 +285,7 @@ func test_a_second_journey_gives_no_second_shard() -> void:
 	ok("the rooms are still as they were", gift.glow == 0.0)
 	await until(func() -> bool: return gift.offered, 20.0)
 	await to_the_hands()
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the journey ends", await until(func() -> bool: return quest.snap.stage == "kingdom"))
 	ok("one is told that one has it", await until(func() -> bool: return said("GIFT_AGAIN")))
 	ok("and not that one gets it", not said("GIFT_NOTE") and rewards() == 0)
@@ -332,7 +336,7 @@ func test_one_skips_and_the_other_looks_on() -> void:
 	ok("the shard still waits", shard_there())
 	await until(func() -> bool: return gift.offered, 20.0)
 	await to_the_hands()
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("now one reads of it", await until(func() -> bool: return said("GIFT_NOTE")))
 	ok("the rooms are restored", await until(full, 15.0))
 	same("still once", rewards(), 1)
@@ -356,7 +360,7 @@ func test_all_rooms_are_restored() -> void:
 	var before := lights()
 	await stand(below(0.0, -66.0))
 	await offers("DO_SKIP")
-	await tap(KEY_F)
+	await long(KEY_E)
 	ok("the light has come", await until(full, 15.0))
 	var after := lights()
 	same("in every room", before.keys().filter(func(l: String) -> bool: return after[l] <= before[l]), [])
@@ -386,7 +390,7 @@ func test_a_light_never_jumps() -> void:
 	var most := [0.0]
 	var was := [lights().trial]
 	var slowest := [0.0]
-	await tap(KEY_F)
+	await long(KEY_E)
 	await until(
 		func() -> bool:
 			var now: float = lights().trial
@@ -412,8 +416,8 @@ func test_from_the_oasis_for_who_carries_the_shard() -> void:  # set down on the
 	await frames(20)
 	await look_at_(stone)
 	ok("the stone is there", desert.stone_shown())
-	ok("F leads on", await offers("DO_VISIT"))
-	await tap(KEY_F)
+	ok("E leads on", await offers("DO_VISIT"))
+	await tap(KEY_E)
 	ok("into the kingdom", await until(func() -> bool: return kingdom.came == 1))
 	walker.turn += PI
 	await frames(4)

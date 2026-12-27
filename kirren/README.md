@@ -44,9 +44,17 @@ A word takes at most two endings: `kireo`, of the shards.
 
 | Kirren | Word for word | Means |
 |---|---|---|
-| `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island** |
+| `rag mulu` | wrath sleep-not | Wrath does not sleep. **Carved into the gate on the red island**; the player answers blows with it (`game/words/ward.gd`) |
 | `mul` | sleep | Sleep! A command. **The hands push it into the shard of Wrath** at the end of their seals (`SPOKEN` in `build.py`), and it stays cut into the stone |
 | `tak` | break | Break! **The player throws it** (`game/words/`) |
+| `hom` | void, keep | **Engraved on the back of everybody's right hand** (`game/hom/`). Whoever carries it needs no seals to store a thing in the void |
+| `take` | break-many | Break, all of you! **The player sweeps five small ones out at once** (`game/words/many.gd`) |
+| `taki` | break-to-come | It will break. **The player hides it in the ground, and it breaks under the feet of others** (`game/words/later.gd`) |
+| `taku` | break-not | Do not break! **The player holds it before them like a shield**; let go, the "not" falls off, and it flies back as `tak` (`game/words/guard.gd`) |
+| `gar` | burn | Burn! **The player draws a wall of fire over the land with it** (`game/words/fire.gd`) |
+| `ren` | speak | Speak! **The player shouts it, and the voice throws back everybody round them** (`game/words/voice.gd`) |
+| `rin rag` | wake wrath | Wake, Wrath! **The player calls a storm with it** (`game/words/wake.gd`): "rin" flies into the sky, "rag" stands in the clouds |
+| `tak mor` | break land | Break the land! **The player tears the ground open with it** (`game/words/rift.gd`): "tak" goes into the ground, "mor" runs along it |
 | `* taka. hale mal.` | (silence) break-done. wind-many remember | God broke. The winds remember. |
 | `gulo los rini` | dusk-of ring wake-to-come | The ring of dusk will wake. |
 | `ta lir halo ren` | you hear wind-of voice | You hear the voice of the wind. |
@@ -83,6 +91,7 @@ Only words without endings. One meaning may be a thing and a deed at once: `vem`
 | `ren` | voice, to speak |
 | `tak` | to break |
 | `mal` | to remember |
+| `hom` | the void; to keep in it |
 | `sil` | light |
 | `hal` | wind |
 | `los` | ring |

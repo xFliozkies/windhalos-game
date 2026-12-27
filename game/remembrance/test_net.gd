@@ -33,7 +33,7 @@ class Player:
 		net = Ear.new()
 		net.my_name = n
 		net.clock = func() -> Array: return [1234.5, 60.0]
-		net.pose = func() -> Array: return [at, 0.0, 0.0, 0, Vector3.ZERO, 0.0]
+		net.pose = func() -> Array: return [at, 0.0, 0.0, 0, Vector3.ZERO, 0.0, 100.0]  # the last: health
 		net.clocked.connect(func(t: float, ahead: float) -> void: times.append([t, ahead]))
 		net.said.connect(func(_id: int, t: String) -> void: chat.append(t))
 		add_child(net)
@@ -261,7 +261,7 @@ func story() -> void:
 	var clocks := a.net.raw.filter(is_clock)
 	ok(
 		"the clock says what it always said",
-		clocks.size() > 0 and clocks.all(func(m: PackedByteArray) -> bool: return bytes_to_var(m.slice(1)) == [1234.5, 60.0])
+		clocks.size() > 0 and clocks.all(func(m: PackedByteArray) -> bool: return bytes_to_var(m.slice(1)) == [1234.5, 60.0, true])  # the last: players can hurt each other
 	)
 	ok("and nobody's time has moved", a.times.all(func(t: Array) -> bool: return absf(t[0] - 1234.5) < 0.5 and t[1] == 60.0))
 

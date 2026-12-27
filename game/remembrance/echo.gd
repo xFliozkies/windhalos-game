@@ -1,7 +1,7 @@
 extends "res://remembrance/sanctuary.gd".Room
 # The Echo Chamber, stage 7: a round water with four plates, and a balcony over the door from where one sees and hears the order they want.
 # Who stands on a plate is reckoned here from the own feet; what counts is said by the rules (state.gd), and everything one sees follows from the snapshot.
-# F on a plate leaves an echo of oneself there, F on it again lets it go. The bronze bowl stills everything. Whoever leaves the room takes their echoes along.
+# E on a plate leaves an echo of oneself there, E on it again lets it go. The bronze bowl stills everything. Whoever leaves the room takes their echoes along.
 const WIDE := 14.0
 const FROM := -30.0
 const TO := -58.0

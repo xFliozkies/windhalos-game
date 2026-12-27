@@ -1,6 +1,6 @@
 extends "res://remembrance/sanctuary.gd".Room
 # The Hall of Memories, stage 6: shallow water, two rows of columns, statues without a name, and four paintings that hang in the wrong order.
-# F reads a painting, F again takes it, F before another place exchanges the two. Nothing says which one is wrong; the rules (state.gd) know when all are right.
+# E reads a painting, E again takes it, E before another place exchanges the two. Nothing says which one is wrong; the rules (state.gd) know when all are right.
 # Then an echo of the archivist goes to the sun door and opens it without a word. After loading it simply stands open.
 # STAND-INS: the four statues are the game's own figure (figure/figure.gd), standing still, in the limestone of the kit. There is no model of a statue yet.
 const WIDE := 10.0  # half of it
@@ -184,7 +184,7 @@ func use(slot: int) -> void:
 		taken = ""
 
 
-func words() -> void:  # what F would do before each place
+func words() -> void:  # what E would do before each place
 	for i in offers.size():
 		var o := offers[i]
 		var reads: bool = quest.hud.card.visible

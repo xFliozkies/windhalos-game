@@ -41,14 +41,14 @@ func said(key: String) -> bool:
 	return tr(key) in texts(quest.hud)
 
 
-func use(what: String, p: Vector3, text: String) -> bool:  # looks there and presses F
+func use(what: String, p: Vector3, text: String) -> bool:  # looks there and presses E
 	await until(func() -> bool: return Vector2(walker.velocity.x, walker.velocity.z).length() < 0.05, 2.0)
 	await look_at_(p)
 	same(what, quest.offered.get("text"), text)
 	if quest.offered.get("text") != text:
 		print("    from %.2v to %.2v" % [walker.cam.global_position - main.SANCTUARY, p - main.SANCTUARY])
 		return false
-	await tap(KEY_F)
+	await tap(KEY_E)
 	return true
 
 
@@ -96,7 +96,7 @@ func leave_here(n: String) -> void:
 	ok("on %s" % n, await to_plate(n) and await until(func() -> bool: return live_on(n)))
 	await until(func() -> bool: return quest.offered.get("text") == "DO_LEAVE_ECHO")
 	same("one may leave an echo", quest.offered.get("text"), "DO_LEAVE_ECHO")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("it stays", await until(func() -> bool: return quest.snap.plates[n].echo == main.net.me))
 
 
@@ -192,7 +192,7 @@ func test_wrong_ways_with_paintings() -> void:
 	)
 	ok("they slide to their places", await until(func() -> bool: return absf(hall.boards[was[3]].z - hall.PLACES[2]) < 0.06))
 	await use("the other one", picture(2), "DO_LOOK")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await before(3)
 	await use("and back", picture(3), "DO_SWAP")
 	ok("as before", await until(func() -> bool: return quest.snap.murals == was))
@@ -272,7 +272,7 @@ func test_an_echo_is_left_and_let_go() -> void:
 	ok("one sees oneself there", await until(func() -> bool: return echo.plates.moon.body.visible))
 	await until(func() -> bool: return quest.offered.get("text") == "DO_DISMISS_ECHO")
 	same("the same key lets it go", quest.offered.get("text"), "DO_DISMISS_ECHO")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("it is gone", await until(func() -> bool: return quest.snap.plates.moon.echo == 0))
 	await leave_here("moon")
 	await way([[0, -41.0]])
@@ -310,7 +310,7 @@ func test_wrong_plates_and_the_bowl() -> void:  # set down in the chamber
 	same("what was right counts", quest.snap.echo_step, 2)
 	ok("to the fourth", await to_plate("water") and await until(func() -> bool: return live_on("water")))
 	await until(func() -> bool: return quest.offered.get("text") == "DO_LEAVE_ECHO")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("three are as many as one can hold", await until(func() -> bool: return said("SAY_NO_MORE_ECHOES")))
 	await frames(90)
 	same("all held in a wrong order opens nothing", quest.snap.echo_solved, false)
@@ -322,7 +322,7 @@ func test_wrong_plates_and_the_bowl() -> void:  # set down in the chamber
 			func() -> bool: return quest.snap.echo_step == 0 and NAMES.all(func(n: String) -> bool: return quest.snap.plates[n].echo == 0)
 		)
 	)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await frames(10)
 	same("twice does no harm", quest.snap.stage, "echo")
 

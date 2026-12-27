@@ -24,11 +24,11 @@ func way(path: Array, near := 0.4) -> bool:  # on foot from point to point, from
 	return true
 
 
-func use(what: String, p: Vector3, text: String) -> void:  # looks there and presses F
+func use(what: String, p: Vector3, text: String) -> void:  # looks there and presses E
 	await look_at_(p)
 	var there := await until(func() -> bool: return quest.offered.get("text") == text)
-	ok(what if there else "%s: F offers %s" % [what, quest.offered.get("text")], there)
-	await tap(KEY_F)
+	ok(what if there else "%s: E offers %s" % [what, quest.offered.get("text")], there)
+	await tap(KEY_E)
 
 
 func in_city() -> bool:
@@ -53,12 +53,12 @@ func test_from_the_gift_into_the_kingdom_and_home() -> void:  # set down before 
 	await stand(main.SANCTUARY + Vector3(0, 0.05, -62.0))
 	ok("into the room", await way([[0, -66]]))
 	ok("skipped", await until(func() -> bool: return quest.offered.get("text") == "DO_SKIP"))
-	await tap(KEY_F)
+	await long(KEY_E)
 	ok("the shard is one's own", await until(func() -> bool: return quest.snap.mine.rewarded and quest.hud.card.visible))
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the gate opens", await until(func() -> bool: return gift.gate.open))
 	ok("on foot round the guardian", await way([[2.1, -80.4], [2.1, -87.6], [0.0, -88.2]]))
-	await use("F leads on", quest.place("kingdom_gate") + Vector3.UP * 1.3, "DO_VISIT")
+	await use("E leads on", quest.place("kingdom_gate") + Vector3.UP * 1.3, "DO_VISIT")
 	ok("into the city", await in_city())
 	ok("which is drawn, and has its people", city.shell.visible and city.citizens.size() > 0)
 	ok("and its sounds", city.sings.size() == 4)

@@ -39,7 +39,7 @@ func scroll(by := 1) -> void:
 
 
 func word(n: String) -> void:  # turns the wheel until it stands there
-	for i in 5:
+	for i in main.words.LIST.size():
 		if main.words.chosen == n:
 			return
 		scroll()

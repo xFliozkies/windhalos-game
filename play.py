@@ -9,10 +9,11 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again: only the parts whose scripts have changed (land all: every part from the beginning)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
+uv run play.py materials    does everything people made say what it is made of and how it is made, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py remembrance  the quest of the desert without a picture: its rules, saving and playing together
 uv run play.py --quest hall begins Remembrance at that stage, for a try: idle, tablet, veyrath, dunes, oasis, seal, hall ... Never touches your own journey
-uv run play.py materials    does everything people made say what it is made of, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
+uv run play.py town         the test place of the houses: walk round them. With --pics or --measure: see game/town/test.gd. --check 1: walkers go through every door and up every stair
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
@@ -348,7 +349,19 @@ def build_land() -> None:
     except RuntimeError as e:
         sys.exit(str(e))
     for name in MESHES:  # only the build needed them
-        for big in ("rocks.bin", "houses.bin", "plants.bin", "ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
+        for big in (
+            "rocks.bin",
+            "houses.bin",
+            "plants.bin",
+            "ground.bin",
+            "isle.bin",
+            "range.bin",
+            "isle.npz",
+            "range.npz",
+            "before.npz",
+            "far_before.f32",
+            "far_solid.f32",
+        ):
             (data / name / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text(state + "\n")  # if a script has changed meanwhile, the next start builds again
     tidy()
@@ -552,6 +565,41 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
     os.execve(command[0], command, env)
 
 
+def town_check(args: list[str], game: Path) -> None:
+    """The test of the houses. Each of the larger houses in an engine of its own, the four on the slopes together in one more. Two at a time: each takes up to 3 GB of memory."""
+    command = [
+        str(engine()),
+        "--path",
+        ".",
+        "--headless",
+        "--fixed-fps",
+        "120",
+        "--script",
+        "res://town/check.gd",
+        "--",
+        *args,
+    ]
+    parts = {1: ["--houses", "1"], 2: ["--houses", "2"], 3: ["--houses", "0,3"], 4: ["--houses", "4,5,6,7"], 5: ["--places", "1"]}
+    if {"--houses", "--eyes", "--places"} & set(args):  # only some of it, in one engine
+        parts = {1: []}
+
+    def part(i: int) -> bool:  # each line as it comes, up to the verdict: closing such an engine tidily would take another minute
+        with subprocess.Popen([*command, *parts[i]], cwd=game, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
+            for raw in p.stdout:
+                line = raw.decode("utf-8", "replace").rstrip()
+                if line:
+                    print(f"{i} | {line}", flush=True)
+                if line == "All good." or line.endswith(" faults") or "SCRIPT ERROR" in line:
+                    p.kill()
+                    return line == "All good."
+        return False
+
+    with ThreadPoolExecutor(2) as pool:
+        good = all(list(pool.map(part, parts)))
+    print("All parts: " + ("All good." if good else "faults, see above."))
+    sys.exit(0 if good else 1)
+
+
 def remembrance() -> None:
     """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once.
     One whose halves do not need each other names them, "# parts: first second", and is run once for each."""
@@ -640,7 +688,7 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "remembrance"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "town", "remembrance"):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
@@ -666,7 +714,13 @@ def main() -> None:
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
     if word == "remembrance":
         return remembrance()
+    if word == "town" and "--check" in args and not {"--map", "--sizes"} & set(args):
+        return town_check(args, game)
+    if word == "town" and "--check" in args:
+        run(args, ["--headless", "--fixed-fps", "120", "--script", "res://town/check.gd"], game)
+    scene = ["res://town/test.tscn"] if word == "town" else []
     test = [
+        *scene,
         "--position",
         "40,40",
         "--disable-vsync",
@@ -675,9 +729,9 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args:
+    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args:
         run(args, ["--resolution", "1280x720", *test], game)
-    run(args, ["--fullscreen"], game)
+    run(args, [*scene, "--fullscreen"], game)
 
 
 if __name__ == "__main__":

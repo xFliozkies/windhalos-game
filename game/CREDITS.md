@@ -57,6 +57,8 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
 
+**The houses of the towns** (`assets/town/`): made for this game by `tools/town/`. The structure of plaster and thatch in their shared pictures and the clouds of the slate come, calmed down and painted over, from three scans of Poly Haven, CC0 1.0, read on 2026-12-26: https://polyhaven.com/a/dark_rock_02 , https://polyhaven.com/a/clay_plaster , https://polyhaven.com/a/thatch_roof_angled . The oak was made with ChatGPT for this game, its seam closed and its height worked out there too. The sounds of doors, lids and shutters (`town/sound/`) are made by `tools/town/sounds.py` out of numbers, nothing is recorded
+
 **Kirren**, its font and the carved words (`assets/kirren/`): drawn for this game by `kirren/build.py`, nothing downloaded.
 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.

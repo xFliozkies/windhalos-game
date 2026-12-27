@@ -93,7 +93,7 @@ func test_out_into_the_present_and_in_again() -> void:
 	city.entered.connect(func() -> void: heard.append("entered"))
 	await look_at_(quest.place("return_arch") + Vector3.UP * 1.5)
 	same("the arch says where it leads", quest.offered.get("text"), "DO_RETURN")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok(
 		"the present: before the gate in the trial",
 		await until(func() -> bool: return quest.State.in_room(walker.position, "trial") and not walker.rooted)

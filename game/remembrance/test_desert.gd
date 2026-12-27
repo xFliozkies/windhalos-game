@@ -27,7 +27,7 @@ func in_(h: Transform3D, x: float, z: float) -> Vector3:  # in the frame of a ho
 	return at(p.x, p.z)
 
 
-func use(what: String, p: Vector3, text: String) -> bool:  # looks there and presses F
+func use(what: String, p: Vector3, text: String) -> bool:  # looks there and presses E
 	await until(func() -> bool: return Vector2(walker.velocity.x, walker.velocity.z).length() < 0.05, 2.0)  # or one would glide past it
 	await look_at_(p)
 	same(what, quest.offered.get("text"), text)
@@ -38,7 +38,7 @@ func use(what: String, p: Vector3, text: String) -> bool:  # looks there and pre
 		print("    from %.2v to %.2v, in between: %s" % [walker.cam.global_position, p, hit.get("position", "nothing")])
 	if quest.offered.get("text") != text:
 		return false
-	await tap(KEY_F)
+	await tap(KEY_E)
 	return true
 
 
@@ -60,18 +60,18 @@ func test_the_house_of_the_archivist() -> void:
 	await use("the map", main.DESERT + desk * Vector3(-0.52, 0.86, 0.18), "DO_LOOK")
 	ok("its page says where the counting begins", said("MAP_NOTE"))
 	ok("and it is drawn", quest.hud.card.find_children("*", "Control", true, false).any(func(c: Node) -> bool: return c is Vision.Map))
-	await tap(KEY_F)
-	ok("F closes it", not quest.hud.card.visible)
+	await tap(KEY_E)
+	ok("E closes it", not quest.hud.card.visible)
 	await go(in_(h, 1.3, -0.72))
 	await use("the letter", main.DESERT + desk * Vector3(0.62, 0.86, 0.30), "DO_READ")
 	ok("is read", said("SCROLL_NOTE"))
-	await tap(KEY_F)
+	await tap(KEY_E)
 	same("nothing has begun yet", quest.snap.stage, "idle")
 	await use("the tablet", quest.place("tablet") + Vector3.UP * 1.09, "DO_READ")
 	ok("begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	ok("the archivist speaks", await until(func() -> bool: return said("ARCHIVIST_1")))
 	ok("one line after the other", await until(func() -> bool: return said("ARCHIVIST_3"), 12.0))
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("both stand in the journal", quest.kept.has("KEPT_MAP") and quest.kept.has("VOICE_ARCHIVIST"))
 	ok("and out again", await go(in_(h, 0.9, 1.0)) and await go(in_(h, 0.9, 6.0)))
 
@@ -162,7 +162,7 @@ func test_the_table_of_the_elder() -> void:
 		"DO_READ"
 	)
 	ok("and says where children sleep", said("TABLE_NOTE"))
-	await tap(KEY_F)
+	await tap(KEY_E)
 	var loose := func(f: String) -> Vector3: return main.DESERT + part.rests[f].found.origin
 	var slot := func(f: String) -> Vector3: return main.DESERT + part.rests[f].placed.origin
 	await use("one takes a piece", loose.call("right"), "DO_TAKE")
@@ -181,9 +181,9 @@ func test_the_table_of_the_elder() -> void:
 	ok("the hour stands there", await until(func() -> bool: return said("TIME_INSCRIPTION")))
 	same("the way goes on", quest.snap.stage, "dunes")
 	ok("the drawing is in the journal", quest.kept.has("KEPT_SKETCH"))
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await use("it can be read again", slot.call("center"), "DO_READ")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("and out again", await go(in_(h, 0.9, 1.5)) and await go(in_(h, 0.9, 5.5)))
 	ok("together they show the hour", await until(inked))
 
@@ -230,7 +230,7 @@ func test_from_marker_to_marker() -> void:
 			await until(func() -> bool: return not quest.people.walkers[1].busy)
 			ok("the false one is gone first", quest.people.walkers[0].busy or quest.people.walkers[0].s > 7.5)
 			var was: float = part.gusts.get(1, 99.0)
-			await tap(KEY_F)
+			await tap(KEY_E)
 			ok("as often as one likes", await until(func() -> bool: return part.gusts.get(1, 99.0) < was))
 		if i == 3:
 			await open_("dunes.json")
@@ -287,7 +287,7 @@ func test_moon_star_sun() -> void:
 	quest.audio.sounded.disconnect(note)
 	same("the stage", quest.snap.stage, "oasis")
 	ok("it passes", await until(func() -> bool: return quest.vision.t < 0.0, 12.0))
-	await use("F shows it again", quest.place("oasis") + Vector3(-10, 0, 1), "DO_SHOW_AGAIN")
+	await use("E shows it again", quest.place("oasis") + Vector3(-10, 0, 1), "DO_SHOW_AGAIN")
 	ok("from the beginning", await until(func() -> bool: return quest.vision.t >= 0.0 and quest.vision.t < 5.0))
 
 
@@ -300,8 +300,8 @@ func test_again_out_of_the_journal() -> void:
 	quest.kept.KEPT_VISION.call()
 	await frames(4)
 	ok("and shows the picture, far from the water", quest.hud.card.visible and not quest.journal.visible and said("VISION_NOTE"))
-	await tap(KEY_F)
-	ok("F closes it", not quest.hud.card.visible)
+	await tap(KEY_E)
+	ok("E closes it", not quest.hud.card.visible)
 
 
 # ---- the arch. Set down beside each stone
@@ -354,7 +354,7 @@ func test_a_mirror_turns_in_the_hand() -> void:
 	await before("moon")
 	same("one may take hold of it", quest.offered.get("text"), "DO_TURN")
 	var stood := walker.position
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the keys stand beside it", tr("KEYS_MIRROR") in texts(quest.hud))
 	press(KEY_D, true)
 	await frames(30)
@@ -362,7 +362,7 @@ func test_a_mirror_turns_in_the_hand() -> void:
 	ok("it turns", absf(wrapf(part.mirrors.moon.yaw - 60.0, -180.0, 180.0)) > 3.0)
 	ok("the feet stand still", walker.position.distance_to(stood) < 0.05)
 	same("the rules hear nothing of it yet", quest.snap.obelisks.moon.yaw, 60.0)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok(
 		"until one lets go",
 		await until(
@@ -373,7 +373,7 @@ func test_a_mirror_turns_in_the_hand() -> void:
 	ok("and it stays as it is", not quest.snap.obelisks.moon.latched)
 	ok("one can walk again", await go(at(111.5, 131.0), 0.4, 4.0))
 	await before("moon")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	main.menu.open = true
 	walker.held = true
 	await frames(3)
@@ -386,16 +386,16 @@ func test_in_their_order() -> void:
 	await open_("arch.json", "oasis")
 	var q: Dictionary = quest.State.quest.obelisks
 	await before("star")
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await turn_("star", q.star.yaw, q.star.pitch)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	ok("the star first: another sign comes before", await until(func() -> bool: return said("SAY_WRONG_ORDER")))
 	ok("it is not taken", not quest.snap.obelisks.star.latched)
 	for w: String in q.order:
 		await before(w)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		await turn_(w, q[w].yaw, q[w].pitch)
-		await tap(KEY_F)
+		await tap(KEY_E)
 		ok("%s holds" % w, await until(func() -> bool: return quest.snap.obelisks[w].latched))
 		await frames(8)
 		ok(
@@ -430,9 +430,9 @@ func test_somebody_else_turns_one() -> void:
 func set_dial(to: float) -> void:
 	await stand(at(109.7, 149.8))
 	await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
-	await tap(KEY_F)
+	await tap(KEY_E)
 	await turn_until(func() -> float: return wrapf(to - part.dial, -720.0, 720.0), KEY_D, KEY_A, 3.0)
-	await tap(KEY_F)
+	await tap(KEY_E)
 
 
 func test_the_dial() -> void:
@@ -471,9 +471,9 @@ func test_skipped() -> void:
 	await open_("skip.json", "seal")
 	await set_dial(1050.0)
 	await until(func() -> bool: return part.scene >= 0.0)
-	await tap(KEY_F)
+	await long(KEY_E)
 	await frames(3)
-	ok("F ends the scene at once", part.scene < 0.0 and part.open and walker.cam.current and not walker.rooted)
+	ok("E, held, ends the scene at once", part.scene < 0.0 and part.open and walker.cam.current and not walker.rooted)
 	main.menu.kept.calm = true
 	await open_("still.json", "seal")
 	var seen := {"dark": 0.0, "film": false}  # looked at in every picture: here the world runs faster, and the scene can be over before set_dial() comes back

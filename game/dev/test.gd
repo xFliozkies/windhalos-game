@@ -184,7 +184,7 @@ func palette(d: CanvasLayer) -> void:
 
 
 func hand(on: Control, p: Vector2) -> void:  # a real click of the mouse
-	var at: Vector2 = on.get_global_transform_with_canvas() * p
+	var at: Vector2 = on.get_global_transform_with_canvas() * p * main.get_window().content_scale_factor  # also in a window that is not 1080 high
 	var m := InputEventMouseMotion.new()
 	m.position = at
 	m.global_position = at

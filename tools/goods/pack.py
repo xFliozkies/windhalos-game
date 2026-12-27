@@ -108,7 +108,7 @@ def main(models):
                 seen.add(surface)
             levels.append(out)
         about[name] |= {"says": says, "heavy": heavy, "levels": levels}
-        pieces.append({"name": name, "what": told[name]["what"], "size": told[name]["size"], "made_of": told[name]["made_of"]})
+        pieces.append({"name": name, **{key: told[name][key] for key in ("what", "size", "made_of", "craft") if key in told[name]}})
     for s in sorted(seen):
         picture(models, s)
     (OUT / "goods.bin").write_bytes(blob)

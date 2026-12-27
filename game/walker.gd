@@ -70,6 +70,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 
 
 var rooted := false  # during the ritual the feet stand still
+var rides: Object  # dragon/ride.gd, while one sits on the dragon: it says where one is and where the eyes are
 var at_hand := false  # something to use with E stands before the player (town/hands.gd): then E does not show their God Shard
 var held := true  # nobody walks behind the loading picture or behind the menu
 
@@ -88,11 +89,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		turn -= e.relative.x * 0.0021
 		tilt = clampf(tilt - e.relative.y * 0.0021, -1.54, 1.54)
 	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		if e.pressed and main.words:
+		if e.pressed and rides:
+			rides.wheel(-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		elif e.pressed and main.words:
 			main.words.turn(-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	elif e is InputEventMouseButton and e.pressed:
 		if main.menu.testing or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:  # the click that catches the mouse throws no word
-			armed = armed or e.button_index == MOUSE_BUTTON_LEFT
+			armed = armed or e.button_index == MOUSE_BUTTON_LEFT and rides == null
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3:
@@ -104,10 +107,16 @@ var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
 func key(a: Key) -> float:
+	return raw(a) if rides == null else 0.0
+
+
+func raw(a: Key) -> float:  # also while riding
 	return 1.0 if Input.is_physical_key_pressed(a) and not held and not main.menu.open and not main.menu.typing else 0.0
 
 
 func _physics_process(dt: float) -> void:
+	if rides:
+		return
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space
 		cam.position += there - position
@@ -286,6 +295,8 @@ func _process(dt: float) -> void:
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
 	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
 	cam.rotation = Vector3(tilt, turn, 0)
+	if rides:
+		rides.see(self, dt)
 	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
 		var by: Vector3 = main.words.shakes()
 		cam.position += cam.basis * by * 0.35
@@ -310,7 +321,7 @@ func _process(dt: float) -> void:
 		veil.visible = mist > 0.0
 	note.modulate.a = (
 		0.0
-		if held or main.menu.open or main.hom and main.hom.open > 0.0
+		if held or rides or main.menu.open or main.hom and main.hom.open > 0.0
 		else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0) * (1.0 - main.life.own.shows if main.life else 1.0)
 	)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0

@@ -13,6 +13,8 @@ const Village := preload("village.gd")
 var village: Village
 const Flora := preload("flora.gd")
 var flora: Flora
+const Dragon := preload("dragon/dragon.gd")
+var dragon: Dragon
 const Menu := preload("menu.gd")
 const Day := preload("day.gd")
 const Settle := preload("town/settle.gd")
@@ -55,6 +57,10 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"leaf": [17.0, -19.0, 1.7, -30, 28],
 	"turf": [-1.2, -1.0, 1.7, 20, -40],
 	"high": [-20, 60, 60, -8, -14],
+	"dragon": [2, -36, 1.7, 4, 9],
+	"dragon_side": [9, -72, 1.7, 180, 9],
+	"dragon_head": [-4, -45, 1.7, -62, 24],
+	"dragon_back": [24, -60, 1.7, 62, 10],
 	"town": [330, -66, 1.7, -14, 1],
 	"town_street": [347, -128, 1.7, -8, 3],
 	"town_green": [357, -176, 1.7, -120, 2],
@@ -412,6 +418,8 @@ func _ready() -> void:
 				Ritual.prepare()
 				Life.prepare()
 		)
+	dragon = Dragon.new(self)
+	var beast := WorkerThreadPool.add_task(dragon.prepare)
 	place_spaces()
 	for n: Node in [outer, inner]:  # only walkers glide between two steps of the physics. Lists of many plants must not: when their order changes, each one would fly across to the place of another
 		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -503,11 +511,17 @@ func _ready() -> void:
 	flora = Flora.new(self)
 	inner.add_child(flora)
 	flora.setup()
+	WorkerThreadPool.wait_for_task_completion(beast)
+	outer.add_child(dragon)
+	dragon.setup()
 	if town:
 		town.finish()
 	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
-	if args.has("pics"):
+	if args.has("dragon"):
+		set_meta("test", load("res://dragon/test.gd").new())
+		get_meta("test").run(self)
+	elif args.has("pics"):
 		pictures()
 	elif args.has("measure"):
 		measure()
@@ -642,6 +656,8 @@ func stand(id: int) -> void:  # at the starting place, guests round the host. Al
 	if args.get("at", "") == "shard":  # to try the ritual without the long way up
 		x += storm.heart.x
 		z += storm.heart.z + 14.0
+	if walker.rides:
+		walker.rides.let_go()
 	walker.velocity = Vector3.ZERO
 	walker.position = Vector3(x, ground_at(x, z) + 0.05, z)
 	walker.step_y = walker.position.y
@@ -660,6 +676,7 @@ func play(id := 1) -> void:
 			ritual.again()
 		if hom:
 			hom.lay()
+	dragon.visits.forget()
 	if words:
 		words.forget()
 	if life:
@@ -1195,6 +1212,10 @@ func tour() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if args.has("walk"):
 		await walk(press)
+		return
+	if args.has("ride"):
+		set_meta("test", load("res://dragon/test.gd").new())
+		await get_meta("test").ride(self, press)
 		return
 	var n := 0
 	press.call(KEY_F3, true)

@@ -1,7 +1,7 @@
 """press.py   work/pictures/*.png -> game/assets/town/pictures/*.bc7: the same pictures, packed for the graphics card. pack.py and bring.py call it; what has not changed is left alone.
-One file is one layer, with all its smaller sizes (its width, the length of the data, the data packed once more with zstd; Godot's own .res would count as a model in tools/materials.py): kit_0 ... kit_8, one for each shared surface, sheet_0 ... for the own pictures of the sets. Each as _base and _relief.
+One file is one layer, with all its smaller sizes (its width, the length of the data, the data packed once more with zstd; Godot's own .res would count as a model in tools/materials.py): kit_0 ... kit_8, far for the houses far away, one for each shared surface, sheet_0 ... for the own pictures of the sets. Each as _base and _relief.
 The card keeps them packed: a quarter of the memory, and the start does not have to unpack PNG or to work out the smaller sizes.
-The packing stores alpha apart from the colors. So the relief has x of its normal there, y in green, and in red and blue the third value (kit: height, surfaces and sheets: shine). Side by side in one color they would spoil each other."""
+The packing stores alpha apart from the colors. So the relief has x of its normal there, y in green, and in red and blue the third value (kit and far: height, surfaces and sheets: shine). Side by side in one color they would spoil each other."""
 
 import hashlib
 import json
@@ -32,6 +32,7 @@ def layers():
         w = kit.shape[1]
         for i in range(kit.shape[0] // w):
             yield f"kit_{i}_{kind}", kit[i * w : (i + 1) * w], 2
+        yield f"far_{kind}", get("far"), 2
         for n in known["shared"]:
             yield f"{n}_{kind}", get(n), 3
         for sheet in sorted({q[4] for q in known["own"].values()}):

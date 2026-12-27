@@ -23,7 +23,7 @@ void vertex() {
     world = w.xyz;
     red = red_at(MODEL_MATRIX[3].xz);
     own = VERTEX * length(MODEL_MATRIX[0].xyz);
-    over = world.y - textureLod(fine_height, on(fine_map, world.xz), 0.0).r;
+    over = world.y - LAND_LOD(height, on(fine_map, world.xz), 0.0).r;
 }
 void fragment() {
     float d = distance(world, CAMERA_POSITION_WORLD), near = 1.0 - smoothstep(3.0, 9.0, d);

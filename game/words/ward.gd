@@ -79,8 +79,8 @@ class Shell:
 	var spent := {}  # word: {at, long, by, from, holds, goal, told, hit}
 	var splinters: Array[MeshInstance3D] = []  # of the God Shard: when it breaks, and when it is one again
 	var signs: Array = []  # the nine words: each itself, and three weaker ones behind it on its way
-	var ring := MeshInstance3D.new()
-	var veil := MeshInstance3D.new()
+	var ring: MeshInstance3D
+	var veil: MeshInstance3D
 	var embers: Array[MeshInstance3D] = []  # one that is sucked in or bursts out, one that rises
 	var marks: Array[MeshInstance3D] = []  # what burns in the ground: under them, and three where words have struck
 	var tail: Array[MeshInstance3D] = []

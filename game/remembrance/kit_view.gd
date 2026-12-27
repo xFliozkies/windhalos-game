@@ -101,7 +101,8 @@ func shared() -> void:  # what main.gd gives to all shaders. The maps of a land 
 		i.fill(c)
 		return ImageTexture.create_from_image(i)
 	for n: String in [
-		"fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "realm", "fine_height", "plant_glow", "fine_sun", "far_sun"
+		"fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "realm", "fine_height", "plant_glow", "fine_sun", "far_sun",
+		"isle_grows", "isle_light", "isle_more", "isle_height", "isle_sun"
 	]:
 		add.call(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, flat.call(Color(0, 0, 0, 0)))
 	var rng := FastNoiseLite.new()

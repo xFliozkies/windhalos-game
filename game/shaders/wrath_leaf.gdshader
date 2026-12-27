@@ -23,10 +23,10 @@ void vertex() {
     c = COLOR;
     level = levels(foot, eye, COLOR.g, length(MODEL_MATRIX[1].xyz));
     vec3 w = blown((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz), COLOR, foot);
-    w.y += drape * clamp(textureLod(fine_height, on(fine_map, w.xz), 0.0).r - textureLod(fine_height, on(fine_map, foot.xz), 0.0).r, -1.0, 1.0);
+    w.y += drape * clamp(LAND_LOD(height, on(fine_map, w.xz), 0.0).r - LAND_LOD(height, on(fine_map, foot.xz), 0.0).r, -1.0, 1.0);
     world = w;
     veil = air(w, eye);
-    seen = sunlit(textureLod(fine_sun, on(fine_map, foot.xz), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, foot.xz), 0.0).ra);
     VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
     if (level.x <= 0.0 || level.y >= 1.0) VERTEX = vec3(0.0);
 }

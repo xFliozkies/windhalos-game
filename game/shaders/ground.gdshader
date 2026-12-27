@@ -64,7 +64,7 @@ Split cracked(vec2 p, vec3 v, vec2 dx, vec2 dy) {
     float s = b.r, w = length(b.ba);
     if (b.g > 1.3 || w < 0.0006)
         return o;
-    vec3 face = vec3(textureLod(fine_light, on(fine_map, p), 1.0).rg * 2.0 - 1.0, 0.0).xzy;
+    vec3 face = vec3(LAND_LOD(light, on(fine_map, p), 1.0).rg * 2.0 - 1.0, 0.0).xzy;
     face.y = sqrt(max(1.0 - dot(face.xz, face.xz), 0.02));
     float into = max(-dot(v, face), 0.03);
     vec2 m = b.ba / w, mid = p - s * m, vh = (v + face * into).xz / into;  // m: across the crack. vh: metres sideways for one metre into the ground
@@ -151,15 +151,15 @@ void fragment() {
         open_ = sunlit(texture(far_sun, ur).ra);
     }
     if (k >= 1.0) {
-        g = texture(fine_grows, uf);
-        l = texture(fine_light, uf);
-        m = texture(fine_more, uf);
-        open_ = sunlit(texture(fine_sun, uf).ra);
+        g = LAND(grows, uf);
+        l = LAND(light, uf);
+        m = LAND(more, uf);
+        open_ = sunlit(LAND(sun, uf).ra);
     } else if (k > 0.0) {
-        g = mix(g, texture(fine_grows, uf), k);
-        l = mix(l, texture(fine_light, uf), k);
-        m = mix(m, texture(fine_more, uf), k);
-        open_ = mix(open_, sunlit(texture(fine_sun, uf).ra), k);
+        g = mix(g, LAND(grows, uf), k);
+        l = mix(l, LAND(light, uf), k);
+        m = mix(m, LAND(more, uf), k);
+        open_ = mix(open_, sunlit(LAND(sun, uf).ra), k);
     }
     vec3 n;
     n.xz = l.rg * 2.0 - 1.0;

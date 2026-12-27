@@ -156,7 +156,17 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom")
+	var quiet := (
+		picturing
+		or args.has("tour")
+		or args.has("meet")
+		or args.has("rite")
+		or args.has("words")
+		or args.has("quest-tour")
+		or args.has("devtest")
+		or args.has("life")
+		or args.has("hom")
+	)
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -173,12 +183,13 @@ func _init() -> void:
 		var h: PackedFloat32Array = [height, height_in, height_dune][i]
 		for n in ["fine_grows", "fine_light", "fine_more", "fine_sun"]:
 			sheets[i][n] = picture(from + n + ".png")
-		sheets[i].plant_glow = picture(from + "plant_glow.png") if i == 1 else nothing()
 		sheets[i].fine_height = ImageTexture.create_from_image(
 			Image.create_from_data(int(g.nx), int(g.nz), false, Image.FORMAT_RF, h.to_byte_array())
 		)
-	for n: String in sheets[0]:
+	for n: String in sheets[0]:  # both lands at once; LAND() in shaders/place.gdshaderinc takes the one where the eye is
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, sheets[0][n])
+		add(n.replace("fine_", "isle_"), RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, sheets[1][n])
+	add("plant_glow", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, picture(ISLAND + "plant_glow.png"))  # only the island has it
 	add("fine_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, spread(place.fine))
 	add("far_map", RenderingServer.GLOBAL_VAR_TYPE_VEC4, spread(place.far))
 	for n in [
@@ -219,7 +230,8 @@ func _init() -> void:
 	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
 
-var sheets := [{}, {}, {}]  # the maps the shaders read: outside, on the island, and in the desert. put_maps() changes them over
+var sheets := [{}, {}, {}]  # the maps the shaders read: outside, on the island, and in the desert
+var laid := 0  # whose maps lie under the names fine_...: 0 outside, 2 the desert
 
 
 func read_places() -> void:
@@ -285,10 +297,6 @@ func picture(path: String) -> ImageTexture:
 	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
 	i.generate_mipmaps()
 	return ImageTexture.create_from_image(i)
-
-
-func nothing() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGB8))
 
 
 func grid(z: float) -> Dictionary:
@@ -799,7 +807,13 @@ func warm() -> void:
 	# the red land and the island as well, or the step through the fog would stop for a moment
 	var home := walker.position
 	walker.set_physics_process(false)
-	var stops := [[354.0, -168.0], [OUT.x - 14.0, -150.0], [OUT.x + 4.0, -430.0], [red.fog[0], red.fog[1] - 126.0], [red.places[1][0], red.places[1][1]]]
+	var stops := [
+		[354.0, -168.0],
+		[OUT.x - 14.0, -150.0],
+		[OUT.x + 4.0, -430.0],
+		[red.fog[0], red.fog[1] - 126.0],
+		[red.places[1][0], red.places[1][1]]
+	]
 	for p: Array in [sands.stand, [sands.villages.oasis.x, sands.villages.oasis.z]]:
 		stops.append([p[0] + DESERT.x, p[1] + DESERT.z])
 	for x: Array in stops:
@@ -876,7 +890,7 @@ func stone(file: String, into: Node3D) -> void:
 		e.name = "crag_" + names[i]
 		e.mesh = r.get_meta("pieces")[i]
 		e.material_override = mats.crag
-		e.lod_bias = 0.5
+		e.lod_bias = 0.33  # with more, most triangles of the red rock are smaller than a pixel: 0.4 ms for nothing one can see
 		if names[i].begins_with("root"):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var c := e.mesh.get_aabb().get_center() + into.position
@@ -1026,7 +1040,6 @@ func enter_space(eye: Vector3, now := false) -> void:
 			sky.visible = golden
 			RenderingServer.global_shader_parameter_set("fine_map", open_land() if golden else spread(sands.fine))
 		return
-	var same_maps := k >= 2 and space >= 2 and not now  # handing over a map makes the engine look at every material that uses it
 	space = k
 	golden = bright
 	var i := k == 1
@@ -1042,9 +1055,11 @@ func enter_space(eye: Vector3, now := false) -> void:
 	var m: Array = red.isle.middle
 	set.call("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
 	var maps_of := mini(k, 2)  # the sanctuary has none of its own
-	if not same_maps:
-		for n: String in sheets[maps_of]:
-			set.call(n, sheets[maps_of][n])
+	var under := 2 if k >= 2 else 0  # the island has names of its own (LAND() in shaders/place.gdshaderinc), so only the desert is laid over the outside
+	if under != laid:  # handing over a map makes the engine look at every material that uses it
+		laid = under
+		for n: String in sheets[under]:
+			set.call(n, sheets[under][n])
 	var g: Dictionary = [place, red, sands][maps_of].fine
 	set.call("fine_map", open_land() if golden else spread(g))
 	var arch: Dictionary = gates[k / 2]
@@ -1115,7 +1130,8 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 			q[t.get_slice("=", 0)] = str_to_var(t.get_slice("=", 1).replace(";", ","))
 	Quality.put(self, v, q)
 	if town:
-		v.use_occlusion_culling = not args.has("see-all")  # what stands behind the walls of the houses is left out (town.gd, erect)
+		# leaving out what stands behind the walls of the houses (town.gd, erect) costs more than it saves, in the town as well; --hide-behind 1 to measure it again
+		v.use_occlusion_culling = args.has("hide-behind")
 		town.reach(1.0 if n == "high" else 0.8)
 
 
@@ -1196,7 +1212,15 @@ func measure() -> void:
 	var cam: Camera3D = s[1]
 	var id := v.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(id, true)
+	if args.has("hills"):
+		await hills(v, cam)
+		return
+	if args.has("versus"):
+		await versus(cam, id)
+		return
 	var many := int(args.get("frames", "150"))
+	if args.has("passes") and EngineDebugger.has_profiler("visual"):
+		EngineDebugger.profiler_enable("visual", true)
 	for test in (args.get("sweep", "all") as String).strip_edges().split(","):
 		var hidden := []
 		var q: Dictionary = Quality.LEVELS[args.get("quality", "high")].duplicate()
@@ -1242,6 +1266,13 @@ func measure() -> void:
 					from = rd.get_captured_timestamp_gpu_time(i)
 				if rd.get_captured_timestamp_name(i) == "sow b":
 					sow = (rd.get_captured_timestamp_gpu_time(i) - from) / 1e6
+			if args.has("passes"):  # what the card does one after the other, everything over 0.05 ms. Only the engine's own -d names the steps
+				var steps := ""
+				for i in range(1, rd.get_captured_timestamps_count()):
+					var ms := (rd.get_captured_timestamp_gpu_time(i) - rd.get_captured_timestamp_gpu_time(i - 1)) / 1e6
+					if ms > 0.05:
+						steps += "  %s %.2f" % [rd.get_captured_timestamp_name(i - 1), ms]
+				print(steps)
 			g.sort()
 			print(
 				(
@@ -1276,6 +1307,129 @@ func measure() -> void:
 			if n == meadow:
 				for i in meadow.shown:
 					RenderingServer.instance_set_visible(i, true)
+	get_tree().quit()
+
+
+# ./launch --measure 1 --versus "shaders,try/a" --views start,red_plain [--rounds 8]: is a rewritten shader faster? Folders with other versions of shaders/, which take turns at the same place and moment.
+# The difference to the first folder is taken within each round, so a card that grows warm or slow does not count as a gain
+func versus(cam: Camera3D, id: RID) -> void:
+	var names := (args.versus as String).split(",")
+	var looks: Array[ShaderMaterial] = []
+	for m: Material in mats.values():
+		if m is ShaderMaterial:
+			looks.append(m)
+	for n: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if n.material_override is ShaderMaterial and not looks.has(n.material_override):
+			looks.append(n.material_override)
+	looks = looks.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.begins_with("res://shaders/"))
+	var files := looks.map(func(m: ShaderMaterial) -> String: return m.shader.resource_path.get_file())
+	var kept := {}  # every version stays loaded, so that no round compiles anything
+	for n in (args.get("views", "start") as String).split(","):
+		var a: Array = view(n)
+		cam.position = Vector3(a[0], ground_at(a[0], a[1]) + a[2], a[1])
+		cam.rotation_degrees = Vector3(a[4], a[3], 0)
+		moved(cam.position)
+		storm.look(cam.position)
+		var took := names.duplicate() as Array
+		var blades := {}
+		var sown := {}
+		for i in names.size():
+			took[i] = []
+		for r in int(args.get("rounds", "8")) + 1:
+			for i in names.size():
+				if meadow:
+					meadow.hills = 0.0 if "&open" in names[i] else 1.0
+				for k in looks.size():
+					var path := "res://%s/%s" % [names[i].get_slice("&", 0), files[k]]
+					if not kept.has(path):
+						kept[path] = load(path) if ResourceLoader.exists(path) else load("res://shaders/" + files[k])
+					looks[k].shader = kept[path]
+				for f in (
+					25
+					if r > 0
+					else (
+						300
+						if (
+							took[0].is_empty()
+							and kept.size() <= looks.size() * names.size()
+							and n == (args.views as String).get_slice(",", 0)
+						)
+						else 60
+					)
+				):
+					await RenderingServer.frame_post_draw
+				var g := []
+				for f in 50:
+					await RenderingServer.frame_post_draw
+					g.append(RenderingServer.viewport_get_measured_render_time_gpu(id))
+				g.sort()
+				var rd := RenderingServer.get_rendering_device()
+				var began := 0
+				for c in rd.get_captured_timestamps_count():  # sowing the meadow is not in the time of the viewport
+					if rd.get_captured_timestamp_name(c) == "sow a":
+						began = rd.get_captured_timestamp_gpu_time(c)
+					if rd.get_captured_timestamp_name(c) == "sow b":
+						sown[i] = sown.get(i, []) + [(rd.get_captured_timestamp_gpu_time(c) - began) / 1e6]
+				if r > 0:
+					took[i].append(g[25])
+				else:
+					blades[i] = meadow.count() if meadow else []
+		for i in names.size():
+			sown[i].sort()
+			var less := []
+			for r in took[i].size():
+				less.append(took[0][r] - took[i][r])
+			var all: Array = took[i].duplicate()
+			all.sort()
+			less.sort()
+			var h: int = less.size() / 2
+			print(
+				(
+					"%-12s %-14s card %5.2f ms, saves %5.2f (rounds %5.2f to %5.2f), sowing %.3f, blades %s"
+					% [n, names[i], all[h], less[h], less[0], less[-1], sown[i][sown[i].size() / 2], blades[i]]
+				)
+			)
+	get_tree().quit()
+
+
+# ./launch --measure 1 --hills 200 [--seed 1]: does the meadow ever leave out a blade that one could see? Random places on both lands, standing and jumping, each with and without hidden() in sow.glsl. Must say: 0 places differ
+func hills(v: SubViewport, cam: Camera3D) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = int(args.get("seed", "1"))
+	var many := int(args.hills)
+	var wrong := 0
+	var sown := [0, 0]
+	for n in many:
+		var at: Array = view(["start", "red_plain"][n % 2])
+		var x: float = at[0] + dice.randf_range(-450, 450)
+		var z: float = at[1] + dice.randf_range(-450, 450)
+		if ground_at(x, z) < -100.0 or (z < LINE) != (at[1] < LINE):  # over the edge of the island
+			continue
+		cam.position = Vector3(x, ground_at(x, z) + dice.randf_range(1.0, 3.2), z)
+		cam.rotation_degrees = Vector3(dice.randf_range(-25, 10), dice.randf_range(-180, 180), 0)
+		moved(cam.position)
+		storm.look(cam.position)
+		var shots: Array[Image] = []
+		for on: float in [0.0, 0.0, 0.0 if args.has("same") else 1.0]:  # the first one only lets everything arrive. --same 1: compares without the test twice, so one sees what is only noise
+			meadow.hills = on
+			for f in 6:
+				await RenderingServer.frame_post_draw
+			shots.append(v.get_texture().get_image())
+			if shots.size() > 1:
+				sown[int(on)] += (meadow.count() as Array).reduce(func(s: int, c: int) -> int: return s + c)
+		var off: Dictionary = shots[1].compute_image_metrics(shots[2], false)
+		if off.mean > 0.0005:  # below that it is a pixel or two, where two blades stand at the same depth: that differs with --same too
+			wrong += 1
+			print(
+				(
+					"differs at %.1f, %.1f, eye %.2f, turn %.0f, tilt %.0f: largest %d of 255, mean %.5f"
+					% [x, z, cam.position.y - ground_at(x, z), cam.rotation_degrees.y, cam.rotation_degrees.x, off.max, off.mean]
+				)
+			)
+			if args.has("into"):
+				for i in 2:
+					shots[i + 1].save_png("%s/%d_%s.png" % [args.into, n, ["all", "hills"][i]])
+	print("hills: %d places, %d places differ, blades %d without the test, %d with it" % [many, wrong, sown[0], sown[1]])
 	get_tree().quit()
 
 
@@ -1385,7 +1539,12 @@ func walk(press: Callable) -> void:
 		gone += d / 1000.0
 		all.append(d)
 		if d > 25.0:
-			print("   a long picture of %.0f ms at %.0f, %.0f, %s" % [d, walker.position.x, walker.position.z, "inside" if inside else "outside"])
+			print(
+				(
+					"   a long picture of %.0f ms at %.0f, %.0f, %s"
+					% [d, walker.position.x, walker.position.z, "inside" if inside else "outside"]
+				)
+			)
 		if gone > shots * 3.0:
 			get_viewport().get_texture().get_image().save_png("%s/walk-%02d.png" % [args.tour, shots])
 			shots += 1
@@ -1393,8 +1552,10 @@ func walk(press: Callable) -> void:
 			was = Time.get_ticks_usec()
 	all.sort()
 	print(
-		"walked to point %d in %.1f s: %d pictures, the middle one %.1f ms, one in a hundred over %.1f ms, slowest %.1f ms"
-		% [i, gone, all.size(), all[all.size() / 2], all[all.size() * 99 / 100], all[-1]]
+		(
+			"walked to point %d in %.1f s: %d pictures, the middle one %.1f ms, one in a hundred over %.1f ms, slowest %.1f ms"
+			% [i, gone, all.size(), all[all.size() / 2], all[all.size() * 99 / 100], all[-1]]
+		)
 	)
 	get_tree().quit()
 

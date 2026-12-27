@@ -9,6 +9,7 @@ instance uniform float red = 0.0;
 varying vec3 tone;
 varying vec4 veil;
 global uniform sampler2D fine_height : filter_linear, repeat_disable;
+global uniform sampler2D isle_height : filter_linear, repeat_disable;  // the same on the island, see LAND in shaders/place.gdshaderinc
 global uniform vec4 fine_map;
 
 mat3 turned(vec3 axis, float a) {
@@ -21,7 +22,7 @@ void vertex() {
 	float stone = step(0.25, COLOR.a) * step(COLOR.a, 0.75);
 	float a = COLOR.r * TAU, far = 0.7 + 4.6 * sqrt(COLOR.g);
 	vec3 p = MODEL_MATRIX[3].xyz + vec3(cos(a), 0.0, sin(a)) * far;
-	p.y = textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0).r;
+	p.y = (isle_set.w > 0.5 ? textureLod(isle_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0) : textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0)).r;
 	float late = 0.30 + 0.45 * COLOR.b + 0.08 * far, up = smoothstep(late, late + 1.1, age);
 	float high = (0.10 + 0.55 * COLOR.b * COLOR.b) * up * (1.0 + 0.06 * sin(age * 5.0 + COLOR.r * 20.0));
 	p.y += max(high - 6.5 * falls * falls, -0.1);

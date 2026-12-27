@@ -8,6 +8,7 @@ It is a small Godot project of its own. In the zip it lies beside the engine, th
 | `ui/main.gd` | the window: words, buttons, pictures. `SCENES`: the pictures and the color of their shade |
 | `ui/updater.gd` | everything about updates, draws nothing |
 | `ui/plate.gd`, `ui/corner.gd`, `ui/backdrop.gdshader` | the buttons; put away and close; the picture behind |
+| `ui/sounds.gd`, `ui/sound/` | wind, hover, click, Play, updated. Chosen on 2026-12-27; how they were made: `game/CREDITS.md`. Silent while the window is not in front; the player can switch it off for good |
 | `ui/check.gd`, `../tools/launcher.py` | the test |
 
 ## How an update comes to the players
@@ -20,5 +21,6 @@ All files go into `.update/` first and are checked. Then they take their places;
 
 ## After every change here
 - `uv run play.py launcher` must say "All good."
+- Try it: `GODOT --path launcher` in this folder. Play starts the game of the project then.
 - Pictures of every state: `GODOT --path launcher -- --pics DIR --home FOLDER/`, with a file `FOLDER/game/project.godot`. DIR must exist. Then look at them.
 - Rules for interfaces: `../game/dev/README.md`.

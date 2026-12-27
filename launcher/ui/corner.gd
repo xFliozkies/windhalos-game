@@ -1,7 +1,12 @@
 extends BaseButton
-# The two signs at the top right: put the window away, close it.
+# The signs at the top right: sound on or off, put the window away, close it.
 const INK := Color(0.97, 0.95, 0.90)
 var cross := false
+var speaker := false  # the sign for the sound
+var loud := true:
+	set(v):
+		loud = v
+		queue_redraw()
 
 
 func _init(is_cross: bool) -> void:
@@ -21,7 +26,27 @@ func _draw() -> void:
 	for shadow in [true, false]:
 		var c := Color(0, 0, 0, 0.35) if shadow else INK
 		var o := Vector2(0, 1.5) if shadow else Vector2.ZERO
-		if cross:
+		if speaker:
+			draw_colored_polygon(
+				PackedVector2Array(
+					[
+						m + Vector2(-11, -3) + o,
+						m + Vector2(-7, -3) + o,
+						m + Vector2(-1, -8) + o,
+						m + Vector2(-1, 8) + o,
+						m + Vector2(-7, 3) + o,
+						m + Vector2(-11, 3) + o
+					]
+				),
+				c
+			)
+			if loud:
+				draw_arc(m + Vector2(-1, 0) + o, 6.0, -0.9, 0.9, 12, c, 2.0, true)
+				draw_arc(m + Vector2(-1, 0) + o, 11.0, -0.9, 0.9, 16, c, 2.0, true)
+			else:
+				draw_line(m + Vector2(4, -4) + o, m + Vector2(12, 4) + o, c, 2.0, true)
+				draw_line(m + Vector2(12, -4) + o, m + Vector2(4, 4) + o, c, 2.0, true)
+		elif cross:
 			draw_line(m + Vector2(-7, -7) + o, m + Vector2(7, 7) + o, c, 2.0, true)
 			draw_line(m + Vector2(7, -7) + o, m + Vector2(-7, 7) + o, c, 2.0, true)
 		else:

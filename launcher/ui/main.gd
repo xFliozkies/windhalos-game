@@ -4,6 +4,7 @@ extends Control
 const Updater := preload("res://ui/updater.gd")
 const Plate := preload("res://ui/plate.gd")
 const Corner := preload("res://ui/corner.gd")
+const Sounds := preload("res://ui/sounds.gd")
 const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const LEFT := 72.0
@@ -15,6 +16,8 @@ const SCENES := [  # picture, shift and zoom at the beginning and at the end, th
 const STAY := 16.0
 const FADE := 2.5
 var up: Updater
+var sounds: Sounds
+var before := ""
 var args := {}
 var font := FontFile.new()
 var thin := FontFile.new()
@@ -43,6 +46,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	font.load_dynamic_font("res://ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://ui/Barlow-Regular.ttf")
+	sounds = Sounds.new()
+	add_child(sounds)
 	build()
 	up = Updater.new()
 	add_child(up)
@@ -50,7 +55,11 @@ func _ready() -> void:
 		for k: String in up.bases:
 			up.bases[k] = args.from + k + "/"
 	up.changed.connect(show_state)
-	up.begin(args.get("home", ProjectSettings.globalize_path("res://")))
+	if from_source():  # started out of the project, not out of the zip: there updates come with git
+		up.home = ProjectSettings.globalize_path("res://")
+		up.go("source")
+	else:
+		up.begin(args.get("home", ProjectSettings.globalize_path("res://")))
 	if args.has("pics"):
 		pictures()
 
@@ -138,6 +147,9 @@ func build() -> void:
 	offer.position = Vector2(LEFT + 274, 590)
 	offer.pressed.connect(second)
 	add_child(offer)
+	for b: Plate in [play, offer]:
+		b.mouse_entered.connect(func() -> void: if not b.disabled: sounds.tell("hover"))
+	offer.pressed.connect(sounds.tell.bind("click"))
 	dated = label("", 18, Vector2(0, 0), Color(INK, 0.9), thin)
 	dated.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 	dated.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -147,6 +159,21 @@ func build() -> void:
 	dated.offset_bottom = -30
 	dated.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(dated)
+	var tone := Corner.new(false)
+	tone.speaker = true
+	tone.loud = sounds.on
+	tone.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	tone.offset_left = -156
+	tone.offset_right = -104
+	tone.offset_top = 0
+	tone.offset_bottom = 44
+	tone.tooltip_text = "Sound"
+	tone.pressed.connect(
+		func() -> void:
+			sounds.turn()
+			tone.loud = sounds.on
+	)
+	add_child(tone)
 	for i in 2:
 		var c := Corner.new(i == 1)
 		c.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -171,6 +198,9 @@ func day(t: float) -> String:
 
 func show_state() -> void:
 	var s := up.state
+	if s == "done" and before != "done":
+		sounds.tell("done")
+	before = s
 	var can_play: bool = FileAccess.file_exists(game_folder() + "/project.godot")
 	var lines := []
 	play.disabled = s == "placing" or not can_play
@@ -181,6 +211,8 @@ func show_state() -> void:
 	match s:
 		"looking":
 			head.text = "Looking for news"
+		"source":
+			head.text = "Ready to play"
 		"offline":
 			head.text = "Ready to play"
 			note.text = "GitHub does not answer, so nobody knows whether there is something new. You can play what you have."
@@ -271,7 +303,14 @@ func second() -> void:
 			up.look()
 
 
+func from_source() -> bool:
+	var here := ProjectSettings.globalize_path("res://")
+	return not args.has("home") and not DirAccess.dir_exists_absolute(here + "game") and FileAccess.file_exists(here + "../game/project.godot")
+
+
 func game_folder() -> String:
+	if from_source():
+		return ProjectSettings.globalize_path("res://").path_join("../game").simplify_path()
 	return args.get("home", ProjectSettings.globalize_path("res://")).trim_suffix("/") + "/game"
 
 
@@ -287,6 +326,7 @@ func start() -> void:
 		note.text = "Please try once more. If it stays like this, unzip the game again."
 		arrange()
 		return
+	sounds.tell("play")
 	leave(0.6)
 
 
@@ -294,8 +334,11 @@ func leave(wait := 0.0) -> void:
 	if up.state == "placing":  # a few seconds; closing now would only put it off
 		return
 	leaving = true
+	sounds.end(0.18 + wait * 2.0)
 	var t := create_tween()
 	t.tween_property(self, "modulate", Color(0, 0, 0), 0.18 + wait)
+	t.tween_callback(get_window().hide)
+	t.tween_interval(maxf(sounds.rest("play") - 0.18 - wait, 0.02))  # the gate rings on while the game begins
 	t.tween_callback(get_tree().quit)
 
 

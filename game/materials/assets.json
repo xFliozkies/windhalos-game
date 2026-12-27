@@ -12,6 +12,7 @@
  {"files": "figure/hands.bin", "kind": "body"},
  {"files": "figure/seals.bin", "kind": "body"},
  {"files": "figure/seals_*.bin", "kind": "body"},
+ {"files": "figure/kneel.bin", "kind": "body"},
  {"files": "craft/*.bin", "kind": "body"},
  {"files": "assets/wrath/slabs.bin", "kind": "nature"},
  {"files": "assets/figure/character.glb", "kind": "made", "what": "the clothes of the figure: coat, stole, head cloth", "made_of": {"wool": 6, "linen": 3, "black dye": 5, "leather": 1, "cord": 1}},

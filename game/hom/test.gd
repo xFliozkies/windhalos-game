@@ -945,15 +945,31 @@ func woods() -> Dictionary:
 	return got
 
 
+func hillside() -> Array:  # x, z and degrees: across a slope of about 18 degrees
+	for k in 4000:
+		var a := k * 2.4
+		var p := Vector2(cos(a), sin(a)) * (8.0 + k * 0.05)
+		var fall := (
+			Vector2(
+				main.ground_at(p.x + 0.8, p.y) - main.ground_at(p.x - 0.8, p.y),
+				main.ground_at(p.x, p.y + 0.8) - main.ground_at(p.x, p.y - 0.8)
+			)
+			/ 1.6
+		)
+		if fall.length() > 0.30 and fall.length() < 0.36:
+			print("HOM kneels on a slope of %.0f degrees at %s" % [rad_to_deg(atan(fall.length())), p])
+			return [p.x, p.y, rad_to_deg(atan2(fall.y, -fall.x))]
+	return [-3.0, 4.5, 180.0]
+
+
 func workers() -> void:  # how friends see somebody who makes something with their hands
 	var d: Node = main.dev.parts
 	d.act_partner("stands")
-	d.partner.at = (
-		Vector3(1.2, main.ground_at(1.2, 8.6), 8.6) if not main.args.has("spot") else Vector3(-7.0, main.ground_at(-7.0, 3.0), 3.0)
-	)
+	var spot: Array = hillside() if main.args.has("spot") else [1.2, 8.6, 0.0]
+	d.partner.at = Vector3(spot[0], main.ground_at(spot[0], spot[1]), spot[1])
 	d.partner.home = d.partner.at
-	d.partner.turn = 0.0
-	for q: Array in [["stone_axe", [0.4, 3.0, 8.0, 14.0]], ["cord_coil", [4.0]], ["pick", [0.9, 2.0]], ["pull", [1.6]]]:
+	d.partner.turn = deg_to_rad(spot[2] + float(main.args.get("turned", "0")))
+	for q: Array in [["stone_axe", [0.2, 0.35, 0.5, 0.7, 3.0, 8.0, 14.0]], ["cord_coil", [4.0]], ["pick", [0.9, 2.0]], ["pull", [1.6]]]:
 		if q[0] == "pull":
 			var l: RefCounted = main.craft.pull.limbs[0]
 			d.partner.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
@@ -966,9 +982,12 @@ func workers() -> void:  # how friends see somebody who makes something with the
 			await wait(0.2)
 			look(d.partner.at + Vector3.UP * (0.45 if q[0] != "pull" else 1.2))
 			for u: float in q[1]:
+				if u < 0.8:
+					d.act_partner("stands")
+					await wait(0.8)
 				d.act_partner(q[0])
-				d.partner.since = maxf(u + 0.8 - 1.5, 0.0) if u > 0.5 else 0.0
-				await wait(1.5 if u > 0.5 else u)
+				d.partner.since = maxf(u + 0.8 - 1.5, 0.0) if u > 0.8 else 0.0
+				await wait(1.5 if u > 0.8 else u)
 				await shot("work-%s-%s-%.1f" % [q[0], side[0], u])
 	d.act_partner("goes")
 
@@ -1151,20 +1170,7 @@ func crafts() -> void:
 	h.inside[second] = h.inside.get(second, 0) + 1
 	var spot: Array = [-3.0, 4.5, 180.0]
 	if main.args.get("spot", "") == "slope":  # the nearest hillside, and across it: the hardest place to kneel
-		for k in 4000:
-			var a := k * 2.4
-			var p := Vector2(cos(a), sin(a)) * (8.0 + k * 0.05)
-			var fall := (
-				Vector2(
-					main.ground_at(p.x + 0.8, p.y) - main.ground_at(p.x - 0.8, p.y),
-					main.ground_at(p.x, p.y + 0.8) - main.ground_at(p.x, p.y - 0.8)
-				)
-				/ 1.6
-			)
-			if fall.length() > 0.30 and fall.length() < 0.36:
-				spot = [p.x, p.y, rad_to_deg(atan2(fall.y, -fall.x))]
-				print("HOM kneels on a slope of %.0f degrees at %s" % [rad_to_deg(atan(fall.length())), p])
-				break
+		spot = hillside()
 	put(spot[0], spot[1], spot[2], -35)
 	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
 	await wait(0.4)

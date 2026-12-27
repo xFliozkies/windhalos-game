@@ -320,6 +320,8 @@ func at_work(id: int, f: Dictionary, busy: bool, dt: float) -> bool:  # a friend
 	b.arms.swings(false)
 	b.arms.gestures.follow(what if what != "" else "away", t.y)
 	b.gesture(f.seen.tick(f.node, what, t.y, t.z, dt), what != "", dt)
+	var up: Vector3 = b.skeleton.global_basis.orthonormalized().inverse() * f.seen.foot.basis.y
+	b.arms.slope = Vector2(-up.x, -up.z) / maxf(up.y, 0.5)
 	return true
 
 

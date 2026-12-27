@@ -16,14 +16,20 @@ var eyes := Transform3D.IDENTITY  # where the gesture lies, in the space of the 
 var whole := false  # the right arm does not follow the eyes but the body: a tool swings (craft/held.gd, ../tools/craft/swing.py). Places are then metres from the middle of the feet
 var aims := 0.0  # radians: so much higher or lower the stroke goes
 var kneel := 0.0  # 0 one stands, 1 one kneels, and the head is where `eyes` is: hands that work on the ground (craft/held.gd)
+var reach := 0.0  # 0 one sits on the heels, 1 one reaches as far ahead as one can
+var holds_reach := -1.0  # for the workshop, which makes the cloth: it stays so
 var real := 0.0  # 1: the hands are exactly where they are before the own eyes, for they hold something that lies in the world
 var grown := 1.0  # one metre of the world in the space of the skeleton
+var slope := Vector2.ZERO  # of the ground on which one kneels: so much higher for each metre to x and z, in the space of the skeleton
 var _bob := Vector3.ZERO  # how far the chest is from where it is at rest, by the steps and the breath
 var legs := 0.0  # radians: so far the legs are turned against the chest
 static var _binds := {}
 static var _laid := {}
 var stole: MeshInstance3D  # its second shape "raised": the folds on the shoulder lie flat
 static var _stole := {}  # how its front lies while the hands work
+static var _kneels := {}  # how coat and stole lie while one kneels (kneel.json, kneel.bin)
+var _own: Array[int] = []  # the bones of coat and stole
+var _rest := 0.0
 var _n := {}
 var _back := 0.0
 var _share := 1.0  # of the arm that is just being moved
@@ -36,6 +42,7 @@ static func learn(skin: Skin, s: Skeleton3D) -> void:  # the pose the clothes we
 	for side: String in ["Left", "Right"]:
 		_laid.merge(Gestures.laid(_binds, side), true)
 	_learn_stole()
+	_learn_kneeling()
 
 
 static func _learn_stole() -> void:
@@ -53,6 +60,18 @@ static func _learn_stole() -> void:
 		"turns": d.turns.map(turns),
 		"places": d.places.map(places)
 	}
+
+
+static func _learn_kneeling() -> void:
+	_kneels = JSON.parse_string(FileAccess.get_file_as_string("res://figure/kneel.json"))
+	var f := FileAccess.get_file_as_bytes("res://figure/kneel.bin").to_float32_array()
+	var turns: Array[Quaternion] = []
+	var places := PackedVector3Array()
+	for i in range(0, f.size(), 7):
+		turns.append(Quaternion(f[i], f[i + 1], f[i + 2], f[i + 3]).normalized())
+		places.append(Vector3(f[i + 4], f[i + 5], f[i + 6]))
+	_kneels.turns = turns
+	_kneels.places = places
 
 
 static func binds() -> Dictionary:
@@ -76,7 +95,7 @@ func _bone(s: Skeleton3D, n: String) -> int:
 	return _n[n]
 
 
-func _process_modification_with_delta(_dt: float) -> void:
+func _process_modification_with_delta(dt: float) -> void:
 	var s := get_skeleton()
 	if stole:
 		stole.set_blend_shape_value(0, _raised())
@@ -85,7 +104,7 @@ func _process_modification_with_delta(_dt: float) -> void:
 		for n: String in ["Spine", "Chest", "UpperChest"]:
 			_turn(s, n, -legs / 3.0)
 	if kneel > 0.001:
-		_kneel(s)
+		_kneel(s, dt)
 	if whole and much > 0.001:
 		var up := _bone(s, "UpperChest")
 		_bob = s.get_bone_global_pose(up).origin - s.get_bone_global_rest(up).origin
@@ -107,7 +126,9 @@ func _process_modification_with_delta(_dt: float) -> void:
 		if _raised() > 0.001:
 			_drape(s)
 	if kneel > 0.001:
-		_settle(s)
+		_cloth(s, dt)
+	else:
+		_rest = 0.0
 	if not _laid.is_empty():
 		for side in 2:
 			_hand(s, side)
@@ -120,45 +141,53 @@ func _lie(p: Vector3) -> Vector3:
 
 # Down on both knees, the seat on the heels, bent over what lies before them
 const LEANS := 0.74  # radians
-const SEAT := 0.27  # metres: lower the hips do not come
+const HEELS := Vector3(0, 0.325, -0.24)  # there the hips are when one sits on the heels, from between the feet where one stood
+const KNEE := 0.07  # metres over the ground
 const ANKLE := 0.115
-const FACE := Vector3(0, 0.08, 0.085)  # from the joint of the head to the eyes
-const COAT := ["Edge", "Inner", "Front", "Outer", "Side", "Rear", "Back", "Vent"]
+const FARTHER := 0.37  # metres the shoulders come forward when one reaches as far as one can: the hips by RISES, and BENDS radians
+const RISES := 0.22
+const BENDS := 0.5
+const EVEN := 0.04  # up to this slope the ground counts as even
+const RESTS := 0.9  # seconds until the cloth lies still
 
 
-func _kneel(s: Skeleton3D) -> void:
-	for n: String in ["Spine", "Chest", "UpperChest"]:
-		_bend(s, n, Basis(Vector3.RIGHT, LEANS * kneel / 3.0))
+func _kneel(s: Skeleton3D, dt: float) -> void:  # The knees stay where they are. To reach farther one rises from the heels and bends over more
 	var hips := _bone(s, "Hips")
-	var head := s.get_bone_global_pose(_bone(s, "Head"))
-	var by := eyes.origin - (head.origin + Basis(Vector3.RIGHT, LEANS * kneel) * FACE)
-	var at := s.get_bone_global_pose(hips).origin
-	at += Vector3(by.x, by.y, by.z) * smoothstep(0.0, 0.25, kneel)
-	at.y = maxf(at.y, SEAT)
 	var above := s.get_bone_global_pose(s.get_bone_parent(hips)).affine_inverse()
-	s.set_bone_pose_position(hips, above * at)
-	if real > 0.0 and much > 0.0 and not _laid.is_empty():  # arms too short for it: the body comes nearer, for the hands must be where the things are
-		for i in 2:
-			at += Vector3(0, 0, _short(s) * much * 1.25)
-			s.set_bone_pose_position(hips, above * at)
+	var stood := s.get_bone_global_pose(hips).origin
+	var sits := stood.lerp(HEELS, kneel)
+	_leans(s, LEANS * kneel)
+	s.set_bone_pose_position(hips, above * sits)
+	var far := 0.0
+	if real > 0.0 and much > 0.0 and not _laid.is_empty():
+		far = clampf(_short(s) * much / FARTHER, 0.0, 1.0)
+	reach = lerpf(reach, far, 1.0 - exp(-dt * 5.0)) if holds_reach < 0.0 else holds_reach
+	var u := reach * kneel
+	_leans(s, BENDS * u)
+	var a := s.get_bone_rest(_bone(s, "LeftLowerLeg")).origin.length()
+	var b := s.get_bone_rest(_bone(s, "LeftFoot")).origin.length()
+	var drop := -s.get_bone_rest(_bone(s, "LeftUpperLeg")).origin.y  # so much lower than the hips the thigh begins
+	var ahead := sqrt(maxf(a * a - (HEELS.y - drop - KNEE) * (HEELS.y - drop - KNEE), 0.0)) - RISES * u
+	var up := KNEE + drop + sqrt(a * a - ahead * ahead) - HEELS.y
+	s.set_bone_pose_position(hips, above * (sits + Vector3(0, up * kneel, RISES * u)))
 	for side: String in ["Left", "Right"]:
 		var m := 1.0 if side == "Left" else -1.0
-		var u := _bone(s, side + "UpperLeg")
-		var l := _bone(s, side + "LowerLeg")
-		var f := _bone(s, side + "Foot")
-		var a := s.get_bone_rest(l).origin.length()
-		var b := s.get_bone_rest(f).origin.length()
-		var from := s.get_bone_global_pose(u).origin
-		var to := Vector3(from.x + 0.03 * m * kneel, ANKLE, from.z - 0.09 * kneel) - from
-		var far := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
+		var from := s.get_bone_global_pose(_bone(s, side + "UpperLeg")).origin
+		var to := Vector3(from.x + 0.03 * m * kneel, ANKLE, sits.z - 0.09 * kneel) - from
+		var long := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
 		var way := to.normalized()
 		var out := Vector3(0.22 * m * kneel, 0, 1)
 		out = (out - way * out.dot(way)).normalized()
-		var along := (a * a + far * far - b * b) / (2.0 * far)
+		var along := (a * a + long * long - b * b) / (2.0 * long)
 		var knee := way * along + out * sqrt(maxf(a * a - along * along, 0.0))
 		_point(s, side + "UpperLeg", side + "LowerLeg", knee)
-		_point(s, side + "LowerLeg", side + "Foot", way * far - knee)
+		_point(s, side + "LowerLeg", side + "Foot", way * long - knee)
 		_bend(s, side + "Foot", Basis(Vector3.RIGHT, 0.9 * kneel))
+
+
+func _leans(s: Skeleton3D, by: float) -> void:
+	for n: String in ["Spine", "Chest", "UpperChest"]:
+		_bend(s, n, Basis(Vector3.RIGHT, by / 3.0))
 
 
 func _point(s: Skeleton3D, n: String, next: String, way: Vector3) -> void:  # the bone turns until the next one lies that way
@@ -166,53 +195,78 @@ func _point(s: Skeleton3D, n: String, next: String, way: Vector3) -> void:  # th
 	_bend(s, n, Basis(Quaternion(d.normalized(), way.normalized())))
 
 
-# The coat lies over the thighs and round the knees on the ground, the stole hangs down and lies beside them. Nothing sinks into the earth
-func _settle(s: Skeleton3D) -> void:
-	var middle := s.get_bone_global_pose(_bone(s, "Hips")).origin
-	for side: String in ["Left", "Right"]:
-		var m := 1.0 if side == "Left" else -1.0
-		var hip := s.get_bone_global_pose(_bone(s, side + "UpperLeg")).origin
-		var thigh := (s.get_bone_global_pose(_bone(s, side + "LowerLeg")).origin - hip).normalized()
-		for part: String in COAT:
-			var chain: Array[String] = []
-			for k in 5:
-				chain.append("%sCoat%s%d" % [side, part, k + 1])
-			var root := s.get_bone_global_pose(_bone(s, chain[0])).origin
-			var out := ((root - middle) * Vector3(1, 0, 1)).normalized()
-			var ways: Array[Vector3] = []
-			if part in ["Edge", "Inner", "Front", "Outer"]:
-				out = Vector3(m * 0.8, 0, -0.3).normalized()
-				ways = [thigh, thigh, (thigh + Vector3(0.5 * m, -0.6, 0)).normalized()]
-			else:
-				ways = [(out + Vector3.DOWN * 0.9).normalized()]
-			_fall(s, chain, ways, out, 0.02)
-	for front: bool in [true, false]:
-		for part: String in ["In", "Mid", "Out"]:
-			var chain: Array[String] = []
-			for k in 6 if front else 5:
-				chain.append("Stole%s%s%d" % ["Front" if front else "Back", part, k + 1])
-			_fall(s, chain, [], Vector3(1, 0, -0.35).normalized() if front else Vector3(0.5, 0, -1).normalized(), 0.075, 1)
+# Coat and stole while one kneels: poses from a cloth simulation, down by how far one has knelt, then to rest by time, then by how far one reaches.
+# As long as one stands they follow the movement
+func _cloth(s: Skeleton3D, dt: float) -> void:
+	_rest = move_toward(_rest, RESTS if kneel > 0.97 else 0.0, dt * (1.0 if kneel > 0.97 else 4.0))
+	var many: int = _kneels.bones.size()
+	if _own.is_empty():
+		for n: String in _kneels.bones:
+			_own.append(_bone(s, n))
+	var turns: Array[Quaternion] = _kneels.turns
+	var places: PackedVector3Array = _kneels.places
+	var mix: Array[Array] = []  # [first of one pose, first of another, share of the other], each laid over the ones before by the last number
+	var d := kneel * (int(_kneels.down) - 1)
+	var i := mini(int(d), int(_kneels.down) - 2)
+	mix.append([i * many, (i + 1) * many, d - i, 1.0])
+	var last: int = int(_kneels.down) - 1
+	if _rest > 0.0:
+		var t: Array = _kneels.rests
+		var k := 0
+		while k < t.size() - 2 and _rest > t[k + 1]:
+			k += 1
+		mix.append([(last + k) * many, (last + k + 1) * many, (_rest - t[k]) / (t[k + 1] - t[k]), minf(_rest * 8.0, 1.0)])
+		last += t.size() - 1
+		if reach > 0.002:
+			var r := reach * int(_kneels.reach)
+			var c := mini(int(r), int(_kneels.reach) - 1)
+			mix.append([(last + c) * many, (last + c + 1) * many, r - c, minf(r, 1.0) * mix[-1][3]])
+	while mix.size() > 1 and mix[-1][3] > 0.999:  # what is covered wholly need not be worked out
+		mix.remove_at(mix.size() - 2)
+	var much_ := _knelt()
+	for j in many:
+		var q: Quaternion
+		var p: Vector3
+		for l in mix.size():
+			var m := mix[l]
+			var q_: Quaternion = turns[m[0] + j].slerp(turns[m[1] + j], m[2])
+			var p_: Vector3 = places[m[0] + j].lerp(places[m[1] + j], m[2])
+			q = q_ if l == 0 else q.slerp(q_, m[3])
+			p = p_ if l == 0 else p.lerp(p_, m[3])
+		var b := _own[j]
+		if much_ < 1.0:
+			q = s.get_bone_pose_rotation(b).slerp(q, much_)
+			p = s.get_bone_pose_position(b).lerp(p, much_)
+		s.set_bone_pose_rotation(b, q)
+		s.set_bone_pose_position(b, p)
+	if slope.length() > EVEN:
+		_lies_on(s)
 
 
-func _fall(s: Skeleton3D, chain: Array[String], ways: Array, out: Vector3, floor_: float, first := 0) -> void:  # ways: where the first pieces go; the others hang. out: that way they lie on the ground
-	for k in range(first, chain.size()):
-		var i := _bone(s, chain[k])
-		var pose := s.get_bone_global_pose(i)
-		var d := pose.basis.y.normalized()
-		var long := s.get_bone_rest(_bone(s, chain[k + 1])).origin.length() if k + 1 < chain.size() else 0.17
-		if k + 1 < chain.size():
-			d = (s.get_bone_global_pose(_bone(s, chain[k + 1])).origin - pose.origin).normalized()
-		var to: Vector3 = ways[k] if k < ways.size() else Vector3.DOWN
-		to = d.slerp(to, kneel) if d.dot(to) > -0.99 else to
-		if pose.origin.y + to.y * long < floor_:
-			var down := clampf((floor_ - pose.origin.y) / long, -1.0, 1.0)
-			var flat := to * Vector3(1, 0, 1) * 0.3 + out
-			to = flat.normalized() * sqrt(1.0 - down * down) + Vector3.UP * down
-		_bend(s, chain[k], Basis(Quaternion(d, to.normalized())))
+# The simulation knows only even ground: on a hillside what lies on the earth goes up and down with it
+func _lies_on(s: Skeleton3D) -> void:
+	var now := {}  # bone -> where it is on even ground
+	for b in _own:
+		var above := s.get_bone_parent(b)
+		if not now.has(above):
+			now[above] = s.get_bone_global_pose(above)
+		now[b] = now[above] * s.get_bone_pose(b)
+	for b in _own:
+		var above: Transform3D = now[s.get_bone_parent(b)]
+		var by := _lifted(now[b].origin) - (_lifted(above.origin) if s.get_bone_parent(b) in _own else 0.0)
+		s.set_bone_pose_position(b, s.get_bone_pose_position(b) + above.basis.transposed() * Vector3(0, by, 0))
+
+
+func _lifted(p: Vector3) -> float:
+	return slope.dot(Vector2(p.x, p.z)) * (1.0 - smoothstep(0.08, 0.4, p.y)) * _knelt()
+
+
+func _knelt() -> float:  # so much of coat and stole lies as the simulation has it
+	return smoothstep(0.0, 0.12, kneel)
 
 
 func _raised() -> float:  # how much of the left arm is up; the stole lies over its shoulder
-	return much * gestures.gives if whole and gestures else much
+	return (much * gestures.gives if whole and gestures else much) * (1.0 - _knelt())
 
 
 func _stand() -> Transform3D:  # the space of a movement of the whole body: a figure looks to +z, a movement to -z. Turned about the shoulders by how high it aims

@@ -661,7 +661,8 @@ def version(files: dict[str, Path | bytes]) -> dict:
 
 def remembrance() -> None:
     """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once.
-    One whose halves do not need each other names them, "# parts: first second", and is run once for each."""
+    One whose halves do not need each other names them, "# parts: first second", and is run once for each.
+    One that measures time says "# alone" and runs after all others: beside them it would measure how full the computer is."""
     tests = sorted((GAME / "remembrance").glob("test_*.gd"))
 
     def one(test: Path, part: str) -> tuple[str, bool]:
@@ -683,14 +684,18 @@ def remembrance() -> None:
         good = good and "SCRIPT ERROR" not in text  # the engine goes on after an error in a script and may still end with 0
         return f"---- {test.name} {part}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
 
+    alone = [t for t in tests if re.search(r"^# alone", t.read_text(encoding="utf-8"), re.M)]
     with ThreadPoolExecutor(8) as light, ThreadPoolExecutor(2) as heavy:
         runs = []
         for t in tests:
+            if t in alone:
+                continue
             text = t.read_text(encoding="utf-8")
             parts = re.search(r"^# parts: (.+)$", text, re.M)
             for part in parts[1].split() if parts else [""]:
                 runs.append((heavy if "# needs the land" in text else light).submit(one, t, part))
         done = [f.result() for f in runs]
+    done += [one(t, "") for t in alone]
     for text, _ in done:
         print(text, flush=True)
     if not done or not all(good for _, good in done):

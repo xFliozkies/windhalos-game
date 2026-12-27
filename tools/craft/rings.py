@@ -23,6 +23,19 @@ def disc(x, y, turn=0.0):  # x, y: -1 to 1 across the slice -> places in the pic
     return np.stack([(SLICE[0] + (x * c - y * s) * ROUND) / N, (SLICE[1] + (x * s + y * c) * ROUND) / N], -1)
 
 
+def ends(v, n):  # a finished log with its long way along x: the slice, drawn to the outline of each of its ends -> places in the picture
+    out = np.zeros((len(v), 2))
+    for side in (-1, 1):
+        k = n[:, 0] * side > 0
+        q = v[k][:, [2, 1]]
+        q = q - (q.min(0) + q.max(0)) / 2
+        a, far = np.arctan2(q[:, 1], q[:, 0]), np.hypot(q[:, 0], q[:, 1])
+        most = np.array([far[np.abs(np.angle(np.exp(1j * (a - b)))) < 0.22].max() for b in np.linspace(-np.pi, np.pi, 49)])
+        rim = np.maximum(np.interp(a, np.linspace(-np.pi, np.pi, 49), most), 1e-6)
+        out[k] = disc(np.cos(a) * far / rim, np.sin(a) * far / rim, side * 0.9)
+    return out
+
+
 def read(path, mode):
     a = np.asarray(Image.open(path).convert(mode)).astype(np.float32) / 255
     return a if a.ndim == 3 else a[..., None]

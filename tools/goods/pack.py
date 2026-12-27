@@ -151,6 +151,9 @@ def main(models):
                     *(np.concatenate([s[k] for s in some]) * (large if k == 0 else 1.0) for k in range(4)),
                     f[:, [0, 2, 1]],
                 )  # the engine turns the other way
+            if name == "oak_log":  # the same layers of wood as on everything that is cut
+                v, n, _, c, f = by.pop("trades-and-tools4")
+                by[rings.SKIN] = (v, n, rings.ends(v, n), np.ones_like(c), f)
             levels.append(by)
         put(name, says, heavy, levels)
         pieces.append({"name": name, **{key: told[name][key] for key in ("what", "size", "made_of", "craft") if key in told[name]}})

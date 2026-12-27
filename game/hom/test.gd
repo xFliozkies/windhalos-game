@@ -905,7 +905,7 @@ func before_limb(node: int, away := 1.25) -> bool:  # stands beside this place o
 	return false
 
 
-func witness(n: String, eye: Vector3, at: Vector3, wide := 45.0) -> void:  # as somebody else sees it who stands there
+func witness(n: String, eye: Vector3, at: Vector3, wide := 45.0) -> void:  # from another place. The own body as from outside: without that it has no head, and its hands are elsewhere. What friends see: friends_view
 	var cam: Camera3D = main.walker.cam
 	var other := Camera3D.new()
 	main.add_child(other)
@@ -914,12 +914,16 @@ func witness(n: String, eye: Vector3, at: Vector3, wide := 45.0) -> void:  # as 
 	other.far = cam.far
 	other.look_at_from_position(eye, at)
 	other.make_current()
-	main.me.hands.visible = false
-	for i in 2:
+	main.me.outside(true)
+	if main.meadow:
+		main.meadow.camera = other
+	for i in 24:  # until the shadows are calm
 		await main.get_tree().process_frame
 	await shot(n)
 	cam.make_current()
-	main.me.hands.visible = true
+	main.me.outside(false)
+	if main.meadow:
+		main.meadow.camera = cam
 	other.queue_free()
 
 
@@ -948,6 +952,23 @@ func woods() -> Dictionary:
 		if g.kind in ["oak_log", "log", "pole", "branch"]:
 			got[g.kind] = got.get(g.kind, 0) + 1
 	return got
+
+
+func friends_view(foot: Vector3) -> void:  # somebody with the axe beside the stump, as a friend sees them, with a friend's own eyes
+	var d: Node = main.dev.parts
+	d.act_partner("axe")
+	d.partner.at = foot + Vector3(sin(0.9), 0, cos(0.9)) * 1.75
+	d.partner.at.y = main.ground_at(d.partner.at.x, d.partner.at.z)
+	d.partner.home = d.partner.at
+	d.partner.turn = 0.9
+	for q: Array in [["behind", 0.55, 4.2], ["side", 1.9, 3.6], ["front", 3.6, 4.6]]:
+		var from: Vector3 = foot + Vector3(sin(q[1]), 0, cos(q[1])) * q[2]
+		put(from.x, from.z, rad_to_deg(q[1]), 0)
+		await wait(0.3)
+		look(d.partner.at + Vector3.UP * 0.7)
+		await wait(1.0)
+		await shot("cut-friend-" + q[0])
+	d.act_partner("goes")
 
 
 func cuts() -> void:  # the axe turns a limb into wood, then the whole tree
@@ -988,6 +1009,7 @@ func cuts() -> void:  # the axe turns a limb into wood, then the whole tree
 	await shot("cut-tree-lies")
 	await witness("cut-stump", foot + Vector3(3.2, 2.4, 3.2), foot + Vector3.UP * 0.4, 60.0)
 	await witness("cut-far", foot + Vector3(-9, 3.0, 12), foot + Vector3.UP * 1.5, 60.0)
+	await friends_view(foot)
 	var sunk: Array = h.goods.loose.filter(func(g: Node3D) -> bool: return g.center().y < main.floor_at(g.center().x, g.center().z) - 0.1)
 	ok("nothing sank into the ground", sunk.is_empty())
 	h.lay()

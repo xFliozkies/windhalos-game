@@ -363,11 +363,8 @@ func make(said_: String) -> String:
 		return "The hands are at work already"
 	if main.net.state != "alone":
 		return "Only when I play alone"
-	var here := {}
-	for group: Dictionary in [main.craft.book[n].needs, main.craft.book[n].with]:
-		here.merge(group)
-	main.craft.begin(n, here.duplicate())
-	return "Hold the left mouse button" if main.craft.on() else main.hom.no
+	var why: String = main.craft.give(n)
+	return "Hold the left mouse button" if why == "" else why
 
 
 func store(said_: String) -> String:

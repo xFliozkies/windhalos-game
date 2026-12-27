@@ -1,7 +1,7 @@
 extends Node3D
 # "hom", the void: everybody carries this word on the back of the right hand, therefore it needs no seals. It is the bag of every player.
 # F, short: what one looks at is stored. Space tears open behind it, a little larger than the thing, draws it in and claps shut.
-# F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is thrown out. As often as one likes, until F is let go.
+# F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is laid down where one looked before, beside what lies there. As often as one likes, until F is let go.
 # How much fits: START, and more with every God Shard that was absorbed (holds in ritual/ritual.gd).
 # Only for whoever plays alone: things are not sent over the network yet.
 const Goods := preload("goods.gd")
@@ -12,7 +12,9 @@ const HOLD := 0.26  # seconds: longer than that is held
 const REACH := 3.8  # metres
 const IN := 1.05  # seconds until one is inside
 const BACK := 0.50  # and back again
-const SPEED := 3.6  # metres a second, a thing that is thrown out
+const RISE := 0.22  # metres above its place, there it comes out and sinks down
+const FAR := 2.8  # metres: as far away it can be laid down
+const FLAT := ["cobble", "hammer_stone", "branch", "stone_axe"]  # they have no foot: they lie on their flat side
 const COLOR := Color(0.62, 0.80, 1.0)
 var main: Node3D
 var goods: Goods
@@ -45,6 +47,7 @@ class Act:  # something goes in, comes out, or is refused
 	var long := 1.0
 	var at := Vector3.ZERO
 	var fly := Vector3.ZERO
+	var sunk := 0.0
 	var told := 0
 
 
@@ -86,6 +89,7 @@ func _ready() -> void:
 
 # Things to try it with. They stand where the path parts, behind the starting place: turn round, 9 m
 func lay() -> void:
+	main.craft.clear()
 	goods.clear()
 	for a in acts:
 		a.tear.gape = 0.0
@@ -93,6 +97,7 @@ func lay() -> void:
 		spare.append(a.tear)
 	acts.clear()
 	inside.clear()
+	main.craft.press(Vector3(-2.85, main.ground_at(-2.85, 7.0), 7.0))
 	for q: Array in [
 		["wardrobe_a", -3.0, 8.6, 3.0, 1.0],
 		["chest_a", -2.3, 10.7, 2.8, 0.7],
@@ -114,7 +119,7 @@ func lay() -> void:
 		var up := Vector3(h.call(-r, 0.0) - h.call(r, 0.0), 2.0 * r, h.call(0.0, -r) - h.call(0.0, r)).normalized()
 		var b := Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(up, q[4]))) * Basis(Vector3.UP, q[3])
 		var y: float = (h.call(-r, 0.0) + h.call(r, 0.0) + h.call(0.0, -r) + h.call(0.0, r)) * 0.25
-		if q[0] in ["cobble", "hammer_stone", "branch"]:  # they have no foot: they lie on their flat side
+		if q[0] in FLAT:
 			b = b * Basis(Vector3.BACK, PI * 0.5)
 			y -= Goods.list[q[0]].low[0]
 		goods.put(q[0], Transform3D(b, Vector3(q[1], y, q[2]))).sleeping = true  # until somebody touches it
@@ -223,7 +228,7 @@ func _find() -> void:  # the thing the eyes rest on
 			var to := g.center() - from
 			var away := to.length()
 			var half_ := Goods.size(g.kind).length() * 0.5
-			if away - half_ > REACH or g.freeze:
+			if away - half_ > REACH or g.freeze and not g.laid:
 				continue
 			var off := ahead.angle_to(to) / (atan(half_ * 0.62 / maxf(away, 0.3)) + 0.05)
 			if off < best and _free(from, g):
@@ -258,6 +263,8 @@ func store() -> void:
 	var eye: Vector3 = main.walker.cam.global_position
 	var a := Act.new()
 	a.good = g
+	g.laid = false
+	goods.stir(g)
 	a.what = "in" if full() + Goods.room(g.kind) <= size() else "full"
 	a.tear = _tear()
 	a.long = clampf(0.95 + 0.30 * s.length(), 1.0, 1.6)
@@ -335,14 +342,18 @@ func _go(a: Act, dt: float) -> void:
 		since = 0.0 if u < 0.5 else since
 		t.gape = smoothstep(0.0, 0.22, u) * (1.0 - smoothstep(0.62, 0.86, u))
 		t.flash = 0.6 * exp(-u * 14.0) + exp(-maxf(u - 0.80, 0.0) * 18.0) * smoothstep(0.7, 0.80, u)
-		if a.good.freeze:
+		if a.sunk < 1.0:
 			var out := smoothstep(0.12, 0.46, u)
 			_pull(a, 1.0 - out)
 			a.good.visible = u > 0.13
-			a.good.global_position += a.fly * dt * out
-			if u >= 0.46:
+			var sunk := smoothstep(0.30, 0.72, u)
+			a.good.global_position += a.fly * (sunk - a.sunk)
+			a.sunk = sunk
+			if u >= 0.72:
 				_pull(a, 0.0)
-				_let_go(a.good, a.fly)
+				a.good.collision_layer = Goods.LAYER
+				a.good.laid = true
+				a.good.reset_physics_interpolation()
 		if a.told == 0 and a.age > 0.80 * a.long - 0.05:
 			a.told = 1
 			t.say("shuts", -4.0, 1.1)
@@ -356,7 +367,9 @@ func _let_go(g: Goods.Good, fly: Vector3) -> void:
 	g.freeze = false
 	g.reset_physics_interpolation()
 	g.linear_velocity = fly
-	g.angular_velocity = Vector3(luck.randf_range(-1, 1), luck.randf_range(-1, 1), luck.randf_range(-1, 1)) * clampf(6.0 / g.mass, 0.3, 2.2)
+	g.angular_velocity = (
+		Vector3(luck.randf_range(-1, 1), luck.randf_range(-1, 1), luck.randf_range(-1, 1)) * clampf(6.0 / g.mass, 0.3, 2.2)
+	)
 
 
 func _end(a: Act) -> void:
@@ -372,25 +385,26 @@ func refuse(why: String) -> void:  # and says why
 	no_for = 2.0
 
 
-func throw_out(kind: String) -> void:  # it comes out before the player, a little to the right: there one sees it through the hole
+func throw_out(kind: String) -> void:  # it comes out a little above the place where one looked, and sinks down on it
 	var s := Goods.size(kind)
+	var flat := kind in FLAT
+	var b := Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.25, 0.25)) * (Basis(Vector3.BACK, PI * 0.5) if flat else Basis())
+	var high := s.x if flat else s.y
 	var eye: Vector3 = main.walker.cam.global_position
-	var b := Basis(Vector3.UP, main.walker.turn)
-	var ahead := -b.z
-	var way := ahead * (1.7 + s.length() * 0.5) + b.x * (0.75 + luck.randf_range(-0.25, 0.35)) + Vector3.DOWN * 0.45
-	var q := PhysicsRayQueryParameters3D.create(eye, eye + way * 1.2, 1 | main.ROCK)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var at := eye + way
-	if hit:
-		at = hit.position + hit.normal * (s.length() * 0.5 + 0.05)
-	at.y = maxf(at.y, main.ground_at(at.x, at.z) + s.length() * 0.5 + 0.05)
+	var half_ := maxf(s.y if flat else s.x, s.z) * 0.5
+	var at := _spot(half_)
+	var b_up := _slope(at, half_)
+	b = Basis(Quaternion(Vector3.UP, b_up)) * b  # it stands as the ground does, or a wardrobe would fall over
+	at += b_up * high * 0.5  # exactly there it will lie
+	var rest := at
+	at += Vector3.UP * RISE
 	var a := Act.new()
 	a.what = "out"
 	a.tear = _tear()
 	a.long = clampf(0.85 + 0.2 * s.length(), 0.9, 1.3)
 	a.at = at
-	a.fly = ahead * SPEED * clampf(1.15 - 0.008 * Goods.list[kind].heavy, 0.45, 1.1) + Vector3.UP * 1.3
-	b = Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.4, 0.4))
+	a.fly = rest - at
+	main.craft.press(at)
 	a.good = goods.put(kind, Transform3D(b, at - b * Goods.middle(kind)))
 	a.good.freeze = true
 	a.good.collision_layer = 0
@@ -401,6 +415,57 @@ func throw_out(kind: String) -> void:  # it comes out before the player, a littl
 	_pull(a, 1.0)
 	a.tear.say("opens", -2.0, clampf(1.35 - 0.22 * s.length(), 0.8, 1.3))
 	acts.append(a)
+
+
+func _spot(half_: float) -> Vector3:  # where one looks, or the nearest free place beside it
+	var w: CharacterBody3D = main.walker
+	var space_ := get_world_3d().direct_space_state
+	var eye := w.position + Vector3.UP * 1.6
+	var way := Basis(Vector3.UP, w.turn) * (Basis(Vector3.RIGHT, w.tilt) * Vector3.FORWARD)
+	var near := 0.75 + half_
+	var q := PhysicsRayQueryParameters3D.create(eye, eye + way * 4.0, 1 | main.ROCK, [w.get_rid()])
+	var hit := space_.intersect_ray(q)
+	var to: Vector3 = (hit.position - w.position if hit else way * 9.0) * Vector3(1, 0, 1)
+	var ahead := Basis(Vector3.UP, w.turn) * Vector3.FORWARD
+	to = to.normalized() * clampf(to.length(), near, FAR + half_) if to.length() > 0.2 else ahead * near
+	if not hit:  # they look at the sky or far away
+		to = ahead * (near + 0.6)
+	var best := w.position + ahead * near
+	for k in 90:
+		var a := k * 2.39996
+		var p := w.position + to + Vector3(cos(a), 0, sin(a)) * 0.13 * sqrt(float(k))
+		if Vector2(p.x - w.position.x, p.z - w.position.z).length() < near - 0.15:
+			continue
+		var top := eye.y - 0.1
+		q = PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, top - 4.0, p.z), 1 | main.ROCK, [w.get_rid()])
+		var under := space_.intersect_ray(q)
+		if under.is_empty() or under.normal.y < 0.7:
+			continue
+		p = under.position
+		if goods.loose.any(func(g: Goods.Good) -> bool: return _touches(g, p, half_)):
+			continue
+		q = PhysicsRayQueryParameters3D.create(eye, p + Vector3.UP * 0.15, 1 | main.ROCK, [w.get_rid()])
+		if space_.intersect_ray(q).is_empty():  # not behind a wall
+			return p
+		best = w.position + ahead * near
+	return Vector3(best.x, main.craft._floor(best.x, best.z), best.z)
+
+
+func _slope(p: Vector3, half_: float) -> Vector3:
+	var r := maxf(half_, 0.1)
+	var h := func(x: float, z: float) -> float: return main.craft._floor(p.x + x, p.z + z)
+	var up := Vector3(h.call(-r, 0.0) - h.call(r, 0.0), 2.0 * r, h.call(0.0, -r) - h.call(0.0, r)).normalized()
+	return up if up.y > 0.85 else Vector3.UP  # an edge is no slope
+
+
+func _touches(g: Goods.Good, p: Vector3, half_: float) -> bool:
+	var c := g.center()
+	var s := Goods.size(g.kind)
+	var b := g.global_basis
+	var x := absf(b.x.x) * s.x + absf(b.y.x) * s.y + absf(b.z.x) * s.z
+	var z := absf(b.x.z) * s.x + absf(b.y.z) * s.y + absf(b.z.z) * s.z
+	var off := Vector2(maxf(absf(c.x - p.x) - x * 0.5, 0.0), maxf(absf(c.z - p.z) - z * 0.5, 0.0))
+	return off.length() < half_ + 0.03 and absf(c.y - p.y) < 1.5
 
 
 func _look_in(cam: Camera3D, dt: float) -> void:
@@ -416,15 +481,7 @@ func _look_in(cam: Camera3D, dt: float) -> void:
 	chosen = space.chosen.kind if space.chosen else ""
 	if chosen != was and chosen != "" and was != "" and open == 1.0:
 		gate.say("swallows", -22.0, 2.4)
-	if clicked and open > 0.8 and space.chosen and space.chosen.drawing:
-		clicked = false
-		if main.craft.lacks(chosen, inside).is_empty():
-			gate.say("swallows", -4.0, 1.25)
-			main.craft.begin(chosen, inside)
-			down = -1.0
-		else:
-			gate.say("refuses", -4.0, 1.2)
-	elif clicked and open > 0.8 and space.chosen:
+	if clicked and open > 0.8 and space.chosen:
 		clicked = false
 		space.take(space.chosen)
 		gate.say("swallows", -4.0, 1.25)
@@ -452,8 +509,6 @@ func _tell(cam: Camera3D, dt: float) -> void:
 			var p := space.under(space.chosen)
 			says.position = Vector2(clampf(p.x, 200.0, wide.x - 200.0) - 350, clampf(p.y, 60.0, wide.y - 130.0))
 		count.text = "%s of %d m³" % [_number(full()), roundi(size())]
-		if space.chosen and space.chosen.drawing:
-			says.text = main.craft.tells(chosen, inside)
 	elif no_for > 0.0:
 		no_for -= dt
 		says.text = no

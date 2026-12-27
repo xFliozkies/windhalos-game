@@ -14,6 +14,7 @@ var loose: Array[Good] = []
 class Good:
 	extends RigidBody3D
 	var kind := ""
+	var laid := false  # laid down with care: it is held (freeze) until somebody touches it, or it would fall over on a slope
 	var parts: Array[MeshInstance3D] = []
 
 	func center() -> Vector3:
@@ -138,8 +139,16 @@ func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
 	return g
 
 
+func stir(by: Good) -> void:  # it is touched or taken away: what was laid down on it or beside it is no longer held
+	for g in loose:
+		if g.laid and g.center().distance_to(by.center()) < (size(g.kind).length() + size(by.kind).length()) * 0.5 + 0.1:
+			g.laid = false
+			g.freeze = false
+
+
 func drop(g: Good) -> void:  # it is no longer in the world
 	loose.erase(g)
+	stir(g)
 	g.queue_free()
 
 
@@ -159,16 +168,20 @@ func _physics_process(_dt: float) -> void:
 		var g := hit.get_collider() as Good
 		if g and hit.get_normal().y < 0.6:
 			var way := -hit.get_normal() * Vector3(1, 0, 1)
+			if g.laid:
+				stir(g)
 			g.apply_impulse(way * minf(g.mass * 0.35, 4.0), hit.get_position() - g.global_position)
 	for g in loose:
 		if not g.sleeping and not g.freeze:
 			_net(g)
-		if g.mass >= LIGHT or g.freeze:
+		if g.mass >= LIGHT or g.freeze and not g.laid:
 			continue
 		var off := g.global_transform * g.center_of_mass - w.position
 		var flat := Vector3(off.x, 0, off.z)
 		var speed := Vector2(w.velocity.x, w.velocity.z).length()
 		if off.y > -0.2 and off.y < 0.8 and flat.length() < 0.42 and speed > 0.5 and g.linear_velocity.length() < speed:
+			if g.laid:
+				stir(g)
 			var way := (flat.normalized() * 0.5 + Vector3(w.velocity.x, 0, w.velocity.z) / speed).normalized()
 			g.apply_impulse((way * speed * 0.9 + Vector3.UP * 0.9) * g.mass, Vector3.UP * 0.04)
 

@@ -629,8 +629,8 @@ def write(m):
         ["lay", DROPS],
         ["lay", m.END - 0.68],
         ["take", CORD],
-        ["push", PUSH + 0.05],
-        ["push", PUSH + 0.52],
+        ["split", PUSH + 0.05],
+        ["seat", PUSH + 0.52],
         ["tight", m.TIGHT + 0.12],
     ]
     says += (
@@ -644,6 +644,7 @@ def write(m):
         "says": "stone axe",
         "needs": {"cobble": 1, "branch": 1, "cord_coil": 1},
         "with": {"hammer_stone": 1},
+        "parts": ["cobble", "branch", "cord_coil", "cord_coil", "hammer_stone"],
         "moments": len(rows),
         "columns": th.shape[1],
         "rate": RATE,
@@ -711,7 +712,11 @@ def main():
             bad = np.nonzero(res[:, k] > 2.0)[0] * every / RATE
             print(
                 f"  {n}: {res[:, k].max():.1f} mm"
-                + (f", most at {res[:, k].argmax() * every / RATE:.2f}, over 2 mm at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)})" if len(bad) else "")
+                + (
+                    f", most at {res[:, k].argmax() * every / RATE:.2f}, over 2 mm at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)})"
+                    if len(bad)
+                    else ""
+                )
             )
         ends = np.array([sleeve_end(rows[i]) for i in range(0, len(rows), every)])
         for h, n in enumerate(("left", "right")):

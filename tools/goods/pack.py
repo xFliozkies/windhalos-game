@@ -139,7 +139,10 @@ def main(models):
                 first = np.cumsum([0] + [len(s[0]) for s in some])
                 large = things.S if name in LARGER else 1.0
                 f = np.concatenate([s[4] + first[i] for i, s in enumerate(some)]).reshape(-1, 3)
-                by[surface] = *(np.concatenate([s[k] for s in some]) * (large if k == 0 else 1.0) for k in range(4)), f[:, [0, 2, 1]]  # the engine turns the other way
+                by[surface] = (
+                    *(np.concatenate([s[k] for s in some]) * (large if k == 0 else 1.0) for k in range(4)),
+                    f[:, [0, 2, 1]],
+                )  # the engine turns the other way
             levels.append(by)
         put(name, says, heavy, levels)
         pieces.append({"name": name, **{key: told[name][key] for key in ("what", "size", "made_of", "craft") if key in told[name]}})

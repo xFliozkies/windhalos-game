@@ -48,6 +48,10 @@ func run(m: Node3D) -> void:
 		await costs()
 	if "craft" in part:
 		await crafts()
+	if "offer" in part:
+		await offers()
+	if "stand" in part:
+		await stands()
 	if "drop" in part:
 		await drops()
 	print("HOM kept out %d real keys and movements of the mouse" % strangers)
@@ -114,10 +118,15 @@ func turn_to(spot: Vector3) -> void:  # inside the void, with the mouse
 		await main.get_tree().process_frame
 
 
-func tap() -> void:
-	press(KEY_F, true)
+func see_all() -> void:  # looks at the pebble, wherever it was laid
+	look(thing("cobble").center())
+	await wait(0.5)
+
+
+func tap(k := KEY_F) -> void:
+	press(k, true)
 	await wait(0.08)
-	press(KEY_F, false)
+	press(k, false)
 	await main.get_tree().process_frame
 	await main.get_tree().process_frame
 
@@ -189,7 +198,7 @@ func rules() -> void:
 	var g := thing(first)
 	ok(
 		"it lies %.1f m before the player" % g.global_position.distance_to(main.walker.position),
-		not g.freeze and g.global_position.distance_to(main.walker.position) > 1.2
+		g.laid and g.center().distance_to(main.walker.position) > 0.7 and g.center().distance_to(main.walker.position) < 3.5
 	)
 	for i in 40:  # looks round for the next one and clicks
 		var rest: Array = h.space.things.filter(func(t: Object) -> bool: return t.age < 0.0)
@@ -202,6 +211,19 @@ func rules() -> void:
 		await wait(0.2)
 	press(KEY_F, false)
 	await wait(1.6)
+	for q: Node3D in h.goods.loose:
+		var up: Vector3 = q.global_basis.y
+		print(
+			(
+				"HOM   %s %.1f m away, its middle %.2f m over the ground, leans %.0f degrees"
+				% [
+					q.kind,
+					q.center().distance_to(main.walker.position),
+					q.center().y - main.ground_at(q.center().x, q.center().z),
+					rad_to_deg(up.angle_to(Vector3.UP))
+				]
+			)
+		)
 	ok("one click after the other empties it: %s" % h.inside, h.inside.is_empty() and h.open == 0.0 and h.goods.loose.size() == all)
 	await wait(2.5)
 	var worst := 0.0
@@ -249,6 +271,8 @@ func rules() -> void:
 
 func stores() -> void:
 	var h: Node3D = main.hom
+	h.lay()  # everything stands where it stood in the beginning
+	await wait(0.5)
 	put(-2.6, 4.6, 172, -14)
 	for g: Node3D in h.goods.loose:
 		var x := g.global_position.x
@@ -327,18 +351,106 @@ func looks_in(night: bool) -> void:
 	await wait(1.5)
 
 
-# Real keys: takes the four things into the void, looks at the drawing, kneels down and makes a stone axe
+# Whatever lies together and can become something says so
+func offers() -> void:
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	await see("cobble", 1.5)
+	await wait(0.4)
+	ok(
+		"the four lie together: %s, %s" % [c.says.text, c.small.text],
+		c.offer.get("miss", ["none"]).is_empty() and c.small.text.begins_with("E")
+	)
+	await shot("offer-all")
+	await see("jug_a", 1.4)
+	await wait(0.4)
+	ok("a jug becomes nothing", c.offer.is_empty())
+	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
+		h.goods.drop(thing(kind))
+	h.inside = {"cobble": 1, "branch": 1}
+	put(-3.0, 4.5, 180.0, -30)
+	await wait(0.4)
+	await lay_out(2)
+	await see("cobble", 1.4)
+	await wait(0.4)
+	ok("two of them: %s" % c.small.text, c.offer.get("miss", []).size() == 2)
+	await shot("offer-two")
+	await tap(KEY_E)
+	await wait(0.3)
+	ok("E makes nothing of it yet", not c.on() and thing("cobble") != null)
+	main.walker.tilt = 0.5
+	await wait(0.4)
+	ok("looked away, and nothing is written there", c.offer.is_empty() and c.told == 0.0)
+	h.goods.drop(thing("branch"))
+	await see("cobble", 1.4)
+	await wait(0.4)
+	ok("one alone says nothing", c.offer.is_empty())
+	# what it costs: a yard full of things
+	var at: Vector3 = thing("cobble").center()
+	for i in 300:
+		var a := i * 2.4
+		var r := 0.5 + 0.05 * i
+		var kind: String = h.goods.list.keys()[i % h.goods.list.size()]
+		h.goods.put(kind, Transform3D(Basis(), at + Vector3(cos(a) * r, 1.0, sin(a) * r))).freeze = i % 2 == 0
+	var began := Time.get_ticks_usec()
+	for i in 1000:
+		c.find(thing("cobble"))
+	print(
+		"HOM looking what %d things could make: %.3f ms, ten times a second" % [h.goods.loose.size(), (Time.get_ticks_usec() - began) / 1e6]
+	)
+
+
+func stands() -> void:  # what is laid down stands as it should, on flat ground and on a slope
+	var h: Node3D = main.hom
+	for spot: Array in [[-3.0, 4.5, 180.0], [-6.0, -8.0, 40.0]]:
+		for kind: String in ["wardrobe_a", "chest_a", "stool_a", "basket_a", "jug_a", "oak_log"]:
+			h.goods.clear()
+			h.inside = {kind: 1}
+			put(spot[0], spot[1], spot[2], -30)
+			await wait(0.3)
+			await lay_out(1)
+			var g := thing(kind)
+			var c: Vector3 = g.center()
+			var ground: Vector3 = h._slope(c, 0.5)
+			var leans := rad_to_deg(g.global_basis.y.angle_to(ground))
+			ok("%s stands, leans %.0f degrees on a slope of %.0f" % [kind, leans, rad_to_deg(ground.angle_to(Vector3.UP))], leans < 8.0)
+			if kind == "wardrobe_a":
+				await shot("stands-%d" % spot[2])
+			if kind == "stool_a":
+				await see(kind, 1.6)
+				press(KEY_W, true)
+				await wait(1.4)
+				press(KEY_W, false)
+				ok(
+					"and gives way when one walks against it: %.2f m" % g.center().distance_to(c),
+					not g.laid and g.center().distance_to(c) > 0.05
+				)
+
+
+func lay_out(many: int) -> void:  # out of the void, one after the other, with the mouse
+	var h: Node3D = main.hom
+	press(KEY_F, true)
+	await wait(1.7)
+	for i in many:
+		var rest: Array = h.space.things.filter(func(t: Object) -> bool: return t.age < 0.0)
+		if rest.is_empty():
+			break
+		await turn_to(rest[0].spot)
+		await wait(0.15)
+		click(MOUSE_BUTTON_LEFT, true)
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(0.3)
+	press(KEY_F, false)
+	await wait(2.6)
+
+
+# Real keys: lays the four things out of the void onto the ground, E, kneels down and makes a stone axe
 func crafts() -> void:
 	var h: Node3D = main.hom
 	var c: Node3D = main.craft
 	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
-		await see(kind, 1.3)
-		ok("%s: the eyes find it" % kind, h.target != null and h.target.kind == kind)
-		if kind == "cobble":
-			await shot("craft-lies")
-		await tap()
-		await wait(1.6)
-	ok("all four are in the void: %s" % h.inside, h.inside.size() == 4)
+		h.goods.drop(thing(kind))
+	h.inside = {"cobble": 1, "hammer_stone": 1, "branch": 1, "cord_coil": 1}
 	var spot: Array = [-3.0, 4.5, 180.0]
 	if main.args.get("spot", "") == "slope":  # the nearest hillside, and across it: the hardest place to kneel
 		for k in 4000:
@@ -355,23 +467,23 @@ func crafts() -> void:
 				spot = [p.x, p.y, rad_to_deg(atan2(fall.y, -fall.x))]
 				print("HOM kneels on a slope of %.0f degrees at %s" % [rad_to_deg(atan(fall.length())), p])
 				break
-	put(spot[0], spot[1], spot[2], -10)
+	put(spot[0], spot[1], spot[2], -35)
 	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
 	await wait(0.4)
-	press(KEY_F, true)
-	await wait(1.7)
-	await turn_to(h.space.things.filter(func(t: Object) -> bool: return t.drawing)[0].spot)
-	await wait(0.4)
-	await shot("craft-drawing")
-	ok(
-		"the drawing is chosen, nothing is missing: %s" % h.says.text,
-		h.space.chosen and h.space.chosen.drawing and c.lacks("stone_axe", h.inside).is_empty()
-	)
-	click(MOUSE_BUTTON_LEFT, true)
-	click(MOUSE_BUTTON_LEFT, false)
-	press(KEY_F, false)
-	await wait(0.2)
-	ok("the things are taken from the void", c.on() and h.inside.is_empty())
+	await lay_out(4)
+	var where := []
+	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
+		var g := thing(kind)
+		where.append(Vector2(g.center().x - main.walker.position.x, g.center().z - main.walker.position.z).length())
+	ok("laid down before the player, %.1f to %.1f m away" % [where.min(), where.max()], h.inside.is_empty() and where.max() < 3.2)
+	await see_all()
+	ok("together they are enough: %s, %s" % [c.says.text, c.small.text], not c.offer.is_empty() and c.offer.miss.is_empty())
+	await shot("craft-offer")
+	await tap(KEY_E)
+	ok("E, and the hands take them", c.on() and thing("cobble") == null and thing("branch") == null)
+	if not c.on():
+		return
+	await shot("craft-taken")
 	var slow := []  # the longest pictures while one kneels down for the first time: nothing may hang
 	while c.flow < 1.0:
 		var was := Time.get_ticks_usec()
@@ -402,11 +514,16 @@ func crafts() -> void:
 			press(KEY_W, false)
 			await wait(2.6)
 			ok(
-				"walked away: it waits in the void at %.2f" % c.begun.get("stone_axe", -1.0),
-				not c.on() and c.begun.has("stone_axe") and h.inside.is_empty()
+				"walked away: it lies there at %.2f" % c.begun.get("stone_axe", -1.0),
+				not c.on() and c.begun.has("stone_axe") and c.parts[1].visible
 			)
+			await wait(0.4)
+			ok("and says so: %s" % c.small.text, not c.offer.is_empty() and c.offer.have.is_empty())
 			await shot("craft-away")
-			c.begin("stone_axe", h.inside)
+			await tap(KEY_E)
+			ok("E, and the hands go on", c.on())
+			if not c.on():
+				return
 			while c.near < 0.5:
 				await main.get_tree().process_frame
 			await shot("craft-kneels")

@@ -62,6 +62,18 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **The words the player throws** (`sound/words/`): calculated by a script of our own.
 
+The wood that splits and grips the stone while one makes an axe (`sound/craft/split.wav`, `seat.wav`), cut and mixed from these, all CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Single Rock hitting wood 4.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319227/ |
+| Wood crack | Diramus | https://freesound.org/people/Diramus/sounds/351422/ |
+| splitting an old tree trunk, close up, one single crack, H6.wav | Bini_trns | https://freesound.org/people/Bini_trns/sounds/354104/ |
+| Light Wood Surface Scratching 1_1 | Joao_Janz | https://freesound.org/people/Joao_Janz/sounds/477717/ |
+| splitting logs | Nivatius | https://freesound.org/people/Nivatius/sounds/519567/ |
+| Tearing pieces of wood | melle_teich | https://freesound.org/people/melle_teich/sounds/628398/ |
+| Branch Crack | lukabea | https://freesound.org/people/lukabea/sounds/660471/ |
+
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
 

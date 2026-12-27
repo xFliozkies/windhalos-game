@@ -1,4 +1,4 @@
-"""The sounds of hands at work (game/craft/): stone on stone, an edge on wood, cord drawn tight. Nothing but noise and tones. uv run --with numpy --with scipy tools/craft/sounds.py"""
+"""The sounds of hands at work (game/craft/): stone on stone, an edge on wood, cord drawn tight. Nothing but noise and tones. Only split.wav and seat.wav (the branch splits, the stone sits) are recordings of real wood: game/CREDITS.md. uv run --with numpy --with scipy tools/craft/sounds.py"""
 
 import sys
 from pathlib import Path
@@ -64,17 +64,6 @@ def scrape(r):  # an edge along the wood: the bark tears, the wood sings a littl
     return x + wood / np.abs(wood).max() * 0.55 * np.abs(x).max()
 
 
-def push(r):  # a stone goes into split wood: it creaks in small jerks, then sits
-    x = np.zeros(int(0.48 * R))
-    at, step = 0.0, 0.030
-    while at < 0.26:
-        add(x, rings(r, [(330 + 500 * at, 1.0, 0.010), (880 + 900 * at, 0.7, 0.007), (1900, 0.3, 0.004)], 0.06), at, 0.35 + 1.4 * at)
-        at += step * r.uniform(0.6, 1.2)
-        step *= 0.96
-    add(x, rings(r, [(190, 1.0, 0.030), (430, 0.8, 0.018), (1200, 0.3, 0.008)], 0.16), 0.29, 1.1)
-    return x
-
-
 def wind(r):  # cord runs through fingers and round wood
     sec = 0.40
     form = lambda u: np.sin(np.pi * np.clip(u, 0, 1)) ** 1.5  # noqa: E731
@@ -106,7 +95,6 @@ def main():
     for name, x, peak in [
         ("grind", grind, -11.0),
         ("scrape", scrape, -10.0),
-        ("push", push, -9.0),
         ("tight", tight, -11.0),
         ("take", lambda r: grip(r, 160, 1.5), -15.0),
         ("lay", lambda r: grip(r, 120, 1.0), -12.0),

@@ -3,10 +3,11 @@ extends Node3D
 # F, short: what one looks at is stored. Space tears open behind it, a little larger than the thing, draws it in and claps shut.
 # F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is laid down where one looked before, beside what lies there. As often as one likes, until F is let go.
 # How much fits: START, and more with every God Shard that was absorbed (holds in ritual/ritual.gd).
-# With friends only a tool can be taken out, into the hand: things on the ground are not sent over the network yet.
+# With friends everybody sees the same things, and the tears of the others as well (share.gd).
 const Goods := preload("goods.gd")
 const Tear := preload("tear.gd")
 const Space := preload("space.gd")
+const Share := preload("share.gd")
 const START := 20.0  # cubic metres, a small room
 const HOLD := 0.26  # seconds: longer than that is held
 const REACH := 3.8  # metres
@@ -18,6 +19,7 @@ const FLAT := ["cobble", "hammer_stone", "branch", "stone_axe", "log", "pole"]  
 const COLOR := Color(0.62, 0.80, 1.0)
 var main: Node3D
 var goods: Goods
+var share: Share
 var inside := {}  # name of the thing: how many
 var acts: Array[Act] = []
 var target: Goods.Good
@@ -49,6 +51,7 @@ class Act:  # something goes in, comes out, or is refused
 	var fly := Vector3.ZERO
 	var sunk := 0.0
 	var told := 0
+	var mine := true  # not the tear of a friend
 
 
 # The more God Shards, the larger: 1.3 times the first size after one, 1.4 after two, 1.5 after three ... (director, 2026-12-26)
@@ -70,6 +73,8 @@ func _ready() -> void:
 	goods = Goods.new(main)
 	goods.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(goods)
+	share = Share.new(main)
+	add_child(share)
 	add_child(gate)
 	space = Space.new(main, throw_out)
 	add_child(space)
@@ -88,33 +93,40 @@ func _ready() -> void:
 
 
 # Things to try it with. They stand where the path parts, behind the starting place: turn round, 9 m
-func lay() -> void:
+func lay(first := true) -> void:  # first: with those. A guest gets the things of the host, and keeps what they carry
 	main.craft.clear()
-	main.craft.held.clear()
+	if first:
+		main.craft.held.clear()
 	main.craft.cut.clear()
 	goods.clear()
+	share.again()
 	for a in acts:
 		a.tear.gape = 0.0
 		a.tear.show_now(0.0)
 		spare.append(a.tear)
 	acts.clear()
-	inside.clear()
+	if first:
+		inside.clear()
 	main.craft.press(Vector3(-2.85, main.ground_at(-2.85, 7.0), 7.0))
-	for q: Array in [
-		["wardrobe_a", -3.0, 8.6, 3.0, 1.0],
-		["chest_a", -2.3, 10.7, 2.8, 0.7],
-		["oak_log", -5.9, 8.3, 1.5, 1.0],
-		["stool_a", -4.1, 10.6, 0.4, 1.0],
-		["basket_a", -4.2, 8.9, 2.0, 1.0],
-		["jug_a", -1.6, 8.5, 1.0, 1.0],
-		["firewood", -1.3, 9.6, 0.2, 1.0],
-		["firewood", -0.9, 9.9, 1.5, 1.0],
-		["firewood", -1.5, 10.0, 2.4, 1.0],
-		["cobble", -3.0, 6.9, 0.5, 1.0],
-		["hammer_stone", -2.6, 7.1, 2.0, 1.0],
-		["branch", -3.5, 7.2, 0.3, 1.0],
-		["cord_coil", -2.2, 6.8, 1.2, 1.0]
-	]:  # name, place, turned, how far it leans with the slope
+	for q: Array in (
+		[
+			["wardrobe_a", -3.0, 8.6, 3.0, 1.0],
+			["chest_a", -2.3, 10.7, 2.8, 0.7],
+			["oak_log", -5.9, 8.3, 1.5, 1.0],
+			["stool_a", -4.1, 10.6, 0.4, 1.0],
+			["basket_a", -4.2, 8.9, 2.0, 1.0],
+			["jug_a", -1.6, 8.5, 1.0, 1.0],
+			["firewood", -1.3, 9.6, 0.2, 1.0],
+			["firewood", -0.9, 9.9, 1.5, 1.0],
+			["firewood", -1.5, 10.0, 2.4, 1.0],
+			["cobble", -3.0, 6.9, 0.5, 1.0],
+			["hammer_stone", -2.6, 7.1, 2.0, 1.0],
+			["branch", -3.5, 7.2, 0.3, 1.0],
+			["cord_coil", -2.2, 6.8, 1.2, 1.0]
+		]
+		if first
+		else []
+	):  # name, place, turned, how far it leans with the slope
 		var s := Goods.size(q[0]) * 0.45
 		var h := func(x: float, z: float) -> float: return main.ground_at(q[1] + x, q[2] + z)
 		var r := maxf(s.x, s.z)
@@ -133,7 +145,7 @@ func full() -> float:  # cubic metres
 	for kind: String in inside:
 		sum += inside[kind] * Goods.room(kind)
 	for a in acts:
-		if a.what == "in":
+		if a.what == "in" and a.mine:
 			sum += Goods.room(a.good.kind)
 	sum += main.craft.held.room()  # what is in the hand keeps its place
 	return sum
@@ -147,10 +159,6 @@ func may() -> bool:
 	var r: Node3D = main.ritual
 	var rite: bool = r.s > 0.0 or r.t > 0.0 and r.t != r.Gestures.SEALS
 	return not main.walker.held and not main.menu.open and not main.menu.typing and not rite and not main.craft.on()
-
-
-func shared() -> bool:  # with friends: things on the ground are not sent over the network yet, so none is picked up or laid down. A tool can be taken into the hand
-	return main.net.state != "alone"
 
 
 func busy() -> bool:  # the hand belongs to the void: no word is thrown meanwhile
@@ -216,20 +224,20 @@ func tick(dt: float) -> void:  # after the walker, the body, the ritual and the 
 func _find() -> void:  # the thing the eyes rest on
 	var was := target
 	target = null
-	if open == 0.0 and down < HOLD and may() and not shared():
+	if open == 0.0 and down < HOLD and may():
 		var cam: Camera3D = main.walker.cam
 		var from := cam.global_position
 		var ahead := -cam.global_basis.z
 		var best := 1.0
 		var q := PhysicsRayQueryParameters3D.create(from, from + ahead * REACH, 1 | main.ROCK | Goods.LAYER, [main.walker.get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if hit and hit.collider is Goods.Good:
+		if hit and hit.collider is Goods.Good and not hit.collider.taken:
 			target = hit.collider
 		for g in goods.loose if target == null else ([] as Array[Goods.Good]):  # none exactly there: the nearest to the middle of the picture
 			var to := g.center() - from
 			var away := to.length()
 			var half_ := Goods.size(g.kind).length() * 0.5
-			if away - half_ > REACH or g.freeze and not g.laid:
+			if away - half_ > REACH or g.taken:
 				continue
 			var off := ahead.angle_to(to) / (atan(half_ * 0.62 / maxf(away, 0.3)) + 0.05)
 			if off < best and _free(from, g):
@@ -265,11 +273,23 @@ func store() -> void:
 	var g := target
 	var s := Goods.size(g.kind)
 	var eye: Vector3 = main.walker.cam.global_position
+	var fits := full() + Goods.room(g.kind) <= size()
+	if not fits and not share.mine(g):
+		return
 	var a := Act.new()
 	a.good = g
+	a.what = "in" if fits else "full"
+	if fits:
+		share.take(g)
+	_draws_in(a, eye)
+	target = null
+
+
+func _draws_in(a: Act, eye: Vector3) -> void:  # eye: of whoever stores it
+	var g := a.good
+	var s := Goods.size(g.kind)
 	g.laid = false
 	goods.stir(g)
-	a.what = "in" if full() + Goods.room(g.kind) <= size() else "full"
 	a.tear = _tear()
 	a.long = clampf(0.95 + 0.30 * s.length(), 1.0, 1.6)
 	var c := g.center()
@@ -281,15 +301,31 @@ func store() -> void:
 	a.tear.put(a.at, eye, half_, luck.randf() * 40.0)
 	a.tear.age = 0.0
 	g.freeze = true
+	g.taken = true
 	g.collision_layer = 0
 	g.tell(&"chosen", 0.0)
 	acts.append(a)
-	target = null
 	var deep := clampf(1.25 - 0.22 * s.length(), 0.72, 1.2)
 	if a.what == "in":
 		a.tear.say("opens", 0.0, deep)
 	else:
 		a.tear.say("refuses", 0.0, deep)
+
+
+func sees_in(g: Goods.Good, eye: Vector3) -> void:  # a friend stores it
+	for a in acts:
+		if a.good == g:  # I was a blink too late, and it is already on its way
+			return
+	var a := Act.new()
+	a.good = g
+	a.what = "in"
+	a.mine = false
+	_draws_in(a, eye)
+
+
+func lost(g: Goods.Good) -> void:  # it is no longer in the world of the host
+	if not acts.any(func(a: Act) -> bool: return a.good == g):
+		goods.drop(g)
 
 
 # A little more than the thing needs, as the eye sees it: half its width and half its height
@@ -316,7 +352,7 @@ func _go(a: Act, dt: float) -> void:
 	var t := a.tear
 	t.flash = 0.0
 	if a.what == "in":
-		since = 0.0 if u < 0.8 else since
+		since = 0.0 if u < 0.8 and a.mine else since
 		t.gape = smoothstep(0.0, 0.26, u) * (1.0 - smoothstep(0.80, 0.94, u))
 		t.flash = exp(-maxf(u - 0.86, 0.0) * 18.0) * smoothstep(0.76, 0.86, u) + 0.5 * exp(-u * 16.0)
 		_pull(a, pow(clampf((u - 0.16) / 0.68, 0.0, 1.0), 1.25))
@@ -328,9 +364,12 @@ func _go(a: Act, dt: float) -> void:
 			t.say("shuts")
 		if u >= 0.84:
 			a.good.visible = false
-		if u >= 1.0:
-			inside[a.good.kind] = inside.get(a.good.kind, 0) + 1
-			stored += 1
+		if u >= 1.0 and (not a.mine or a.good.given != 0):
+			if a.mine and a.good.given == 1:
+				inside[a.good.kind] = inside.get(a.good.kind, 0) + 1
+				stored += 1
+			elif a.mine:
+				refuse("Somebody else has it")
 			goods.drop(a.good)
 			_end(a)
 	elif a.what == "full":
@@ -343,7 +382,7 @@ func _go(a: Act, dt: float) -> void:
 			_let_go(a.good, (main.walker.cam.global_position - a.at).normalized() * 1.2 + Vector3.UP * 1.4)
 			_end(a)
 	else:
-		since = 0.0 if u < 0.5 else since
+		since = 0.0 if u < 0.5 and a.mine else since
 		t.gape = smoothstep(0.0, 0.22, u) * (1.0 - smoothstep(0.62, 0.86, u))
 		t.flash = 0.6 * exp(-u * 14.0) + exp(-maxf(u - 0.80, 0.0) * 18.0) * smoothstep(0.7, 0.80, u)
 		if a.sunk < 1.0:
@@ -357,6 +396,7 @@ func _go(a: Act, dt: float) -> void:
 				_pull(a, 0.0)
 				a.good.collision_layer = Goods.LAYER
 				a.good.laid = true
+				a.good.taken = false
 				a.good.reset_physics_interpolation()
 		if a.told == 0 and a.age > 0.80 * a.long - 0.05:
 			a.told = 1
@@ -368,6 +408,7 @@ func _go(a: Act, dt: float) -> void:
 
 func _let_go(g: Goods.Good, fly: Vector3) -> void:
 	g.collision_layer = Goods.LAYER
+	g.taken = false
 	g.freeze = false
 	g.reset_physics_interpolation()
 	g.linear_velocity = fly
@@ -393,10 +434,6 @@ func throw_out(kind: String) -> void:  # it comes out a little above the place w
 	if kind in main.craft.held.KINDS:
 		main.craft.held.take(kind)
 		return
-	if shared():
-		inside[kind] = inside.get(kind, 0) + 1
-		refuse("only alone")
-		return
 	var s := Goods.size(kind)
 	var flat := kind in FLAT
 	var b := Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.25, 0.25)) * (Basis(Vector3.BACK, PI * 0.5) if flat else Basis())
@@ -411,17 +448,35 @@ func throw_out(kind: String) -> void:  # it comes out a little above the place w
 	at += Vector3.UP * RISE
 	var a := Act.new()
 	a.what = "out"
-	a.tear = _tear()
-	a.long = clampf(0.85 + 0.2 * s.length(), 0.9, 1.3)
 	a.at = at
 	a.fly = rest - at
 	main.craft.press(at)
 	a.good = goods.put(kind, Transform3D(b, at - b * Goods.middle(kind)))
+	a.good.comes = a.fly
+	_brings_out(a, space.eye.global_position if space.out else eye)
+
+
+func sees_out(g: Goods.Good, eye: Vector3) -> void:  # a friend lays it down: it lies where it will lie
+	var a := Act.new()
+	a.what = "out"
+	a.mine = false
+	a.good = g
+	a.fly = Vector3.DOWN * RISE
+	g.global_position -= a.fly
+	g.reset_physics_interpolation()
+	a.at = g.global_transform * Goods.middle(g.kind)
+	_brings_out(a, eye)
+
+
+func _brings_out(a: Act, from: Vector3) -> void:
+	var s := Goods.size(a.good.kind)
+	a.tear = _tear()
+	a.long = clampf(0.85 + 0.2 * s.length(), 0.9, 1.3)
 	a.good.freeze = true
+	a.good.taken = true
 	a.good.collision_layer = 0
 	a.good.visible = false
-	var from := space.eye.global_position if space.out else eye
-	a.tear.put(at, from, _wound(b, s, from - at), luck.randf() * 40.0)
+	a.tear.put(a.at, from, _wound(a.good.global_basis, s, from - a.at), luck.randf() * 40.0)
 	a.tear.age = 0.0
 	_pull(a, 1.0)
 	a.tear.say("opens", -2.0, clampf(1.35 - 0.22 * s.length(), 0.8, 1.3))
@@ -554,7 +609,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	gate.show_now(0.0)
 	var some: Array[Goods.Good] = []
 	for kind: String in Goods.list:
-		var g := goods.put(kind, Transform3D(Basis(), ahead))
+		var g := goods.put(kind, Transform3D(Basis(), ahead), true)
 		g.freeze = true
 		some.append(g)
 	var all := {}

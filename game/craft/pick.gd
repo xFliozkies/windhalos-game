@@ -84,9 +84,10 @@ func clear() -> void:  # a new beginning: they all stand there again
 func watch() -> void:  # several times a second: which are near, and which have grown again
 	var me: Vector3 = main.walker.position
 	for t in tufts:
-		if not t.there() and main.day.days(main.time) - t.gone > DAYS and me.distance_to(t.foot.origin) > FAR:
+		if not t.there() and main.day.days(main.time) - t.gone > DAYS and main.hom.share.may_grow(t.foot.origin, FAR):
 			t.gone = -1.0
 			t.tall = 1.0
+			main.hom.share.grown("pick", tufts.find(t))
 	if me.distance_to(was) > 0.5:
 		was = me
 		shown = tufts.filter(func(t: Tuft) -> bool: return t.foot.origin.distance_squared_to(me) < SEEN.y * SEEN.y)
@@ -157,12 +158,32 @@ func _show() -> void:
 		put = true
 		bunch.visible = false
 		lies = main.hom.goods.put(KIND, bunch.transform)
+		lies.from = ["pick", tufts.find(now)]
 		lies.linear_velocity = _ahead() * 0.5
 
 
 func _breaks() -> void:
 	now.gone = main.day.days(main.time)
+	main.hom.share.land("pick", tufts.find(now))
 	kick = 0.55
+
+
+func taken(i: int, quiet := false) -> void:  # by a friend
+	var t := tufts[i]
+	t.gone = main.day.days(main.time)
+	t.tall = -1.0
+	if t == now:  # both had their hands on it
+		held = false
+		s = 0.0
+	if not quiet:
+		craft.say("rip", t.foot.origin)
+	_tell()
+
+
+func back(i: int) -> void:
+	tufts[i].gone = -1.0
+	tufts[i].tall = 1.0
+	_tell()
 
 
 func _ends() -> void:

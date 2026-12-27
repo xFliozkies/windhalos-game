@@ -131,7 +131,7 @@ func tick(dt: float) -> void:
 	var ends: float = (book.moments - 1) / float(book.rate)
 	if main.menu.open or main.menu.typing:
 		held = false
-	if main.life and main.life.dead() or main.net.state != "alone":
+	if main.life and main.life.dead():
 		held = false
 	var broken := s >= snap
 	if near == 1.0 or broken:

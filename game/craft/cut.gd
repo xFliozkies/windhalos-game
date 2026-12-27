@@ -12,7 +12,10 @@ var craft: Node3D
 var tree: Node3D
 var wood := Timber.new()
 var cut: Timber.Cut  # where the axe is at work
+var from := Vector3.INF  # its first blow
 var blows := 0
+var todo := []  # blows and cuts that wait until the last one is worked out
+var done: Array[Vector3] = []  # where it was cut, in this order
 var job := -1  # on another thread
 var then: Callable
 var stump: Array[MeshInstance3D] = []  # bark, wood
@@ -99,19 +102,36 @@ func _exit_tree() -> void:
 func tick() -> void:
 	if job >= 0 and WorkerThreadPool.is_task_completed(job):
 		_wait()
+	while job < 0 and not todo.is_empty():
+		_next(todo.pop_front())
 
 
 # ---- a blow
-func strike(at: Vector3) -> void:
-	_wait()
-	var p := tree.transform.affine_inverse() * at
-	if cut and _same(p):
+func strike(p: Vector3, who: int) -> void:  # p: in the space of the tree. With friends only the host counts (hom/share.gd)
+	todo.append([p, who, false, false])
+
+
+func falls(p: Vector3, who: int, quiet: bool) -> void:  # the host says: there it was cut. quiet: long ago
+	todo.append([p, who, true, quiet])
+
+
+func _next(q: Array) -> void:
+	var p: Vector3 = q[0]
+	if q[2]:
+		_work_out(p, func() -> void: _becomes(q[1], q[3]))
+	elif cut and _same(p):
 		blows += 1
 		if blows >= cut.need:
-			_becomes()
-		return
-	blows = 1
+			main.hom.share.fell(from, q[1])
+			_becomes(q[1], false)
+	else:
+		blows = 1
+		_work_out(p, Callable())
+
+
+func _work_out(p: Vector3, after: Callable) -> void:
 	cut = null
+	from = p
 	var found: Array[Timber.Cut] = [null]
 	_beside(  # at the last blow everything is ready
 		func() -> void:
@@ -120,7 +140,10 @@ func strike(at: Vector3) -> void:
 				wood.part(c)
 				wood.without(c)
 				found[0] = c,
-		func() -> void: cut = found[0]
+		func() -> void:
+			cut = found[0]
+			if cut and after:
+				after.call()
 	)
 
 
@@ -132,8 +155,9 @@ func _same(p: Vector3) -> bool:
 	return absf(on) < SAME * wood.u and (off - cut.along * on).length() < maxf(cut.thick, cut.wide) * wood.u
 
 
-func _becomes() -> void:
+func _becomes(who: int, quiet: bool) -> void:  # who struck: at them the pieces fall
 	var a := cut.after
+	done.append(from)
 	var at := tree.transform
 	_show(a.bytes, a.cells, a.shape)
 	stump[0].mesh = a.stumps[0]
@@ -143,16 +167,18 @@ func _becomes() -> void:
 	for i in wood.pulls.size():
 		if cut.falls[wood.pulls[i]]:
 			craft.pull.with_limb(craft.pull.limbs[i])
-	for i in a.pieces.size():
+	for i: int in a.pieces.size() if who == main.net.me and not quiet else 0:
 		var q: Array = a.pieces[i]
 		_lay(i, q[0], at * q[1], at.basis * q[2], at * cut.at if cut.whole else Vector3.INF)
-	if not a.crown.is_empty():
-		var from := PackedVector3Array()
+	if not a.crown.is_empty() and not quiet:
+		var some := PackedVector3Array()
 		for p: Vector3 in a.crown:
-			from.append(at * p)
-		leaves.scatter(from, 1.6)
-	craft.say("crash", at * cut.at)
-	craft.held.kick = 1.3 if cut.whole else 0.9
+			some.append(at * p)
+		leaves.scatter(some, 1.6)
+	if not quiet:
+		craft.say("crash", at * cut.at)
+	if who == main.net.me:
+		craft.held.kick = 1.3 if cut.whole else 0.9
 	cut = null
 
 
@@ -205,12 +231,15 @@ func _show(bytes: Dictionary, cells: Dictionary, shape: Shape3D) -> void:
 
 # ---- it grows again
 func watch() -> void:  # several times a second
-	if gone >= 0.0 and main.day.days(main.time) - gone > DAYS and main.walker.position.distance_to(tree.position) > FAR:
+	if gone >= 0.0 and main.day.days(main.time) - gone > DAYS and main.hom.share.may_grow(tree.position, FAR):
 		clear()
+		main.hom.share.grown("tree")
 
 
 func clear() -> void:
 	_wait()
+	todo.clear()
+	done.clear()
 	cut = null
 	if gone < 0.0:
 		return

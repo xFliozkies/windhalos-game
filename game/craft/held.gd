@@ -117,7 +117,7 @@ func leave() -> void:  # into the void again
 
 
 func drop() -> void:
-	if main.hom.shared() or not on() or s < book.rests or strikes or not main.hom.may() or main.hom.open > 0.0:
+	if not on() or s < book.rests or strikes or not main.hom.may() or main.hom.open > 0.0:
 		return
 	var cam: Camera3D = main.walker.cam
 	var at := tool.global_transform
@@ -260,13 +260,13 @@ func _hit() -> bool:
 	if hit.is_empty():
 		return false
 	kick = {"wood": 1.0, "stone": 0.8, "earth": 0.6}[made_of(hit)]
-	if not main.hom.shared() and hit.collider.has_method("shape_find_owner"):
+	if hit.collider.has_method("shape_find_owner"):
 		var shape: Object = hit.collider.shape_owner_get_owner(hit.collider.shape_find_owner(hit.shape))
 		if shape == main.things.trunk:
-			craft.cut.strike(hit.position)
-	if hit.collider is Goods.Good and not main.hom.shared():
+			main.hom.share.blow(hit.position)
+	if hit.collider is Goods.Good:
 		var g: Goods.Good = hit.collider
-		if not craft.finds.mine(g):
+		if not craft.finds.mine(g) and main.hom.share.mine(g):
 			main.hom.goods.stir(g)
 			g.laid = false
 			g.freeze = false

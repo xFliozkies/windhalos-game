@@ -742,19 +742,7 @@ func friend() -> void:  # a friend with the axe, as this player sees them: carri
 	ok("with friends the void gives the axe", t.on() and t.s == t.book.rests)
 	ok("and the others are told: %s" % main.net.pose.call()[7], main.net.pose.call()[7].x == 1.0)
 	await shot("friend-own-shadow")
-	h_with_friends()
 	main.net.state = "alone"
-
-
-func h_with_friends() -> void:  # things on the ground are not sent yet: nothing is picked up or thrown out
-	var h: Node3D = main.hom
-	h.inside = {}  # it is just being taken out
-	var loose: int = h.goods.loose.size()
-	h.throw_out("jug_a")
-	ok("a jug stays in the void: %s, %s" % [h.inside, h.no], h.inside.get("jug_a", 0) == 1 and h.goods.loose.size() == loose and h.no != "")
-	press(KEY_G, true)
-	press(KEY_G, false)
-	ok("G drops nothing", main.craft.held.on())
 
 
 var apart := 0.0  # metres: how far the hand ever was from where it holds the handle
@@ -935,7 +923,8 @@ func chops() -> int:  # until it is wood. -> how many blows
 	while many < 12 and cut.gone < 0.0:
 		if cut.cut and cut.blows == cut.cut.need - 1:  # how long does it hold up the game?
 			var a := Time.get_ticks_usec()
-			cut.strike(main.things.tree.transform * cut.cut.at)
+			cut.strike(cut.cut.at, 1)
+			cut.tick()
 			print("HOM turned into wood in %.1f ms" % ((Time.get_ticks_usec() - a) * 0.001))
 			many += 1
 			break

@@ -175,7 +175,7 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 	var by := {}  # name: the things of it, the nearest first
 	var middle := target.center()
 	for g: Goods.Good in main.hom.goods.loose:
-		if (not g.freeze or g.laid) and g.center().distance_squared_to(middle) < TOGETHER * TOGETHER:
+		if not g.taken and g.center().distance_squared_to(middle) < TOGETHER * TOGETHER:
 			if not by.has(g.kind):
 				by[g.kind] = []
 			by[g.kind].append(g)
@@ -292,6 +292,7 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 	if not begun.has(n):
 		var lie := {}
 		stands.clear()
+		main.hom.share.work(n, have)
 		for g: Goods.Good in have:
 			var kind: String = offer.get("does", {}).get(g, g.kind)
 			if kind != g.kind:
@@ -322,6 +323,15 @@ func _own(n: String, i: int) -> int:  # which of the things of its kind part i o
 	var kinds: Array = book[n].parts
 	var k := kinds.slice(0, i).count(kinds[i])
 	return k if k < int(book[n].needs.merged(book[n].with)[kinds[i]]) else -1
+
+
+var less := []  # what a friend has taken from under the hands
+
+
+func lost(kind: String) -> void:  # a friend was faster and has one of the things: the rest lies there again
+	less.append(kind)
+	main.hom.refuse("Somebody else has it")
+	leaving = true
 
 
 func clear() -> void:  # a new beginning: nothing half made is left
@@ -401,7 +411,7 @@ func tick(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	if main.menu.open or main.menu.typing:
 		holds = false
-	if main.life and main.life.dead() or main.net.state != "alone":
+	if main.life and main.life.dead():
 		if not leaving:
 			_rests()
 		leaving = true
@@ -442,6 +452,7 @@ func tick(dt: float) -> void:
 	_tell(dt)
 	if s >= ends and not done:
 		works[now].finish(m, eye)
+		main.hom.share.used(now)
 		_hide()
 		begun.erase(now)
 	if leaving and flow == 0.0 and not done:
@@ -524,7 +535,13 @@ func _lay_down() -> void:  # nothing was done to them yet: they are things of th
 	var kinds: Array = book[now].parts
 	for i in kinds.size():
 		if begun.has(now) and _own(now, i) >= 0:
-			main.hom.goods.put(stands.get(kinds[i], kinds[i]), from[i]).sleeping = true
+			var kind: String = stands.get(kinds[i], kinds[i])
+			if kind in less:
+				less.erase(kind)
+				continue
+			main.hom.goods.put(kind, from[i]).sleeping = true
+	main.hom.share.used(now)
+	less.clear()
 	begun.erase(now)
 	_hide()
 

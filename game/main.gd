@@ -563,7 +563,7 @@ func _ready() -> void:
 			set_meta("test", load("res://life/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("hom"):
-			set_meta("test", load("res://hom/test.gd").new())
+			set_meta("test", load("res://hom/share_test.gd" if args.has("as") else "res://hom/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
@@ -666,6 +666,8 @@ func play(id := 1) -> void:
 			ritual.again()
 		if hom:
 			hom.lay()
+	elif hom:
+		hom.lay(false)
 	if words:
 		words.forget()
 	if life:

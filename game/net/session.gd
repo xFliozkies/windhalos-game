@@ -10,6 +10,9 @@ signal left(id: int)
 signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int, tool: Vector3)  # rite, word, life, tool: see pose
 signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
+signal asked(who: int, v: Array)  # the host: somebody wants to take, lay down or move something (hom/share.gd)
+signal told(v: Array)  # the host has decided it
+signal rolled(who: int, rows: PackedByteArray)  # things that move. who: 0 when the host says it
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
@@ -20,8 +23,8 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 118
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
+const PROTOCOL := 119
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE, ASK, THINGS, ROLL }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
@@ -455,6 +458,13 @@ func take(from: String, b: PackedByteArray) -> void:
 				):
 					everybody(bytes(WAKE, [who] + v))
 					waked.emit(who, v)
+			ASK:
+				var v: Variant = read(b)
+				if a_wish(v) and players[who].has("at") and often(who, "wish", 90):
+					asked.emit(who, v)
+			ROLL:
+				if (b.size() - 1) % 24 == 0 and players[who].has("at") and often(who, "roll", 45):
+					rolled.emit(who, b.slice(1))
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -526,6 +536,13 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() > 1 and v[0] is int and v[0] != me and players.has(v[0]) and a_wake(v.slice(1)):
 				waked.emit(v[0], v.slice(1))
+		THINGS:
+			var v: Variant = read(b)
+			if state == "visiting" and v is Array and v.size() > 1 and v[0] is int:
+				told.emit(v)
+		ROLL:
+			if state == "visiting" and (b.size() - 1) % 24 == 0:
+				rolled.emit(0, b.slice(1))
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
@@ -701,6 +718,76 @@ func wake(v: Array) -> void:
 		send(way_out(), bytes(WAKE, v))
 	elif together():
 		everybody(bytes(WAKE, [me] + v))
+
+
+# ---- things (hom/share.gd). What a guest may ask for: [0 PUT, number, kind, where, how fast, how it turns, 0 free 1 laid down 2 lies still 3 comes out of a tear, what of the land it was],
+# [1 TAKE, number, for a work, which stone of the path or -1], [2 USED, numbers], [3 CLAIM, number], [4 REST, number, where, laid down], [5 LAND, "pull" or "pick", which], [7 BLOW, where on the tree]
+static func a_wish(v: Variant) -> bool:
+	if not (v is Array and v.size() > 1 and v[0] is int):
+		return false
+	var whole := func(t: Variant) -> bool: return t is Transform3D and t.is_finite() and absf(absf(t.basis.determinant()) - 1.0) < 0.05
+	match v[0]:
+		0:
+			return (
+				v.size() == 8
+				and v[1] is int
+				and v[1] > 0
+				and v[1] < 1 << 32
+				and v[2] is String
+				and whole.call(v[3])
+				and v[4] is Vector3
+				and v[4].is_finite()
+				and v[5] is Vector3
+				and v[5].is_finite()
+				and v[6] is int
+				and v[6] >= 0
+				and v[6] <= 3
+				and v[7] is Array
+				and (v[7].is_empty() or v[7].size() == 2 and v[7][0] is String and v[7][1] is int)
+			)
+		1:
+			return v.size() == 4 and v[1] is int and v[2] is bool and v[3] is int
+		2:
+			return v.size() == 2 and v[1] is PackedInt64Array and v[1].size() <= 12
+		3:
+			return v.size() == 2 and v[1] is int
+		4:
+			return v.size() == 4 and v[1] is int and whole.call(v[2]) and v[3] is bool
+		5:
+			return v.size() == 3 and v[1] is String and v[2] is int
+		7:
+			return v.size() == 2 and v[1] is Vector3 and v[1].is_finite()
+	return false
+
+
+func wish(v: Array) -> void:  # the host asks itself
+	if state == "visiting":
+		send(way_out(), bytes(ASK, v))
+	elif state == "hosting":
+		asked.emit(me, v)
+
+
+func tells(v: Array, to := 0) -> void:  # the host has decided. to: only this one
+	if to == me:
+		told.emit(v)
+		return
+	var b := bytes(THINGS, v)
+	for k: String in links:
+		if links[k] > 0 and (to == 0 or links[k] == to):
+			send(k, b)
+	if to == 0:
+		told.emit(v)
+
+
+func roll(rows: PackedByteArray, to := 0) -> void:  # nobody misses one of these: the next one comes soon
+	var b := PackedByteArray([ROLL])
+	b.append_array(rows)
+	if state == "visiting":
+		send(way_out(), b, false)
+		return
+	for k: String in links:
+		if links[k] == to:
+			send(k, b, false)
 
 
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody

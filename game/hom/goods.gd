@@ -4,12 +4,14 @@ const FOLDER := "res://assets/goods/"
 const LAYER := 4  # collision: 1 the ground, 2 rock (main.ROCK), 4 things
 const LIGHT := 3.0  # kg: what is lighter does not stop anybody, it is kicked away
 const SMALLER := 14.0  # metres: from here on the smaller model
+const JUMP := 1.0  # metres in one step: nobody walks or falls that fast
 static var list := {}
 static var meshes := {}  # name: [near, far]
 static var skins := {}
 static var hulls := {}  # name: its shape for the physics, worked out once
 var main: Node3D
 var loose: Array[Good] = []
+var stood := Vector3.INF  # where the player was one step ago
 
 
 class Good:
@@ -17,6 +19,21 @@ class Good:
 	var kind := ""
 	var laid := false  # laid down with care: it is held (freeze) until somebody touches it, or it would fall over on a slope
 	var parts: Array[MeshInstance3D] = []
+	var taken := false  # it is on its way into the void or out of it, or under somebody's hands: nobody else gets it
+	# with friends (share.gd)
+	var nr := 0  # the same for everybody. 0: nobody else knows of it
+	var owner_ := 1  # at this player it falls and rolls
+	var claimed := 0  # when they touched it
+	var find := -1  # a stone that still lies on the path as it always did (craft/finds.gd): which one
+	var from := []  # what of the land it was
+	var comes := Vector3.ZERO  # it comes out of a tear and will lie so far from here
+	var given := 0  # was it given to whoever asked for it? 1 yes, -1 no
+	var goal := Transform3D.IDENTITY  # where its owner has it
+	var moves := false  # it is not there yet
+	var rested := false  # the others know where it lies still
+
+	func lend(to: bool) -> void:  # somebody makes something out of it
+		taken = to
 
 	func center() -> Vector3:
 		return get_global_transform_interpolated() * center_of_mass
@@ -104,15 +121,17 @@ var caught := {}  # which things, and how often each, had slipped through the la
 func _init(m: Node3D) -> void:
 	main = m
 	name = "Goods"
+	process_physics_priority = 10  # after the walker has moved
 
 
-func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
+func put(kind: String, at: Transform3D, quiet := false) -> Good:  # at: where its foot is. quiet: the others are not told
 	var g := Good.new()
 	g.kind = kind
 	g.mass = list[kind].heavy
 	g.collision_layer = LAYER
 	g.collision_mask = 1 | main.ROCK | LAYER
 	g.can_sleep = true
+	g.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC  # a friend moves it, and it does not jump
 	g.continuous_cd = true
 	g.angular_damp = 0.8
 	g.linear_damp = 0.05
@@ -144,14 +163,26 @@ func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
 	g.global_transform = at
 	g.reset_physics_interpolation()
 	loose.append(g)
+	if not quiet and main.hom and main.hom.share:
+		main.hom.share.put(g)
 	return g
 
 
 func stir(by: Good) -> void:  # it is touched or taken away: what was laid down on it or beside it is no longer held
 	for g in loose:
-		if g.laid and g.center().distance_to(by.center()) < (size(g.kind).length() + size(by.kind).length()) * 0.5 + 0.1:
+		if (
+			g.laid
+			and not g.taken
+			and _own(g)
+			and g.center().distance_to(by.center()) < (size(g.kind).length() + size(by.kind).length()) * 0.5 + 0.1
+		):
 			g.laid = false
 			g.freeze = false
+
+
+func _own(g: Good) -> bool:  # it falls here, and not at a friend
+	var s: Node = main.hom.share if main.hom else null
+	return s == null or not s.on() or g.owner_ == s.net.me and g.find < 0
 
 
 func drop(g: Good) -> void:  # it is no longer in the world
@@ -171,10 +202,15 @@ func _physics_process(_dt: float) -> void:
 	var w: CharacterBody3D = main.walker
 	if w == null:
 		return
+	if stood != Vector3.INF and w.position.distance_to(stood) > JUMP:
+		_jumped(w)
+	stood = w.position
 	for i in w.get_slide_collision_count():  # what is heavy gives way slowly
 		var hit := w.get_slide_collision(i)
 		var g := hit.get_collider() as Good
 		if g and hit.get_normal().y < 0.6:
+			if not main.hom.share.mine(g):
+				continue
 			var way := -hit.get_normal() * Vector3(1, 0, 1)
 			if g.laid:
 				stir(g)
@@ -182,16 +218,30 @@ func _physics_process(_dt: float) -> void:
 	for g in loose:
 		if not g.sleeping and not g.freeze:
 			_net(g)
-		if g.mass >= LIGHT or g.freeze and not g.laid:
+		if g.mass >= LIGHT or g.taken:
 			continue
 		var off := g.global_transform * g.center_of_mass - w.position
 		var flat := Vector3(off.x, 0, off.z)
 		var speed := Vector2(w.velocity.x, w.velocity.z).length()
-		if off.y > -0.2 and off.y < 0.8 and flat.length() < 0.42 and speed > 0.5 and g.linear_velocity.length() < speed:
+		if (
+			off.y > -0.2
+			and off.y < 0.8
+			and flat.length() < 0.42
+			and speed > 0.5
+			and g.linear_velocity.length() < speed
+			and main.hom.share.mine(g)
+		):
 			if g.laid:
 				stir(g)
 			var way := (flat.normalized() * 0.5 + Vector3(w.velocity.x, 0, w.velocity.z) / speed).normalized()
 			g.apply_impulse((way * speed * 0.9 + Vector3.UP * 0.9) * g.mass, Vector3.UP * 0.04)
+
+
+func _jumped(w: CharacterBody3D) -> void:  # The player was set down somewhere else. For the engine they flew there within one step, and a log that they touch would fly on with 400 m/s
+	var body := w.get_rid()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, w.global_transform)
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_KINEMATIC)
 
 
 func _net(g: Good) -> void:  # The safety net, as for the player (walker.gd): the land is a skin without thickness, and what has slipped through it would be lost

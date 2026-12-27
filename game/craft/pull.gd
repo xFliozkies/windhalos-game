@@ -161,8 +161,9 @@ func watch() -> void:  # several times a second: is one due to come back?
 	for l in limbs:
 		if l.there() or l.cut or l == now:
 			continue
-		if main.day.days(main.time) - l.gone > DAYS and main.walker.position.distance_to(l.foot.origin) > FAR:
+		if main.day.days(main.time) - l.gone > DAYS and main.hom.share.may_grow(l.foot.origin, FAR):
 			_grows(l)
+			main.hom.share.grown("pull", limbs.find(l))
 
 
 func _starts() -> void:
@@ -191,6 +192,7 @@ func _show() -> void:
 		put = true
 		(now as Limb).bough.visible = false
 		lies = main.hom.goods.put("branch", at_)
+		lies.from = ["pull", limbs.find(now)]
 		lies.linear_velocity = _ahead() * 1.1
 
 
@@ -207,10 +209,34 @@ func _off(y: float) -> Transform3D:  # how the branch has moved there because it
 
 func _breaks() -> void:
 	craft.press(now.eyes.origin + _ahead() * 1.05)  # the grass lies down where it will fall
-	now.gone = main.day.days(main.time)
 	kick = 1.0
-	(now as Limb).twigs.visible = false
-	(now as Limb).leaves.visible = false
+	main.hom.share.land("pull", limbs.find(now))
+	_drops(now)
+
+
+func taken(i: int, quiet := false) -> void:  # a friend has broken it off. quiet: long ago
+	var l := limbs[i]
+	l.bough.visible = false
+	if quiet:
+		l.gone = main.day.days(main.time)
+		l.twigs.visible = false
+		l.leaves.visible = false
+		return
+	if l == now:  # both had their hands on it
+		held = false
+		s = 0.0
+	craft.say("snap", l.foot.origin)
+	_drops(l)
+
+
+func back(i: int) -> void:
+	_grows(limbs[i])
+
+
+func _drops(l: Limb) -> void:
+	l.gone = main.day.days(main.time)
+	l.twigs.visible = false
+	l.leaves.visible = false
 	var t := RigidBody3D.new()  # the leafy end jumps off and falls into the grass
 	t.collision_layer = 0
 	t.collision_mask = 1
@@ -226,23 +252,23 @@ func _breaks() -> void:
 	c.position = Vector3(0, 0.92, 0)
 	t.add_child(c)
 	var m := MeshInstance3D.new()
-	m.mesh = (now as Limb).twigs.mesh
+	m.mesh = l.twigs.mesh
 	m.visibility_range_end = 60.0
 	for i in m.mesh.get_surface_count():
 		m.set_surface_override_material(i, looks[0][i])
 	t.add_child(m)
-	var leaves := (now as Limb).leaves.duplicate() as Node3D
+	var leaves := l.leaves.duplicate() as Node3D
 	leaves.top_level = false
 	leaves.transform = Transform3D.IDENTITY
 	leaves.visible = true
 	t.add_child(leaves)
 	t.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(t)
-	t.global_transform = now.foot * _off(0.66)
+	t.global_transform = l.foot * _off(0.66)
 	t.reset_physics_interpolation()
-	t.linear_velocity = now.foot.basis * Vector3(0, 0.9, 0) + Vector3.UP * 0.4
-	t.angular_velocity = now.foot.basis * (_v(book.down).cross(Vector3.UP)) * -2.6
-	(now as Limb).fallen = t
+	t.linear_velocity = l.foot.basis * Vector3(0, 0.9, 0) + Vector3.UP * 0.4
+	t.angular_velocity = l.foot.basis * (_v(book.down).cross(Vector3.UP)) * -2.6
+	l.fallen = t
 
 
 func warm() -> void:  # behind the loading picture: every part of it is drawn once

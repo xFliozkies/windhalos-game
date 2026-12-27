@@ -56,6 +56,8 @@ func run(m: Node3D) -> void:
 		await friend()
 	if "held" in part:
 		await holds()
+	if "cut" in part:
+		await cuts()
 	if "cord" in part:
 		await twists()
 	if "pull" in part:
@@ -873,6 +875,127 @@ func holds() -> void:  # the axe in the hand
 	h.inside.clear()
 
 
+func before_limb(node: int, away := 1.25) -> bool:  # stands beside this place of the tree and looks at it
+	var w: RefCounted = main.craft.cut.wood
+	var tree: Transform3D = main.things.tree.transform
+	var c: Vector3 = tree * w.middle[node]
+	var along: Vector3 = (tree * w.middle[node + 1] - tree * w.middle[w.parent[node]]) * Vector3(1, 0, 1)
+	for i in 16:
+		var side := along.normalized().rotated(Vector3.UP, PI * 0.5 * (1 - 2 * (i % 2)) + (i / 2) * 0.25 * (1 - 2 * (i / 2 % 2)))
+		var from := c + side * away
+		put(from.x, from.z, rad_to_deg(atan2(side.x, side.z)), 0)
+		await wait(0.2)
+		look(c)
+		await wait(0.4)
+		var eye: Vector3 = main.walker.cam.global_position
+		var hit := main.get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(eye, eye - main.walker.cam.global_basis.z * main.craft.held.REACH, 3)
+		)
+		if hit and hit.position.distance_to(c) < 0.35 and main.craft.offer.is_empty() and main.craft.held.made_of(hit) == "wood":
+			return true
+		print(
+			(
+				"HOM not from here: %s, offer %s"
+				% [
+					[hit.position.distance_to(c), main.craft.held.made_of(hit)] if hit else "nothing met, eye %s limb %s" % [eye, c],
+					main.craft.offer
+				]
+			)
+		)
+	return false
+
+
+func witness(n: String, eye: Vector3, at: Vector3, wide := 45.0) -> void:  # as somebody else sees it who stands there
+	var cam: Camera3D = main.walker.cam
+	var other := Camera3D.new()
+	main.add_child(other)
+	other.fov = wide
+	other.near = 0.05
+	other.far = cam.far
+	other.look_at_from_position(eye, at)
+	other.make_current()
+	main.me.hands.visible = false
+	for i in 2:
+		await main.get_tree().process_frame
+	await shot(n)
+	cam.make_current()
+	main.me.hands.visible = true
+	other.queue_free()
+
+
+func chops() -> int:  # until it is wood. -> how many blows
+	var cut: Node3D = main.craft.cut
+	var many := 0
+	var was: float = cut.gone
+	cut.gone = -1.0
+	while many < 12 and cut.gone < 0.0:
+		if cut.cut and cut.blows == cut.cut.need - 1:  # how long does it hold up the game?
+			var a := Time.get_ticks_usec()
+			cut.strike(main.things.tree.transform * cut.cut.at)
+			print("HOM turned into wood in %.1f ms" % ((Time.get_ticks_usec() - a) * 0.001))
+			many += 1
+			break
+		await swings("cut", [])
+		many += 1
+	if cut.gone < 0.0:
+		cut.gone = was
+	return many
+
+
+func woods() -> Dictionary:
+	var got := {}
+	for g: Node3D in main.hom.goods.loose:
+		if g.kind in ["oak_log", "log", "pole", "branch"]:
+			got[g.kind] = got.get(g.kind, 0) + 1
+	return got
+
+
+func cuts() -> void:  # the axe turns a limb into wood, then the whole tree
+	var h: Node3D = main.hom
+	var cut: Node3D = main.craft.cut
+	var foot: Vector3 = main.things.tree.position
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	h.inside = {"stone_axe": 1}
+	put(-3.0, 4.5, 60.0, -4)
+	await out_of_void("stone_axe")
+	h.goods.clear()
+	var there := await before_limb(int(main.args.get("node", "1366")))
+	ok("stands before the limb", there)
+	if not there:
+		await shot("cut-0")
+		return
+	var c: Vector3 = main.things.tree.transform * cut.wood.middle[1366]
+	var eye: Vector3 = main.walker.cam.global_position
+	var from := c + (eye - c) * Vector3(2.6, 0, 2.6) + Vector3.DOWN * 0.7
+	await witness("cut-before", from, c + Vector3.DOWN * 0.9, 65.0)
+	var many := await chops()
+	ok("the limb is wood after %d blows: %s" % [many, woods()], cut.gone >= 0.0 and not woods().is_empty())
+	await shot("cut-limb")
+	await witness("cut-turns", from, c + Vector3.DOWN * 0.9, 65.0)
+	await wait(2.5)
+	await witness("cut-wood", from, c + Vector3.DOWN * 0.9, 65.0)
+	var end: Vector3 = main.things.tree.transform * cut.wood.rest[1].v[-1]
+	await witness("cut-end", end + ((c - foot) * Vector3(1, 0, 1)).normalized() * 0.42 + (eye - c) * 0.18, end)
+	var a := 0.9
+	put(foot.x + sin(a) * 1.75, foot.z + cos(a) * 1.75, rad_to_deg(a), 0)
+	await wait(0.3)
+	look(foot + Vector3.UP * 1.2)
+	await wait(0.3)
+	many = await chops()
+	ok("the tree is wood after %d blows: %s" % [many, woods()], cut.gone >= 0.0 and woods().get("oak_log", 0) > 1)
+	await shot("cut-tree")
+	await wait(3.0)
+	await shot("cut-tree-lies")
+	await witness("cut-stump", foot + Vector3(3.2, 2.4, 3.2), foot + Vector3.UP * 0.4, 60.0)
+	await witness("cut-far", foot + Vector3(-9, 3.0, 12), foot + Vector3.UP * 1.5, 60.0)
+	var sunk: Array = h.goods.loose.filter(func(g: Node3D) -> bool: return g.center().y < main.floor_at(g.center().x, g.center().z) - 0.1)
+	ok("nothing sank into the ground", sunk.is_empty())
+	h.lay()
+	await wait(0.5)
+	ok("a new beginning: it has grown again", cut.gone < 0.0 and cut.stump[0].mesh == null)
+	await witness("cut-again", foot + Vector3(-9, 3.0, 12), foot + Vector3.UP * 1.5, 60.0)
+
+
 func finds() -> void:  # the stones along the path and at the pond
 	var f: Node3D = main.craft.finds
 	var h: Node3D = main.hom
@@ -951,12 +1074,12 @@ func stands() -> void:  # what is laid down stands as it should, on flat ground 
 			if kind == "stool_a":
 				await see(kind, 1.6)
 				press(KEY_W, true)
-				await wait(1.4)
+				var pushed := 0.0  # the farthest: it rocks back
+				for i in 25:
+					await wait(0.1)
+					pushed = maxf(pushed, g.center().distance_to(c))
 				press(KEY_W, false)
-				ok(
-					"and gives way when one walks against it: %.2f m" % g.center().distance_to(c),
-					not g.laid and g.center().distance_to(c) > 0.05
-				)
+				ok("and gives way when one walks against it: %.2f m" % pushed, not g.laid and pushed > 0.05)
 
 
 func lay_out(many: int) -> void:  # out of the void, one after the other, with the mouse

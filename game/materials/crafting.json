@@ -75,7 +75,7 @@
   {"names": ["cobble", "hammer_stone", "branch", "slate_heap", "charcoal_heap", "clay_heap", "long_grass", "carrots", "turnips", "eggs"], "at": "ground", "work": ["gather"]},
   {"names": ["slate_stack"], "at": "slate_bench", "work": ["hammer"]},
   {"names": ["cord_coil", "flax_bundle", "reed_bundle", "fleece_roll", "hay", "herbs_*", "onion_string"], "at": "ground", "work": ["gather", "tie"]},
-  {"names": ["firewood*", "wood_pile", "oak_log"], "at": "ground", "work": ["chop"]},
+  {"names": ["firewood*", "wood_pile", "oak_log", "log", "pole"], "at": "ground", "work": ["chop"]},
   {"names": ["oak_board", "board_stack"], "at": "ground", "work": ["saw"]},
   {"names": ["assets/figure/character.glb"], "at": "first_table", "work": ["snip", "sew"]},
   {"names": ["assets/wrath/awning.glb", "assets/wrath/crier.glb", "assets/wrath/drying_frame.glb"], "at": "site", "work": ["chop", "tie"]},

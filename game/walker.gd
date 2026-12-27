@@ -308,6 +308,7 @@ func _process(dt: float) -> void:
 		main.hom.tick(dt)
 	if main.craft:
 		main.craft.held.tick(dt)
+		main.craft.cut.tick()
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
 	if mist > 0.0 or veil.visible:

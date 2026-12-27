@@ -1,7 +1,7 @@
 """pack.py MODELS   things that can be carried, stored and thrown: finished models of the towns -> game/assets/goods/
 uv run --no-project --with numpy --with pillow tools/goods/pack.py ../../artifacts/asset-lab/building-town/models
 MODELS holds SET/final/SET.glb with nodes NAME_0, NAME_1 ... (levels) and NAME_PART_0 (moving parts at their hinge), SET/final/maps, SET/final/pieces.json and shared/SURFACE.
-goods.bin: for each thing, for two levels, for each surface: points, normals, places in the picture, colors, triangles. goods.json says where. Each surface has two pictures of 1024: color, and relief (normal x, normal y, roughness)."""
+goods.bin: for each thing, for two levels, for each surface: points, normals, places in the picture, colors, triangles. goods.json says where. Each surface has two pictures of 1024 (LARGE: more): color, and relief (normal x, normal y, roughness)."""
 
 import json
 import struct
@@ -13,6 +13,8 @@ from PIL import Image
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "craft"))
 import grass  # noqa: E402
+import logs  # noqa: E402
+import rings  # noqa: E402
 import things  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "game" / "assets" / "goods"
@@ -34,10 +36,15 @@ RAW = {
     "hammer_stone": (0.5, "small stone", "a round stone that lies well in the fist: to strike other stones with"),
     "branch": (1.0, "branch", "a branch with its bark, as thick as one can hold well"),
 }
+CUT = {  # what a limb of a tree turns into under the axe (tools/craft/logs.py)
+    "log": (22.0, "log", "a short log from a limb, as thick as a thigh, chopped off at both ends", "short oak log"),
+    "pole": (5.0, "pole", "a pole from a thinner limb, as thick as an arm, chopped off at both ends", "oak pole"),
+}
 LARGER = ["stone_axe", "cord_coil"]  # by things.S
 TYPES = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 SIZE = 1024
+LARGE = {rings.SKIN: rings.N}  # pictures that hold more than one thing
 
 
 class Set:  # the models of one set; a large one comes in several files
@@ -98,7 +105,7 @@ def picture(models, name):
         return
     own = next(models.glob(f"*/final/maps/{name}_base.png"), None)
     path = (lambda n: own.parent / f"{name}_{n}.png") if own else (lambda n: models / "shared" / name / f"{n}.png")
-    size = lambda n, mode: Image.open(path(n)).convert(mode).resize((SIZE, SIZE), Image.LANCZOS)
+    size = lambda n, mode: Image.open(path(n)).convert(mode).resize((LARGE.get(name, SIZE),) * 2, Image.LANCZOS)
     size("base", "RGB").save(OUT / f"{name}_base.jpg", quality=90)
     n, orm = size("normal", "RGB").split(), size("orm", "RGB").split()
     Image.merge("RGB", (n[0], n[1], orm[1])).save(OUT / f"{name}_relief.jpg", quality=92, subsampling=0)
@@ -162,6 +169,10 @@ def main(models):
     pieces.append(
         {"name": "long_grass", "what": "a handful of long grass, pulled out of the meadow", "size": size, "made_of": {"long grass": 1}}
     )
+    for name, (heavy, says, what, wood) in CUT.items():
+        put(name, says, heavy, logs.levels(name))
+        size = [round(h - l, 3) for l, h in zip(about[name]["low"], about[name]["high"], strict=True)]
+        pieces.append({"name": name, "what": what, "size": size, "made_of": {wood: 1}})
     for s in sorted(seen):
         picture(models, s)
     (OUT / "goods.bin").write_bytes(blob)

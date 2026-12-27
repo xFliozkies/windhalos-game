@@ -103,3 +103,5 @@ The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`
 | fine texture of hat, coat and stole | pictures made with Gemini for this game | |
 
 The body was sculpted for this game from the base mesh of MakeHuman. So were the bare hands: palm, back, nails and their creases are shaped and painted by scripts of our own; the rest of their skin picture belongs to that base mesh (CC0). The movement of the stole was worked out with the cloth simulation Newton (https://github.com/newton-physics/newton , Apache 2.0); only the result is in the game. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).
+
+The layers of wood on fresh cuts (`assets/goods/oak-rings_*.jpg`) are pictures made with Gemini for this game on 2026-12-27, painted into outlines of our own (`../tools/craft/rings.py`).

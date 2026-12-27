@@ -14,7 +14,7 @@ const IN := 1.05  # seconds until one is inside
 const BACK := 0.50  # and back again
 const RISE := 0.22  # metres above its place, there it comes out and sinks down
 const FAR := 2.8  # metres: as far away it can be laid down
-const FLAT := ["cobble", "hammer_stone", "branch", "stone_axe"]  # they have no foot: they lie on their flat side
+const FLAT := ["cobble", "hammer_stone", "branch", "stone_axe", "log", "pole"]  # they have no foot: they lie on their flat side
 const COLOR := Color(0.62, 0.80, 1.0)
 var main: Node3D
 var goods: Goods
@@ -91,6 +91,7 @@ func _ready() -> void:
 func lay() -> void:
 	main.craft.clear()
 	main.craft.held.clear()
+	main.craft.cut.clear()
 	goods.clear()
 	for a in acts:
 		a.tear.gape = 0.0

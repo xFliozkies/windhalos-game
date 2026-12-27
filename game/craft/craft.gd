@@ -10,6 +10,7 @@ const Pull := preload("pull.gd")
 const Pick := preload("pick.gd")
 const Finds := preload("finds.gd")
 const Held := preload("held.gd")
+const Cut := preload("cut.gd")
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 0.8  # seconds until everything lies where the hands need it
 const TOGETHER := 1.2  # metres: what lies so near to the thing one looks at belongs together
@@ -27,6 +28,7 @@ var pick: Pick  # long grass
 var takes := []  # both of them: what bare hands take out of the land (reach.gd)
 var finds: Finds  # stones along the path
 var held: Held  # a tool in the hand
+var cut: Cut  # what an axe does to the tree
 var book := {}  # name of the thing: what belongs to it
 var works := {}  # name: the movement that makes it (work.gd)
 var begun := {}  # name: seconds of work already done. It lies there
@@ -77,6 +79,8 @@ func _ready() -> void:
 	add_child(finds)
 	held = Held.new(main, self)
 	add_child(held)
+	cut = Cut.new(main, self)
+	add_child(cut)
 	var layer := CanvasLayer.new()
 	layer.layer = 41
 	add_child(layer)
@@ -146,6 +150,7 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 	offer = {}
 	for t: Node3D in takes:
 		t.watch()
+	cut.watch()
 	if not main.hom.may() or main.hom.busy():
 		return
 	var cam: Camera3D = main.walker.cam
@@ -593,6 +598,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	for t: Node3D in takes:
 		await t.warm()
 	await held.warm()
+	await cut.warm()
 	main.me.hands.whole(true)
 	for i in 3:
 		await RenderingServer.frame_post_draw

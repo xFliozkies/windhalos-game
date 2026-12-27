@@ -8,6 +8,7 @@ const FAR := 70.0  # metres: nobody sees it come back
 const SAYS := "Branch"
 const MIDDLE := Vector3(0, 0.30, 0)  # the words stand there
 var limbs: Array[Limb] = []
+var instead := []  # what gave way to them: cell, number in there
 var looks := []  # the skins of a branch that is being bent; all others share the still ones
 
 
@@ -18,6 +19,10 @@ class Limb:
 	var twigs: MeshInstance3D
 	var leaves: Node3D
 	var fallen: RigidBody3D  # its twigs on the ground
+	var cut := false  # the limb it grew on has fallen (cut.gd)
+
+	func there() -> bool:
+		return gone < 0.0 and not cut
 
 
 func _ready() -> void:
@@ -28,6 +33,7 @@ func _ready() -> void:
 	var tree := Transform3D(Basis(Vector3.UP, p.turn), Vector3(p.x, p.y, p.z))
 	var f := FileAccess.open("res://assets/tree/shoot.bin", FileAccess.READ)
 	for q: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://assets/tree/shoot.json")):
+		instead.append(q.instead)
 		for mm: MultiMesh in main.things.pieces[int(q.instead[0])]:  # the one that was there before
 			mm.set_instance_transform(int(q.instead[1]), Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), Vector3.ZERO))
 		var l := Limb.new()
@@ -105,6 +111,18 @@ func clear() -> void:  # a new beginning: they are all there again
 		_grows(l)
 
 
+func with_limb(l: Limb) -> void:  # the axe has cut the limb it grew on
+	for m: Node3D in [l.stump, l.bough, l.twigs, l.leaves]:
+		m.visible = false
+	l.cut = true
+
+
+func grows_again(l: Limb) -> void:
+	l.cut = false
+	l.stump.visible = true
+	_grows(l)
+
+
 func _grows(l: Limb) -> void:
 	l.gone = -1.0
 	l.bough.transform = l.foot
@@ -118,6 +136,8 @@ func _grows(l: Limb) -> void:
 
 
 func find() -> Limb:  # the branch one looks at
+	if craft.held.on():  # with an axe in the hand one strikes, and does not tear
+		return null
 	var cam: Camera3D = main.walker.cam
 	var best: Limb
 	var most := 0.30  # radians
@@ -139,7 +159,7 @@ func find() -> Limb:  # the branch one looks at
 
 func watch() -> void:  # several times a second: is one due to come back?
 	for l in limbs:
-		if l.there() or l == now:
+		if l.there() or l.cut or l == now:
 			continue
 		if main.day.days(main.time) - l.gone > DAYS and main.walker.position.distance_to(l.foot.origin) > FAR:
 			_grows(l)

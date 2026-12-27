@@ -4,6 +4,7 @@
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable; // normal x, normal y, roughness
 uniform float metal = 0.0;
+uniform vec3 tint = vec3(1.0); // fresh wood on the tree is paler (craft/cut.gd)
 uniform float grass = 0.0; // 1: thin blades, the light goes round and through them as in the meadow (shaders/grass.gdshader)
 instance uniform vec4 pull = vec4(0.0); // where the tear is; w: how far the thing has been drawn into it, 0 to 1
 instance uniform vec4 axis = vec4(0.0, 1.0, 0.0, 1.0); // the long way of the tear; w: metres from the middle of the thing to its farthest point
@@ -107,6 +108,7 @@ void vertex() {
 void fragment() {
 	vec4 m = texture(relief, UV);
 	vec3 c = texture(base, UV).rgb * COLOR.rgb;
+	c *= tint;
 	float open = COLOR.a;
 #ifdef BENDS
 	c = texture(base, UV).rgb;

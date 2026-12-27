@@ -88,12 +88,27 @@ def grip(r, low, soft):  # fingers close on a thing that lies in the grass, or l
     return x
 
 
+def crash(r):  # wood full of leaves comes down: the ground, the wood, the leaves
+    x = np.zeros(int(2.1 * R))
+    t = clock(1.5)
+    leaves = band(r.normal(size=len(t)), 1700, 9500) * (0.55 + 0.45 * np.abs(np.interp(t, np.linspace(0, 1.5, 60), r.normal(size=60))))
+    add(x, leaves * np.clip(t / 0.05, 0, 1) * np.exp(-t * 3.4), 0.0, 0.38)
+    t = clock(0.4)
+    add(x, np.sin(2 * np.pi * (58 * t - 26 * t * t)) * np.exp(-t * 15), 0.06, 1.0)
+    add(x, band(r.normal(size=len(t)), 70, 420) * np.exp(-t * 22), 0.06, 0.8)
+    add(x, rings(r, [(142, 1.0, 0.05), (265, 0.7, 0.035), (540, 0.4, 0.018)], 0.3), 0.07, 0.55)
+    add(x, rings(r, [(190, 1.0, 0.04), (410, 0.6, 0.02)], 0.3), 0.31, 0.32)
+    add(x, grains(r, 0.7, 120, 900, 5200, lambda u: (1 - u) ** 1.5), 0.05, 0.35)
+    return x
+
+
 def main():
     for i in range(3):
         v.save(f"knock_{i + 1}", knock(np.random.default_rng(50 + i)), -4.0)
         v.save(f"wind_{i + 1}", wind(np.random.default_rng(70 + i)), -15.0)
     for name, x, peak in [
         ("grind", grind, -11.0),
+        ("crash", crash, -4.0),
         ("scrape", scrape, -10.0),
         ("tight", tight, -11.0),
         ("take", lambda r: grip(r, 160, 1.5), -15.0),

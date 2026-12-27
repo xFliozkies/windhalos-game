@@ -39,6 +39,8 @@
   "red rock": {"what": "the stone of the range", "where": "red land", "asset": "assets/rocks/big"}
  },
  "materials": {
+  "short oak log": {"unit": "a piece of a limb, 1 m long, 0.2 m thick", "take": "oak tree", "by": "axe"},
+  "oak pole": {"unit": "a piece of a thinner limb, round, 1.6 m long, 8 cm thick", "take": "oak tree", "by": "axe"},
   "branch": {"unit": "a side shoot of a tree, 0.8 m, pulled off by hand", "take": "oak tree", "by": "hand", "also": ["twig"]},
   "root": {"unit": "a root as it grew", "take": "oak tree", "by": "hand", "also": ["found root"]},
   "oak log": {"unit": "a trunk piece, 2 m long, 0.25 m thick", "take": "oak tree", "by": "axe", "also": ["split log", "log"]},

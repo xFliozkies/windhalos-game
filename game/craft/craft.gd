@@ -3,6 +3,7 @@ extends Node3D
 # and as long as the left button is held the hands work. Let go, and they rest; walk away, and everything goes back into the void and waits there, as far as it has come.
 # The movement of the hands and of the things is worked out beforehand (tools/craft/): NAME.json what belongs to it, NAME.bin every moment, NAME_props.bin the things as they change.
 const Goods := preload("../hom/goods.gd")
+const Quality := preload("../quality.gd")
 const FOLDER := "res://craft/"
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 1.0  # seconds until everything lies there
@@ -452,6 +453,7 @@ func _press(much: float) -> void:  # grass and heather lie down where one works
 
 
 var sun_was := []
+var finer := false  # the edge of the shadows is smoothed with more samples
 
 
 func _light(much: float) -> void:  # so near the eyes soft shadows are a cloud of dots: the first picture of the sun covers less land and is finer
@@ -459,7 +461,11 @@ func _light(much: float) -> void:  # so near the eyes soft shadows are a cloud o
 	if sun_was.is_empty():
 		sun_was = [sun.directional_shadow_split_1, sun.shadow_blur, sun.directional_shadow_max_distance]
 	sun.directional_shadow_split_1 = lerpf(sun_was[0], 2.2 / sun_was[2], much)
-	sun.shadow_blur = lerpf(sun_was[1], 0.55, much)
+	sun.shadow_blur = lerpf(sun_was[1], 0.9, much)
+	var fine := much > 0.5
+	if fine != finer:  # in the middle of kneeling down, when everything in the picture moves
+		finer = fine
+		RenderingServer.directional_soft_shadow_filter_set_quality((3 if fine else Quality.soft) as RenderingServer.ShadowQuality)
 	if much == 0.0:
 		sun_was = []
 

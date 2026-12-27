@@ -367,14 +367,15 @@ func crafts() -> void:
 	press(KEY_F, false)
 	await wait(0.2)
 	ok("the things are taken from the void", c.on() and h.inside.is_empty())
-	while c.near < 0.5:
-		await main.get_tree().process_frame
-	await shot("craft-kneels")
-	while c.flow < 0.5:
-		await main.get_tree().process_frame
-	await shot("craft-flows")
+	var slow := []  # the longest pictures while one kneels down for the first time: nothing may hang
 	while c.flow < 1.0:
+		var was := Time.get_ticks_usec()
 		await main.get_tree().process_frame
+		slow.append([(Time.get_ticks_usec() - was) / 1000.0, c.near, c.flow])
+	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("HOM kneeling down: %d pictures, one in the middle %.1f ms, the longest " % [slow.size(), slow[slow.size() / 2][0]])
+	for q: Array in slow.slice(0, 5):
+		print("HOM   %.1f ms, down %.2f, things %.2f" % q)
 	await wait(0.6)
 	await shot("craft-00")
 	ok("nothing moves until the button is held", c.s == 0.0)
@@ -401,7 +402,13 @@ func crafts() -> void:
 			)
 			await shot("craft-away")
 			c.begin("stone_axe", h.inside)
-			await wait(2.6)
+			while c.near < 0.5:
+				await main.get_tree().process_frame
+			await shot("craft-kneels")
+			while c.flow < 0.5:
+				await main.get_tree().process_frame
+			await shot("craft-flows")
+			await wait(2.0)
 			click(MOUSE_BUTTON_LEFT, true)
 			await wait(0.2)
 		await shot("craft-%04.1f" % u)

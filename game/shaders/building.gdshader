@@ -82,7 +82,7 @@ void fragment() {
     float low = 1.0 - smoothstep(0.02, 0.42, over + (q1.g - 0.5) * 0.35 + (q2.r - 0.5) * 0.22);
     c = mix(c, soil * 0.92, low * 0.80);
     c = mix(c, soil, smoothstep(0.55, 0.95, flat_n.y) * smoothstep(0.35, 0.75, q2.g * 0.6 + q1.r * 0.4) * 0.45 * open);
-    lit = max(dot(w, sun_dir.xyz), 0.0) * sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
+    lit = max(dot(w, sun_dir.xyz), 0.0) * sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
     ALBEDO = c;
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;

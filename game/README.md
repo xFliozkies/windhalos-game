@@ -42,13 +42,15 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
 | `uv run play.py --tour DIR --walk 2395,2660` | runs by itself along a piece of the way (a point each metre), here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
+| `uv run play.py --measure 1 --versus "shaders,try/a" --views start,red_plain` | **is a rewritten shader faster?** Copies of `shaders/` in other folders of `game/` take turns at the same place and moment. Whole versions of the game: start both in turns, three times each |
+| `uv run play.py --measure 1 --hills 160` | **after every change of `hidden()` in `sow.glsl` or of the ground:** does the meadow leave out a blade that one could see? 160 random places, with and without the test; 0 may differ. `--same 1` shows what is only noise |
 | `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |
 | `CARD=intel uv run play.py ...` | Linux: the chip inside the processor, for tests |
 | `uv run play.py land` | the land again. Happens by itself when a file in `land/` has changed |
 
 | File | Holds |
 |---|---|
-| `main.gd`: `through()`, `enter_space()`, `share_at()` | **how the regions hang together.** `OUT` and `IN` say where the red land and the island lie. In the crack, where the fog hides everything, `through()` moves whoever walks there from one space to the other; then other maps, other things. `share_at()`: how much red air, light and storm there is at a place (0 highland, 1 red), from `data/highland/realm.png` |
+| `main.gd`: `through()`, `enter_space()`, `share_at()` | **how the regions hang together.** `OUT` and `IN` say where the red land and the island lie. In the crack, where the fog hides everything, `through()` moves whoever walks there from one space to the other; then other things, and the shaders read other maps (`LAND()` in `shaders/place.gdshaderinc`: both sets stay bound, because changing them over cost two pictures of 30 ms). `share_at()`: how much red air, light and storm there is at a place (0 highland, 1 red), from `data/highland/realm.png` |
 | `red_at()` in `shaders/place.gdshaderinc` | **how red the land is.** Ground, blades, bushes and stones hold every color twice, for the highland and as `red_...`, and ask here how much of which. At 0 the highland is exactly what it was |
 | `look.json`, `look_red.json` | every color and light value of the afternoon in the highland (the approved look) and in the red land; on the way from one to the other they are mixed. Change it, start again, done |
 | `day.json`, `day_red.json`, `day.gd` | **day and night:** 26 minutes of light, 14 of night. Twelve moments with their colors; the game blends between them. Everything follows from the seconds since the start, so that players in one world can share one sky |
@@ -105,7 +107,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
 | `../land/crown.py` | the crown of the tree for Low and Medium: three small leaves for each large one |
-| `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
+| `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, up to 230,000, 0.15 ms. A blade that stands behind a hill is left out (`hidden()`). Nothing is stored, so it works on any land that has a height map |
 | `shaders/beat.gdshaderinc` | one clock for cracks and sparks: a crack glows up before sparks leave it |
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
 | `data/` | `data/highland/` (everything outside), `data/red/` (the island) and what both share. Made by the scripts in `../land/`, not in Git |

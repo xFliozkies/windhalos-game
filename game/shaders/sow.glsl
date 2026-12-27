@@ -68,7 +68,8 @@ layout(push_constant, std430) uniform Now {
     ivec4 at;
     vec4 player;
 }
-now;  // player: x z, then how far the sun is on its way; at: first tile x z, level, what to do
+now;  // player: x z, then how far the sun is on its way, then 1: leave out what a hill hides; at: first tile x z, level, what to do
+const int HILLS = 12;  // so many places on the way are looked at
 const float CELL = 1.0 / 30.0, TUFT = 7.0 / 30.0;
 const uint ROOM = 60000u;
 #define SIZE vec2(look.map.w, look.joints.w)
@@ -174,6 +175,21 @@ void main() {
     find();
 }
 #else
+// Does the land hide this blade? Yes if somewhere on the way the ground is higher than the line from the eye to the top of the blade: then all of the blade lies behind it.
+// Every doubt is decided for the blade: the lowest corner of the square of ground counts, less its own slope once more (a blade leans up to a metre to the side),
+// less what the coarser levels of the ground may be off (one pixel). Rock walls are left out, there the land is drawn by others.
+bool hidden(vec3 eye, vec3 way, float top, float d) {
+    vec2 from = (eye.xz - look.map.xy) / look.map.z + 0.5, along = way.xz / look.map.z;
+    float rise = way.y + top;
+    for (int i = 1; i <= HILLS; i++) {
+        float s = (float(i) - 0.35) / float(HILLS);
+        vec4 h = textureGather(height_map, (from + along * s) / SIZE);
+        float low = min(min(h.x, h.y), min(h.z, h.w)), steep = max(max(h.x, h.y), max(h.z, h.w)) - low;
+        if (steep < 2.5 && low - steep - 0.15 - 0.003 * d * s > eye.y + rise * s)
+            return true;
+    }
+    return false;
+}
 void main() {
     if (now.at.w == 2) {
         if (gl_GlobalInvocationID.x + gl_GlobalInvocationID.y == 0u) {
@@ -300,6 +316,8 @@ void main() {
     vec3 n = vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.02)), nxz.y), up = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.35)),
          out_ = vec3(dir.x, 0.0, dir.y);
     vec3 p1 = (up * cos(tilt) + out_ * sin(tilt)) * len * 0.50, p2 = p1 + (up * cos(tilt + bend) + out_ * sin(tilt + bend)) * len * 0.56;
+    if (now.player.w > 0.5 && d > 10.0 && hidden(eye, way, max(max(p1.y, p2.y), 0.0) + 0.05, d))
+        return;
     float wide = straw ? mix(0.0058, 0.0098, r.w) : mix(0.0110, 0.0190, r.z);
     if (low)
         wide *= 0.85;

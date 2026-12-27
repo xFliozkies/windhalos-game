@@ -28,11 +28,11 @@ void vertex() {
     vec3 w = blown((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, NORMAL, bends, foot);
     float lies_ = 1.0 - smoothstep(0.25, roots, VERTEX.y);
     if (lies_ > 0.0)
-        w.y += lies_ * clamp(textureLod(fine_height, on(fine_map, w.xz), 0.0).r - textureLod(fine_height, on(fine_map, foot.xz), 0.0).r, -2.5, 2.5);
+        w.y += lies_ * clamp(LAND_LOD(height, on(fine_map, w.xz), 0.0).r - LAND_LOD(height, on(fine_map, foot.xz), 0.0).r, -2.5, 2.5);
     world = w;
     over = VERTEX.y;
     veil = air(w, eye);
-    seen = sunlit(textureLod(fine_sun, on(fine_map, foot.xz), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, foot.xz), 0.0).ra);
     VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
     if (level.x <= 0.0 || level.y >= 1.0) VERTEX = vec3(0.0);
 }

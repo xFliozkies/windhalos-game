@@ -20,7 +20,7 @@ void vertex() {
     second = CUSTOM0;
     strand = (MODEL_MATRIX * vec4(CUSTOM1.xyz, 0.0)).xyz;
     if (!plain && over < 1.6) {
-        float off = textureLod(fine_height, on(fine_map, w.xz), 0.0).r - (w.y - over);
+        float off = LAND_LOD(height, on(fine_map, w.xz), 0.0).r - (w.y - over);
         w.y += off * (1.0 - smoothstep(0.0, 1.6, over));
         VERTEX = (inverse(MODEL_MATRIX) * w).xyz;
     }  // roots follow the real ground, branches stay

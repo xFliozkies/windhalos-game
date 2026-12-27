@@ -1,6 +1,7 @@
 """Making the stone axe with two hands, as one movement worked out beforehand: game/craft/stone_axe.bin. The game only plays it, as far as the button has been held.
 uv run --with numpy,libigl,scipy,pillow python tools/craft/stone_axe.py grips MODELS [NAME ...]   how the hands hold the things (grips.json), after a change of a model
 ... stone_axe.py move            works the movement out, writes it, and tests it: does a hand go through the other, or through a thing?
+... stone_axe.py props MODELS    the things as they change under the hands (stone_axe_props.bin)
 ... stone_axe.py look FILE.jpg [from to step]   quick pictures of it, without the game
 MODELS: artifacts/asset-lab/building-town/models of the workshop, where the finished axe is. Space of the eyes: metres, x right, y up, -z ahead; one kneels and looks down by TILT."""
 
@@ -34,6 +35,15 @@ SHUT = [[0, 0, 0, 0], [88, -5, 100, 60], [88, 0, 100, 60], [88, 4, 100, 60], [88
 FLAT = [[-6, 0, 0, 0], [4, -3, 10, 5], [4, 1, 10, 5], [4, 5, 10, 5], [6, 9, 10, 6]]
 BENT = [[0, 0, 0, 0], [80, -3, 60, 35], [80, 1, 60, 35], [80, 5, 60, 35], [80, 9, 60, 35]]
 LOOSE = np.array([[0, 5, 8, 12], [16, -5, 24, 14], [18, 0, 26, 15], [20, 4, 28, 16], [22, 9, 30, 17]], float)
+
+STRUCK = [
+    [0, 0.006, 0.079],
+    [0, 0.026, 0.066],
+    [0, -0.024, 0.066],
+    [0.006, 0.036, 0.050],
+    [-0.006, -0.030, 0.058],
+    [0, 0.008, 0.076],
+]  # where on the edge of the head each blow falls
 
 # ---- seconds
 TAKES = 0.70  # both hands close on their stones
@@ -282,16 +292,7 @@ class Movement:
 
         def struck(x):  # where on the edge the blow falls
             k = int(np.clip(np.ceil(x / BLOW - 1e-6), 1, 6))
-            return np.array(
-                [
-                    [0, 0.006, 0.079],
-                    [0, 0.026, 0.066],
-                    [0, -0.024, 0.066],
-                    [0.006, 0.036, 0.050],
-                    [-0.006, -0.030, 0.058],
-                    [0, 0.008, 0.076],
-                ][k - 1]
-            )
+            return np.array(STRUCK[k - 1])
 
         def contact(x, spot, up):  # the hammer stone above a place of the edge
             s = mul(left_knap(x), G.thing("stone", -1))
@@ -457,26 +458,44 @@ class Movement:
                 (end, row("")),
             ]
         )
-        # ---- where the things are
-        self.haft = [lies if s < WOOD else (haft[i] if s < end - 0.68 else lay) for i, s in enumerate(t) for lies in [self.lies["haft"]]]
+
+        # ---- where the things are. What lies on the ground stays there while the eyes come nearer
+        def rests(a, i):
+            d = self.lean[i] - LEANS
+            return a[0], a[1] + level(np.array([0, 0.75 * d, d]))
+
+        when = list(enumerate(t))
+        laid = end - 0.68
+        self.haft = [rests(self.lies["haft"], i) if s < WOOD else (haft[i] if s < laid else rests(lay, i)) for i, s in when]
 
         def held(s):  # how the stone lies in the left hand
             a = mix(G.thing("stone", -1), G.thing("head", -1), np.clip((s - KNAP) / 6 / BLOW, 0, 1))
             return mix(a, G.thing("poll", -1), ease((s - SHIFT) / (PUSH - 0.1 - SHIFT)))
 
         self.head = [
-            self.lies["stone"] if s < TAKES else (mul(self.L[i], held(s)) if s < IN else mul(self.haft[i], (np.eye(3), MID)))
-            for i, s in enumerate(t)
+            rests(self.lies["stone"], i) if s < TAKES else (mul(self.L[i], held(s)) if s < IN else mul(self.haft[i], (np.eye(3), MID)))
+            for i, s in when
         ]
-        self.ham = [self.lies["ham"] if s < TAKES else (drop if s > DROPS else mul(self.R[i], G.thing("ham", 1))) for i, s in enumerate(t)]
+        self.ham = [
+            rests(self.lies["ham"], i) if s < TAKES else (rests(drop, i) if s > DROPS else mul(self.R[i], G.thing("ham", 1)))
+            for i, s in when
+        ]
+        self.coil = [rests((np.eye(3), ground(-0.25, 0.72, 0.004, LEANS)), i)[1] for i, s in when]
         self.pinch = np.array([a[0] @ pinch + a[1] for a in self.L])
         blows = np.array([sum(np.clip((s - KNAP - (k + 1) * BLOW) / 0.035, 0, 1) for k in range(6)) for s in t])
-        peel = np.interp(t, [SCRAPE + 0.03, SCRAPE + 0.5, SCRAPE + PEEL, SCRAPE + PEEL + 0.5], [0, 1, 1, 2])
+        self.sides = []  # which side of the wood each stroke clears, in the frame of the axe
+        bare = []  # down to which height the bark is off after each stroke
+        for k in range(2):
+            i = round((SCRAPE + (k + 0.3) * PEEL) * RATE)
+            out = self.haft[i][0].T @ np.array([0, 0.8, 0.6])
+            self.sides.append(float(np.arctan2(out[2], out[0])))
+            y = 0.470 - 0.355 * ease((t - SCRAPE - k * PEEL) / PEEL / 0.66)
+            bare.append(y - (0.23 * ease((t - SCRAPE - 1.66 * PEEL) / 0.35) if k else 0))
         gap = np.interp(t, [PUSH - 0.05, PUSH + 0.35, IN - 0.2, IN, WIND, WIND + 1.6], [0, 0.85, 1, 0.62, 0.55, 0])
+        joined = np.interp(t, [IN - 0.1, IN, WIND, WIND + 1.6], [0, 0.4, 0.4, 1])
         cord = np.interp(t, np.r_[WIND, WIND + self.keys[1:, 0]], self.keys[:, 1])
-        self.work = np.stack(
-            [blows, np.clip((t - GRIND) / 3 / STROKE, 0, 1), peel, gap, cord, ((t > CORD) & (t < self.TIGHT + 0.42)).astype(float)], 1
-        )
+        inhand = ((t > CORD) & (t < self.TIGHT + 0.42)).astype(float)
+        self.work = np.stack([blows, np.clip((t - GRIND) / 3 / STROKE, 0, 1), *bare, gap, joined, cord, inhand], 1)
 
     def pinch_at(self):  # between thumb and first finger, in the frame of the real left hand
         b = bodies()[1]
@@ -541,7 +560,7 @@ class Movement:
         out = [
             np.concatenate(
                 [np.concatenate([a[1], Rotation.from_matrix(a[0]).as_quat()]) for a in (self.head[i], self.haft[i], self.ham[i])]
-                + [self.pinch[i], self.work[i], [self.lean[i]]]
+                + [self.pinch[i], self.work[i], [self.lean[i]], self.coil[i]]
             )
             for i in range(len(self.t))
         ]
@@ -578,16 +597,87 @@ def test(a):
 
 
 def write(m):
+    """The file for the game: first both hands for every moment, then the things; and what the game has to know about it, as a JSON file"""
     OUT.mkdir(exist_ok=True)
     rows, th = m.rows(), m.things_()
-    np.concatenate([rows.reshape(len(rows), -1), th], 1).astype("<f4").tofile(OUT / "stone_axe.bin")
+    with open(OUT / "stone_axe.bin", "wb") as f:
+        f.write(rows.reshape(len(rows), -1).astype("<f4").tobytes())
+        f.write(th.astype("<f4").tobytes())
+    spots = []
+    for k in range(6):  # where a chip flies off: on the edge of the head, in its own frame
+        spots.append([round(KNAP + (k + 1) * BLOW, 3), *[round(float(x), 4) for x in STRUCK[k]]])
+    wind = [["wind", round(float(x), 3)] for x in np.arange(WIND + 0.1, m.TIGHT - 0.2, 0.56)]
+    says = [
+        ["take", TAKES],
+        ["take", WOOD],
+        ["lay", DROPS],
+        ["lay", m.END - 0.68],
+        ["take", CORD],
+        ["push", PUSH + 0.05],
+        ["push", PUSH + 0.52],
+        ["tight", m.TIGHT + 0.12],
+    ]
+    says += (
+        [["knock", x[0]] for x in spots]
+        + [["grind", GRIND + k * STROKE] for k in range(3)]
+        + [["scrape", SCRAPE + k * PEEL] for k in range(2)]
+        + wind
+    )
+    about = {
+        "makes": "stone_axe",
+        "says": "stone axe",
+        "needs": {"cobble": 1, "branch": 1, "cord_coil": 1},
+        "with": {"hammer_stone": 1},
+        "moments": len(rows),
+        "columns": th.shape[1],
+        "rate": RATE,
+        "eye": EYE,
+        "tilt": TILT,
+        "sides": [round(x, 3) for x in m.sides],
+        "split": things.SPLIT,
+        "scrapes": [SCRAPE, SCRAPE + 2 * PEEL, PEEL],
+        "chips": spots,
+        "sounds": sorted(([n, round(float(x), 3)] for n, x in says), key=lambda q: q[1]),
+    }
+    (OUT / "stone_axe.json").write_text(
+        "{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in about.items()) + "\n}\n", newline="\n"
+    )
     return rows, th
+
+
+def props(models):
+    """The things while they are worked on: every point knows where it lay before and where it lies in the end (game/craft/work.gdshader)"""
+    parts = bring(models)
+    import pack
+
+    coil = things.coil(pack.Glb(Path(models) / "trades-and-tools/final/trades-and-tools_materials.glb"))
+    h, w, (c, line, _) = things.head(parts), things.handle(parts), things.cord(parts)
+    for x in (h["p"], h["raw"]):
+        x -= MID
+    blob = bytearray()
+    for q in (h, w, c, coil[0]):
+        n = len(q["p"])
+        by = q["when"] if q["when"].ndim == 2 else np.zeros((n, 6))
+        one = q["when"] if q["when"].ndim == 1 else np.zeros(n)
+        col = np.concatenate([q["c"], np.ones((n, 4 - q["c"].shape[1]))], 1)
+        blob += np.array([n, q["f"].size], "<u4").tobytes()
+        more = [np.c_[q["raw"], q["more"]], np.c_[q["raw_n"], one], np.c_[q["raw_uv"], by[:, :2]], by[:, 2:]]
+        for a in [q["p"], q["n"], q["uv"], col, *more]:
+            blob += np.ascontiguousarray(a).astype("<f4").tobytes()
+        blob += np.ascontiguousarray(q["f"][:, [0, 2, 1]]).astype("<i4").tobytes()
+    for a in (line, coil[1]):  # the middle of the cord: x y z, metres from its beginning
+        blob += np.array([len(a)], "<u4").tobytes() + a.astype("<f4").tobytes()
+    (OUT / "stone_axe_props.bin").write_bytes(blob)
+    print(f"props: {len(blob) / 1e6:.1f} MB, cord {line[-1, 3]:.2f} m")
 
 
 def main():
     global G
     if sys.argv[1] == "grips":
         solve(sys.argv[2], sys.argv[3:])
+        return
+    if sys.argv[1] == "props":
+        props(sys.argv[2])
         return
     G = Grips()
     m = Movement()
@@ -626,8 +716,8 @@ def shot(a):
     for k, o, c in (("head", 0, (140, 140, 135)), ("haft", 7, (170, 130, 80)), ("ham", 14, (120, 118, 112))):
         v, f = G.net["stone" if k == "head" and s < KNAP + 3 * BLOW else k]
         parts.append((v @ Rotation.from_quat(th[o + 3 : o + 7]).as_matrix().T + th[o : o + 3], f, c))
-    if th[29]:
-        j = np.searchsorted(line[:, 3], th[28]).clip(0, len(line) - 1)
+    if th[31]:
+        j = np.searchsorted(line[:, 3], th[30]).clip(0, len(line) - 1)
         a = Rotation.from_quat(th[10:14]).as_matrix() @ line[j, :3] + th[7:10]
         b = th[21:24]
         parts.append(

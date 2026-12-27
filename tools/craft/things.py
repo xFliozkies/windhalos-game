@@ -205,3 +205,24 @@ def raw(parts):
         "hammer_stone": {STONE: (stone, n, h["raw_uv"] * 0.72, white, turn(h["f"]))},
         "branch": {BARK: (w["raw"], w["raw_n"], w["raw_uv"], bark, turn(outside))},
     }
+
+
+def coil(glb, node="cord_coil_0"):
+    """The coil the cord comes from. when: 0 to 1 along it, its loose end is 1; the bit that ties it together goes first. Also the line of its middle"""
+    _, v, n, uv, c, f = next(iter(glb.parts(node)))
+    f = f.reshape(-1, 3)
+    k = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel()
+    near = np.arange(k.max() + 1)
+    while True:  # which points hang together
+        low = near[k[f]].min(1)
+        new = near.copy()
+        for i in range(3):
+            np.minimum.at(new, k[f[:, i]], low)
+        if (new == near).all():
+            break
+        near = new
+    tie = near[k] != near[k][np.argmax(uv[:, 1])]
+    when = np.where(tie, 0.999, uv[:, 1] / uv[:, 1].max())
+    steps = np.unique(np.round(uv[~tie, 1], 3))
+    line = np.array([[*v[~tie][np.abs(uv[~tie, 1] - s) < 0.002].mean(0), s / steps[-1]] for s in steps])
+    return dict(p=v, n=n, uv=uv, c=c, f=f, raw=v, raw_n=n, raw_uv=uv, when=when, more=np.zeros(len(v))), line

@@ -524,6 +524,7 @@ func bring(path: String) -> Resource:  # a large file
 
 func begin_loading() -> void:
 	loading = true
+	get_tree().auto_accept_quit = false  # leave() ends the game
 	since = Time.get_ticks_usec()
 	set_process(false)
 	waits = DisplayServer.window_get_vsync_mode()
@@ -776,6 +777,7 @@ func _ready() -> void:
 		time = 0.0
 		if args.has("loading"):
 			menu.cover.report()
+			get_tree().create_timer(9.0).timeout.connect(leave)
 		menu.begin()
 		dev = Dev.new(self)  # F1: the tool for developers
 		add_child(dev)
@@ -822,6 +824,27 @@ var rest_ := -1
 func _exit_tree() -> void:
 	if pattern:
 		pattern.free()
+
+
+var going := false
+
+
+# The end, from the menu and from the button of the window. What still sounds when the engine stops is never given back, so silence comes first
+func leave() -> void:
+	if going:
+		return
+	going = true
+	process_mode = Node.PROCESS_MODE_DISABLED  # nobody begins a new sound
+	for p: Node in find_children("*", "", true, false):
+		if p is AudioStreamPlayer or p is AudioStreamPlayer2D or p is AudioStreamPlayer3D:
+			p.stop()
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
 
 
 func quest() -> void:  # whatever is wrong with it, the rest of the game stays whole

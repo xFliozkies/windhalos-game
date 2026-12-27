@@ -18,6 +18,7 @@ uv run play.py share        puts the finished land on GitHub, so that nobody els
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
 uv run play.py publish      offers the state of main to all players through their launcher. GitHub does it by itself after its checks
 uv run play.py launcher     the test of the launcher: updates, broken downloads, a power cut in the middle. Must say "All good." Its pictures: launcher/README.md
+uv run play.py launcher --show  opens the launcher itself, to look at it and to play from there
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 
@@ -697,6 +698,15 @@ def remembrance() -> None:
     print("All good.")
 
 
+def show_launcher() -> None:
+    """Opens the launcher as a player sees it; Play starts the game of this folder."""
+    env = dict(os.environ)
+    if not WINDOWS:
+        # On a laptop with two graphics chips the engine tries both first, and the driver of one complains about the other. The one in the processor is enough here
+        env.setdefault("DRI_PRIME", "0")
+    sys.exit(subprocess.run([str(engine()), "--path", str(ROOT / "launcher")], env=env).returncode)
+
+
 def package() -> None:
     """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project: the launcher."""
     setup()
@@ -807,7 +817,21 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "town", "remembrance", "publish", "launcher"):
+    if word not in (
+        "play",
+        "setup",
+        "land",
+        "check",
+        "friends",
+        "package",
+        "share",
+        "world",
+        "materials",
+        "town",
+        "remembrance",
+        "publish",
+        "launcher",
+    ):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
@@ -825,6 +849,8 @@ def main() -> None:
         return package()
     if word == "publish":
         return publish()
+    if word == "launcher" and "--show" in args:
+        return show_launcher()
     if word == "launcher":
         sys.exit(subprocess.run([sys.executable, str(ROOT / "tools/launcher.py"), str(engine())]).returncode)
     if game == GAME:
@@ -854,7 +880,15 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args or "--devtest" in args:
+    if (
+        "--tour" in args
+        or "--meet" in args
+        or "--words" in args
+        or "--quest-tour" in args
+        or "--rite" in args
+        or "--hom" in args
+        or "--devtest" in args
+    ):
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, [*scene, "--fullscreen"], game)
 

@@ -52,6 +52,16 @@ func _init(m: Node3D) -> void:
 	houses = load(DATA + "houses.res").get_meta("pieces")
 
 
+var files := {}
+
+
+# The same file for everybody who needs it, read once. The kingdom asks on a thread for what is here already: when it read them there itself, the engine lost track of its own reading and never gave it back
+func file(n: String) -> Resource:
+	if not files.has(n):
+		files[n] = load(DATA + n)
+	return files[n]
+
+
 func setup() -> void:
 	for n: String in ["dune", "ripple", "wash", "sandstone"]:
 		for k: String in ["base", "normal"]:
@@ -187,7 +197,7 @@ func big(q: Array) -> Transform3D:  # one rock of rocks.json
 
 
 func stones() -> void:
-	var r: Resource = load(DATA + "rocks.res")
+	var r: Resource = file("rocks.res")
 	var names: Array = r.get_meta("names")
 	var pieces: Array = r.get_meta("pieces")
 	var home: Transform3D = gate_at(main.gates[1])
@@ -253,7 +263,7 @@ func arch() -> Transform3D:
 
 
 func plants() -> void:
-	var pieces: Dictionary = load(DATA + "plants.res").get_meta("pieces")
+	var pieces: Dictionary = file("plants.res").get_meta("pieces")
 	var level := func(n: String, l: int) -> Mesh: return pieces[n].levels[l]
 	mats.plant = look("plant")
 	var how := func(n: String) -> Array:
@@ -595,7 +605,7 @@ func solids() -> Array[StaticBody3D]:
 		c.shape = s
 		c.transform = t
 		b.add_child(c)
-	var r: Resource = load(DATA + "rocks.res")
+	var r: Resource = file("rocks.res")
 	var names: Array = r.get_meta("names")
 	var solid: Array = r.get_meta("solid")
 	var net := func(faces: PackedVector3Array) -> ConcavePolygonShape3D:

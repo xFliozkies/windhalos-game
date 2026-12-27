@@ -21,6 +21,6 @@ All files go into `.update/` first and are checked. Then they take their places;
 
 ## After every change here
 - `uv run play.py launcher` must say "All good."
-- Try it: `GODOT --path launcher` in this folder. Play starts the game of the project then.
+- Try it: `uv run play.py launcher --show`. Play starts the game of the project then.
 - Pictures of every state: `GODOT --path launcher -- --pics DIR --home FOLDER/`, with a file `FOLDER/game/project.godot`. DIR must exist. Then look at them.
 - Rules for interfaces: `../game/dev/README.md`.

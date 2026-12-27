@@ -39,6 +39,7 @@ var leaving := false
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false  # leave() ends it
 	var a := OS.get_cmdline_user_args()
 	for i in range(0, a.size() - 1, 2):
 		args[a[i].trim_prefix("--")] = a[i + 1]
@@ -62,6 +63,10 @@ func _ready() -> void:
 		up.begin(args.get("home", ProjectSettings.globalize_path("res://")))
 	if args.has("pics"):
 		pictures()
+	if args.has("leaves"):  # a test: closes by itself after so many seconds, the way "Play" does
+		await get_tree().create_timer(float(args.leaves)).timeout
+		sounds.tell("play")
+		leave(0.6)
 
 
 func place_window() -> void:  # two thirds of the screen, on every screen
@@ -321,6 +326,7 @@ func start() -> void:
 	var program: String = up.home + "Windhalos.exe"
 	if OS.get_name() != "Windows" or not FileAccess.file_exists(program):
 		program = OS.get_executable_path()
+	OS.unset_environment("DRI_PRIME")  # Linux: the small card is enough for this window, but not for the game (show_launcher in play.py)
 	if OS.create_process(program, ["--path", game_folder()]) < 0:
 		head.text = "The game did not start"
 		note.text = "Please try once more. If it stays like this, unzip the game again."
@@ -333,18 +339,23 @@ func start() -> void:
 func leave(wait := 0.0) -> void:
 	if up.state == "placing":  # a few seconds; closing now would only put it off
 		return
+	if leaving:
+		return
 	leaving = true
+	up.stop()
 	sounds.end(0.18 + wait * 2.0)
 	var t := create_tween()
 	t.tween_property(self, "modulate", Color(0, 0, 0), 0.18 + wait)
-	t.tween_callback(get_window().hide)
+	t.tween_callback(func() -> void: get_window().mode = Window.MODE_MINIMIZED)  # the engine cannot hide its main window
 	t.tween_interval(maxf(sounds.rest("play") - 0.18 - wait, 0.02))  # the gate rings on while the game begins
+	t.tween_callback(sounds.stop)
+	t.tween_interval(0.15)  # what still sounds when the engine stops is never given back
 	t.tween_callback(get_tree().quit)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and up and up.state != "placing":
-		up.stop()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and up:
+		leave()
 
 
 # ---- the picture behind it

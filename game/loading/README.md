@@ -26,5 +26,5 @@ One arrives. Picture and sound follow one list of moments; `cover.gd` holds it, 
 - Outside the loading these helpers return at once, so tests and tools may call the same functions without waiting.
 
 ## Test
-`--loading 1` prints how long each step took and which pieces of work held up the picture. `--loading DIR` also saves pictures of the whole course and its sound (`sound.f32`: 32-bit, two channels). When the steps have shifted much, write the new parts into `STEPS`.
+`--loading 1` prints how long each step took and which pieces of work held up the picture. `--loading DIR` also saves pictures of the whole course and its sound (`sound.f32`: 32-bit, two channels). Both leave the game by themselves, as a player does. When the steps have shifted much, write the new parts into `STEPS`.
 On a hidden screen without a direct way to the graphics card each picture costs about 30 ms at 1920 x 1080 only for copying. Measure times there in a small window.

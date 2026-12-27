@@ -264,7 +264,7 @@ func home(p: Control) -> void:
 	put(p, "Host a world", 564, show_sheet.bind("host"))
 	put(p, "Join a world", 624, show_sheet.bind("join"))
 	put(p, "Settings", 684, show_sheet.bind("settings"))
-	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
+	put(p, "Leave the game", 760, main.leave)
 	word = folded(label("", 22, Vector2(120, 838), GOLD), 760)
 	p.add_child(word)
 
@@ -353,7 +353,7 @@ func world(p: Control) -> void:
 			main.net.stop()
 			show_home()
 	)
-	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
+	put(p, "Leave the game", 760, main.leave)
 
 
 func dashed(c: String) -> String:

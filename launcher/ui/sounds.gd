@@ -77,6 +77,13 @@ func end(seconds: float) -> void:
 	blow(seconds)
 
 
+func stop() -> void:
+	if fade:
+		fade.kill()
+	for p: AudioStreamPlayer in players.values() + [wind]:
+		p.stop()
+
+
 func rest(n: String) -> float:  # how many seconds it still sounds
 	var p: AudioStreamPlayer = players[n]
 	return p.stream.get_length() - p.get_playback_position() if p.playing else 0.0

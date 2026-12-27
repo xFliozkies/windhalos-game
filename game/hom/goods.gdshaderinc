@@ -164,7 +164,7 @@ void fragment() {
 }
 
 void light() {
-	float land = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra) * (1.0 - inside), c = max(dot(NORMAL, LIGHT), 0.0);
+	float land = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra) * (1.0 - inside), c = max(dot(NORMAL, LIGHT), 0.0);
 	vec3 round_ = vec3(clamp((dot(NORMAL, LIGHT) + 0.62) / 1.62, 0.0, 1.0)) + max(-dot(NORMAL, LIGHT), 0.0) * 0.6 * vec3(1.05, 1.0, 0.55);
 	DIFFUSE_LIGHT += mix(vec3(c), round_, grass) * ATTENUATION * land * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);

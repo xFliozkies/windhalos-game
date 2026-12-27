@@ -1,4 +1,4 @@
-// The two maps of the place: fine (1 m, 4 x 2 km; on the island its own, main.gd changes them over) and far (8 m, 16 x 16 km)
+// The two maps of the place: fine (1 m, 4 x 2 km; on the island its own, see LAND below) and far (8 m, 16 x 16 km)
 global uniform sampler2D fine_grows : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D far_grows : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform sampler2D fine_light : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -13,6 +13,16 @@ global uniform sampler2D fine_more : filter_linear_mipmap_anisotropic,
 global uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 #endif
 global uniform sampler2D fine_height : filter_linear, repeat_disable;
+// The same five maps of the island. Both lands stay at hand, and LAND() reads the one where the eye is: when main.gd changed the maps over instead,
+// the engine had to put every material together anew, two pictures of 30 ms in the crack
+global uniform sampler2D isle_grows : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D isle_light : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D isle_sun : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D isle_more : filter_linear_mipmap_anisotropic, repeat_disable;
+global uniform sampler2D isle_height : filter_linear, repeat_disable;
+#define LAND(map, at) (isle_set.w > 0.5 ? texture(isle_##map, at) : texture(fine_##map, at))
+#define LAND_LOD(map, at, lod) (isle_set.w > 0.5 ? textureLod(isle_##map, at, lod) : textureLod(fine_##map, at, lod))
+#define LAND_GRAD(map, at, dx, dy) (isle_set.w > 0.5 ? textureGrad(isle_##map, at, dx, dy) : textureGrad(fine_##map, at, dx, dy))
 global uniform vec4 fine_map;  // x, z of the edge, and how much of the map one metre is, along x and z
 global uniform vec4 far_map;
 

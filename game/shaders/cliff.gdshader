@@ -57,7 +57,7 @@ void fragment() {
     c = mix(c, top, grassy);
     if (close > 0.0) {
         vec2 q = on(fine_map, world.xz);
-        float over = world.y - textureLod(fine_height, q, 0.0).r + (texture(noise, UV / vec2(13.0, 21.0)).r - 0.5) * 1.6;
+        float over = world.y - LAND_LOD(height, q, 0.0).r + (texture(noise, UV / vec2(13.0, 21.0)).r - 0.5) * 1.6;
         c = mix(c, c * 0.50 + soil.rgb * 0.30, (1.0 - smoothstep(-0.6, 2.4, over)) * 0.8 * close * in_fine(q));
     }  // earth and dust at the foot
     NORMAL = normalize((VIEW_MATRIX * vec4(r, 0.0)).xyz);

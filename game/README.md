@@ -47,13 +47,17 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
 | `uv run play.py --tour DIR --walk 2395,2660` | runs by itself along a piece of the way (a point each metre), here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
+| `uv run play.py --devtest DIR --part cost --views start,town` | what a frame of the whole game costs the processor: scripts, physics, drawing. For the card use `--measure`: on an invisible screen the time of a whole picture says nothing |
+| `uv run play.py town --reached 1` | **after every change of a house** (`town/houses/`, `assets/town/`, `kit.gd`): finds the triangles that sun or moon can reach and writes `town/houses/NAME.lit`; the shadow leaves out all others. A quarter of an hour. If it was forgotten the game says so and draws everything, which is only slower |
+| `uv run play.py --measure 1 --versus "shaders,try/a" --views start,red_plain` | **is a rewritten shader faster?** Copies of `shaders/` in other folders of `game/` take turns at the same place and moment. Whole versions of the game: start both in turns, three times each |
+| `uv run play.py --measure 1 --hills 160` | **after every change of `hidden()` in `sow.glsl` or of the ground:** does the meadow leave out a blade that one could see? 160 random places, with and without the test; 0 may differ. `--same 1` shows what is only noise |
 | `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |
 | `CARD=intel uv run play.py ...` | Linux: the chip inside the processor, for tests |
 | `uv run play.py land` | the land again. Happens by itself when a file in `land/` has changed |
 
 | File | Holds |
 |---|---|
-| `main.gd`: `through()`, `enter_space()`, `share_at()` | **how the regions hang together.** `OUT` and `IN` say where the red land and the island lie. In the crack, where the fog hides everything, `through()` moves whoever walks there from one space to the other; then other maps, other things. `share_at()`: how much red air, light and storm there is at a place (0 highland, 1 red), from `data/highland/realm.png` |
+| `main.gd`: `through()`, `enter_space()`, `share_at()` | **how the regions hang together.** `OUT` and `IN` say where the red land and the island lie. In the crack, where the fog hides everything, `through()` moves whoever walks there from one space to the other; then other things, and the shaders read other maps (`LAND()` in `shaders/place.gdshaderinc`: both sets stay bound, because changing them over cost two pictures of 30 ms; only the desert is laid over the maps of the outside, in the dust of its arches). `share_at()`: how much red air, light and storm there is at a place (0 highland, 1 red), from `data/highland/realm.png` |
 | `gate_way()`, `space_at()`, `turned()` in `main.gd` | **the arches of the desert.** Only the place decides in which space somebody is: z above `BORDER` is the desert, so it works for guests without a message. The two arches look different ways, so whoever walks through is turned with their speed. `gate_dust()` in `shaders/air.gdshaderinc` hides the step |
 | `dune.gd`, `look_dune.json`, `day_dune.json` | **the desert:** sand, rocks, plants, two villages, pond, birds, drifting sand; what one bumps into; its light |
 | `shaders/dune.gdshaderinc` | what everything in the desert shares: the four materials, the one color of the sand, `running()` (sand that a gust drives over the ground, by the same `front()` as grass and sound), and the shader of the sand itself, to which `dune.gd` adds a head |
@@ -127,7 +131,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `../land/places.py` | stones (the first ones by hand), tree, heather, juniper, flowers |
 | `../land/heather.py`, `juniper.py` | draw the sprigs and build the bushes |
 | `../land/crown.py` | the crown of the tree for Low and Medium: three small leaves for each large one |
-| `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, 230,000, 0.12 ms. Nothing is stored, so it works on any land that has a height map |
+| `shaders/sow.glsl` | **the meadow**: every frame the graphics card finds the tiles in view and sows the blades in them, up to 230,000, 0.15 ms. A blade that stands behind a hill is left out (`hidden()`). Nothing is stored, so it works on any land that has a height map |
 | `shaders/beat.gdshaderinc` | one clock for cracks and sparks: a crack glows up before sparks leave it |
 | `shaders/air.gdshaderinc` | the blue of the distance and the sky, one source for everything |
 | `data/` | `data/highland/` (everything outside), `data/red/` (the island), `data/dune/` (the desert) and what both share. Made by the scripts in `../land/`, not in Git |

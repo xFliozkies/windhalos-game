@@ -7,6 +7,7 @@ uniform sampler2DArray base : filter_linear_mipmap_anisotropic, repeat_enable;  
 uniform sampler2DArray relief : filter_linear_mipmap_anisotropic, repeat_enable;  // packed (tools/town/press.py): alpha and green are the normal, red is the height, from layer 9 on the shine; in the pictures of the far level the height is: how much plaster
 uniform sampler2DArray sheet_base : filter_linear_mipmap_anisotropic, repeat_disable;  // the own pictures of models made elsewhere (tools/town/bring.py)
 uniform sampler2DArray sheet_relief : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float far_sheet = 0.0;  // where among them the picture of the far level lies (pack.py)
 uniform vec4 gold : source_color;
 uniform vec4 green : source_color;
 uniform vec4 under_gold : source_color;
@@ -63,7 +64,7 @@ void vertex() {
     float d = distance(heart, CAMERA_POSITION_WORLD);
     level = vec2(smoothstep(fade.x, fade.y, distance(middle, CAMERA_POSITION_WORLD)), smoothstep(fade.z, fade.w, d));
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    over = world.y - textureLod(fine_height, on(fine_map, world.xz), 0.0).r;
+    over = world.y - LAND_LOD(height, on(fine_map, world.xz), 0.0).r;
     kind = floor(UV2 + 0.5);
     int leaf = int(kind.x) / 256 - 1;
     if (leaf >= 0) {
@@ -88,9 +89,11 @@ void fragment() {
         what = 0.0;
     }
     vec4 t, m;
-    if (layer > 63.5) {
-        t = texture(sheet_base, vec3(UV, layer - 64.0));
-        m = texture(sheet_relief, vec3(UV, layer - 64.0));
+    bool far_picture = layer > 4.5 && layer < 5.5;
+    if (layer > 63.5 || far_picture) {
+        float sheet = far_picture ? far_sheet : layer - 64.0;
+        t = texture(sheet_base, vec3(UV, sheet), far_picture ? -0.6 : 0.0);  // the near level is made of shapes and never soft
+        m = texture(sheet_relief, vec3(UV, sheet));
     } else {
         t = texture(base, vec3(UV, layer));
         m = texture(relief, vec3(UV, layer));
@@ -101,7 +104,6 @@ void fragment() {
         t.a = 0.8;
     }
     m = layer > 8.5 ? vec4(m.a, m.g, 0.5, m.r) : vec4(m.a, m.g, m.r, 0.0);  // from here on: normal, height, shine
-    bool far_picture = layer > 4.5 && layer < 5.5;
     vec3 c = far_picture || layer > 8.5 ? t.rgb * t.rgb * tint.rgb : t.rgb / 0.6 * tint.rgb;  // from 9 on: painted with their own colors, stored as roots
     float open = pow(max(t.a * tint.a, 0.0), 0.62), wall = what > 2.5 && what < 3.5 ? 1.0 : far_picture ? m.b : 0.0;
     c *= mix(vec3(1.0), wash, wall);
@@ -151,7 +153,7 @@ void fragment() {
         c = mix(c, mix(under_green.rgb, soil.rgb, 0.45) * 0.80, foot * 0.75);
         open *= mix(0.55, 1.0, smoothstep(-0.05, 0.40, over));
     }
-    float land = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
+    float land = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
     lit = clamp((dot(w, sun_dir.xyz) + wrap) / (1.0 + wrap), 0.0, 1.0) * land * mix(1.0, 0.0, wrap > 0.0 ? (1.0 - open) * 0.6 : 0.0);
     lit *= sun;
     ALBEDO = c;

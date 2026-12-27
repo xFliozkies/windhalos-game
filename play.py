@@ -712,6 +712,8 @@ def main() -> None:
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
+    if word == "town" and "--reached" in args:
+        run(args, ["--headless", "--script", "res://town/reached.gd"], game)
     if word == "remembrance":
         return remembrance()
     if word == "town" and "--check" in args and not {"--map", "--sizes"} & set(args):
@@ -729,7 +731,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args:
+    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args or "--devtest" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, [*scene, "--fullscreen"], game)
 

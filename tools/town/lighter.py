@@ -10,6 +10,7 @@ at, size, real = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_float
 lib.meshopt_simplifyWithAttributes.argtypes = [at, at, size, at, size, size, at, size, at, size, at, size, real, ctypes.c_uint, at]
 lib.meshopt_simplifyWithAttributes.restype = size
 ABSOLUTE = 4  # the error is given in metres
+LOCKED = 1  # corners on an open edge stay
 OUTSIDE = (0.0008, 0.010, 0.020)  # metres, for each level: walls, roofs, doors. The second begins 13 m away, the third 44 m
 THINGS = (0.0006, 0.004, 0.010)  # the rooms and what stands in them: the second begins 6 to 14 m away
 TURN = 0.012  # metres of error that a normal turned by 1 counts for
@@ -18,8 +19,8 @@ SHADE = 0.010  # the same for the color and the baked darkness
 
 
 def lighter(
-    v, n, u, k, color, f, error, bends=True
-):  # color: 0 to 255. bends: a part of the house, no thing in it. Returns fewer triangles of the same corners
+    v, n, u, k, color, f, error, bends=True, edges=False
+):  # color: 0 to 255. bends: a part of the house, no thing in it. edges: keep them, another piece goes on there. Returns fewer triangles of the same corners
     if len(f) < 24:
         return f
     key = np.concatenate([np.ascontiguousarray(a.astype("<f4")).view(np.uint8).reshape(len(v), -1) for a in (v, n, u, k, color)], 1)
@@ -45,7 +46,7 @@ def lighter(
         None,
         0,
         error,
-        ABSOLUTE,
+        ABSOLUTE | (LOCKED if edges else 0),
         bad.ctypes.data,
     )
     return first[out[:many]].reshape(-1, 3)

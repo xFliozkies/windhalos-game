@@ -267,6 +267,11 @@ def timber_wall(kind, hole=None):
             p, f = fill(with_hole(q, hole), 0)
             m.add(np.stack([p[:, 0], p[:, 1], np.full(len(p), OUT + 0.03)], 1), np.tile([0, 0, 1.0], (len(p), 1)), p, CLAY, f, "plaster")
             quad(m, [(-HALF, 0, 0), (HALF, 0, 0), (HALF, 0, OUT + 0.03), (-HALF, 0, OUT + 0.03)][::-1], OAK_DARK, "oak")
+            for x in (-HALF / 2, HALF / 2):  # the ends of the joists
+                u0, u1, y0, z1 = x - 0.075 * STRONG, x + 0.075 * STRONG, -0.20 * STRONG, 0.39
+                quad(m, [(u0, y0, z1), (u1, y0, z1), (u1, 0, z1), (u0, 0, z1)], OAK_DARK, "oak")
+                quad(m, [(u1, y0, z1), (u1, y0, 0.2), (u1, 0, 0.2), (u1, 0, z1)], OAK_DARK, "oak")
+                quad(m, [(u0, y0, 0.2), (u0, y0, z1), (u0, 0, z1), (u0, 0, 0.2)], OAK_DARK, "oak")
         else:
             sheet(
                 m,
@@ -383,7 +388,9 @@ def post(m, lod, rng):
 def post_corner(m, lod, rng):
     e = FRAME + 0.035
     if lod == 2:
-        box(m, -0.02, e, 0, H, -0.02, e, OAK, "oak", skip=((0, 0), (2, 0), (1, 1)))
+        box(
+            m, -0.02, e, 0, H, -0.02, e, OAK, "oak", skip=((1, 1),)
+        )  # with its inner sides: it stands before the wall, one looks past its edge
         return
     c = e - 0.16
     beam(
@@ -412,6 +419,7 @@ def gable(cells, hole=None, pair=False):
         q = [(-a, 0), (a, 0), (0, a)]
         cuts = tuple((hole[0] + s * PAIR, hole[1] + s * PAIR, *hole[2:]) for s in (-1, 1)) if pair else hole
         if lod == 2:
+            q = [(-a, -0.12), (a, -0.12), *q[1:], q[0]]  # over the edge of the wall below: a house bends, and the sky would shine through
             p, f = fill(with_hole(q, cuts), 0)
             m.add(np.stack([p[:, 0], p[:, 1], np.full(len(p), OUT + 0.03)], 1), np.tile([0, 0, 1.0], (len(p), 1)), p, CLAY, f, "plaster")
         else:
@@ -609,7 +617,7 @@ def blade_board(m, lod, rng, a, x, eave):  # the grown timber along the gable
     if lod == 2:
         d = np.array([0.0, a - 0.5, eave])
         A, _ = on_roof(np.full(3, x), d, np.full(3, -0.20), a)
-        B, _ = on_roof(np.full(3, x), d, np.full(3, 0.02), a)
+        B, _ = on_roof(np.full(3, x), d, np.full(3, 0.06), a)
         for i in (0, 1):
             quad(m, [A[i + 1], A[i], B[i], B[i + 1]] if x > 0 else [A[i], A[i + 1], B[i + 1], B[i]], OAK, "oak")
         return
@@ -749,7 +757,7 @@ def roof_slate(cells, part, gap=None):
             rng,
             a,
             x0,
-            x1 - (0.05 if part == "end" else 0),
+            x1 - (0.05 if part == "end" and lod < 2 else 0),
             ((gap[0] - 0.14, gap[1] + 0.14) if gap else (-r, r)) if part in "ab" else (),
             eave - 0.05,
             gap,
@@ -884,10 +892,13 @@ def sod(m, lod, rng, a, x0, x1, eave, end=False, seed=0, gap=None):
     xs, ds = np.linspace(x0, x1, nx + 1), np.concatenate([[0], np.linspace(0.18, eave, nd)])
     if gap:  # lines of the net run along the opening for the dormer
         xs = np.unique(np.r_[xs[[0, -1]], xs[np.abs(xs[:, None] - gap[:2]).min(1) > 0.06], gap[:2]])
-        ds = np.unique(np.r_[ds[[0, -1]], ds[np.abs(ds[:, None] - gap[2:]).min(1) > 0.06], gap[2:]])
+        plain, ds = ds, np.unique(np.r_[ds, gap[2:]])
         nx, nd = len(xs) - 1, len(ds) - 1
     X, D = np.meshgrid(xs, ds, indexing="ij")
     P = sod_top(X, D, a, seed)
+    if gap:  # the piece beside it has no such lines: on the edge the new corners lie straight between the old ones, or a crack opens
+        for i in (0, -1):
+            P[i] = np.stack([np.interp(ds, plain, v) for v in sod_top(np.full(len(plain), xs[i]), plain, a, seed).T], 1)
     e = 0.03
     n = unit(np.cross(sod_top(X, D + e, a) - sod_top(X, np.maximum(D - e, -1), a), sod_top(X + e, D, a) - sod_top(X - e, D, a)))
     W = nd + 1
@@ -908,6 +919,13 @@ def sod(m, lod, rng, a, x0, x1, eave, end=False, seed=0, gap=None):
         [np.stack([i * W + j, i * W + j + 1, (i + 1) * W + j + 1], 1), np.stack([i * W + j, (i + 1) * W + j + 1, (i + 1) * W + j], 1)]
     )
     m.add(P, n, np.stack([X, D * 1.41], -1), WHITE, f, "sod", SOD)
+
+    if gap:  # behind the upper edge of the opening, further in only at its corners, or the sky shines through beside the dormer. More would be seen from the loft (town --check 1)
+        g0, g1, g2 = gap[:3]
+        for u0, u1, d1 in ((g0 - 0.12, g1 + 0.12, g2), (g0 - 0.12, g0 + 0.20, g2 + 0.26), (g1 - 0.20, g1 + 0.12, g2 + 0.26)):
+            d0 = g2 - 0.12
+            B = sod_top(np.array([u0, u1, u1, u0]), np.array([d0, d0, d1, d1]), a) - [0, 0.07, 0]
+            quad(m, B[::-1], WHITE * 0.75, "sod", SOD)
 
     def skirt(Q, o):  # the cut side: dark earth and roots
         k = len(Q)
@@ -996,7 +1014,7 @@ def roof_turf(cells, part, gap=None):
             rng,
             a,
             x0,
-            x1 - (0.05 if end else 0),
+            x1 - (0.05 if end and lod < 2 else 0),
             ((gap[0] - 0.14, gap[1] + 0.14) if gap else (-HALF / 2, HALF / 2)) if not end else (),
             eave - 0.05,
             gap,

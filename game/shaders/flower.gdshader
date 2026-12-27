@@ -32,7 +32,7 @@ void vertex() {
         p += vec3(v.x, 0.0, v.z) * max(1.0, d * 0.0014 / 0.0044) * step(0.001, size);
     up = head ? normalize(a * NORMAL.x + lean * NORMAL.y + b * NORMAL.z) : vec3(0.0, 1.0, 0.0);
     color = CUSTOM0.rgb * (head ? 1.0 : 0.6 + 0.8 * t);
-    lit = clamp((dot(up, sun_dir.xyz) + 0.3) / 1.3, 0.0, 1.0) * sunlit(textureLod(fine_sun, on(fine_map, root.xz), 0.0).ra);
+    lit = clamp((dot(up, sun_dir.xyz) + 0.3) / 1.3, 0.0, 1.0) * sunlit(LAND_LOD(sun, on(fine_map, root.xz), 0.0).ra);
     veil = air(p, eye);
     NORMAL = (VIEW_MATRIX * vec4(up, 0.0)).xyz;
     VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;

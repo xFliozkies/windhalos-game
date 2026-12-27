@@ -40,7 +40,7 @@ void vertex() {
     data = COLOR;
     tone = fract(dot(root.xz, vec2(0.731, 0.417)));
     veil = air(w.xyz, eye);
-    seen = sunlit(textureLod(fine_sun, on(fine_map, q), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, q), 0.0).ra);
     VERTEX = (VIEW_MATRIX * w).xyz;
     NORMAL = (VIEW_MATRIX * vec4(dome, 0.0)).xyz;
 }

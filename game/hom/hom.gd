@@ -275,7 +275,7 @@ func store() -> void:
 		main.craft.held.leave()
 		return
 	since = 0.0
-	if target == null:
+	if target == null or target.taken:  # taken: a friend was faster by a blink
 		return
 	var g := target
 	var s := Goods.size(g.kind)

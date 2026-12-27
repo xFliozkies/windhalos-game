@@ -909,6 +909,7 @@ const VAULT_LINE := 9000.0  # greater z: the space of the sanctuary
 const VAULT := {"x": -1024.0, "z": 11264.0, "s": 1.0, "nx": 2048.0, "nz": 2048.0}  # how far one could walk there, like the maps of the others
 const DRY := {"x": 0.0, "z": 12288.0, "rx": 1.0, "rz": 1.0, "level": -100.0}
 const ROCK := 2  # collision layer; 1: the ground
+const THINGS := 4  # and this one: what one can carry (hom/goods.gd, LAYER)
 var outer := Node3D.new()
 var inner := Node3D.new()
 var desert := Node3D.new()
@@ -954,8 +955,8 @@ func meets(id: int, there: Vector3, here: Vector3) -> bool:
 	return k == space_at(here) and (k != 3 or remembrance != null and remembrance.with_me(id))
 
 
-func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land and what stands on it; in the box of the stair under the seal only that
-	return ROCK if remembrance and remembrance.below(p) else 1 | ROCK
+func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land, what stands on it, and the things that lie there; in the box of the stair under the seal no land
+	return (ROCK if remembrance and remembrance.below(p) else 1 | ROCK) | THINGS
 
 
 func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back. The step happens a little behind the middle, so that nobody is sent back at once

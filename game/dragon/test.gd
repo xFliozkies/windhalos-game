@@ -377,6 +377,13 @@ func visits(main: Node3D, hold: Callable, shot: Callable) -> void:
 	main.time += v.LONG / v.PACE
 	await hold.call([], 0.3)
 	told.call("gone")
+	# the desert lies in another space: he does not come there
+	var there: Vector3 = main.DESERT
+	w.position = Vector3(there.x, main.ground_at(there.x, there.z) + 0.05, there.z)
+	await hold.call([], 1.0)
+	print("ride: in the desert: ", main.dev.run("dragon flies over"))
+	print("ride: in the desert: ", main.dev.run("dragon lands"))
+	print("ride: %s: space %d, still %s" % ["pass" if main.space == 2 and v.role == v.AWAY else "FAIL", main.space, names[v.role]])
 
 
 # --ride scent:  he lets no stranger ride, but somebody who has been near a God Shard

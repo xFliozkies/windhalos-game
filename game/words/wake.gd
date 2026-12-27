@@ -544,7 +544,7 @@ func aim() -> Vector3:  # what they look at: somebody, a rock, the land, as far 
 		found == Vector3.INF
 		or found.y < -400.0
 		or Vector2(found.x - place.x, found.z - place.z).length() > REACH
-		or main.within(found) != main.within(place)
+		or main.space_at(found) != main.space_at(place)
 	):
 		return Vector3.INF
 	return found
@@ -674,7 +674,7 @@ func _process(dt: float) -> void:
 		return
 	var eye: Vector3 = main.walker.cam.global_position
 	var far := Vector2(eye.x - place.x, eye.z - place.z).length()
-	var here := (1.0 - smoothstep(REACH + 100.0, REACH + 900.0, far)) * float(main.within(eye) == main.within(place))
+	var here := (1.0 - smoothstep(REACH + 100.0, REACH + 900.0, far)) * float(main.space_at(eye) == main.space_at(place))
 	felt = here if s < ARRIVES else move_toward(felt, here, dt)
 	if s < ARRIVES:
 		in_red = main.share >= 0.02

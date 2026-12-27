@@ -3,7 +3,7 @@ extends RefCounted
 # The sun and the moon take the same way (land/ground.py, EAST and HIGH), one half a round behind the other; only one of them lights the land, and they change over while both give no light.
 var main: Node3D
 var day: Dictionary
-var rows := [[], []]  # the moments of the highland and of the red land; main.share says how much of which
+var rows := [[], [], []]  # the moments of the highland, of the red land and of the desert; main.share and main.sand say how much of which
 var plain: Array[Color] = []  # the light of the approved afternoon in both
 var angle := 0.0
 var ahead := 0.0
@@ -11,6 +11,11 @@ var light := 1.0
 var gloom := 0.0  # a storm that a player has called takes the light away: the land lies in that of the red land, and darker (words/wake.gd)
 var told := Vector3.UP
 var fixed := -1.0
+# in the sanctuary neither sun nor sky: this much light comes from candles and walls to whoever stands there. The hour outside goes on
+const CLOSED := {"shade": Color(0.17, 0.13, 0.10), "bounce": Color(0.12, 0.07, 0.04), "sky": Color(0.05, 0.035, 0.025)}
+# the kingdom remembered (main.golden) has one golden afternoon for ever, with the light of the desert and more haze. The clock goes on as everywhere: only what is drawn is told another angle
+const REMEMBERED := 139.0
+const HAZE := Vector2(1.0 / 620.0, 0.88)  # see air_set
 const EAST := Vector3(1, 0, 0)
 var high := Vector3.UP
 
@@ -26,6 +31,7 @@ func _init(m: Node3D) -> void:
 		fixed = float(main.args.sun)
 	read(0, day, main.look)
 	read(1, main.read("res://day_red.json"), main.look_red)
+	read(2, main.read("res://day_dune.json"), main.look_dune)
 
 
 func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in linear light, each complete
@@ -40,7 +46,8 @@ func read(land: int, from: Dictionary, look: Dictionary) -> void:  # the rows in
 					row[part + "_" + k] = Color(d[k]).srgb_to_linear()
 		for part: String in ["sun", "shade", "bounce"]:
 			row[part] = bright(m.get(part, look[part]))
-		var a: Dictionary = look.air
+		var a: Dictionary = look.air.duplicate()
+		a.merge(m.get("air", {}), true)
 		row.air_set = Vector4(1.0 / a.distance, a.most, a.height, a.begin)
 		rows[land].append(row)
 
@@ -96,11 +103,23 @@ func tell(seconds: float) -> void:
 		var t := at(angle, 1)
 		for n: String in s:
 			s[n] = lerp(s[n], t[n], share)
+	var dry: float = main.sand
+	if dry > 0.0:
+		var t := at(angle, 2)
+		for n: String in s:
+			s[n] = lerp(s[n], t[n], dry)
 	if gloom > 0.0:
 		for n: String in ["sun", "shade", "bounce", "air_near", "air_far", "sky_low", "sky_10", "sky_25", "sky_45", "sky_top"]:
 			s[n] = s[n] * (1.0 - (0.75 if n == "sun" else 0.38) * gloom)
-	var by_sun := angle < 180.0
-	var a := angle if by_sun else angle - 180.0
+	var turn := angle  # of the heaven one sees
+	if main.get("golden"):
+		turn = REMEMBERED
+		s = at(turn, 2)
+		s.air_set.x = HAZE.x
+		s.air_set.y = HAZE.y
+	elif main.get("space") == 3:
+		shut(s)
+	var a := turn if turn < 180.0 else turn - 180.0
 	var d := way(a)
 	var set := RenderingServer.global_shader_parameter_set
 	var v := func(c: Color, w := 1.0) -> Vector4: return Vector4(c.r, c.g, c.b, w)
@@ -116,28 +135,41 @@ func tell(seconds: float) -> void:
 	set.call("bounce_color", v.call(s.bounce))
 	set.call("sun_dir", Vector4(d.x, d.y, d.z, 0))
 	set.call("sun_arc", Vector4(a, 0, 0, 0))
-	var sun_ := way(angle)
+	var sun_ := way(turn)
 	set.call("sky_sun", Vector4(sun_.x, sun_.y, sun_.z, 1.0))
 	set.call("sky_glow", v.call(s.glow))
-	set.call("sky_stars", Vector4(s.stars, deg_to_rad(angle), 0, 0))
-	set.call("sky_halo", v.call(halo(angle)))
-	var l := plain[0].lerp(plain[1], share)
+	set.call("sky_stars", Vector4(s.stars, deg_to_rad(turn), 0, 0))
+	set.call("sky_halo", v.call(halo(turn)))
+	var l := plain[0].lerp(plain[1], share).lerp(plain[2], dry)
 	set.call("day_tint", Vector4((beam.r + s.shade.r) / l.r, (beam.g + s.shade.g) / l.g, (beam.b + s.shade.b) / l.b, 1.0))
 	var sheet: ShaderMaterial = main.mats.sky
 	sheet.set_shader_parameter("cloud", s.sky_sheet_cloud.linear_to_srgb())
 	sheet.set_shader_parameter("cloud_low", s.sky_sheet_cloud_low.linear_to_srgb())
+	sheet.set_shader_parameter("sand", dry)
 	var strong := maxf(maxf(beam.r, beam.g), maxf(beam.b, 0.0001))
 	var c := Color(beam.r / strong, beam.g / strong, beam.b / strong)
 	main.sun.light_color = c.linear_to_srgb()
 	main.sun.light_energy = strong
 	main.sun.visible = strong > 0.001
 	main.sun.look_at_from_position(d * 10.0, Vector3.ZERO)
-	if main.meadow:
+	if main.meadow and not main.get("golden"):  # nothing of it grows there, and it must not be sown anew for that sun
 		main.meadow.arc = a
 		if told.angle_to(d) > 0.004:
 			told = d
 			main.meadow.sun = d
 			main.meadow.changed()
+
+
+func shut(s: Dictionary) -> void:
+	for n: String in s:
+		if n.begins_with("sky_") or n.begins_with("air_") and n != "air_set":
+			s[n] = CLOSED.sky
+	s.air_set.y = 0.0
+	s.shade = CLOSED.shade
+	s.bounce = CLOSED.bounce
+	s.sun = Color.BLACK
+	s.glow = Color.BLACK
+	s.stars = 0.0
 
 
 func halo(a: float) -> Color:  # the light round the sun: white by day, orange when it is low, gone when it is down

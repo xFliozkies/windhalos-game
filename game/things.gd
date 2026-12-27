@@ -550,8 +550,8 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		c.shape = shape
 		c.transform = at
 		get_child(-1).add_child(c)
-	for from: String in [main.LAND, main.ISLAND]:
-		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine
+	for from: String in [main.LAND, main.ISLAND, main.SANDS]:
+		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine if from == main.ISLAND else main.sands.fine
 		var high := FileAccess.get_file_as_bytes(from + "fine_solid.f32").to_float32_array()
 		if from == main.ISLAND:
 			for i in high.size():  # nothing at all in the void: there one falls
@@ -584,6 +584,9 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	for b: StaticBody3D in main.village.solids() + [main.flora.solids()]:
 		b.collision_layer = main.ROCK
 		b.position = main.IN
+		add_child(b)
+	for b: StaticBody3D in main.dune.solids():
+		b.collision_layer = main.ROCK
 		add_child(b)
 	add_child(main.dragon.solid())
 	body = StaticBody3D.new()

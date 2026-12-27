@@ -20,6 +20,8 @@ var rites := 0  # the ritual of another player arrives as it was sent
 var voices := {}
 var words := []
 var graves := []  # the gravest words (session.gd, WAKE)
+var acts := []  # a quest: what the host hears from the guests, and what a guest hears from the host
+var told := []
 var stranger: Node  # has another land and must not come in
 var refused := ""
 
@@ -76,6 +78,7 @@ func enter(to: String) -> void:
 	)
 	s.thrown.connect(func(id: int, goal: Vector3, _n: Vector3, power: float) -> void: words.append([id, goal, power]))
 	s.waked.connect(func(id: int, v: Array) -> void: graves.append([id, v]))
+	s.quest_told.connect(func(news: Dictionary) -> void: told.append([s, news]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
 	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
 	s.ended.connect(
@@ -203,6 +206,14 @@ func _process(_dt: float) -> bool:
 		for w: Array in bad_graves():
 			guests[2].wake(w)
 		guests[0].say("  Hello\nthere  ")
+		host.quest_acted.connect(func(id: int, action: String, args: Dictionary) -> void: acts.append([id, action, args]))
+		for i in 30:  # a flood
+			guests[-1].quest_act("turn", {"to": i})
+		guests[1].quest_act("long", {"text": "x".repeat(300)})
+		for v: Variant in ["word", ["word"], [1, {}], ["word", 1], ["word", {}, 1], null]:  # not what was agreed
+			guests[1].send(guests[1].way_out(), Session.bytes(Session.QUEST_ACT, v))
+		host.quest_tell(guests[1].me, {"stage": "oasis"})
+		host.quest_tell(guests[1].me, {"stage": "x".repeat(3000)})
 		var v := PackedByteArray()
 		v.resize(163)
 		guests[0].speak(v)
@@ -232,6 +243,10 @@ func _process(_dt: float) -> bool:
 			came == fair.size() * (many - 1) and graves.size() == came
 		)
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
+		var turns := acts.filter(func(a: Array) -> bool: return a[0] == guests[-1].me and a[1] == "turn")
+		ok("what a guest wants to do in a quest reaches the host, a flood does not: %d of 30" % turns.size(), turns.size() in range(10, 21))
+		ok("nor what is too long or no such message", acts.size() == turns.size())
+		ok("the answer reaches only the one it is for", told == [[guests[1], {"stage": "oasis"}]])
 		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))
 		ok("the host lets nobody hurt each other, everybody knows it", guests.all(func(g: Node) -> bool: return not g.fights))
 		guests[0].stop()

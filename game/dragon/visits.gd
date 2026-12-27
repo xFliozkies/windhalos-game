@@ -109,8 +109,8 @@ func _above(p: Vector3, high: float) -> float:  # over the highest of what comes
 func over() -> String:
 	if role == HERE or role == COMES:
 		return "It is here:  dragon goes"
-	if main.inside or main.walker == null:
-		return "There is no sky for it here"
+	if main.space != 0 or main.walker == null:
+		return "He does not come here: only the highland and the red land are his"
 	var w: CharacterBody3D = main.walker
 	var yaw := wrapf(w.turn - PI * 0.5, -PI, PI) + 0.25  # from behind the player, out over the land they look at
 	var ahead := Vector2(-sin(w.turn), -cos(w.turn))
@@ -123,8 +123,8 @@ func over() -> String:
 func lands() -> String:
 	if role == HERE:
 		return "It is here:  dragon goes"
-	if main.inside or main.walker == null:
-		return "There is no sky for it here"
+	if main.space != 0 or main.walker == null:
+		return "He does not come here: only the highland and the red land are his"
 	if not _finds_room():
 		return "No room here: it needs level, open ground"
 	var w: CharacterBody3D = main.walker

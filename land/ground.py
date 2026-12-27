@@ -45,6 +45,10 @@ PATH = spline(
     ],
     1.0,
 )
+# West of the start, behind whoever begins here: the arch full of dust through which one comes into the desert (dune/), and the trail to it.
+# turn: as of a player who walks through it into the desert, degrees
+ARCHWAY = dict(x=-118.0, z=34.0, turn=90.0)
+ASIDE = spline([(-9, 24), (-22, 33), (-44, 35), (-70, 29), (-94, 31), (-118, 34), (-134, 36)], 1.0)
 POND = dict(x=40.0, z=-163.0, rx=61.0, rz=33.0, level=0.2)
 MESA = dict(
     rim=[
@@ -495,8 +499,10 @@ if __name__ == "__main__":
                 more=bands(more, *here, h, path[b], shore[b]).astype(np.float32),
             )
             m = (z > -560) & (z < 60)
-            d = spatial.cKDTree(plain.WAY).query(np.stack([x[m], z[m]], 1), distance_upper_bound=30, workers=-1)[0]
+            d = spatial.cKDTree(np.concatenate([plain.WAY, ASIDE])).query(np.stack([x[m], z[m]], 1), distance_upper_bound=30, workers=-1)[0]
             path[m] = np.minimum(path[m], d)
+            w = 1 - smooth(5, 15, np.hypot(x - ARCHWAY["x"], z - ARCHWAY["z"]))  # level ground under the arch
+            low = low * (1 - w) + low[int(ARCHWAY["z"] - g["z"]), int(ARCHWAY["x"] - g["x"])] * w
             low = walked(low, path)
         else:
             alone.tofile(OUT / "far_before.f32")
@@ -544,6 +550,8 @@ if __name__ == "__main__":
                 pond=POND,
                 path=PATH.round(2).tolist(),
                 way=plain.WAY.round(2).tolist(),
+                aside=ASIDE.round(2).tolist(),
+                gate=ARCHWAY,
                 red=plain.AT,  # where the middle of the red land lies
             ),
             open(OUT / "place.json", "w"),

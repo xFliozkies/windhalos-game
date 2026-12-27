@@ -186,7 +186,7 @@ func _process(dt: float) -> void:
 			_open()
 		return
 	dt = minf(dt, 0.05)
-	var here: bool = not main.inside and dragon.visible
+	var here: bool = main.space == 0 and dragon.visible
 	var life: RefCounted = walk.life
 	for p in places:  # the voice goes with the head
 		if p.playing:

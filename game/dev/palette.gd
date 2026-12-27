@@ -375,7 +375,17 @@ func short(t: String, f: Font, s: int, wide: float) -> String:
 
 
 func _head() -> void:
-	var top := "%s, %s" % ["Red land" if main.share > 0.5 else "Highland", main.day.clock()]
+	var top := (
+		"%s, %s"
+		% [
+			(
+				"Desert"
+				if main.space_at(main.walker.position) == 2
+				else "Below the sand" if main.space_at(main.walker.position) == 3 else "Red land" if main.share > 0.5 else "Highland"
+			),
+			main.day.clock()
+		]
+	)
 	var tone := Color(dev.INK, 0.86)
 	if fault or items.is_empty():
 		top = fault if fault else "Nothing with this name. Esc empties the line"

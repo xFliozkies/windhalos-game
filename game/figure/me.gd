@@ -34,9 +34,15 @@ func _ready() -> void:
 func tick(dt: float) -> void:  # after the walker has moved its eyes
 	var cam: Camera3D = walker.cam
 	var v: Vector3 = walker.velocity
+	if walker.rides:
+		walker.rides.body(figure, dt)
+		hands.visible = false
+		figure.gesture(cam.global_transform, false, dt)
+		return
+	figure.visible = true
 	if walker.is_on_floor():
 		v.y = 0.0
-	figure.rotation = Vector3(0, walker.turn + PI, 0)
+	figure.basis = Basis(Vector3.UP, walker.turn + PI).scaled(Vector3.ONE * TALL)
 	figure.move(v.rotated(Vector3.UP, -figure.rotation.y), not walker.is_on_floor(), dt)
 	# the head stays where the eyes are, and the feet stay on the ground
 	var h := figure.joint("Head") + FACE

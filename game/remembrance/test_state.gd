@@ -1,0 +1,797 @@
+extends SceneTree
+# The rules of Remembrance without a picture: every function test_* plays a small story and says what must come out.
+# uv run play.py remembrance
+const State := preload("state.gd")
+const A := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const B := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+const C := "cccccccccccccccccccccccccccccccc"
+const D := "dddddddddddddddddddddddddddddddd"
+var fails := 0
+var q: State
+var here := {}  # who is in the world, and where
+var heard := []  # all events
+
+
+func _initialize() -> void:
+	for m: Dictionary in get_method_list():
+		if m.name.begins_with("test_"):
+			fresh([A])
+			print(m.name.trim_prefix("test_").replace("_", " "))
+			call(m.name)
+	print("All good." if fails == 0 else "%d faults." % fails)
+	quit(0 if fails == 0 else 1)
+
+
+func ok(what: String, good: bool) -> void:
+	fails += 0 if good else 1
+	print("  %s  %s" % ["pass" if good else "FAIL", what])
+
+
+func same(what: String, is_: Variant, must: Variant) -> void:
+	ok(what if is_ == must else "%s: is %s, must be %s" % [what, is_, must], is_ == must)
+
+
+func fresh(who: Array) -> void:
+	q = State.new()
+	here = {}
+	heard = []
+	for t: String in who:
+		come(t)
+
+
+func come(t: String, rewarded := false) -> void:
+	here[t] = {"id": "abcd".find(t[0]) + 1, "at": Vector3.ZERO}
+	q.apply(t, "hello", {"rewarded": rewarded}, here)
+
+
+func gone(t: String) -> void:
+	here.erase(t)
+	q.apply(t, "disconnect", {}, here)
+
+
+func at(t: String, place: String) -> void:
+	here[t].at = State.place(place)
+
+
+func act(t: String, action: String, args := {}, place := "") -> String:
+	if place != "":
+		at(t, place)
+	var r := q.apply(t, action, args, here)
+	for id: String in r.news:
+		heard.append_array(r.news[id])
+	return r.code
+
+
+func wait(seconds: float) -> void:
+	for i in roundi(seconds * 10.0):
+		var news := q.tick(0.1, here)
+		for id: String in news:
+			heard.append_array(news[id])
+
+
+func see(t: String) -> Dictionary:
+	var s := q.snapshot(t, here)
+	if s.has("members"):
+		s.members = Array(s.members)
+		for p: String in s.plates:
+			s.plates[p].live = Array(s.plates[p].live)
+	return s
+
+
+func count(what: String) -> int:
+	return heard.filter(func(e: Dictionary) -> bool: return e.what == what).size()
+
+
+# ---- the way through, up to a stage. The answers stand here as the brief of the quest gives them, not read from quest.json
+func to_veyrath(t: String) -> void:
+	act(t, "examine_tablet", {}, "tablet")
+
+
+func to_dunes(t: String) -> void:
+	to_veyrath(t)
+	for f: String in ["left", "center", "right"]:
+		act(t, "take_fragment", {"fragment": f}, "fragment_" + f)
+	for f: String in ["left", "center", "right"]:
+		act(t, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
+
+
+func to_hall(t: String) -> void:
+	to_dunes(t)
+	act(t, "inspect_oasis", {}, "oasis")
+	act(t, "adjust_obelisk", {"which": "moon", "yaw": 344.8, "pitch": 4.1}, "obelisk_moon")
+	act(t, "adjust_obelisk", {"which": "star", "yaw": 312.1, "pitch": 0.5}, "obelisk_star")
+	act(t, "adjust_obelisk", {"which": "sun", "yaw": 285.9, "pitch": 0.8}, "obelisk_sun")
+	act(t, "set_sundial", {"minutes": 1050}, "sun_dial")
+
+
+func to_echo(t: String) -> void:
+	to_hall(t)
+	var order := ["spring", "kingdom", "fracture", "burial"]
+	for i in 4:
+		act(t, "swap_murals", {"mural": order[i], "slot": i}, "mural_%d" % i)
+
+
+func leave_three(t: String) -> void:
+	for p: String in ["moon", "star", "sun"]:
+		act(t, "step_plate", {"plate": p, "occupied": true}, "plate_" + p)
+		act(t, "leave_echo", {"plate": p})
+		act(t, "step_plate", {"plate": p, "occupied": false})
+
+
+func to_trial(t: String) -> void:
+	to_echo(t)
+	leave_three(t)
+	act(t, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	wait(1.5)
+
+
+func true_slot(t: String) -> int:  # found the way a player finds it: by what is seen in the room
+	at(t, "shards")
+	return roundi(log(see(t).get("reflect_mask", 0)) / log(2.0))
+
+
+func test_alone_from_the_first_to_the_last_stage() -> void:
+	same("the tablet can be read", act(A, "examine_tablet", {}, "tablet"), "ok")
+	same("then the way is known", [see(A).stage, see(A).mine.clues], ["tablet", ["coord_147w_032n"]])
+	for f: String in ["left", "center", "right"]:
+		same("the piece %s is found" % f, act(A, "take_fragment", {"fragment": f}, "fragment_" + f), "ok")
+	same("Veyrath is reached", see(A).stage, "veyrath")
+	for f: String in ["left", "center", "right"]:
+		same("the piece %s fits" % f, act(A, "place_fragment", {"fragment": f, "slot": f}, "elder_table"), "ok")
+	same("the tablet is whole", [see(A).stage, see(A).mine.clues[-1]], ["dunes", "time_1730"])
+	same("a gust can be asked for", act(A, "request_gust", {"marker": 5}, "marker_5"), "ok")
+	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
+	same("the order is known", [see(A).stage, see(A).mine.clues[-1]], ["oasis", "order_moon_star_sun"])
+	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 344.0, "pitch": 4}, "obelisk_moon"), "ok")
+	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -48.0, "pitch": 1}, "obelisk_star"), "ok")
+	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 286.0, "pitch": 1}, "obelisk_sun"), "ok")
+	same("the seal waits for the hour", [see(A).stage, see(A).seal_open], ["seal", false])
+	same("17:30", act(A, "set_sundial", {"minutes": 17 * 60 + 30}, "sun_dial"), "ok")
+	same("the seal is open", [see(A).stage, see(A).seal_open], ["hall", true])
+	same("one goes down", act(A, "enter_sanctuary", {}, "stair_foot"), "ok")
+	ok("the paintings hang in a wrong order", see(A).murals != ["spring", "kingdom", "fracture", "burial"])
+	var order := ["spring", "kingdom", "fracture", "burial"]
+	for i in 4:
+		act(A, "swap_murals", {"mural": order[i], "slot": i}, "mural_%d" % i)
+	same("the sun door is open", [see(A).stage, see(A).hall_open], ["echo", true])
+	leave_three(A)
+	same("three echoes hold three plates", see(A).plates.values().map(func(p: Dictionary) -> int: return p.echo), [1, 1, 1, 0])
+	same("the player stands on the fourth", act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water"), "ok")
+	wait(1.0)
+	same("a second is not long enough", see(A).echo_solved, false)
+	wait(0.4)
+	same("a little later it is", [see(A).stage, see(A).echo_solved], ["trial", true])
+	same("the true shard is under this one", act(A, "inspect_shard", {"slot": true_slot(A)}, "shard_%d" % true_slot(A)), "ok")
+	same("the mirages are gone", [see(A).stage, see(A).mirage_cleared], ["guardian", true])
+	same("no reward before the gift", see(A).mine.rewarded, false)
+	same("the guardian gives", act(A, "finish_guardian", {}, "guardian"), "ok")
+	same("the shard is there", [see(A).stage, see(A).mine.rewarded, q.has_shard(A, "remembrance")], ["kingdom", true, true])
+	same("into the kingdom", act(A, "visit_kingdom", {}, "kingdom_gate"), "ok")
+	same("back to the present", act(A, "return_present", {}, "return_arch"), "ok")
+	same("up the stair", act(A, "exit_sanctuary", {}, "stair_up"), "ok")
+	same("and once more from the oasis", act(A, "visit_kingdom", {}, "oasis"), "ok")
+	same("one reward in all", count("reward"), 1)
+
+
+func test_wrong_answers_teach_and_take_nothing() -> void:
+	to_veyrath(A)
+	act(A, "take_fragment", {"fragment": "left"}, "fragment_left")
+	same("a piece nobody has found", act(A, "place_fragment", {"fragment": "right", "slot": "right"}, "elder_table"), "not_found")
+	same("a piece in the wrong place", act(A, "place_fragment", {"fragment": "left", "slot": "right"}), "wrong_fragment")
+	same("it is still in the hand", see(A).fragments.left, "found")
+	same("and then it fits", act(A, "place_fragment", {"fragment": "left", "slot": "left"}), "ok")
+
+	fresh([A])
+	to_dunes(A)
+	act(A, "inspect_oasis", {}, "oasis")
+	same("a mirror turned past", act(A, "adjust_obelisk", {"which": "moon", "yaw": 300, "pitch": 4}, "obelisk_moon"), "not_aligned")
+	same("it stays where it was turned to", see(A).obelisks.moon, {"yaw": 300.0, "pitch": 4.0, "latched": false})
+	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star"), "wrong_order")
+	same("the moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon"), "ok")
+	same("now the star", act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star"), "ok")
+	same("a finished mirror does not turn", act(A, "adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 0}, "obelisk_moon"), "again")
+	act(A, "set_sundial", {"minutes": 600}, "sun_dial")
+	act(A, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")
+	same("a wrong hour", act(A, "set_sundial", {"minutes": 1000}, "sun_dial"), "wrong_time")
+	same("a hand is not exact: 17:27 is enough", [act(A, "set_sundial", {"minutes": 1047}), see(A).dial_minutes], ["ok", 1050])
+
+	fresh([A])
+	to_dunes(A)
+	act(A, "inspect_oasis", {}, "oasis")
+	act(A, "set_sundial", {"minutes": 1050}, "sun_dial")
+	act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon")
+	act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star")
+	act(A, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")
+	same("the hour first and then the mirrors opens the seal too", see(A).stage, "hall")
+	var first: String = see(A).murals[0]
+	var third: String = see(A).murals[2]
+	act(A, "swap_murals", {"mural": first, "slot": 2}, "mural_1")
+	same("two paintings change their places", [see(A).murals[0], see(A).murals[2]], [third, first])
+	same("said twice it is done once", [act(A, "swap_murals", {"mural": first, "slot": 2}), see(A).murals[2]], ["again", first])
+
+
+func test_the_echo_chamber_forgives() -> void:
+	to_echo(A)
+	act(A, "step_plate", {"plate": "moon", "occupied": true}, "plate_moon")
+	same("the second plate is the star, not the sun", act(A, "step_plate", {"plate": "sun", "occupied": true}, "plate_sun"), "wrong_plate")
+	same("the right beginning is kept", [see(A).echo_step, see(A).hall_open], [1, true])
+	same("going on at once", act(A, "step_plate", {"plate": "star", "occupied": true}, "plate_star"), "ok")
+	same("a plate counts once", [act(A, "step_plate", {"plate": "star", "occupied": true}), see(A).echo_step], ["again", 2])
+	same("nobody stands on two", see(A).plates.values().map(func(p: Dictionary) -> int: return p.live.size()), [0, 1, 0, 0])
+	act(A, "step_plate", {"plate": "star", "occupied": false})
+	same("coming back to it is no mistake", [act(A, "step_plate", {"plate": "star", "occupied": true}), see(A).echo_step], ["ok", 2])
+	same("an echo is left", act(A, "leave_echo", {"plate": "star"}), "ok")
+	same("one is enough for a plate", act(A, "leave_echo", {"plate": "star"}), "again")
+	same("none where one does not stand", act(A, "leave_echo", {"plate": "sun"}), "not_there")
+	at(A, "plate_moon")
+	wait(0.2)
+	same("who walks away stands there no more, the echo does", see(A).plates.star, {"live": [], "echo": 1})
+	same("an echo is sent away", [act(A, "dismiss_echo", {"plate": "star"}), see(A).plates.star.echo], ["ok", 0])
+	same("twice changes nothing", act(A, "dismiss_echo", {"plate": "star"}), "again")
+	act(A, "step_plate", {"plate": "sun", "occupied": true}, "plate_sun")
+	act(A, "leave_echo", {"plate": "sun"})
+	act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	same("four in all", see(A).echo_step, 4)
+	wait(3.0)
+	same("the order alone is not enough, all four must be held", see(A).echo_solved, false)
+	act(A, "leave_echo", {"plate": "water"})
+	act(A, "step_plate", {"plate": "star", "occupied": true}, "plate_star")
+	act(A, "leave_echo", {"plate": "star"})
+	act(A, "step_plate", {"plate": "moon", "occupied": true}, "plate_moon")
+	same("three echoes each", act(A, "leave_echo", {"plate": "moon"}), "no_more_echoes")
+	wait(1.0)
+	act(A, "step_plate", {"plate": "moon", "occupied": false})
+	wait(0.3)
+	act(A, "step_plate", {"plate": "moon", "occupied": true})
+	wait(1.0)
+	same("the time of holding begins again", see(A).echo_solved, false)
+	at(A, "hall_door")
+	here[A].at.z += 5.0
+	wait(0.2)
+	same(
+		"whoever leaves the room takes the echoes along", see(A).plates.values().any(func(p: Dictionary) -> bool: return p.echo != 0), false
+	)
+	same("the reset clears the room", [act(A, "reset_echo", {}, "echo_reset"), see(A).echo_step, see(A).hall_open], ["ok", 0, true])
+	same("twice changes nothing", act(A, "reset_echo"), "again")
+	leave_three(A)
+	act(A, "clear_echoes")
+	same("all echoes at once", see(A).plates.moon.echo, 0)
+	leave_three(A)
+	act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	wait(1.5)
+	same("and it can still be solved", see(A).stage, "trial")
+
+
+func test_two_and_four_players() -> void:
+	for many: int in [2, 4]:
+		fresh([A, B, C, D].slice(0, many))
+		var all: Array = here.keys()
+		to_echo_together(all)
+		same("%d players are one run" % many, see(A).members, range(1, many + 1))
+		var plates := ["moon", "star", "sun", "water"]
+		for i in 4:
+			var t: String = all[i % many]
+			act(t, "step_plate", {"plate": plates[i], "occupied": true}, "plate_" + plates[i])
+			if i + many < 4:
+				act(t, "leave_echo", {"plate": plates[i]})
+		wait(1.5)
+		same("%d players hold the four plates" % many, see(B).stage, "trial")
+		var slot := true_slot(B)
+		act(B, "inspect_shard", {"slot": slot}, "shard_%d" % slot)
+		act(B, "finish_guardian", {}, "guardian")
+		same("everybody has the shard", all.all(func(t: String) -> bool: return see(t).mine.rewarded), true)
+		same("each of them once", count("reward"), many)
+
+
+func to_echo_together(all: Array) -> void:
+	for t: String in all:
+		act(t, "examine_tablet", {}, "tablet")
+	to_echo(all[0])
+
+
+func test_somebody_goes_while_standing_on_a_plate() -> void:
+	fresh([A, B])
+	to_echo_together([A, B])
+	act(B, "step_plate", {"plate": "moon", "occupied": true}, "plate_moon")
+	act(A, "step_plate", {"plate": "star", "occupied": true}, "plate_star")
+	act(A, "leave_echo", {"plate": "star"})
+	act(B, "leave_echo", {"plate": "moon"})
+	gone(B)
+	same("the plate is free", see(A).plates.moon, {"live": [], "echo": 0})
+	same("what was right stays", [see(A).echo_step, see(A).members], [2, [1]])
+	act(A, "step_plate", {"plate": "sun", "occupied": true}, "plate_sun")
+	act(A, "leave_echo", {"plate": "sun"})
+	act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	act(A, "leave_echo", {"plate": "water"})
+	wait(2.0)
+	same("nobody unseen holds the plate of the one who went", see(A).echo_solved, false)
+	act(A, "step_plate", {"plate": "moon", "occupied": true}, "plate_moon")
+	wait(1.5)
+	same("the other one finishes alone", see(A).stage, "trial")
+	come(B)
+	same("and who comes back finds it so", [see(B).stage, see(B).members], ["trial", [1, 2]])
+
+
+func test_coming_late_and_other_runs() -> void:
+	fresh([A, B, C])
+	to_veyrath(A)
+	act(A, "take_fragment", {"fragment": "left"}, "fragment_left")
+	at(A, "tablet")
+	act(B, "examine_tablet", {}, "tablet")
+	same("whoever reads it beside a friend joins", [see(B).id == see(A).id, see(B).fragments.left], [true, "found"])
+	at(A, "elder_table")
+	at(B, "elder_table")
+	act(C, "examine_tablet", {}, "tablet")
+	ok("whoever is alone has an own run", see(C).id != see(A).id and see(C).fragments.left == "hidden")
+	to_hall(A)
+	var was := see(C)
+	same("the other run has not moved", [was.stage, was.seal_open, was.members], ["tablet", false, [3]])
+	same("the other run cannot use our stair", act(C, "enter_sanctuary", {}, "stair_foot"), "too_early")
+	at(A, "tablet")
+	same("a member stays in the own run", [act(C, "examine_tablet", {}, "tablet"), see(C).id == was.id], ["again", true])
+	act(C, "leave_run")
+	same("leaving", [see(C).stage, see(C).mine.clues], ["idle", ["coord_147w_032n"]])
+	same("leaving twice", act(C, "leave_run"), "again")
+	act(C, "examine_tablet")
+	ok("nobody drops into a run that is far ahead", see(C).id != see(A).id)
+	act(B, "leave_run")
+	same("who leaves takes nothing from the others", [see(A).stage, see(A).members], ["hall", [1]])
+
+
+func test_the_reward_comes_once() -> void:
+	fresh([A, B])
+	to_echo_together([A, B])
+	leave_three(A)
+	act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	wait(1.5)
+	var slot := true_slot(A)
+	at(A, "shard_%d" % slot)
+	at(B, "shard_%d" % slot)
+	var both := [act(A, "inspect_shard", {"slot": slot}), act(B, "inspect_shard", {"slot": slot})]
+	same("two choose in the same moment, one opens it", [both, count("true_shard")], [["ok", "again"], 1])
+	both = [act(A, "finish_guardian", {}, "guardian"), act(B, "finish_guardian", {}, "guardian")]
+	same("both have looked to the end", [both, count("reward")], [["ok", "again"], 2])
+	act(A, "leave_run")
+	heard.clear()
+	to_trial(A)
+	same("a new run begins after the first", [see(A).stage, see(A).mine.rewarded, see(A).mine.finished], ["trial", true, false])
+	slot = true_slot(A)
+	act(A, "inspect_shard", {"slot": slot}, "shard_%d" % slot)
+	act(A, "finish_guardian", {}, "guardian")
+	same("it brings no second shard", [see(A).mine.finished, count("reward"), q.players[A].shards], [true, 0, ["remembrance"]])
+	same("both runs are in the history", q.players[A].finished.size(), 2)
+	come(C, true)
+	to_trial(C)
+	slot = true_slot(C)
+	act(C, "inspect_shard", {"slot": slot}, "shard_%d" % slot)
+	act(C, "finish_guardian", {}, "guardian")
+	same("nor for one who has it from another world", [see(C).stage, count("reward")], ["kingdom", 0])
+
+
+func test_the_true_shard_is_a_secret() -> void:
+	fresh([A, B])
+	act(A, "examine_tablet", {}, "tablet")
+	act(B, "examine_tablet", {}, "tablet")
+	var loud := []
+	var listen := func() -> void:
+		for t: String in [A, B]:
+			loud.append(var_to_str(see(t)))
+	to_echo(A)
+	listen.call()
+	leave_three(A)
+	act(A, "step_plate", {"plate": "water", "occupied": true}, "plate_water")
+	listen.call()
+	wait(1.5)
+	listen.call()
+	loud.append(var_to_str(heard))
+	var text := "\n".join(loud)
+	ok("before the room nobody hears of it", not text.contains("pedestal") and not text.contains("reflect_mask"))
+	ok("no token is in it", not text.contains(A) and not text.contains(B))
+	at(A, "shards")
+	var news := q.tick(0.1, here)
+	same("who comes into the room is told", news.keys(), [see(A).id])
+	ok("only there one sees it", see(A).has("reflect_mask") and not see(B).has("reflect_mask"))
+	var slot := true_slot(A)
+	same("a false one", act(A, "inspect_shard", {"slot": (slot + 1) % 7}, "shard_%d" % ((slot + 1) % 7)), "false_shard")
+	same("costs nothing", [see(A).stage, see(A).reflect_mask], ["trial", 1 << slot])
+	same("and what was seen stays in the room", heard[-1].room, "trial")
+	same("then the true one", act(A, "inspect_shard", {"slot": slot}, "shard_%d" % slot), "ok")
+	ok("afterwards the mark is gone", not see(A).has("reflect_mask"))
+	var seen := {}
+	for i in 700:
+		var s := State.new()
+		s.apply(A, "examine_tablet", {}, {A: {"id": 1, "at": State.place("tablet")}})
+		var k: int = s.run_of(A).true_pedestal
+		seen[k] = seen.get(k, 0) + 1
+	same("every place can be the true one", range(7).all(func(k: int) -> bool: return seen.get(k, 0) > 50 and seen[k] < 160), true)
+
+
+func test_refused() -> void:
+	same("a stranger", act_as(B, "examine_tablet", {}), "stranger")
+	same("a word nobody knows", act(A, "win", {}), "bad_action")
+	same("without a run", act(A, "take_fragment", {"fragment": "left"}, "fragment_left"), "no_run")
+	same("too far from the tablet", act(A, "examine_tablet", {}, "azhara"), "too_far")
+	here[A].erase("at")
+	same("nobody knows where", act(A, "examine_tablet"), "too_far")
+	to_veyrath(A)
+	for a: String in ["request_gust", "inspect_oasis", "adjust_obelisk", "set_sundial", "enter_sanctuary", "swap_murals", "step_plate"]:
+		same("too early: " + a, act(A, a), "too_early")
+	for a: String in ["leave_echo", "dismiss_echo", "clear_echoes", "reset_echo", "inspect_shard", "finish_guardian", "visit_kingdom"]:
+		same("too early: " + a, act(A, a, {}, "kingdom_gate"), "too_early")
+	same("too far from a piece", act(A, "take_fragment", {"fragment": "left"}, "fragment_right"), "too_far")
+	act(A, "leave_run")
+	to_trial(A)
+	at(A, "survey_stone")
+	var far := {
+		"place_fragment": {"fragment": "left", "slot": "left"},
+		"request_gust": {"marker": 0},
+		"inspect_oasis": {},
+		"adjust_obelisk": {"which": "moon", "yaw": 0, "pitch": 0},
+		"set_sundial": {"minutes": 1050},
+		"enter_sanctuary": {},
+		"exit_sanctuary": {},
+		"return_present": {},
+		"swap_murals": {"mural": "spring", "slot": 1},
+		"reset_echo": {},
+		"inspect_shard": {"slot": 0},
+	}
+	for a: String in far:
+		same("too far: " + a, act(A, a, far[a]), "too_far")
+	var before := var_to_str(see(A))
+	var bad := [
+		["take_fragment", {"fragment": 3}],
+		["take_fragment", {"fragment": "middle"}],
+		["place_fragment", {"fragment": "left"}],
+		["request_gust", {"marker": 6}],
+		["request_gust", {"marker": "0"}],
+		["adjust_obelisk", {"which": "moon", "yaw": NAN, "pitch": 0}],
+		["adjust_obelisk", {"which": "moon", "yaw": INF, "pitch": 0}],
+		["adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 80}],
+		["adjust_obelisk", {"which": [], "yaw": 0, "pitch": 0}],
+		["set_sundial", {"minutes": 1440}],
+		["set_sundial", {"minutes": -1}],
+		["set_sundial", {"minutes": 1050.0}],
+		["swap_murals", {"mural": "spring", "slot": 4}],
+		["swap_murals", {"mural": null, "slot": 0}],
+		["step_plate", {"plate": "moon", "occupied": 1}],
+		["step_plate", {}],
+		["leave_echo", {"plate": {}}],
+		["dismiss_echo", {"plate": 1}],
+		["inspect_shard", {"slot": 7}],
+		["inspect_shard", {"slot": -1}],
+		["inspect_shard", {"slot": "0"}],
+	]
+	same("nonsense", bad.filter(func(b: Array) -> bool: return act(A, b[0], b[1]) != "bad_args"), [])
+	same("nothing of all that has changed the run", var_to_str(see(A)), before)
+
+
+func act_as(t: String, action: String, args: Dictionary) -> String:
+	return q.apply(t, action, args, here).code
+
+
+func test_a_snapshot_fits_into_one_message() -> void:
+	here = {}
+	for i in 60:
+		var t := "%032x" % i
+		here[t] = {"id": 1000000 + i, "at": State.place("tablet")}
+		q.apply(t, "examine_tablet", {}, here)
+	var first := "%032x" % 0
+	here[first].at = State.place("shards")
+	q.run_of(first).stage = "trial"
+	for p: String in q.run_of(first).plates:
+		q.run_of(first).plates[p] = {"live": here.keys(), "echo": first}
+	q.players[first].clues = State.quest.clues.duplicate()
+	var s := q.snapshot(first, here)
+	var events := []
+	for i in 3:
+		events.append({"what": "fragment_placed", "who": 1000000, "fragment": "center", "room": "trial"})
+	var size := var_to_bytes({"now": s, "events": events, "answer": ["finish_guardian", "wrong_fragment"]}).size()
+	same("60 players are in one run", q.run_of(first).members.size(), 60)
+	ok("the longest message is %d bytes, less than 2048" % size, s.has("reflect_mask") and size < 2048)
+	var back := State.read_snapshot(bytes_to_var(var_to_bytes(s)))
+	same("it is read as it was sent", [back.stage, back.members, back.reflect_mask], ["trial", s.members, s.reflect_mask])
+	s.obelisks.moon.yaw = "east"
+	same("a broken one is not read", State.read_snapshot(s), {})
+	same("nor something else", [State.read_snapshot(null), State.read_snapshot({"id": 4})], [{}, {}])
+
+
+# ---- saving, always in a folder of its own, never in the player's
+const Store := preload("store.gd")
+var folder := OS.get_temp_dir().path_join("windhalos-remembrance-%d" % OS.get_process_id())
+
+
+func file() -> String:
+	DirAccess.make_dir_recursive_absolute(folder)
+	return folder.path_join("remembrance.json")
+
+
+func clear() -> void:
+	if not DirAccess.dir_exists_absolute(folder):
+		return
+	for f: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(f))
+	DirAccess.remove_absolute(folder)
+
+
+func again() -> Store:  # the game is closed and started again
+	var s := Store.new(file())
+	s.state = q
+	s.save()
+	s = Store.new(file())
+	q = s.state
+	gone(A)
+	come(A)
+	return s
+
+
+func test_saved_and_loaded() -> void:
+	clear()
+	var s := Store.new(file())
+	same("a new player gets a token of 32 signs", [s.token.length(), s.token.is_valid_hex_number()], [32, true])
+	ok("nobody else gets the same", Store.new(folder.path_join("other.json")).token != s.token)
+	s.save()
+	same("it stays", Store.new(file()).token, s.token)
+	ok("no second file is left over", not FileAccess.file_exists(file() + ".tmp"))
+
+	to_veyrath(A)
+	act(A, "take_fragment", {"fragment": "left"}, "fragment_left")
+	act(A, "take_fragment", {"fragment": "center"}, "fragment_center")
+	act(A, "place_fragment", {"fragment": "left", "slot": "left"}, "elder_table")
+	var before := see(A)
+	again()
+	here[A].at = State.place("elder_table")
+	same("half a tablet", see(A), before)
+	same("and its pieces", see(A).fragments, {"left": "placed", "center": "found", "right": "hidden"})
+
+	fresh([A])
+	to_hall(A)
+	before = see(A)
+	again()
+	same("an open seal", see(A), before)
+	same("it opens no second time", [act(A, "set_sundial", {"minutes": 1050}, "sun_dial"), count("seal_opened")], ["again", 1])
+	same("the stair is there", act(A, "enter_sanctuary", {}, "stair_foot"), "ok")
+
+	fresh([A])
+	to_trial(A)
+	var slot := true_slot(A)
+	again()
+	same("the true shard has not moved", [see(A).stage, true_slot(A)], ["trial", slot])
+	act(A, "inspect_shard", {"slot": slot}, "shard_%d" % slot)
+	again()
+	same("closed during the gift", [see(A).stage, see(A).mine.rewarded], ["guardian", false])
+	act(A, "finish_guardian", {}, "guardian")
+	again()
+	same("after the gift", [see(A).stage, see(A).mine.rewarded, act(A, "finish_guardian", {}, "guardian")], ["kingdom", true, "again"])
+	same("one shard in all", [count("reward"), q.players[A].shards], [1, ["remembrance"]])
+	clear()
+
+
+func test_many_strangers_do_not_fill_the_file() -> void:
+	clear()
+	act(A, "examine_tablet", {}, "tablet")
+	var mine: String = see(A).id
+	at(A, "azhara")
+	for i in 80:
+		var t := "%032x" % i
+		here[t] = {"id": 2, "at": State.place("tablet")}
+		act(t, "examine_tablet")
+		gone(t)
+	same("the oldest runs make room, not the own one", [q.runs.size(), q.players.size(), see(A).id], [64, 64, mine])
+	var s := Store.new(file())
+	s.state = q
+	s.save_soon()
+	s.finish()
+	same("and all can be read again", [Store.new(file()).state.runs.size(), q.dirty], [64, false])
+	s.path = folder.path_join("nowhere/remembrance.json")
+	Engine.print_error_messages = false
+	same("what could not be written is not forgotten", [s.save(), q.dirty], [false, true])
+	s.save_soon()
+	s.finish()
+	Engine.print_error_messages = true
+	same("not in the thread either", q.dirty, true)
+	clear()
+
+
+func put(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func test_a_damaged_file_is_put_aside() -> void:
+	clear()
+	to_hall(A)
+	var good := JSON.stringify({"v": 1, "token": A}.merged(q.to_dict()))
+	var bad := {
+		"cut off": good.left(good.length() / 2),
+		"empty": "",
+		"of another kind": "[1, 2]",
+		"from a later game": good.replace('"v":1', '"v":2'),
+		"without a true shard": good.replace("true_pedestal", "nothing"),
+		"with a stage nobody knows": good.replace('"stage":"hall"', '"stage":"moon"'),
+		"without a token": good.replace('"token":"%s"' % A, '"token":"me"'),
+	}
+	Engine.print_error_messages = false  # the warnings are meant to come
+	for what: String in bad:
+		put(file(), bad[what])
+		var s := Store.new(file())
+		s.save()
+		var aside := Array(DirAccess.get_files_at(folder)).filter(func(f: String) -> bool: return f.contains("damaged"))
+		same("a file %s lies beside, whole" % what, aside.map(func(f: String) -> String: return text_of(f)), [bad[what]])
+		ok("and one can play on", s.token.length() == 32 and s.token != A and Store.new(file()).token == s.token)
+		clear()
+	put(file(), "one")
+	Store.new(file())
+	put(file(), "two")
+	Store.new(file())
+	Engine.print_error_messages = true
+	same("a second one does not cover the first", DirAccess.get_files_at(folder).size(), 2)
+	clear()
+	put(file() + ".tmp", good)
+	same(
+		"a game that broke off between the two files loses nothing",
+		[Store.new(file()).token, Store.new(file()).state.run_of(A).stage],
+		[A, "hall"]
+	)
+	for broken: String in ["", good.left(good.length() * 95 / 100)]:  # found by the QA of 2026-12-26
+		clear()
+		put(file(), broken)
+		put(file() + ".tmp", good)
+		Engine.print_error_messages = false
+		var s := Store.new(file())
+		Engine.print_error_messages = true
+		same("a broken file with a whole second one loses nothing", [s.token, s.state.run_of(A).stage], [A, "hall"])
+		var aside := Array(DirAccess.get_files_at(folder)).filter(func(f: String) -> bool: return f.contains("damaged"))
+		same("and the broken one lies beside", aside.map(func(f: String) -> String: return text_of(f)), [broken])
+		same("the whole one has taken its place at once", Store.new(file()).token, A)
+	clear()
+
+
+func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-27: the last one to write won
+	clear()
+	to_veyrath(A)
+	act(A, "examine_tablet", {}, "tablet")
+	put(file(), JSON.stringify({"v": 1, "token": A}.merged(q.to_dict())))
+	var one := Store.new(file())
+	var two := Store.new(file())
+	var run: String = one.state.member_of[A]
+	one.state._put(one.state._me(A).shards, "remembrance")
+	one.state.runs[run].stage = "oasis"
+	same("the first writes", one.save(), true)
+	two.state._put(two.state._me(A).clues, "time_1730")
+	two.state.apply(B, "examine_tablet", {}, {B: {"id": 2, "at": State.place("tablet")}})
+	two.save_soon()
+	two.finish()
+	same("the second finds it, in its thread, and has not written over it", [two.written, two.state.dirty, two.failed], [false, true, 0])
+	same("it writes both", two.save(), true)
+	for s: Store in [two, Store.new(file())]:
+		same(
+			"shard, clue, the stage that was further, and the other run",
+			[
+				s.state.has_shard(A, "remembrance"),
+				"time_1730" in s.state.players[A].clues,
+				s.state.run_of(A).stage,
+				s.state.member_of.has(B)
+			],
+			[true, true, "oasis", true]
+		)
+	one.state._put(one.state._me(A).clues, "order_moon_star_sun")
+	same("the first again", one.save(), true)
+	var s := Store.new(file())
+	same("nothing is lost on the way back", [s.state.players[A].clues.size() >= 2, s.state.member_of.size()], [true, 2])
+
+	clear()  # both began without a file: each has made up a token
+	one = Store.new(file())
+	two = Store.new(file())
+	one.state._put(one.state._me(one.token).shards, "remembrance")
+	one.save()
+	two.save()
+	s = Store.new(file())
+	same(
+		"two new games: the shard is there whoever wrote last",
+		[s.token == two.token, s.state.has_shard(s.token, "remembrance")],
+		[true, true]
+	)
+	clear()
+
+
+func test_a_file_too_large_is_not_read() -> void:
+	clear()
+	var f := FileAccess.open(file(), FileAccess.WRITE)
+	f.resize(Store.MOST + 1)
+	f.close()
+	Engine.print_error_messages = false
+	var s := Store.new(file())
+	Engine.print_error_messages = true
+	same("it lies beside, and one can play", [s.token.length(), s.save(), DirAccess.get_files_at(folder).size()], [32, true, 2])
+	clear()
+
+
+func test_a_disk_that_fails_for_a_while() -> void:
+	clear()
+	var s := Store.new(file())
+	s.path = folder.path_join("nowhere/remembrance.json")
+	Engine.print_error_messages = false
+	s.save_soon()
+	for i in 200:
+		s.look()
+		if s.task < 0:
+			break
+		OS.delay_msec(5)
+	Engine.print_error_messages = true
+	same("one hears of it without another change", [s.task, s.state.dirty, s.failed], [-1, true, 1])
+	s.path = file()
+	same("and it is written as soon as it goes again", [s.save(), s.failed, FileAccess.file_exists(file())], [true, 0, true])
+	clear()
+
+
+func test_a_thousand_visitors() -> void:
+	act(A, "examine_tablet", {}, "tablet")
+	for i in State.MOST_PLAYERS + 50:
+		var t := "%032x" % i
+		q.apply(t, "hello", {"rewarded": true}, {A: here[A], t: {"id": 2}})
+	same(
+		"the oldest make room, whoever is on the way stays",
+		[q.players.size(), q.players.has(A), q.players.has("%032x" % 0)],
+		[State.MOST_PLAYERS, true, false]
+	)
+
+
+func text_of(f: String) -> String:
+	return FileAccess.get_file_as_string(folder.path_join(f))
+
+
+func test_every_word_is_there() -> void:
+	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://remembrance/strings.json"))
+	var need := []
+	for s: String in State.quest.hints:
+		need.append_array(State.quest.hints[s])
+	for c: String in State.quest.clues:
+		need.append("CLUE_" + c.to_upper())
+	for s: String in State.quest.stages:
+		need.append("STAGE_" + s.to_upper())
+	for c: String in [
+		"wrong_fragment", "not_aligned", "wrong_order", "wrong_time", "wrong_plate", "false_shard", "not_found", "no_more_echoes"
+	]:
+		need.append("SAY_" + c.to_upper())
+	same("in English", need.filter(func(k: String) -> bool: return str(words.en.get(k, "")) == ""), [])
+	var all := "\n".join(words.en.values())
+	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "147 W / 032 N", "17:30"]:
+		ok(t, all.contains(t))
+	same("every stage has a hint", State.quest.stages.filter(func(s: String) -> bool: return not State.quest.hints.has(s)), [])
+
+
+func test_a_clue_is_shown_only_to_the_own_run() -> void:
+	fresh([A, B, C])
+	same("without a journey there is nobody to show it to", act(A, "show_clue", {"clue": "coord_147w_032n"}), "no_run")
+	act(A, "examine_tablet", {}, "tablet")
+	act(B, "examine_tablet", {}, "tablet")
+	at(A, "azhara")
+	at(B, "azhara")
+	act(C, "examine_tablet", {}, "tablet")
+	ok("two walk together, the third alone", see(A).id == see(B).id and see(C).id != see(A).id)
+	q.dirty = false
+	var r := q.apply(A, "show_clue", {"clue": "coord_147w_032n"}, here)
+	same("it is accepted", r.code, "ok")
+	same("only the own run hears of it", r.news.keys(), [see(A).id])
+	same("who and what", r.news.get(see(A).id), [{"what": "clue_shown", "who": 1, "clue": "coord_147w_032n"}])
+	same("nothing is to be saved for it", [r.changed, q.dirty], [false, false])
+	same("not again at once", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")
+	same("another may", act(B, "show_clue", {"clue": "coord_147w_032n"}), "ok")
+	wait(3.2)
+	same("after a while again", act(A, "show_clue", {"clue": "coord_147w_032n"}), "ok")
+	wait(3.2)
+	same("not what one has not found", act(A, "show_clue", {"clue": "time_1730"}), "bad_args")
+	for odd: Variant in [null, 7, "", "x".repeat(4000), ["coord_147w_032n"]]:
+		same("nor nonsense", act(A, "show_clue", {"clue": odd}), "bad_args")
+	act(A, "show_clue", {"clue": "coord_147w_032n"})
+	gone(A)
+	come(A)
+	wait(3.2)
+	q.players[A].clues.append("time_1730")  # from an earlier journey
+	same("nor what this journey has not found yet", act(A, "show_clue", {"clue": "time_1730"}), "too_early")
+	q.run_of(A).stage = "dunes"
+	same("but as soon as it has", act(A, "show_clue", {"clue": "time_1730"}), "ok")
+	gone(A)
+	come(A)
+	same("going and coming back does not help", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")

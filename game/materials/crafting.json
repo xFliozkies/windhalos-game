@@ -25,7 +25,8 @@
   "plane": {"with": "carpenters_bench", "what": "push the plane, a curl rises"},
   "drill": {"with": "carpenters_bench", "what": "turn the auger"},
   "snip": {"with": "shears", "what": "close the shears: cloth, wool"},
-  "dig": {"with": "spade", "what": "push the spade in, lift"}
+  "dig": {"with": "spade", "what": "push the spade in, lift"},
+  "paint": {"with": "hand", "what": "draw a brush or a reed pen over it: ink, color, gold leaf pressed on"}
  },
  "known": {
   "slate knife": {"at": "ground", "work": ["gather", "grind"]},
@@ -78,6 +79,26 @@
   {"names": ["assets/wrath/rope_coil.glb"], "at": "ground", "work": ["tie"]},
   {"names": ["assets/wrath/wood_pile.glb"], "at": "ground", "work": ["chop"]},
   {"names": ["assets/wrath/jars.glb"], "at": "kiln", "work": ["knead", "load"]},
-  {"names": ["assets/wrath/*"], "at": "site", "work": ["hammer", "lay"]}
+  {"names": ["assets/wrath/*"], "at": "site", "work": ["hammer", "lay"]},
+  {"names": ["assets/remembrance/Archivist_Desk.gltf", "assets/remembrance/Village_Bench.gltf", "assets/remembrance/Archive_Shelves.gltf", "assets/remembrance/Daybed.gltf", "assets/remembrance/Merchant_Counter.gltf", "assets/remembrance/Supply_Crate.gltf"], "at": "carpenters_bench", "work": ["saw", "plane", "drill", "hammer"]},
+  {"names": ["assets/remembrance/Spindle_Chair.gltf", "assets/remembrance/Round_Stool.gltf"], "at": "carpenters_bench", "work": ["saw", "carve", "drill", "hammer", "sew"]},
+  {"names": ["assets/remembrance/Caravan_Chest.gltf"], "at": "carpenters_bench", "work": ["saw", "plane", "drill", "hammer"]},
+  {"names": ["assets/remembrance/Courtyard_Table.gltf"], "at": "carpenters_bench", "work": ["saw", "plane", "hammer", "lay"]},
+  {"names": ["assets/remembrance/Memory_Hoop.gltf"], "at": "carpenters_bench", "work": ["saw", "plane", "hammer"]},
+  {"names": ["assets/remembrance/Shade_Canopy.gltf"], "at": "site", "work": ["chop", "sew", "tie"]},
+  {"names": ["assets/remembrance/Indigo_Carpet.gltf"], "at": "loom", "work": ["weave"]},
+  {"names": ["assets/remembrance/Floor_Cushion.gltf", "assets/remembrance/Sun_Banner.gltf"], "at": "first_table", "work": ["snip", "sew"]},
+  {"names": ["assets/remembrance/Teal_Amphora.gltf", "assets/remembrance/Clay_Cistern.gltf", "assets/remembrance/Ink_Vase.gltf", "assets/remembrance/Serving_Dish.gltf", "assets/remembrance/Dates_Tray.gltf", "assets/remembrance/Reed_Inkwell.gltf"], "at": "kiln", "work": ["knead", "paint", "pour", "load"]},
+  {"names": ["assets/remembrance/Woven_Basket.gltf"], "at": "ground", "work": ["weave", "tie"]},
+  {"names": ["assets/remembrance/Bound_Folio.gltf"], "at": "first_table", "work": ["paint", "snip", "sew"]},
+  {"names": ["assets/remembrance/Sealed_Scroll.gltf", "assets/remembrance/Village_Map.gltf"], "at": "first_table", "work": ["paint", "snip", "tie"]},
+  {"names": ["assets/remembrance/Beeswax_Candles.gltf"], "at": "ground", "work": ["pour"]},
+  {"names": ["assets/remembrance/Pierced_Lantern.gltf", "assets/remembrance/Hanging_Bell.gltf", "assets/remembrance/Chimes.gltf"], "at": "forge", "work": ["heat", "pour", "hammer", "cool"]},
+  {"names": ["assets/remembrance/Plaster_Wall_2m.gltf"], "at": "site", "work": ["knead", "lay"]},
+  {"names": ["assets/remembrance/Flagstone_2m.gltf", "assets/remembrance/Mosaic_2m.gltf"], "at": "site", "work": ["hammer", "lay"]},
+  {"names": ["assets/remembrance/Lattice_Window.gltf", "assets/remembrance/Sun_Door.gltf"], "at": "site", "work": ["knead", "lay", "saw", "plane", "hammer"]},
+  {"names": ["assets/remembrance/Coordinate_Tablet.gltf", "assets/remembrance/Time_Tablet.gltf"], "at": "ground", "work": ["hammer", "grind", "paint"]},
+  {"names": ["assets/remembrance/Mural_*.gltf"], "at": "site", "work": ["lay", "knead", "paint"]},
+  {"names": ["assets/remembrance/Sanctuary_Column.gltf", "assets/remembrance/Vaulted_Arch.gltf", "assets/remembrance/Wind_Marker.gltf", "assets/remembrance/Sun_Dial.gltf", "assets/remembrance/Obelisk_*.gltf", "assets/remembrance/Plate_*.gltf", "assets/remembrance/Shard_Platform.gltf", "assets/remembrance/Solar_Seal.gltf", "assets/remembrance/Celestial_Rings.gltf"], "at": "site", "work": ["hammer", "lay", "pour", "paint"]}
  ]
 }

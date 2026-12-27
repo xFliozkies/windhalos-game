@@ -165,7 +165,7 @@ func can_take() -> bool:
 
 func tick(dt: float) -> void:  # after the walker and the body
 	var w: CharacterBody3D = main.walker
-	var shows: bool = w.key(KEY_E) > 0.0 and not w.at_hand  # they want to see their own God Shard
+	var shows: bool = w.key(KEY_E) > 0.0 and not w.at_hand and not w.using  # they want to see their own God Shard
 	var picked: bool = main.words != null and main.words.takes()  # the wheel stands on the word of the ritual
 	var pulls: bool = picked and main.words.pulls()
 	if t == 0.0 and s == 0.0 and shows and holds and not picked:

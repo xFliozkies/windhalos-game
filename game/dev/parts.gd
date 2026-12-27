@@ -34,6 +34,7 @@ const SHOWN := {  # command: title, drawing, other words somebody might write fo
 	"calm": ["End the storm", "stop", "stop weather"],
 	"shards": ["God Shards I hold", "shard", "absorb"],
 	"fill the shard": ["Fill the God Shard with light", "shard", "refill again"],
+	"dragon": ["Ven Tur, the dragon", "wing", "beast creature fly ride summon spawn monster"],
 	"partner": ["A partner to try things on", "person", "enemy dummy npc player bot friend"],
 	"look": ["Colors and light", "drop", "sky fog sun grass tune edit"],
 	"save look": ["Save the colors", "save", "write keep"],
@@ -82,6 +83,12 @@ const DOES := {
 	"tak mor": ["Tears the land open", "shard"],
 	"rag mulu": ["Answers my blows", "shard"],
 	"goes": ["Goes away", "back"]
+}
+const DRAGON := {
+	"flies over": ["Crosses the sky over me, and roars", "wing"],
+	"lands": ["Comes down before me", "pin"],
+	"knows me": ["Lets me ride, as if I had been near a God Shard", "shard"],
+	"goes": ["Flies away", "back"]
 }
 const HOW := {
 	"low": "Fast, for weak graphics chips",
@@ -138,10 +145,25 @@ func _go() -> void:
 	dev.pick("Moving", "go", "photographs of all of them", PLACES.keys(), go)
 	dev.toggle("Moving", "fly", "Space goes up, Shift is faster", func() -> bool: return flies, fly)
 	dev.number("Moving", "fly speed", "compared with running", 0.2, 60.0, func() -> float: return haste, func(v: float) -> void: haste = v)
+	dev.pick("Moving", "dragon", "he flies over, or lands", DRAGON.keys(), dragon)
 	dev.act("Moving", "copy place", "for a report, or to come back with go", copy_place, true)
 	dev.toggle("Moving", "hide all", "only the world stays", func() -> bool: return clear, hide_all, true)
 	dev.act("Moving", "picture", "without hands and writing, into Pictures/Windhalos", picture, true)
 	dev.act("Moving", "start again", "a new day, the God Shard is full of light", func() -> void: main.play())
+
+
+func dragon(does: String) -> String:
+	match does:
+		"flies over":
+			return main.dragon.visits.over()
+		"lands":
+			return main.dragon.visits.lands()
+		"knows me":
+			main.dragon.scent.much = 1.0
+			return "I smell of a God Shard. He finds it when I stand before him"
+		"goes":
+			return main.dragon.visits.goes()
+	return "The dragon: %s" % ", ".join(DRAGON.keys())
 
 
 func go(where: String) -> String:
@@ -977,6 +999,9 @@ func option(n: String, o: String) -> Dictionary:  # one choice of a command
 			i.title = "Every skill" if o == "all" else o
 			i.help = "all at once" if o == "all" else _means(o)
 			i.icon = "spark"
+		"dragon":
+			i.title = DRAGON[o][0]
+			i.icon = DRAGON[o][1]
 		"partner":
 			i.title = DOES[o][0]
 			i.icon = DOES[o][1]

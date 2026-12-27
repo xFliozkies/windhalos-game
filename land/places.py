@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from noise import *
 from scipy import ndimage, spatial
 import plain
-from ground import FINE, FAR, OUT, START, POND, TABLES, rim_dist
+from ground import ARCHWAY, ASIDE, FINE, FAR, OUT, START, POND, TABLES, rim_dist
 from stones import between, foot, one, sink
 
 # First everything is strewn as if there were only the highland: the maps from before the red land and the way to it. So the place where one begins stays what it was, whatever is built elsewhere.
@@ -21,7 +21,7 @@ M = np.clip(BEFORE["more"] * 255 + 0.5, 0, 255).astype(np.uint8).astype(np.float
 REAL = np.fromfile(OUT / "fine_height.f32", np.float32).reshape(FINE["nz"], FINE["nx"])
 REALFAR = np.fromfile(OUT / "far_height.f32", np.float32).reshape(FAR["nz"], FAR["nx"])
 GROWS = np.asarray(Image.open(OUT / "fine_grows.png")).astype(np.float32) / 255
-way = spatial.cKDTree(plain.WAY)
+way = spatial.cKDTree(np.concatenate([plain.WAY, ASIDE]))
 
 
 def at(a, x, z):
@@ -29,7 +29,8 @@ def at(a, x, z):
 
 
 def stays(x, z, wide):  # of the highland: neither on the new way nor in the red land
-    return (plain.weight(x, z)[0] < 0.35) & (way.query(np.stack([x, z], -1))[0] > 1.0 + 1.2 * wide)
+    arch = np.hypot(np.asarray(x) - ARCHWAY["x"], np.asarray(z) - ARCHWAY["z"]) < 12.0 + wide  # there stands the way into the desert
+    return (plain.weight(x, z)[0] < 0.35) & (way.query(np.stack([x, z], -1))[0] > 1.0 + 1.2 * wide) & ~arch
 
 
 def real(x, z):  # height of the land as it is now, near and far

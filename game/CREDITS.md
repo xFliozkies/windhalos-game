@@ -10,6 +10,9 @@ Models, textures and the land were made for this game.
 ## Night sky
 The galaxy is made from **Deep Star Maps 2020**, NASA's Scientific Visualization Studio, visualization by Ernie Wright (USRA), data: Gaia DR2, ESA/Gaia. https://svs.gsfc.nasa.gov/4851 , read on 2026-12-25. NASA pictures are generally free of copyright; NASA does not endorse this game.
 
+## The desert
+The four materials in `assets/dune/` (`dune`, `ripple`, `wash`, `sandstone`: color, relief, height, openness) were supplied by the owner of the project on 2026-12-26 as PNG files; **their origin and license were not stated**. `land/dune/dune_textures.py` made the WebP files out of them. Dunes, rocks, plants, houses and clouds of the desert were made for this game by script, nothing downloaded.
+
 ## Playing together
 WebRTC Native 1.2.2 by the Godot Engine contributors (MIT) with libdatachannel, libjuice, libsrtp, usrsctp, mbedTLS and plog. `play.py` downloads it with all license texts into `addons/webrtc_native/`. https://github.com/godotengine/webrtc-native
 
@@ -54,6 +57,21 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
 
+**The dragon** (`assets/dragon/`): sculpted and painted for this game by script, after pictures the director gave; nothing downloaded.
+
+**The sounds of the dragon** (`sound/dragon/`): layered in the workshop from two kinds of sources. (1) Sounds made for this game with Stable Audio 3 Small SFX by Stability AI (https://huggingface.co/stabilityai/stable-audio-3-optimized , read on 2026-12-27), Stability AI Community License: what it makes belongs to us; free, also for sale, below 1,000,000 US dollars of revenue a year; commercial use must be registered at https://stability.ai/community-license . The model itself is not in this repository and must not be. (2) Recordings from Freesound, all CC0, read on 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Horse Breathing.wav | metaepitome | https://freesound.org/people/metaepitome/sounds/275388/ |
+| horse snort breathe eat recording | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/531429/ |
+| horse snort.wav | bruno.auzet | https://freesound.org/people/bruno.auzet/sounds/538697/ |
+| Wing Flap (Flag Flapping) 5a | ani_music | https://freesound.org/people/ani_music/sounds/244982/ |
+| Wing Flap Heavy (prototype).mp3 | GearArcanaNo37 | https://freesound.org/people/GearArcanaNo37/sounds/561364/ |
+| Alligator Growls 02.wav | D.jones | https://freesound.org/people/D.jones/sounds/527844/ |
+| LION ROAR | Podcapocalipsis | https://freesound.org/people/Podcapocalipsis/sounds/559600/ |
+| Tiger roar female | eZZin | https://freesound.org/people/eZZin/sounds/811790/ |
+
 **The houses of the towns** (`assets/town/`): made for this game by `tools/town/`. The structure of plaster and thatch in their shared pictures and the clouds of the slate come, calmed down and painted over, from three scans of Poly Haven, CC0 1.0, read on 2026-12-26: https://polyhaven.com/a/dark_rock_02 , https://polyhaven.com/a/clay_plaster , https://polyhaven.com/a/thatch_roof_angled . The oak was made with ChatGPT for this game, its seam closed and its height worked out there too. The sounds of doors, lids and shutters (`town/sound/`) are made by `tools/town/sounds.py` out of numbers, nothing is recorded
 
 **Kirren**, its font and the carved words (`assets/kirren/`): drawn for this game by `kirren/build.py`, nothing downloaded.
@@ -61,6 +79,11 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
 
 **The words the player throws** (`sound/words/`): calculated by a script of our own.
+
+## The things of the quest Remembrance
+**Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files.
+
+**Sounds** (`remembrance/audio.gd`): calculated by a script of our own while the game starts, no recording. Only the water uses `sound/laps.wav`, see the table.
 
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:

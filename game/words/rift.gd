@@ -196,7 +196,7 @@ func _line(turn: float) -> void:  # where the land will tear: along the way they
 		var off := (sin(i * 0.21 + a) - sin(a)) * 0.9 * smoothstep(0.0, 0.2, u) + (sin(i * 0.63 + b) - sin(b)) * 0.22
 		var p := place + way * (FROM + i) + side * off
 		p.y = main.ground_at(p.x, p.z)
-		if p.y < -300.0 or main.depth_at(p.x, p.z) > 0.15 or main.within(p) != main.within(place):
+		if p.y < -300.0 or main.depth_at(p.x, p.z) > 0.15 or main.space_at(p) != main.space_at(place):
 			break
 		if points and absf(p.y - points[-1].y) > 1.6 or not points and absf(p.y - place.y) > 4.0:
 			break
@@ -321,7 +321,7 @@ func hushes() -> float:  # the world holds its breath, but not as deeply as befo
 
 func _near() -> float:
 	var eye: Vector3 = main.walker.cam.global_position
-	return (1.0 - smoothstep(60.0, 200.0, eye.distance_to(place))) * float(main.within(eye) == main.within(place))
+	return (1.0 - smoothstep(60.0, 200.0, eye.distance_to(place))) * float(main.space_at(eye) == main.space_at(place))
 
 
 func arrives(where: float) -> float:  # when the tear comes to a place on the line

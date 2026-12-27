@@ -915,7 +915,7 @@ func catches(victim: int, foot: Vector3, by: int) -> bool:
 	var best: Shell = null
 	for id: int in shells:
 		var s: Shell = shells[id]
-		if id == by or not s.open() or not s.there() or where(id).distance_to(at) > GUARDS or main.within(where(id)) != main.within(at):
+		if id == by or not s.open() or not s.there() or where(id).distance_to(at) > GUARDS or main.space_at(where(id)) != main.space_at(at):
 			continue
 		if best == null or id == victim:
 			best = s

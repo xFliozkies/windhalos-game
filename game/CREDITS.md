@@ -56,7 +56,7 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **The dragon** (`assets/dragon/`): sculpted and painted for this game by script, after pictures the director gave; nothing downloaded.
 
-**The sounds of the launcher** (`../launcher/ui/sound/`): made for this game with Stable Audio 3 Small SFX by Stability AI, from descriptions only, then cut and set in loudness; the wind closed to a loop. No recording in them. Stability AI Community License, see the dragon below.
+**The sounds of the launcher** (`../launcher/ui/sound/`) **and of the loading screen** (`sound/loading/`: the same wind, and a gust): made for this game with Stable Audio 3 Small SFX by Stability AI, from descriptions only, then cut and set in loudness; the wind closed to a loop. No recording in them. Stability AI Community License, see the dragon below.
 
 **The sounds of the dragon** (`sound/dragon/`): layered in the workshop from two kinds of sources. (1) Sounds made for this game with Stable Audio 3 Small SFX by Stability AI (https://huggingface.co/stabilityai/stable-audio-3-optimized , read on 2026-12-27), Stability AI Community License: what it makes belongs to us; free, also for sale, below 1,000,000 US dollars of revenue a year; commercial use must be registered at https://stability.ai/community-license . The model itself is not in this repository and must not be. (2) Recordings from Freesound, all CC0, read on 2026-12-27:
 

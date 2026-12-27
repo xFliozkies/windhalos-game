@@ -390,6 +390,98 @@ func _wave(k: int, n: int, u: float, v: float, part := 1) -> float:
 	return lerpf(lerpf(b[c + a], b[c + d], u), lerpf(b[e + a], b[e + d], u), v) / 255.0
 
 
+# ---- loading without holding up the picture. Only behind the loading picture: elsewhere (tests, pictures) all of this happens at once, as if it were not there
+var waits := DisplayServer.VSYNC_ENABLED  # what the player chose
+var most := 0
+const PIECE := 14000  # microseconds of work between two pictures
+var loading := false
+var since := 0
+var added: Array[Node] = []
+var held: Array[Node] = []
+
+
+func breathe() -> void:  # between two pieces of work: lets a picture through when it is time
+	if loading and Time.get_ticks_usec() - since > PIECE:
+		await frame()
+
+
+func frame() -> void:
+	for n in added:  # what has come in is not complete yet and must not begin to live
+		if is_instance_valid(n) and n.is_processing() and not menu.is_ancestor_of(n):
+			n.set_process(false)
+			held.append(n)
+	added.clear()
+	if args.has("loading"):
+		var from := get_stack().slice(1).filter(func(f: Dictionary) -> bool: return f.function not in ["breathe", "step", "frame"])
+		menu.cover.note_gap("%s:%d" % [from[0].source.get_file(), from[0].line] if from else "")
+	await get_tree().process_frame
+	since = Time.get_ticks_usec()
+	menu.cover.note_picture()
+
+
+func aside(work: Callable) -> Variant:  # work that touches nothing on the screen: on another core meanwhile
+	return (await asides([work]))[0]
+
+
+func asides(works: Array) -> Array:  # several at once, each on a core of its own
+	var out := []
+	out.resize(works.size())
+	if not loading:
+		for i in works.size():
+			out[i] = works[i].call()
+		return out
+	var ids := range(works.size()).map(func(i: int) -> int: return WorkerThreadPool.add_task(func() -> void: out[i] = works[i].call()))
+	for id: int in ids:
+		while not WorkerThreadPool.is_task_completed(id):
+			await frame()
+		WorkerThreadPool.wait_for_task_completion(id)
+	return out
+
+
+func bring(path: String) -> Resource:  # a large file
+	if not loading:
+		return load(path)
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await frame()
+	return ResourceLoader.load_threaded_get(path)
+
+
+func begin_loading() -> void:
+	loading = true
+	since = Time.get_ticks_usec()
+	set_process(false)
+	waits = DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # waiting for the screen after each piece of work would add seconds
+	most = Engine.max_fps
+	Engine.max_fps = 60  # while only the other cores work, the card must not race
+	PhysicsServer3D.set_active(false)  # nothing moves yet; it would sort the whole land anew at every picture
+	get_viewport().disable_3d = true
+	get_tree().node_added.connect(added.append)
+	for f: String in [LAND + "ground.res", ISLAND + "ground.res", ISLAND + "isle.res", LAND + "range.res"]:
+		ResourceLoader.load_threaded_request(f)
+
+
+func end_loading() -> void:
+	loading = false
+	get_tree().node_added.disconnect(added.append)
+	added.clear()
+	for n in held:
+		if is_instance_valid(n):
+			n.set_process(true)
+	held.clear()
+	set_process(true)
+	DisplayServer.window_set_vsync_mode(waits)
+	Engine.max_fps = most
+	PhysicsServer3D.set_active(true)
+	get_viewport().disable_3d = false
+
+
+func step(n: String) -> void:
+	if menu and menu.cover:
+		menu.cover.step(n)
+	await breathe()
+
+
 func _ready() -> void:
 	if picturing and args.has("views"):  # an unknown one stops the run at once: it would stand idle and hold up everybody else
 		var unknown := Array((args.views as String).split(",")).filter(func(w: String) -> bool: return not has_view(w.get_slice("@", 0)))
@@ -408,6 +500,7 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
+		begin_loading()
 	var t := Time.get_ticks_msec()
 	var body := -1
 	if not picturing:  # beside everything else
@@ -428,11 +521,17 @@ func _ready() -> void:
 		m.shader = load("res://shaders/%s.gdshader" % n)
 		mats[n] = m
 	mats.ground.set_shader_parameter("rock", picture("res://data/cliff_near.png"))
+	await breathe()
 	mats.ground.set_shader_parameter("straw", picture("res://data/straw.png"))
+	await breathe()
 	mats.ground.set_shader_parameter("pebbles", picture("res://assets/soil_pebbles.png"))
+	await breathe()
 	mats.ground.set_shader_parameter("soil", picture("res://assets/soil_relief.png"))
+	await breathe()
 	var hewn := picture("res://data/hewn.png")
+	await breathe()
 	var grain := picture("res://assets/rocks/normal.png")
+	await breathe()
 	for m: ShaderMaterial in [mats.crag, mats.crag_wall]:
 		m.set_shader_parameter("grain", grain)
 		m.set_shader_parameter("hewn", hewn)
@@ -441,12 +540,15 @@ func _ready() -> void:
 		m.set_shader_parameter("soil_relief", mats.ground.get_shader_parameter("soil"))
 	mats.crag_wall.set_shader_parameter("baked", 0.0)
 	mats.cliff.set_shader_parameter("rock", picture("res://data/cliff.png"))
+	await breathe()
 	mats.cliff.set_shader_parameter("close_rock", mats.ground.get_shader_parameter("rock"))
 	mats.cliff.set_shader_parameter("grain", grain)
 	mats.cliff_small = mats.cliff.duplicate()
 	mats.cliff_small.set_shader_parameter("size", 17.0)
 	mats.sky.set_shader_parameter("feathers", picture("res://data/cirrus.png"))
+	await breathe()
 	mats.sky.set_shader_parameter("galaxy", picture("res://assets/sky/galaxy.webp"))
+	await breathe()
 	mats.sky.render_priority = -128
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -480,7 +582,9 @@ func _ready() -> void:
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
 	for i in 2:
-		for piece: Mesh in load([LAND, ISLAND][i] + "ground.res").get_meta("pieces"):
+		await step("ground")
+		for piece: Mesh in (await bring([LAND, ISLAND][i] + "ground.res")).get_meta("pieces"):
+			await breathe()
 			var e := MeshInstance3D.new()
 			e.mesh = piece
 			e.material_override = mats.ground
@@ -491,31 +595,47 @@ func _ready() -> void:
 		get_window().mouse_passthrough = true
 	if args.get("town", "1") != "0":  # --town 0: the land without its town, to compare
 		var all := homes()
-		town = Settle.begin(self, outer, all.houses, all.paths)  # its houses are put together beside all that follows
+		await step("town")
+		town = await Settle.begin_slowly(self, outer, all.houses, all.paths)  # its houses are put together beside all that follows
 	if not args.has("bare"):
 		meadow = Meadow.new()
 		add_child(meadow)
+		await step("meadow")
 		meadow.setup(mats.grass, place, noise, sheets)
 	if not args.has("empty"):
 		things = Things.new()
 		things.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(things)
-		things.setup(self)
+		await step("things")
+		await things.setup(self)
+	await step("cliffs")
 	cliffs()
-	stones()
+	await step("stones")
+	await stones()
+	await step("storm")
 	storm = Storm.new(self)
 	add_child(storm)
+	await step("village")
 	village = Village.new(self)
 	inner.add_child(village)
+	await breathe()
 	village.setup()
+	await step("flora")
 	flora = Flora.new(self)
 	inner.add_child(flora)
+	await breathe()
 	flora.setup()
+	await breathe()
+	while loading and not WorkerThreadPool.is_task_completed(beast):
+		await frame()
 	WorkerThreadPool.wait_for_task_completion(beast)
 	outer.add_child(dragon)
+	await breathe()
 	dragon.setup()
+	await breathe()
 	if town:
 		town.finish()
+	await breathe()
 	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
 	if args.has("dragon"):
@@ -527,8 +647,11 @@ func _ready() -> void:
 		measure()
 	else:
 		var a := Time.get_ticks_msec()
+		await breathe()
 		quality(args.get("quality", menu.level()))
-		things.solids()
+		await step("solids")
+		await things.solids()
+		await step("walker")
 		walker = Walker.new()
 		add_child(walker)
 		walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0))
@@ -539,23 +662,35 @@ func _ready() -> void:
 			add_child(load("res://sounds.gd").new(self))
 			add_child(load("res://storm_wind.gd").new(self))  # after it: it plays through its bus
 			menu.loudness(0.0)
+		while not WorkerThreadPool.is_task_completed(body):
+			await frame()
 		WorkerThreadPool.wait_for_task_completion(body)
+		await breathe()
 		together()
 		me = Me.new(walker, pattern)
 		walker.add_child(me)
+		while not WorkerThreadPool.is_task_completed(rest_):
+			await frame()
 		WorkerThreadPool.wait_for_task_completion(rest_)
 		ritual = Ritual.new(self)
 		add_child(ritual)
+		await breathe()
 		words = Words.new(self)
 		add_child(words)
+		await breathe()
 		life = Life.new(self)
 		add_child(life)
+		await breathe()
 		hom = Hom.new(self)
 		add_child(hom)
 		var b := Time.get_ticks_msec()
+		await step("warm")
+		end_loading()
 		await warm()
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
+		if args.has("loading"):
+			menu.cover.report()
 		menu.begin()
 		dev = Dev.new(self)  # F1: the tool for developers
 		add_child(dev)
@@ -769,14 +904,15 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 
 
 func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), and the range outside (land/red/range.py)
-	stone(ISLAND + "isle.res", inner)
-	stone(LAND + "range.res", ranges)
+	await stone(ISLAND + "isle.res", inner)
+	await stone(LAND + "range.res", ranges)
 
 
 func stone(file: String, into: Node3D) -> void:
-	var r: Resource = load(file)
+	var r: Resource = await bring(file)
 	var names: Array = r.get_meta("names")
 	for i in names.size():
+		await breathe()
 		var e := MeshInstance3D.new()
 		e.name = "crag_" + names[i]
 		e.mesh = r.get_meta("pieces")[i]
@@ -1123,6 +1259,19 @@ func pictures() -> void:
 				"%s/%s%s.png" % [args.pics, "" if file == "" else file.get_file().get_basename() + "-", w.replace(":", "_")]
 			)
 			print("picture %s, wind %.2f, gust %.2f" % [n, gust_at(a[0], a[1]), front_at(a[0], a[1])])
+			if args.has("depth"):  # how far off everything is, for the mist of the loading picture (loading/README.md)
+				var q := MeshInstance3D.new()
+				q.mesh = QuadMesh.new()
+				q.mesh.size = Vector2(2, 2)
+				q.material_override = ShaderMaterial.new()
+				q.material_override.shader = load("res://loading/depth.gdshader")
+				q.extra_cull_margin = 16384.0
+				q.position.z = -1.0
+				cam.add_child(q)
+				for i in 3:
+					await RenderingServer.frame_post_draw
+				v.get_texture().get_image().save_png("%s/%s-depth.png" % [args.pics, w.replace(":", "_")])
+				q.free()
 	get_tree().quit()
 
 

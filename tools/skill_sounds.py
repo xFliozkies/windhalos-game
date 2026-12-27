@@ -22,7 +22,6 @@ from word_sounds import (
     moving,
     near,
     note,
-    rock,
     shape,
     sub,
     unit,

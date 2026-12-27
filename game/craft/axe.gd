@@ -1,0 +1,179 @@
+extends "work.gd"
+# The stone axe under the hands: pebble, branch, cord and the stone one strikes with (../tools/craft/stone_axe.py). The only thing with a movement of its own (director, 2026-12-27).
+enum { HEAD = 0, HAFT = 7, HAM = 14, PINCH = 21, BLOWS = 24, GROUND, BARE, BARE2, GAP, JOINED, CORD, INHAND, LEAN, COIL }  # columns of a moment
+var skins: Array[ShaderMaterial] = []
+var lines := []  # the middle of the cord on the axe, and of the coil
+var chips := CPUParticles3D.new()
+var bark := CPUParticles3D.new()
+
+
+func _starts() -> void:
+	lean = LEAN
+	rope.material_override = Goods._skin("cord")
+	var told := book
+	var f := FileAccess.open(FOLDER + what + "_props.bin", FileAccess.READ)
+	for i in 4:
+		var points := f.get_32()
+		var corners := f.get_32()
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = f.get_buffer(points * 12).to_vector3_array()
+		a[Mesh.ARRAY_NORMAL] = f.get_buffer(points * 12).to_vector3_array()
+		a[Mesh.ARRAY_TEX_UV] = f.get_buffer(points * 8).to_vector2_array()
+		a[Mesh.ARRAY_COLOR] = f.get_buffer(points * 16).to_color_array()
+		for k: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			a[k] = f.get_buffer(points * 16).to_float32_array()
+		a[Mesh.ARRAY_INDEX] = f.get_buffer(corners * 4).to_int32_array()
+		var form := 0
+		for k: int in [
+			Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT,
+			Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT,
+			Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT,
+			Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT
+		]:
+			form |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << k
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, form)
+		var skin := ShaderMaterial.new()
+		skin.shader = load("res://craft/work.gdshader")
+		skin.set_shader_parameter(&"part", i)
+		skin.set_shader_parameter(&"split", told.split)
+		skin.set_shader_parameter(&"large", told.large)
+		skin.set_shader_parameter(&"sides", Vector2(told.sides[0], told.sides[1]))
+		for q: Array in [
+			["", ["trades-and-tools2", "ash-planed", "cord", "cord"][i]], ["raw_", ["fieldstone", "young-bark", "cord", "cord"][i]]
+		]:
+			var from := Goods._skin(q[1])
+			skin.set_shader_parameter(q[0] + "base", from.get_shader_parameter(&"base"))
+			skin.set_shader_parameter(q[0] + "relief", from.get_shader_parameter(&"relief"))
+		skins.append(skin)
+		_part(mesh, skin)
+	for i in 2:
+		lines.append(f.get_buffer(f.get_32() * 16).to_vector4_array())
+	_part(Goods.meshes[told.with.keys()[0]][0], null)
+	_scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
+	_scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
+	bark.one_shot = false
+	bark.explosiveness = 0.0
+
+
+func _coil(m: PackedFloat32Array) -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(book.tilt)), Vector3(m[COIL], m[COIL + 1], m[COIL + 2]))
+
+
+func wanted(m: PackedFloat32Array, eye: Transform3D) -> Array[Transform3D]:  # where the hands have or want them: head, handle, cord, coil, stone
+	var haft := eye * _lies(m, HAFT)
+	return [eye * _lies(m, HEAD), haft, haft, eye * _coil(m), eye * _lies(m, HAM)]
+
+
+func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
+	var all := wanted(m, eye)
+	var there := smoothstep(0.0, 1.0, craft.flow)
+	for i in all.size():
+		all[i] = craft.from[i].interpolate_with(all[i], there)
+		if not craft.leaving:
+			all[i].origin += craft.foot.basis.y * 0.05 * sin(PI * there)
+	var haft := all[1]
+	var left := 0.998 if m[INHAND] > 0.5 or m[CORD] > 0.0 else 1.0
+	var length: float = lines[0][-1].w
+	left = minf(left, 1.0 - m[CORD] / length)
+	for i in parts.size():
+		var p := parts[i]
+		p.global_transform = all[i]
+		p.visible = not done and craft.begun.has(what) and (i != 2 or m[CORD] > 0.0) and (i != 3 or left > 0.005)
+	skins[0].set_shader_parameter(&"blows", m[BLOWS])
+	skins[0].set_shader_parameter(&"ground", m[GROUND])
+	skins[1].set_shader_parameter(&"bare", Vector2(m[BARE], m[BARE2]))
+	skins[1].set_shader_parameter(&"gap", m[GAP])
+	skins[2].set_shader_parameter(&"cord", m[CORD])
+	skins[3].set_shader_parameter(&"cord", left)
+	for i in 2:
+		skins[i].set_shader_parameter(&"joined", m[JOINED])
+	strand.clear_surfaces()
+	if m[INHAND] > 0.5 and not done:
+		var pinch: Vector3 = (craft.foot * Vector3(-0.12, 0.015, -0.55)).lerp(eye * Vector3(m[PINCH], m[PINCH + 1], m[PINCH + 2]), there)
+		var end := all[3] * _along(lines[1], left) as Vector3
+		end = end.lerp(pinch, smoothstep(0.16, 0.0, left) * 0.97)
+		var way := PackedVector3Array()
+		if m[CORD] > 0.0:
+			var a := haft * _along(lines[0], m[CORD])
+			for i in 5:
+				way.append(a.lerp(pinch, i / 5.0))
+		var low: Vector3 = (pinch + end) * 0.5 + craft.foot.basis.y * -0.10 * there + (end - pinch).slide(craft.foot.basis.y) * 0.15
+		for i in 15:
+			var u := i / 14.0
+			way.append(pinch.lerp(low, u).lerp(low.lerp(end, u), u))
+		_draw_rope(way, eye.origin)
+	var edge := skins[0]
+	var tip: Vector3 = all[0] * Vector3(0, 0, book.edge)
+	var strokes: Array = book.scrapes
+	bark.global_position = tip
+	bark.emitting = (
+		edge != null
+		and craft.pace > 0.1
+		and craft.s > strokes[0]
+		and craft.s < strokes[1]
+		and fposmod(craft.s - strokes[0], strokes[2]) < strokes[2] * 0.6
+	)
+
+
+func finish(m: PackedFloat32Array, eye: Transform3D) -> void:
+	var goods: Node3D = craft.main.hom.goods
+	goods.put(what, eye * _lies(m, HAFT)).sleeping = true
+	for kind: String in book.with:
+		goods.put(kind, eye * _lies(m, HAM)).sleeping = true
+
+
+func rests(at: Array[Transform3D], m: PackedFloat32Array) -> void:  # what holds together stays together
+	if m[JOINED] > 0.0:
+		craft.from[0] = craft.from[1] * at[1].affine_inverse() * at[0]
+
+
+func quiet() -> void:
+	bark.emitting = false
+
+
+func hears(was: float) -> void:
+	for q: Array in book.chips:
+		if was < q[0] and craft.s >= q[0]:
+			var m: PackedFloat32Array = craft._moment()
+			chips.global_position = craft._eyes(m[LEAN]) * _lies(m, HEAD) * Vector3(q[1], q[2], q[3])
+			chips.restart()
+
+
+func warm(ahead: Vector3) -> void:
+	super(ahead)
+	for p: CPUParticles3D in [chips, bark]:
+		p.global_position = ahead
+		p.restart()
+
+
+func _scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: float) -> void:  # small flat splinters that fly and fall
+	var b := SurfaceTool.new()
+	b.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := [Vector3(-1, 0.2, -0.7), Vector3(1, 0, -0.4), Vector3(0.3, 0.3, 1), Vector3(-0.1, 1, 0), Vector3(0, -1, 0.1)]
+	for t: Array in [[0, 3, 1], [1, 3, 2], [2, 3, 0], [0, 1, 4], [1, 2, 4], [2, 0, 4]]:
+		for i: int in t:
+			b.set_color(Color.WHITE)
+			b.set_uv(Vector2(c[i].x, c[i].z) * 0.03)
+			b.add_vertex(c[i] * half_)
+	b.generate_normals()
+	p.mesh = b.commit()
+	p.material_override = Goods._skin(skin)
+	p.amount = many
+	p.lifetime = 0.8
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.emitting = false
+	p.local_coords = false
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = fast * 0.4
+	p.initial_velocity_max = fast * 1.3
+	p.angular_velocity_min = -500.0
+	p.angular_velocity_max = 500.0
+	p.particle_flag_rotate_y = false
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 1.2
+	p.top_level = true
+	add_child(p)

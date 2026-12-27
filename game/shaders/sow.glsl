@@ -52,15 +52,16 @@ layout(set = 0, binding = 13, std140) uniform Look {
     uvec4 room;
     vec4 keep_out[32];
     vec4 rings[8];
+    vec4 tufts[24];
 }
-look;  // dense: most, a, b, pixel; set_: first fade, last fade, tall, sway; rings: from, to of each level
+look;  // dense: most, a, b, pixel; set_: first fade, last fade, tall, sway; rings: from, to of each level; tufts: clumps of long grass (craft/pick.gd): x z, how tall (1 full, below 0 pulled out), radius
 #ifndef FIND
 layout(set = 0, binding = 16) uniform sampler2D sun_map;
 #endif
 layout(set = 0, binding = 14, std430) restrict buffer Tiles {
     uvec4 v[];
 }
-tiles;  // first cell x z, level, one bit for each stone near it
+tiles;  // first cell x z, level and from bit 4 on one bit for each clump near it, one bit for each stone near it
 layout(push_constant, std430) uniform Now {
     vec4 plane[4];
     vec4 eye;
@@ -152,9 +153,16 @@ void find() {  // is anything of this tile in view and in the ring of its level?
         if (dot(e, e) < r * r)
             stones |= 1u << i;
     }
+    uint clumps = 0u;
+    for (int i = 0; i < 24; i++) {
+        vec4 k = look.tufts[i];
+        vec2 e = max(max(a - k.xy, k.xy - b), 0.0);
+        if (k.z != 0.0 && dot(e, e) < k.w * k.w * 1.5)
+            clumps |= 1u << i;
+    }
     uint at = atomicAdd(go.x, 1u);
     if (at < ROOM)
-        tiles.v[at] = uvec4(uvec2(tile * 8), uint(level), stones);
+        tiles.v[at] = uvec4(uvec2(tile * 8), uint(level) | clumps << 4u, stones);
     else
         atomicAdd(go.x, 0xffffffffu);
 }
@@ -186,7 +194,7 @@ void main() {
     }
     uvec4 mine = tiles.v[gl_WorkGroupID.x];
     ivec2 cell = ivec2(mine.xy) + ivec2(gl_LocalInvocationID.xy), id = cell;
-    int level = int(mine.z);
+    int level = int(mine.z & 15u);
     vec2 ring = look.rings[level].xy;
     for (int j = level; j > 0; j--) {
         uint h = hash(id, uint(j)).x;
@@ -230,9 +238,20 @@ void main() {
             return;
     vec4 r = unit(hash(id, 103u));
     vec4 r2 = unit(hash(id, 104u));
+    float clump = 0.0, cut = 0.0;  // long grass: how much this blade belongs to a clump of it, or to the stubble that is left
+    vec2 heart = q;
+    for (uint near = mine.z >> 4u; near != 0u; near &= near - 1u) {
+        vec4 k = look.tufts[findLSB(near)];
+        float in_ = 1.0 - smoothstep(0.50, 1.0, length(q - k.xy) / k.w + (r2.z - 0.5) * 0.35);
+        if (in_ > max(clump, cut))
+            heart = k.xy;
+        clump = max(clump, in_ * max(k.z, 0.0));
+        cut = max(cut, in_ * max(-k.z, 0.0));
+    }
     // how many blades this distance wants; each has a rank at which it goes
     float most = 1.3 * look.dense.x / (1.0 + pow(d / look.dense.y, look.dense.z)) * (1.0 - smoothstep(look.set_.x, look.set_.y, d)),
           here = 900.0 / float(1 << (2 * level));
+    most *= 1.0 + 2.0 * clump;
     uvec4 ph = hash(cell >> 1, uint(level + 1));
     bool stays = (cell & 1) == ivec2(ph.x & 1u, (ph.x >> 1u) & 1u);
     float rank = here * (stays ? 0.25 * r2.w : 0.25 + 0.75 * r2.w), keep = 1.0;
@@ -261,7 +280,8 @@ void main() {
           toward = textureLod(noise, (q + look.sun.xz * 0.55) / 27.0, 1.0).g;  // locks of the meadow: 5 m and 1.6 m
     float reed = smoothstep(0.25, 0.75, m.a) * smoothstep(0.35, 0.6, small * 0.5 + big * 0.5 + 0.12);
     float old = clamp(g.r + (big - 0.5) * 0.35 + (small - 0.5) * 0.30, 0.0, 1.0) * (1.0 - 0.75 * reed);
-    bool straw = r.x < mix(0.34, 0.80, old), low = r2.x > 0.80, ear = straw && r2.x < 0.016 && m.r < 0.45;
+    old = mix(old, 0.68, clump);
+    bool straw = r.x < mix(mix(0.34, 0.80, old), 0.85, clump), low = r2.x > 0.80 && clump < 0.5, ear = straw && r2.x < (clump > 0.5 ? 0.34 : 0.016) && m.r < 0.45;
     float gust = textureLod(noise, (q - now.wind.xy * now.wind.w * 5.5) / 83.0, 2.0).g * 0.75 +
                  textureLod(noise, (q - now.wind.xy * now.wind.w * 3.6) / 31.0, 1.0).g * 0.45 - 0.6;
     float front = smoothstep(0.30, 0.70, textureLod(noise, (q - now.wind.xy * now.wind.w * 7.0) / 330.0, 2.0).r);
@@ -277,6 +297,8 @@ void main() {
     float an = r.w * 6.2832;
     vec2 own = vec2(cos(an), sin(an));
     vec2 lean = straw ? w * (1.0 + gust * 0.8) + off * 0.42 + own * 0.30 : w * (0.42 + gust * 0.7) + off * 0.95 + own * 0.35;
+    vec2 open_ = q - heart;
+    lean = mix(lean, open_ / max(length(open_), 0.02) * 0.75 + w * (0.45 + gust * 0.8) + own * 0.35, clump);
     vec2 feet = q - now.player.xy;
     float press = 1.0 - smoothstep(0.15, 0.85, length(feet));
     lean += feet / max(length(feet), 0.01) * press * 2.2;
@@ -287,11 +309,13 @@ void main() {
     float len = straw ? mix(0.50, 0.88, r.z) : mix(0.34, 0.60, r.z);
     if (low)
         len *= mix(0.42, 0.7, m.r);
-    len *= crown * mix(0.75, 1.0, keep) * (1.0 - 0.45 * press);
+    len = mix(len * crown, mix(1.02, 1.46, r.z) * (straw ? 1.0 : 0.66), clump) * mix(0.75, 1.0, keep) * (1.0 - 0.45 * press) * (1.0 - 0.62 * cut);
     float tilt = (straw ? 0.10 + 0.34 * r.y : 0.12 + 0.50 * r.y) * min(ll, 1.3) + gust * 0.16 + press * 0.7,
           bend = (straw ? 0.70 + 0.75 * r2.y : 0.55 + 0.95 * r2.y) * mix(0.75, 1.1, min(ll, 1.2)) + gust * 0.55 +
                  sin(now.wind.w * (4.0 + 3.0 * r.z) + an + dot(q, vec2(1.7, 1.1))) * 0.07 * now.wind.z * look.set_.w;
     tilt += look.rings[7].z * (straw ? 0.42 : 0.30);
+    tilt = mix(tilt, tilt * 0.40, clump);
+    bend = mix(bend, bend * 0.62, clump);
     if (low)
         bend *= 0.6;
     bend *= 1.0 - 0.45 * reed;
@@ -308,7 +332,7 @@ void main() {
     float shade = smoothstep(0.06, 0.36, toward - small);
     vec4 v0 = vec4(root, wide), v1 = vec4(p1, (r.w - 0.5) * 2.4), v2 = vec4(p2, (r.y - 0.5) * 3.2),
          v3 = vec4(three(old, mood + 0.5, r2.y),
-                   three((straw ? 0.5 : 0.0) + (ear ? 0.3 : 0.0) + (straw && r2.x < 0.24 ? 0.15 : 0.0), m.r,
+                   three((straw ? 0.5 : 0.0) + (ear ? 0.3 : 0.0) + (straw && r2.x < mix(0.24, 0.62, clump) ? 0.15 : 0.0), m.r,
                          sunlit(textureLod(sun_map, uf, 0.0).ra)),
                    three(l.r, l.g, small), three(len / (0.62 * crown) * 0.5, shade, keep));
     float dj = d * (0.85 + 0.3 * r2.z);

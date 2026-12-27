@@ -23,7 +23,7 @@ func click(b: MouseButton, on: bool) -> void:
 	Input.parse_input_event(e)
 
 
-# uv run play.py --hom DIR [--part rules,stores,void,night,cost,craft,offer,pull,finds,stand,drop]: a player with real keys stores things, looks into the void and throws them out. Pictures go to DIR, which must exist
+# uv run play.py --hom DIR [--part rules,stores,void,night,cost,craft,offer,pull,grass,cord,finds,stand,drop]: a player with real keys stores things, looks into the void and throws them out. Pictures go to DIR, which must exist
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.hom
@@ -50,6 +50,10 @@ func run(m: Node3D) -> void:
 		await crafts()
 	if "offer" in part:
 		await offers()
+	if "grass" in part:
+		await grass()
+	if "cord" in part:
+		await twists()
 	if "pull" in part:
 		await pulls()
 	if "finds" in part:
@@ -427,9 +431,9 @@ func pulls() -> void:  # the branch of the tree
 		await wait(0.3)
 		look(middle)
 		await wait(0.5)
-		ok("%d, one looks at it: %s, %s" % [i, c.says.text, c.small.text], c.offer.get("limb") == l and c.told == 1.0)
+		ok("%d, one looks at it: %s, %s" % [i, c.says.text, c.small.text], c.offer.get("spot") == l and c.told == 1.0)
 		await shot("pull%d-offer" % i)
-		if not c.offer.has("limb"):
+		if not c.offer.has("spot"):
 			continue
 		click(MOUSE_BUTTON_LEFT, true)
 		await wait(0.1)
@@ -486,6 +490,143 @@ func pulls() -> void:  # the branch of the tree
 	put(0, 60, 0)
 	await wait(0.5)
 	ok("one was away, and it has grown again", c.pull.limbs.all(func(l: RefCounted) -> bool: return l.there()))
+
+
+func twists() -> void:  # three handfuls of grass become a cord
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	var at := Vector2(1.5, 10.0)
+	h.goods.clear()
+	for i in 3:
+		put(at.x, at.y + 1.6, 0)
+		h.goods.put(
+			"long_grass",
+			Transform3D(
+				Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, i),
+				Vector3(at.x + 0.3, main.ground_at(at.x, at.y) + 0.12, at.y - 0.12 * i)
+			)
+		)
+		await wait(1.2)
+		look(thing("long_grass").center())
+		await wait(0.5)
+		if i == 0:
+			ok("one handful alone says nothing", c.offer.is_empty())
+		elif i == 1:
+			ok(
+				"two: %s, %s" % [c.says.text, c.small.text],
+				c.offer.get("name", "") == "cord_coil" and c.small.text == "needs 1 more long grass"
+			)
+	ok("three: %s, %s" % [c.says.text, c.small.text], c.offer.get("name", "") == "cord_coil" and c.offer.miss.is_empty())
+	await shot("cord-offer")
+	await tap(KEY_E)
+	await wait(2.2)
+	ok("one kneels, the hands wait", c.now == "cord_coil" and c.near == 1.0 and c.flow == 1.0 and c.s == 0.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	for u: float in [0.7, 1.2, 2.0, 2.3, 4.0, 5.2]:
+		while c.on() and c.s < u:
+			await main.get_tree().process_frame
+		await shot("cord-%.1f" % u)
+	click(MOUSE_BUTTON_LEFT, false)
+	await tap(KEY_W)
+	await wait(2.2)
+	ok("W stands up, the work waits", not c.on() and c.begun.has("cord_coil"))
+	await shot("cord-waits")
+	look(c.works.cord_coil.parts[2].global_position)
+	await wait(0.4)
+	ok("and says so: %s, %s" % [c.says.text, c.small.text], c.offer.get("name", "") == "cord_coil" and c.small.text.contains("go on"))
+	await tap(KEY_E)
+	await wait(2.2)
+	click(MOUSE_BUTTON_LEFT, true)
+	for u: float in [6.5, 8.0, 8.8, 9.4, 10.0]:
+		while c.on() and c.s < u:
+			await main.get_tree().process_frame
+		await shot("cord-%.1f" % u)
+	while c.on():
+		await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.6)
+	ok("a cord lies there, the grass is gone", thing("cord_coil") != null and thing("long_grass") == null)
+	look(thing("cord_coil").center())
+	await wait(0.4)
+	await shot("cord-done")
+	await tap()
+	await wait(1.4)
+	ok("F, and it is in the void: %s" % h.inside, h.inside.get("cord_coil", 0) == 1)
+
+
+func grass() -> void:  # long grass by the handful
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	var p: Node3D = c.pick
+	var near: Array = p.tufts.duplicate()
+	near.sort_custom(func(a: RefCounted, b: RefCounted) -> bool: return a.foot.origin.length_squared() < b.foot.origin.length_squared())
+	var first: Vector3 = near[0].foot.origin
+	ok(
+		(
+			"%d clumps, the first %.0f m from the middle of the start, %d within 40 m"
+			% [p.tufts.size(), first.length(), near.filter(func(t: RefCounted) -> bool: return t.foot.origin.length() < 40.0).size()]
+		),
+		first.length() < 30.0
+	)
+	put(first.x, first.z + 7.0, 0, -8)
+	await wait(1.0)
+	await shot("grass-far")
+	put(first.x, first.z + 3.0, 0, -14)
+	await wait(0.6)
+	await shot("grass-near")
+	for i in 3:
+		var t: RefCounted = near[i]
+		var from: Vector3 = t.foot.origin + Vector3(0, 0, 1.5)
+		put(from.x, from.z, 0)
+		await wait(0.4)
+		look(t.foot * Vector3(0, 0.5, 0))
+		await wait(0.5)
+		ok("%d, one looks at it: %s" % [i, c.says.text], c.offer.get("spot") == t and c.told == 1.0)
+		if not c.offer.has("spot"):
+			continue
+		if i == 0:
+			await shot("grass-offer")
+			click(MOUSE_BUTTON_LEFT, true)
+			while c.on() and p.s < 0.9:
+				await main.get_tree().process_frame
+			click(MOUSE_BUTTON_LEFT, false)
+			while c.on():
+				await main.get_tree().process_frame
+			ok(
+				"let go too early: it stands there as before",
+				t.there() and t.tall == 1.0 and h.goods.loose.all(func(g: Node3D) -> bool: return g.kind != "long_grass")
+			)
+			await wait(0.5)
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.1)
+		if i == 0:
+			for u: float in [0.3, 0.5, 0.7, 1.0, 1.35, 1.5, 1.7, 2.1, 2.45, 2.7]:
+				while c.on() and p.s < u:
+					await main.get_tree().process_frame
+				await shot("grass-%.2f" % u)
+		while c.on():
+			await main.get_tree().process_frame
+		click(MOUSE_BUTTON_LEFT, false)
+		await wait(1.0)
+		if i == 0:
+			await shot("grass-off")
+		var g: Node3D = thing("long_grass")
+		ok(
+			"%d, a handful lies there, %.2f m from the feet" % [i, g.center().distance_to(main.walker.position) if g else -1.0],
+			g != null and not t.there()
+		)
+		if g:
+			look(g.center())
+			await wait(0.4)
+			await tap()
+			await wait(1.5)
+		ok("%d, F, and it is in the void: %s" % [i, h.inside], h.inside.get("long_grass", 0) == i + 1)
+	put(near[0].foot.origin.x + 130.0, near[0].foot.origin.z, 0)
+	main.day.ahead += main.day.day.minutes_of_light * 60.0 * 4.0
+	await wait(1.0)
+	ok("one was away, and they have grown again", near[0].there() and near[1].there() and near[2].there())
 
 
 func finds() -> void:  # the stones along the path and at the pond
@@ -662,7 +803,7 @@ func crafts() -> void:
 			await wait(2.6)
 			ok(
 				"walked away: it lies there at %.2f" % c.begun.get("stone_axe", -1.0),
-				not c.on() and c.begun.has("stone_axe") and c.parts[1].visible
+				not c.on() and c.begun.has("stone_axe") and c.works.stone_axe.parts[1].visible
 			)
 			await wait(0.4)
 			ok("and says so: %s" % c.small.text, not c.offer.is_empty() and c.offer.have.is_empty())

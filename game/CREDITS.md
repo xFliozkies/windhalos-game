@@ -80,6 +80,14 @@ The dry branch that creaks and snaps (`sound/craft/creak_*.wav`, `snap.wav`), cu
 |---|---|---|
 | Foley_Wood_Medium_Friction_Short_Sequence_Stereo.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/699644/ |
 
+The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`, `twist_*.wav`), CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Grass Rip.m4a | RoyalRose | https://freesound.org/people/RoyalRose/sounds/560274/ |
+| Dry Grass Rustle.wav | TheSupremeMuffinPooter | https://freesound.org/people/TheSupremeMuffinPooter/sounds/525268/ |
+| Vegetation, grass, moss, foliage, handling, rustling | Oldome | https://freesound.org/people/Oldome/sounds/853612/ |
+
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:
 

@@ -87,6 +87,7 @@ static func _skin(n: String) -> ShaderMaterial:
 			i.generate_mipmaps()
 			m.set_shader_parameter(k, ImageTexture.create_from_image(i))
 		m.set_shader_parameter(&"metal", 1.0 if n == "iron-forged" else 0.0)
+		m.set_shader_parameter(&"grass", 1.0 if n == "long-grass" else 0.0)
 		skins[n] = m
 	return skins[n]
 

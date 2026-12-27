@@ -4,9 +4,11 @@ extends Node3D
 # The movement of the hands and of the things is worked out beforehand (tools/craft/): NAME.json what belongs to it, NAME.bin every moment, NAME_props.bin the things as they change.
 const Goods := preload("../hom/goods.gd")
 const Quality := preload("../quality.gd")
+const Axe := preload("axe.gd")
+const Twist := preload("twist.gd")
 const Pull := preload("pull.gd")
+const Pick := preload("pick.gd")
 const Finds := preload("finds.gd")
-const FOLDER := "res://craft/"
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 0.8  # seconds until everything lies where the hands need it
 const TOGETHER := 1.2  # metres: what lies so near to the thing one looks at belongs together
@@ -18,11 +20,13 @@ const WIDE := 50.0  # field of view at work: that of the hands
 const STEEP := 0.42  # tangent: on steeper land nobody can work
 const LOOK := Vector2(0.30, 0.22)  # how far one can look round meanwhile
 const LEAVES := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_F, KEY_E]
-enum { HEAD = 0, HAFT = 7, HAM = 14, PINCH = 21, BLOWS = 24, GROUND, BARE, BARE2, GAP, JOINED, CORD, INHAND, LEAN, COIL }  # columns of a moment
 var main: Node3D
-var pull: Pull  # dry branches on the tree
+var pull: Pull  # a branch of the tree
+var pick: Pick  # long grass
+var takes := []  # both of them: what bare hands take out of the land (reach.gd)
 var finds: Finds  # stones along the path
 var book := {}  # name of the thing: what belongs to it
+var works := {}  # name: the movement that makes it (work.gd)
 var begun := {}  # name: seconds of work already done. It lies there
 var offer := {}  # what could be made of the things one looks at: name, have (the things), miss (what is still needed), at (where)
 var since := 0.0  # seconds since the last look
@@ -44,15 +48,6 @@ var leaving := false
 var idle := 0.0
 var look := Vector2.ZERO
 var foot := Transform3D.IDENTITY  # where one kneels: y is upright on the land
-var parts: Array[MeshInstance3D] = []  # head, handle, cord, coil, stone to strike with
-var skins: Array[ShaderMaterial] = []
-var moments := PackedFloat32Array()
-var wide := 0  # numbers of a moment
-var lines := []  # the middle of the cord on the axe, and of the coil
-var rope := MeshInstance3D.new()
-var strand := ImmediateMesh.new()
-var chips := CPUParticles3D.new()
-var bark := CPUParticles3D.new()
 var voices := {}
 var says := Label.new()
 var small := Label.new()
@@ -66,19 +61,15 @@ func _init(m: Node3D) -> void:
 
 func _ready() -> void:
 	Goods.read()
-	for n: String in ["stone_axe"]:
-		_read(n)
-	rope.mesh = strand
-	rope.material_override = Goods._skin("cord")
-	rope.top_level = true
-	rope.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
-	add_child(rope)
-	_scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
-	_scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
-	bark.one_shot = false
-	bark.explosiveness = 0.0
-	pull = Pull.new(main, self)
-	add_child(pull)
+	for w: Node3D in [Axe.new(self, "stone_axe"), Twist.new(self, "cord_coil")]:
+		add_child(w)
+		works[w.what] = w
+		book[w.what] = w.book
+	pull = Pull.new(main, self, "pull")
+	pick = Pick.new(main, self, "pick")
+	takes = [pull, pick]
+	for t: Node3D in takes:
+		add_child(t)
 	finds = Finds.new(main)
 	add_child(finds)
 	var layer := CanvasLayer.new()
@@ -95,105 +86,20 @@ func _ready() -> void:
 		layer.add_child(l)
 
 
-func _read(n: String) -> void:
-	var told: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + n + ".json"))
-	book[n] = told
-	var many := int(told.moments)
-	var all := FileAccess.get_file_as_bytes(FOLDER + n + ".bin").to_float32_array()
-	main.me.hands.gestures.works[n] = all.slice(0, many * 62)
-	moments = all.slice(many * 62)
-	wide = int(told.columns)
-	var f := FileAccess.open(FOLDER + n + "_props.bin", FileAccess.READ)
-	for i in 4:
-		var points := f.get_32()
-		var corners := f.get_32()
-		var a := []
-		a.resize(Mesh.ARRAY_MAX)
-		a[Mesh.ARRAY_VERTEX] = f.get_buffer(points * 12).to_vector3_array()
-		a[Mesh.ARRAY_NORMAL] = f.get_buffer(points * 12).to_vector3_array()
-		a[Mesh.ARRAY_TEX_UV] = f.get_buffer(points * 8).to_vector2_array()
-		a[Mesh.ARRAY_COLOR] = f.get_buffer(points * 16).to_color_array()
-		for k: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
-			a[k] = f.get_buffer(points * 16).to_float32_array()
-		a[Mesh.ARRAY_INDEX] = f.get_buffer(corners * 4).to_int32_array()
-		var form := 0
-		for k: int in [
-			Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT,
-			Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT,
-			Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT,
-			Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT
-		]:
-			form |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << k
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, form)
-		var skin := ShaderMaterial.new()
-		skin.shader = load("res://craft/work.gdshader")
-		skin.set_shader_parameter(&"part", i)
-		skin.set_shader_parameter(&"split", told.split)
-		skin.set_shader_parameter(&"large", told.large)
-		skin.set_shader_parameter(&"sides", Vector2(told.sides[0], told.sides[1]))
-		for q: Array in [
-			["", ["trades-and-tools2", "ash-planed", "cord", "cord"][i]], ["raw_", ["fieldstone", "young-bark", "cord", "cord"][i]]
-		]:
-			var from := Goods._skin(q[1])
-			skin.set_shader_parameter(q[0] + "base", from.get_shader_parameter(&"base"))
-			skin.set_shader_parameter(q[0] + "relief", from.get_shader_parameter(&"relief"))
-		skins.append(skin)
-		_part(mesh, skin)
-	for i in 2:
-		lines.append(f.get_buffer(f.get_32() * 16).to_vector4_array())
-	_part(Goods.meshes[told.with.keys()[0]][0], null)
-
-
-func _part(mesh: Mesh, skin: Material) -> void:
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.material_override = skin
-	m.top_level = true
-	m.visible = false
-	m.extra_cull_margin = 2.0
-	add_child(m)
-	parts.append(m)
-
-
-func _scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: float) -> void:  # small flat splinters that fly and fall
-	var b := SurfaceTool.new()
-	b.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := [Vector3(-1, 0.2, -0.7), Vector3(1, 0, -0.4), Vector3(0.3, 0.3, 1), Vector3(-0.1, 1, 0), Vector3(0, -1, 0.1)]
-	for t: Array in [[0, 3, 1], [1, 3, 2], [2, 3, 0], [0, 1, 4], [1, 2, 4], [2, 0, 4]]:
-		for i: int in t:
-			b.set_color(Color.WHITE)
-			b.set_uv(Vector2(c[i].x, c[i].z) * 0.03)
-			b.add_vertex(c[i] * half_)
-	b.generate_normals()
-	p.mesh = b.commit()
-	p.material_override = Goods._skin(skin)
-	p.amount = many
-	p.lifetime = 0.8
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.emitting = false
-	p.local_coords = false
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = fast * 0.4
-	p.initial_velocity_max = fast * 1.3
-	p.angular_velocity_min = -500.0
-	p.angular_velocity_max = 500.0
-	p.particle_flag_rotate_y = false
-	p.scale_amount_min = 0.35
-	p.scale_amount_max = 1.2
-	p.top_level = true
-	add_child(p)
-
-
 # ---- what the void asks
 func on() -> bool:
-	return now != "" or pull.on()
+	return now != "" or taking() != null
+
+
+func taking() -> Node3D:  # the one whose hands are at work
+	for t: Node3D in takes:
+		if t.on():
+			return t
+	return null
 
 
 func closer() -> float:  # degrees the field of view is narrower
-	return (main.hom.space.FOV - WIDE) * smoothstep(0.0, 1.0, maxf(near, pull.near))
+	return (main.hom.space.FOV - WIDE) * smoothstep(0.0, 1.0, maxf(near, maxf(pull.near, pick.near)))
 
 
 func _process(dt: float) -> void:  # the offer, written over the things
@@ -208,8 +114,8 @@ func _process(dt: float) -> void:  # the offer, written over the things
 		var p := cam.unproject_position(at).clamp(Vector2(220, 60), wide_ - Vector2(220, 160))
 		says.position = Vector2(p.x - 450, p.y - 40)
 		small.position = says.position + Vector2(0, 40)
-		if offer.has("limb"):
-			says.text = "Branch"
+		if offer.has("by"):
+			says.text = offer.says
 			small.text = "Hold the left mouse button"
 		else:
 			_name()
@@ -233,7 +139,8 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 		return
 	since = 0.0
 	offer = {}
-	pull.watch()
+	for t: Node3D in takes:
+		t.watch()
 	if not main.hom.may() or main.hom.busy():
 		return
 	var cam: Camera3D = main.walker.cam
@@ -247,9 +154,11 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 	if is_instance_valid(target):
 		offer = find(target)
 	else:
-		var l := pull.find()
-		if l:
-			offer = {"limb": l, "at": l.foot * Vector3(0, 0.3, 0)}
+		for t: Node3D in takes:
+			var l: RefCounted = t.find()
+			if l:
+				offer = {"by": t, "spot": l, "says": t.SAYS, "at": l.foot * t.MIDDLE}
+				return
 
 
 func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whatever lies beside it. Two that belong together are enough to say what is still missing
@@ -266,7 +175,6 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 			continue
 		var have := []
 		var miss := []
-		var kinds := 0
 		var sum := Vector3.ZERO
 		for kind: String in needs:
 			var some: Array = by.get(kind, [])
@@ -275,11 +183,11 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 					return a.center().distance_squared_to(middle) < b.center().distance_squared_to(middle)
 			)
 			some = some.slice(0, needs[kind])
-			kinds += 1 if some else 0
 			have.append_array(some)
 			if some.size() < needs[kind]:
-				miss.append(Goods.list[kind].says)
-		if kinds < 2:
+				var less: int = needs[kind] - some.size()
+				miss.append(Goods.list[kind].says if needs[kind] == 1 else "%d more %s" % [less, Goods.list[kind].says])
+		if have.size() < 2:
 			continue
 		for g: Goods.Good in have:
 			sum += g.center()
@@ -356,12 +264,14 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 	if not begun.has(n):
 		var lie := {}
 		for g: Goods.Good in have:
-			lie[g.kind] = g.get_global_transform_interpolated()
+			if not lie.has(g.kind):
+				lie[g.kind] = []
+			lie[g.kind].append(g.get_global_transform_interpolated())
 			main.hom.goods.drop(g)
 		var kinds: Array = book[n].parts
 		from.clear()
-		for kind: String in kinds:
-			from.append(lie[kind])
+		for i in kinds.size():
+			from.append(lie[kinds[i]][maxi(_own(n, i), 0)])
 		begun[n] = 0.0
 	offer = {}
 	bed_to = foot * Vector3(0, 0, -0.50)
@@ -376,10 +286,17 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 	look = Vector2.ZERO
 
 
+func _own(n: String, i: int) -> int:  # which of the things of its kind part i of the work is. -1: it belongs to one that was counted before, as the cord on the axe to its coil
+	var kinds: Array = book[n].parts
+	var k := kinds.slice(0, i).count(kinds[i])
+	return k if k < int(book[n].needs.merged(book[n].with)[kinds[i]]) else -1
+
+
 func clear() -> void:  # a new beginning: nothing half made is left
 	if now != "":
 		_end(true)
-	pull.clear()
+	for t: Node3D in takes:
+		t.clear()
 	begun.clear()
 	offer = {}
 	_hide()
@@ -392,14 +309,13 @@ func give(n: String) -> String:  # the developer tool: everything for it lies be
 	if why != "":
 		return why
 	now = n
-	var m := moments.slice(0, wide)
-	var eye := _eyes(m[LEAN])
-	var at := _wanted(m, eye)
+	var m := _first()
+	var at: Array[Transform3D] = works[n].wanted(m, _eyes(m[works[n].lean]))
 	now = ""
 	var have := []
 	var kinds: Array = book[n].parts
 	for i in kinds.size():
-		if kinds.find(kinds[i]) == i:
+		if _own(n, i) >= 0:
 			have.append(main.hom.goods.put(kinds[i], at[i]))
 			have[-1].sleeping = true
 	offer = {"name": n, "have": have, "miss": [], "at": foot * Vector3(0, 0, -AHEAD)}
@@ -439,9 +355,10 @@ func _input(e: InputEvent) -> void:
 # ---- every picture, after the walker has moved its eyes and before the body follows them
 func tick(dt: float) -> void:
 	var w: CharacterBody3D = main.walker
-	if pull.on():
+	var t := taking()
+	if t:
 		_press(minf(dt, 0.05))
-		pull.tick(dt)
+		t.tick(dt)
 		return
 	if now == "":
 		door = w.at_hand
@@ -469,7 +386,7 @@ func tick(dt: float) -> void:
 		begun[now] = s
 	_hear(was)
 	var m := _moment()
-	var eye := _eyes(m[LEAN])
+	var eye := _eyes(m[works[now].lean])
 	var cam: Camera3D = main.walker.cam
 	var u := smoothstep(0.0, 1.0, near)
 	if near < 1.0 and not leaving and not done:
@@ -488,20 +405,28 @@ func tick(dt: float) -> void:
 	main.me.seals = s
 	_press(dt)
 	_light(u)
-	_show(m, eye, done)
+	works[now].show_(m, eye, done)
 	_tell(dt)
 	if s >= ends and not done:
-		_finish(m, eye)
+		works[now].finish(m, eye)
+		_hide()
+		begun.erase(now)
 	if leaving and flow == 0.0 and not done:
 		_lay_down()
 	if near == 0.0 and (leaving or done):
 		_end(done)
 
 
+func _first() -> PackedFloat32Array:  # how it begins
+	return works[now].moments.slice(0, works[now].wide)
+
+
 func _moment() -> PackedFloat32Array:
 	var at := clampf(s * float(book[now].rate), 0.0, book[now].moments - 1.001)
 	var k := int(at)
 	var u := at - k
+	var wide: int = works[now].wide
+	var moments: PackedFloat32Array = works[now].moments
 	var out := moments.slice(k * wide, (k + 1) * wide)
 	for i in wide:
 		out[i] = lerpf(out[i], moments[(k + 1) * wide + i], u)
@@ -513,118 +438,13 @@ func _eyes(lean: float) -> Transform3D:  # while one kneels. The same as ground(
 	return foot * Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(book[now].tilt)), Vector3(0, h - 0.75 * lean, -lean))
 
 
-func _lies(m: PackedFloat32Array, o: int) -> Transform3D:
-	return Transform3D(Basis(Quaternion(m[o + 3], m[o + 4], m[o + 5], m[o + 6]).normalized()), Vector3(m[o], m[o + 1], m[o + 2]))
-
-
-func _coil(m: PackedFloat32Array) -> Transform3D:
-	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(book[now].tilt)), Vector3(m[COIL], m[COIL + 1], m[COIL + 2]))
-
-
-func _wanted(m: PackedFloat32Array, eye: Transform3D) -> Array[Transform3D]:  # where the hands have or want them: head, handle, cord, coil, stone
-	var haft := eye * _lies(m, HAFT)
-	return [eye * _lies(m, HEAD), haft, haft, eye * _coil(m), eye * _lies(m, HAM)]
-
-
 func _rests() -> void:  # they get up: from the hands everything goes back to the ground, and what holds together stays together
 	var m := _moment()
-	var at := _wanted(m, _eyes(m[LEAN]))
-	var first := moments.slice(0, wide)
-	from = _wanted(first, _eyes(first[LEAN]))
-	if m[JOINED] > 0.0:
-		from[0] = from[1] * at[1].affine_inverse() * at[0]
-
-
-func _show(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
-	var all := _wanted(m, eye)
-	var there := smoothstep(0.0, 1.0, flow)
-	for i in all.size():
-		all[i] = from[i].interpolate_with(all[i], there)
-		if not leaving:
-			all[i].origin += foot.basis.y * 0.05 * sin(PI * there)
-	var haft := all[1]
-	var left := 0.998 if m[INHAND] > 0.5 or m[CORD] > 0.0 else 1.0
-	var length: float = lines[0][-1].w
-	left = minf(left, 1.0 - m[CORD] / length)
-	for i in parts.size():
-		var p := parts[i]
-		p.global_transform = all[i]
-		p.visible = not done and begun.has(now) and (i != 2 or m[CORD] > 0.0) and (i != 3 or left > 0.005)
-	skins[0].set_shader_parameter(&"blows", m[BLOWS])
-	skins[0].set_shader_parameter(&"ground", m[GROUND])
-	skins[1].set_shader_parameter(&"bare", Vector2(m[BARE], m[BARE2]))
-	skins[1].set_shader_parameter(&"gap", m[GAP])
-	skins[2].set_shader_parameter(&"cord", m[CORD])
-	skins[3].set_shader_parameter(&"cord", left)
-	for i in 2:
-		skins[i].set_shader_parameter(&"joined", m[JOINED])
-	strand.clear_surfaces()
-	if m[INHAND] > 0.5 and not done:
-		var pinch := (foot * Vector3(-0.12, 0.015, -0.55)).lerp(eye * Vector3(m[PINCH], m[PINCH + 1], m[PINCH + 2]), there)
-		var end := all[3] * _along(lines[1], left) as Vector3
-		end = end.lerp(pinch, smoothstep(0.16, 0.0, left) * 0.97)
-		var way := PackedVector3Array()
-		if m[CORD] > 0.0:
-			var a := haft * _along(lines[0], m[CORD])
-			for i in 5:
-				way.append(a.lerp(pinch, i / 5.0))
-		var low := (pinch + end) * 0.5 + foot.basis.y * -0.10 * there + (end - pinch).slide(foot.basis.y) * 0.15
-		for i in 15:
-			var u := i / 14.0
-			way.append(pinch.lerp(low, u).lerp(low.lerp(end, u), u))
-		_draw_rope(way, eye.origin)
-	var edge := skins[0]
-	var tip: Vector3 = all[0] * Vector3(0, 0, book[now].edge)
-	var strokes: Array = book[now].scrapes
-	bark.global_position = tip
-	bark.emitting = (
-		edge != null and pace > 0.1 and s > strokes[0] and s < strokes[1] and fposmod(s - strokes[0], strokes[2]) < strokes[2] * 0.6
-	)
-
-
-static func _along(line: PackedVector4Array, at: float) -> Vector3:  # the point of a line at so many metres
-	var lo := 0
-	var hi := line.size() - 1
-	while hi - lo > 1:
-		@warning_ignore("integer_division")
-		var k := (lo + hi) / 2
-		if line[k].w <= at:
-			lo = k
-		else:
-			hi = k
-	var a := line[lo]
-	var b := line[hi]
-	var u := clampf((at - a.w) / maxf(b.w - a.w, 1e-6), 0.0, 1.0)
-	return Vector3(a.x, a.y, a.z).lerp(Vector3(b.x, b.y, b.z), u)
-
-
-const THICK := 0.0039  # metres, half as thick as the cord
-
-
-func _draw_rope(way: PackedVector3Array, eye: Vector3) -> void:
-	strand.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var long := 0.0
-	var ring := []
-	for i in way.size():
-		var d := (way[mini(i + 1, way.size() - 1)] - way[maxi(i - 1, 0)]).normalized()
-		var x := d.cross(eye - way[i]).normalized()
-		var y := x.cross(d)
-		if i:
-			long += way[i].distance_to(way[i - 1])
-		var here := []
-		for k in 7:
-			var a := k * TAU / 6.0
-			var n := x * cos(a) + y * sin(a)
-			here.append([way[i] + n * THICK, n, Vector2(k / 24.0, long * 6.1)])
-		if i:
-			for k in 6:
-				for q: Array in [ring[k], here[k], ring[k + 1], ring[k + 1], here[k], here[k + 1]]:
-					strand.surface_set_color(Color(0.74, 0.74, 0.73))
-					strand.surface_set_normal(q[1])
-					strand.surface_set_uv(q[2])
-					strand.surface_add_vertex(q[0])
-		ring = here
-	strand.surface_end()
+	var w: Node3D = works[now]
+	var at: Array[Transform3D] = w.wanted(m, _eyes(m[w.lean]))
+	var first := _first()
+	from = w.wanted(first, _eyes(first[w.lean]))
+	w.rests(at, m)
 
 
 func press(at: Vector3) -> void:  # grass and heather lie down where one works or lays something, and stay so until it is somewhere else
@@ -660,19 +480,9 @@ func _light(much: float) -> void:  # so near the eyes soft shadows are a cloud o
 		sun_was = []
 
 
-func _finish(m: PackedFloat32Array, eye: Transform3D) -> void:  # what lay under the hands is a thing of the world from now on
-	var goods: Node3D = main.hom.goods
-	goods.put(now, eye * _lies(m, HAFT)).sleeping = true
-	for kind: String in book[now].with:
-		goods.put(kind, eye * _lies(m, HAM)).sleeping = true
-	_hide()
-	begun.erase(now)
-
-
 func _hide() -> void:
-	for p in parts:
-		p.visible = false
-	strand.clear_surfaces()
+	for w: Node3D in works.values():
+		w.hide_()
 
 
 func _lay_down() -> void:  # nothing was done to them yet: they are things of the world again
@@ -680,7 +490,7 @@ func _lay_down() -> void:  # nothing was done to them yet: they are things of th
 		return
 	var kinds: Array = book[now].parts
 	for i in kinds.size():
-		if begun.has(now) and kinds.find(kinds[i]) == i:
+		if begun.has(now) and _own(now, i) >= 0:
 			main.hom.goods.put(kinds[i], from[i]).sleeping = true
 	begun.erase(now)
 	_hide()
@@ -690,8 +500,8 @@ func _end(done: bool) -> void:
 	if done:
 		begun.erase(now)
 		_hide()
+	works[now].quiet()
 	now = ""
-	bark.emitting = false
 	main.me.sunk = 0.0
 	main.me.hands.transform = Transform3D.IDENTITY
 	main.me.hands.whole(false)
@@ -720,14 +530,10 @@ func _hear(was: float) -> void:  # the sounds of the work, at their moments
 	for q: Array in book[now].sounds:
 		if was < q[1] and s >= q[1]:
 			say(q[0], foot * Vector3(0, 0.4, -0.5))
-	for n: String in ["grind", "scrape", "wind"]:  # they stop when the hands stop
+	for n: String in ["grind", "scrape", "wind", "twist"]:  # they stop when the hands stop
 		if voices.has(n):
 			voices[n].stream_paused = pace < 0.2
-	for q: Array in book[now].chips:
-		if was < q[0] and s >= q[0]:
-			var m := _moment()
-			chips.global_position = _eyes(m[LEAN]) * _lies(m, HEAD) * Vector3(q[1], q[2], q[3])
-			chips.restart()
+	works[now].hears(was)
 
 
 func say(n: String, at: Vector3) -> void:
@@ -754,19 +560,14 @@ func say(n: String, at: Vector3) -> void:
 func warm() -> void:  # behind the loading picture: every part of it is drawn once
 	var cam: Camera3D = main.walker.cam
 	var ahead: Vector3 = cam.global_position - cam.global_basis.z * 1.2
-	for p in parts:
-		p.visible = true
-		p.global_transform = Transform3D(Basis(), ahead)
-	_draw_rope(PackedVector3Array([ahead, ahead + Vector3.UP * 0.1]), cam.global_position)
-	for p: CPUParticles3D in [chips, bark]:
-		p.global_position = ahead
-		p.restart()
-	await pull.warm()
+	for w: Node3D in works.values():
+		w.warm(ahead)
+	for t: Node3D in takes:
+		await t.warm()
 	main.me.hands.whole(true)
 	for i in 3:
 		await RenderingServer.frame_post_draw
 	main.me.hands.whole(false)
-	bark.emitting = false
-	strand.clear_surfaces()
-	for p in parts:
-		p.visible = false
+	for w: Node3D in works.values():
+		w.quiet()
+		w.hide_()

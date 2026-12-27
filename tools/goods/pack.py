@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "craft"))
+import grass  # noqa: E402
 import things  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "game" / "assets" / "goods"
@@ -90,8 +91,8 @@ class Glb:
 
 
 def picture(models, name):
-    if name == things.BARK:
-        base, relief = things.young_bark(SIZE)
+    if name in (things.BARK, grass.SKIN):
+        base, relief = (things.young_bark if name == things.BARK else grass.skin)(SIZE)
         Image.fromarray(base).save(OUT / f"{name}_base.jpg", quality=90)
         Image.fromarray(relief).save(OUT / f"{name}_relief.jpg", quality=92, subsampling=0)
         return
@@ -156,6 +157,11 @@ def main(models):
         put(name, says, heavy, [r[name] for r in raw])
         size = [round(h - l, 3) for l, h in zip(about[name]["low"], about[name]["high"], strict=True)]
         pieces.append({"name": name, "what": what, "size": size, "made_of": {"branch" if name == "branch" else "cobble": 1}})
+    put("long_grass", "long grass", 0.15, grass.levels())
+    size = [round(h - l, 3) for l, h in zip(about["long_grass"]["low"], about["long_grass"]["high"], strict=True)]
+    pieces.append(
+        {"name": "long_grass", "what": "a handful of long grass, pulled out of the meadow", "size": size, "made_of": {"long grass": 1}}
+    )
     for s in sorted(seen):
         picture(models, s)
     (OUT / "goods.bin").write_bytes(blob)

@@ -4,6 +4,7 @@
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable; // normal x, normal y, roughness
 uniform float metal = 0.0;
+uniform float grass = 0.0; // 1: thin blades, the light goes round and through them as in the meadow (shaders/grass.gdshader)
 instance uniform vec4 pull = vec4(0.0); // where the tear is; w: how far the thing has been drawn into it, 0 to 1
 instance uniform vec4 axis = vec4(0.0, 1.0, 0.0, 1.0); // the long way of the tear; w: metres from the middle of the thing to its farthest point
 instance uniform float inside = 0.0; // it floats in the void: no sun there
@@ -15,6 +16,11 @@ uniform vec4 bends = vec4(0.0, 0.0, 1.0, 0.36); // that way; w: metres from its 
 uniform float low = 0.0; // where its foot is
 uniform sampler2D trunk : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // the bark of the tree it grows on, and its color (shaders/bark.gdshader)
 uniform vec4 trunk_tint : source_color = vec4(1.0);
+#endif
+#ifdef THIN
+uniform float whole = 1.0; // how many of its blades are there: the whole part of u says which one it is (tools/craft/grass.py)
+uniform float high = 1.0; // how far it has come up out of the ground
+uniform vec2 span = vec2(-0.20, 96.0); // its lower end, how many blades
 #endif
 #ifdef MAKING // under the hands (craft/craft.gd): every point knows where it lay on the raw thing, and what brings it to its place
 uniform sampler2D raw_base : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -46,6 +52,11 @@ vec3 drawn(vec3 p) {
 }
 
 void vertex() {
+#ifdef THIN
+	VERTEX.y = mix(span.x, VERTEX.y, high);
+	if (floor(UV.x) >= whole * span.y)
+		VERTEX = vec3(0.0, span.x, 0.0); // no triangle is left of it
+#endif
 #ifdef BENDS
 	if (much != 0.0) {
 		float up = VERTEX.y - low, u = clamp(up / bends.w, 0.0, 1.0), side = dot(VERTEX, bends.xyz);
@@ -118,6 +129,7 @@ void fragment() {
 	float s = sign(dot(dx, px)) * inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); // without the sign every dent is a bump
 	vec2 q = m.xy * 2.0 - 1.0;
 	vec3 w = normalize((T * q.x - B * q.y) * s + n * sqrt(max(1.0 - dot(q, q), 0.05))), v = normalize(CAMERA_POSITION_WORLD - world);
+	w = normalize(mix(w, vec3(0.0, 1.0, 0.0), 0.38 * grass));
 	NORMAL = normalize((VIEW_MATRIX * vec4(w, 0.0)).xyz);
 	ALBEDO = c;
 	ROUGHNESS = clamp(m.b, 0.15, 1.0);
@@ -139,7 +151,8 @@ void fragment() {
 
 void light() {
 	float land = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra) * (1.0 - inside), c = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += c * ATTENUATION * land * LIGHT_COLOR / PI;
+	vec3 round_ = vec3(clamp((dot(NORMAL, LIGHT) + 0.62) / 1.62, 0.0, 1.0)) + max(-dot(NORMAL, LIGHT), 0.0) * 0.6 * vec3(1.05, 1.0, 0.55);
+	DIFFUSE_LIGHT += mix(vec3(c), round_, grass) * ATTENUATION * land * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS, a2 = a * a, nh = max(dot(NORMAL, h), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
 	SPECULAR_LIGHT += mix(vec3(0.03), ALBEDO, metal) * min(a2 / (PI * d * d), 12.0) * 0.25 * c * ATTENUATION * land * LIGHT_COLOR;

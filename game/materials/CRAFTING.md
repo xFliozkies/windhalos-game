@@ -1,7 +1,7 @@
 # Crafting
 How players make things, and **what every new asset must bring along for it**. The other half of the rule in [`README.md`](README.md): that one says what a thing is made of, this one how it is made. Director, 2026-12-27.
 
-**One thing can be made so far: the stone axe** (`../craft/`), alone, not yet with friends. Everything else here is the plan and the data. To try it: cobble, hammer stone, branch and cord lie behind the starting place. Look at them, press E, then hold the left mouse button.
+**Two things can be made so far: cord and the stone axe** (`../craft/`), alone, not yet with friends. Everything else here is the plan and the data. To try it: cobble, hammer stone, branch and cord lie behind the starting place. Look at them, press E, then hold the left mouse button. Or gather everything: a branch of the tree at the start, stones along the path, three handfuls of long grass for the cord.
 
 ## You make a new asset? This is your part
 For everything people made: tools, furniture, workplaces, parts of houses, food, clothes, pots.
@@ -25,6 +25,7 @@ Nature (trees, plants, stones) needs no `craft`, but says what one takes from it
 - **The void only stores.** No drawings or blueprints float in it.
 - **Hands are animated for each kind of work, never for each thing:** hammer, saw, chop, tie and so on, and the thing grows under them. The stone axe is the only one with a movement of its own.
 - **The first materials come with bare hands from what stands near the start:** a thin branch pulled off a tree, stones from the path and the shore of the pond, cord twisted out of long grass. Logs need the axe. **Only some trees have such a branch, and it is one of their own:** a side shoot of the crown within reach, never a lone stick low on the trunk. It bends, creaks, snaps, and grows again after some days.
+- **Thickness decides how wood is won, on every tree:** thin wood (up to about 6 cm) snaps off with bare hands; what is too thick for hands needs the axe. The limb breaks where one stands and cuts, the stump stays on the tree, and everything beyond falls and becomes pieces by its thickness: logs, poles, firewood, branches. Not built yet; it comes after the axe in the hand.
 - **Parts are not held together piece by piece in two hands** either. That does not scale to a chest of sixteen parts. The ground, a table or a workplace holds them.
 - **Two ways.** A simple one for casual players, and a sophisticated one for veterans "that engineers would actually like".
 - **Blueprints are learned once and burn away.** From then on the player knows the thing. Nobody carries a book or pages.

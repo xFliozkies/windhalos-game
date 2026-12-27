@@ -152,5 +152,17 @@
   "made_of": {
    "branch": 1
   }
+ },
+ {
+  "name": "long_grass",
+  "what": "a handful of long grass, pulled out of the meadow",
+  "size": [
+   0.208,
+   0.959,
+   0.22
+  ],
+  "made_of": {
+   "long grass": 1
+  }
  }
 ]

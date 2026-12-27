@@ -1,5 +1,5 @@
 """The throw of "tak" and "take", and the tearing, swallowing and shutting of the void (hom), 2026-12-27. Uses the materials of word_sounds.py, nothing downloaded.
-uv run --with numpy --with scipy tools/skill_sounds.py [FOLDER]   without FOLDER: the chosen ones into game/sound; with it: all three kinds of the throw
+uv run --with numpy --with scipy tools/skill_sounds.py [FOLDER]   without FOLDER: into game/sound
 The times inside the files are those of the old ones."""
 
 import sys
@@ -31,9 +31,6 @@ from word_sounds import (
 )
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "game/sound"
-
-
-CHOSEN = "breath"  # the kind of throw in the game
 
 
 def edge(hard=1.0):  # the first milliseconds of a blow: a whip of air, then splinters
@@ -88,22 +85,14 @@ def torn(sec, top):  # a burning thing is dragged through the air: the flame tea
     return w.strongest(close * (1 - u) + 1.3 * far * u)
 
 
-def breath(sec, mouth, hard=1.0):  # "ta!", without vocal cords: only breath, driven through an open mouth, and the chest behind it
-    n = int(sec * R)
-    line = np.clip(clock(sec) / 0.006, 0, 1) * np.clip((sec - clock(sec)) / 0.05, 0, 1) * np.exp(-clock(sec) / (0.7 * sec))
-    x = shape(w.r.standard_normal(n), w.peaks(*[(f, 1.5 * wide, much) for f, wide, much in w.MOUTH[mouth]]))
-    chest = shape(w.r.standard_normal(n), w.peaks((165, 90, 1.0), (240, 120, 0.6)))
-    return (x / x.std() + 0.55 * chest / chest.std()) * line * np.clip(1 + 0.45 * drift(n, 70), 0.1, 2.4) * 0.3 * hard
-
-
-def tongue(sec, lo, hi, ring):  # t and k
+def tongue(sec, lo, hi, ring):  # a short, dry burst of air
     return air(sec, lo, hi, 1) * fall(sec, ring, 0.0004)
 
 
 def throws(
-    kind, many
-):  # kind: "air" (nobody speaks), "breath" (a hard breath with it), "spark" (struck like flint, it catches fire). many: one word, or five from five fingers
-    w.seed(2500 + 10 * ("air", "breath", "spark").index(kind) + many)
+    many,
+):  # an arm, cloth and a torn flame; nobody speaks (the director chose it, 2026-12-27). many: one word, or five from five fingers
+    w.seed(2500 + many)
     x = blank(1.0)
     long, top = (0.42, 0.055) if many == 1 else (0.52, 0.16)
     add(x, swung(long, top, 1.0 if many == 1 else 0.7), LEAD - 0.03, 1.0)
@@ -112,31 +101,15 @@ def throws(
         add(x, torn(0.50 * w.r.uniform(0.85, 1.15), 0.035), at, 0.27 if many == 1 else 0.15 * w.r.uniform(0.8, 1.2))
         if many > 1:
             add(x, tongue(0.05, 500 * 1.1**i, 5000, 0.007 * w.r.uniform(0.7, 1.4)), at, 0.55 * w.r.uniform(0.7, 1.2))
-    if kind == "air":
-        add(x, tongue(0.08, 260, 4200, 0.012), LEAD - 0.004, 1.5)  # the sleeve cracks at the end of the arm
-    if kind == "breath":
-        add(x, tongue(0.05, 1500, 7000, 0.007), LEAD - 0.022, 0.9)
-        add(x, breath(0.20, "a", 1.0), LEAD - 0.012, 1.7)
-        if many > 1:
-            add(x, tongue(0.05, 900, 3800, 0.009), LEAD + 0.165, 0.7)
-            add(x, breath(0.20, "e", 0.8), LEAD + 0.180, 1.5)
-        else:
-            add(x, tongue(0.06, 800, 3200, 0.012), LEAD + 0.185, 0.8)
-    if kind == "spark":
-        for late, much in ((0.0, 1.0), (0.011, 0.55), (0.019, 0.7)):
-            add(x, rock(w.r.uniform(700, 1100), 0.10, 0.03, 1.3, 6000), LEAD - 0.012 + late, 0.55 * much)
-            add(x, tongue(0.04, 1800, 9000, 0.0035), LEAD - 0.012 + late, 1.1 * much)
-        add(x, w.strongest(w.catches(0.55, 0.030, 0.13, 0.35, 78, 1.3)), LEAD + 0.015, 0.40)
-        after = np.exp(-clock(0.5) / 0.13)
-        add(x, w.crackles(after, 90, 25, 3900), LEAD + 0.03, 0.8)
+    add(x, tongue(0.08, 260, 4200, 0.012), LEAD - 0.004, 1.5)  # the sleeve cracks at the end of the arm
     x = near(x, 0.22)
     x = valley(x, 0.9, 0.07, 2600)  # it happens outside, in open land
     return x
 
 
-def spoken(kind, name=""):
-    w.save("tak_spoken" + name, warm(unit(throws(kind, 1)), 1.2), -14.0, less=3, keep_to=-46)
-    w.save("take_spoken" + name, warm(unit(throws(kind, 5)), 1.2), -16.5, less=3, keep_to=-46)
+def spoken():
+    w.save("tak_spoken", warm(unit(throws(1)), 1.2), -14.0, less=3, keep_to=-46)
+    w.save("take_spoken", warm(unit(throws(5)), 1.2), -16.5, less=3, keep_to=-46)
 
 
 # ---- the void
@@ -201,11 +174,7 @@ if __name__ == "__main__":
     for part in ("words", "hom"):
         (ROOT / part).mkdir(parents=True, exist_ok=True)
     w.OUT = ROOT / "words"
-    if len(sys.argv) > 1:  # to compare
-        for one in ("air", "breath", "spark"):
-            spoken(one, "_" + one)
-    else:
-        spoken(CHOSEN)
+    spoken()
     w.OUT = ROOT / "hom"
     opens()
     swallows()

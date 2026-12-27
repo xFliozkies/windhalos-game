@@ -25,6 +25,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 | `game/` | the Godot project | `game/README.md`: every file and every test |
 | `game/materials/` | **what everything people made is made of, where that comes from, and how players make it** | `game/materials/README.md`, **`game/materials/CRAFTING.md`** |
 | `game/data/` | the built land; never edit by hand, not in Git | |
+| `launcher/` | the window players see first: Play, and updates if they want them. **Every merge into `main` that passes the checks is offered to all players**, with the title of the pull request | `launcher/README.md` |
 | `kirren/` | Kirren, the language of the ruins: grammar, dictionary, and the script that makes its font and the carved words | `kirren/README.md` |
 | `play.py`, `play.bat` | setup, start, tests, copies | the top of `play.py` |
 | `services/signaling/` | the online service for invite codes. **Live:** changes only with the owner's yes | its `README.md` |
@@ -36,6 +37,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 | land, stones, walker | `uv run play.py check` | 0 without a reason, 0 falls through the land |
 | the way or the red land | also `uv run play.py check --route 1 --many 4 --seconds 800` (five minutes) | 4 of 4 come to the end of the path |
 | `game/net/` | `uv run play.py friends` | All good. |
+| `launcher/`, `package` or `publish` in `play.py` | `uv run play.py launcher` | All good. |
 | anything one can see | `uv run play.py --pics DIR --views start,pond,high,red_way,red_climb`; then look at the pictures | |
 
 Without a graphics chip (cloud) there are no pictures. Say then that nobody has seen the change yet.

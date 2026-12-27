@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="Windhalos Launcher"
+run/main_scene="res://ui/main.tscn"
+run/max_fps=60
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/resizable=false
+window/size/borderless=true
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=false
+environment/defaults/default_clear_color=Color(0.1, 0.18, 0.23, 1)

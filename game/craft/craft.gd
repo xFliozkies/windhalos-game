@@ -151,7 +151,7 @@ func _look(dt: float) -> void:  # does what lies together there make something?
 	for t: Node3D in takes:
 		t.watch()
 	cut.watch()
-	if not main.hom.may() or main.hom.busy():
+	if not main.hom.may() or main.hom.busy() or main.walker.using:  # E belongs to the quest, if it offers something here
 		return
 	var cam: Camera3D = main.walker.cam
 	for n: String in begun:  # something begun lies there

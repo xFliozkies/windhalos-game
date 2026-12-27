@@ -1,0 +1,53 @@
+{
+ "air": {
+  "near": "#b9a9b0",
+  "far": "#e2c9ae",
+  "distance": 2600,
+  "most": 0.94,
+  "height": 700,
+  "begin": 0.80
+ },
+ "sky": {
+  "low": "#efdcc2",
+  "10": "#a5c4e4",
+  "25": "#5a93dc",
+  "45": "#3173cb",
+  "top": "#1b59b2"
+ },
+ "sun": {
+  "color": "#ffdcab",
+  "energy": 1.95
+ },
+ "shade": {
+  "color": "#93a2dc",
+  "energy": 0.50
+ },
+ "bounce": {
+  "color": "#e0a472",
+  "energy": 0.36
+ },
+ "sky_sheet": {
+  "cloud": "#f6f3ef",
+  "cloud_low": "#f3e2cc"
+ },
+ "ground": {
+  "sand_warm": "#fff3e0",
+  "sand_pale": "#fffdf8",
+  "litter": "#7d7140"
+ },
+ "rock": {
+  "pale": "#ffffff",
+  "rust": "#d9bfae"
+ },
+ "building": {
+  "plaster": "#cda578",
+  "brick": "#b98a5c",
+  "timber": "#8d7258",
+  "clay": "#b0643c"
+ },
+ "water": {
+  "bed": "#a98f5e",
+  "deep": "#2f5a58",
+  "leaf": "#5f6b2f"
+ }
+}

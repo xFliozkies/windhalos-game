@@ -20,6 +20,7 @@ var note := Label.new()
 var rate := Label.new()
 var shown := 0.0
 var veil := ColorRect.new()
+var dim := 0.0  # 1: black, in the dark door under the seal (remembrance/quest.gd)
 
 
 func setup(m: Node3D, at: Vector3) -> void:
@@ -61,7 +62,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 		l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      F  store, hold: the void      Enter  chat      V  microphone      Tab  players      Esc  menu"
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      E  use      F  store, hold: the void      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42)
 	rate.position = Vector2(24, 18)
 	rate.visible = false
@@ -70,6 +71,8 @@ func setup(m: Node3D, at: Vector3) -> void:
 
 
 var rooted := false  # during the ritual the feet stand still
+var using := false  # the same for what the quest offers (remembrance/quest.gd)
+var rides: Object  # dragon/ride.gd, while one sits on the dragon: it says where one is and where the eyes are
 var at_hand := false  # something to use with E stands before the player (town/hands.gd): then E does not show their God Shard
 var held := true  # nobody walks behind the loading picture or behind the menu
 
@@ -88,11 +91,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		turn -= e.relative.x * 0.0021
 		tilt = clampf(tilt - e.relative.y * 0.0021, -1.54, 1.54)
 	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		if e.pressed and main.words:
+		if e.pressed and rides:
+			rides.wheel(-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		elif e.pressed and main.words:
 			main.words.turn(-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	elif e is InputEventMouseButton and e.pressed:
 		if main.menu.testing or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:  # the click that catches the mouse throws no word
-			armed = armed or e.button_index == MOUSE_BUTTON_LEFT
+			armed = armed or e.button_index == MOUSE_BUTTON_LEFT and rides == null
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3:
@@ -104,21 +109,39 @@ var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
 func key(a: Key) -> float:
+	return raw(a) if rides == null else 0.0
+
+
+func raw(a: Key) -> float:  # also while riding
 	return 1.0 if Input.is_physical_key_pressed(a) and not held and not main.menu.open and not main.menu.typing else 0.0
 
 
 func _physics_process(dt: float) -> void:
+	if rides:
+		return
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space
+		var by: float = main.turned(position, there)
+		var dark: bool = main.space_at(there) == 3 or main.space_at(position) == 3
 		cam.position += there - position
 		position = there
-		make_room()
+		if dark:  # by the door under the solar seal: the same narrow way on both sides
+			step_y = there.y
+		elif by == 0.0:
+			make_room()
+		else:  # through an arch: it is the same stone on both sides, but it looks another way
+			turn += by
+			velocity = velocity.rotated(Vector3.UP, by)
+			step_y = there.y
 		reset_physics_interpolation()
+	var feels: int = main.felt_at(position)
+	if feels != collision_mask:
+		collision_mask = feels
 	var way := Vector2(key(KEY_D) - key(KEY_A), key(KEY_S) - key(KEY_W)).limit_length(1.0).rotated(-turn)
 	if rooted:
 		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
-	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.place.pond.level else 0.0
+	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.pond_at(position.z).level else 0.0
 	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
 	var want := way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(
@@ -284,8 +307,11 @@ func _process(dt: float) -> void:
 	if floori(bob / PI) != beat:
 		stepped.emit(beat & 1, v)
 	swing = lerpf(swing, clampf(v / RUN, 0, 1), 1.0 - exp(-dt * 7.0))
-	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * swing, p.z) + cam.basis.x * sin(bob) * 0.016 * swing
+	var sway := 0.0 if main.menu.wants("calm") else swing
+	cam.position = Vector3(p.x, step_y + EYE + sin(bob * 2.0) * 0.026 * sway, p.z) + cam.basis.x * sin(bob) * 0.016 * sway
 	cam.rotation = Vector3(tilt, turn, 0)
+	if rides:
+		rides.see(self, dt)
 	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
 		var by: Vector3 = main.words.shakes()
 		cam.position += cam.basis * by * 0.35
@@ -311,13 +337,15 @@ func _process(dt: float) -> void:
 		main.craft.cut.tick()
 	shown += dt
 	mist = maxf(smoothstep(-6.0, -40.0, p.y) if main.day and main.within(p) else 0.0, mist - dt * 1.1)
-	if mist > 0.0 or veil.visible:
+	veil.visible = maxf(mist, dim) > 0.0
+	if dim > 0.0:
+		veil.color = Color(0.0, 0.0, 0.0, dim)
+	elif mist > 0.0:
 		var l: float = 0.12 + 0.88 * main.day.light
 		veil.color = Color(0.44 * l, 0.45 * l, 0.51 * l, mist)
-		veil.visible = mist > 0.0
 	note.modulate.a = (
 		0.0
-		if held or main.menu.open or main.hom and main.hom.open > 0.0
+		if held or rides or main.menu.open or main.hom and main.hom.open > 0.0
 		else clampf(minf(shown - 1.0, 9.0 - shown), 0.0, 1.0) * (1.0 - main.life.own.shows if main.life else 1.0)
 	)
 	rate.modulate.a = 0.0 if main.menu.open else 1.0

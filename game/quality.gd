@@ -78,6 +78,8 @@ static func put(main: Node3D, v: Viewport, q: Dictionary) -> void:
 	if main.village:
 		main.village.reach(1.0 if q.smooth == 4 else 0.8)
 		main.flora.reach(1.0 if q.smooth == 4 else 0.8)
+	if main.dune:
+		main.dune.reach(1.0 if q.smooth == 4 else 0.75)
 	if main.things:
 		main.things.reach(main.things.plants[0], q.heather)
 		main.things.reach(main.things.plants[1], q.juniper)

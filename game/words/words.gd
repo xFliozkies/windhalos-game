@@ -129,7 +129,7 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 	if only > 0:
 		return false
 	var w: CharacterBody3D = main.walker
-	if w.held or main.within(w.position) != main.within(foot):
+	if w.held or main.space_at(w.position) != main.space_at(foot):
 		return false
 	var off: Vector3 = w.position - foot
 	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, not only the feet
@@ -213,7 +213,7 @@ func state() -> float:
 
 
 func may() -> bool:
-	return not (main.hom and main.hom.busy()) and not main.walker.held and not main.menu.open and not main.menu.typing
+	return not (main.hom and main.hom.busy()) and not main.walker.held and main.walker.rides == null and not main.menu.open and not main.menu.typing
 
 
 func turn(by: int) -> void:  # the wheel

@@ -13,6 +13,8 @@ signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word o
 signal asked(who: int, v: Array)  # the host: somebody wants to take, lay down or move something (hom/share.gd)
 signal told(v: Array)  # the host has decided it
 signal rolled(who: int, rows: PackedByteArray)  # things that move. who: 0 when the host says it
+signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
+signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
@@ -23,13 +25,37 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 119
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE, ASK, THINGS, ROLL }
+const PROTOCOL := 120
+enum {
+	HELLO = 1,
+	WELCOME,
+	REFUSED,
+	PLAYERS,
+	PINGS,
+	MOVE,
+	POSES,
+	PING,
+	PONG,
+	CLOCK,
+	BYE,
+	CHAT,
+	VOICE,
+	TAKEN,
+	WORD,
+	WAKE,
+	QUEST_ACT,
+	QUEST_STATE,
+	ASK,
+	THINGS,
+	ROLL
+}
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
 const EARSHOT := 40.0
 const SOUND := 163
 const LONGEST := 160
+const ACT_MOST := 200
+const QUEST_MOST := 2048
 const TICK := 0.05
 const QUIET := 15000
 const ROW := 36
@@ -47,6 +73,7 @@ var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().
 # tool: what is in the right hand, 0 nothing; seconds of its movement; radians they look up (craft/held.gd)
 var clock: Callable
 var pose: Callable
+var apart: Callable  # (id, id, where) -> bool: near each other and yet in two worlds of their own (remembrance/net_bridge.gd). The host sends no voice across
 signal clocked(time: float, ahead: float)
 # the invite code, and what to tell while there is none
 var code := ""
@@ -335,6 +362,8 @@ func arrived(way: String, id: int) -> void:
 	if state == "hosting":
 		links[way + str(id)] = 0
 		heard[way + str(id)] = Time.get_ticks_msec()
+		if way == "l":  # or ENet throws most places and pings away for seconds, when the first answers of a guest come unevenly. Holds for both ends
+			lan.get_peer(id).throttle_configure(5000, 32, 0)
 	elif state == "joining" and id == 1:
 		since = Time.get_ticks_msec()
 		send(way + "1", bytes(HELLO, [PROTOCOL, my_name, "\n".join(land)]))
@@ -465,6 +494,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			ROLL:
 				if (b.size() - 1) % 24 == 0 and players[who].has("at") and often(who, "roll", 45):
 					rolled.emit(who, b.slice(1))
+			QUEST_ACT:
+				var v: Variant = read(b) if b.size() <= ACT_MOST and often(who, "quest", 10) else null
+				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
+					quest_acted.emit(who, v[0], v[1])
 			PONG:
 				var v: Variant = read(b)
 				if v is int and v <= now and now - v < 10000:
@@ -543,6 +576,10 @@ func take(from: String, b: PackedByteArray) -> void:
 		ROLL:
 			if state == "visiting" and (b.size() - 1) % 24 == 0:
 				rolled.emit(0, b.slice(1))
+		QUEST_STATE:
+			var v: Variant = read(b) if state == "visiting" and b.size() <= QUEST_MOST else null
+			if v is Dictionary:
+				quest_told.emit(v)
 		TAKEN:
 			if state == "visiting" and not gray:
 				gray = true
@@ -790,6 +827,20 @@ func roll(rows: PackedByteArray, to := 0) -> void:  # nobody misses one of these
 			send(k, b, false)
 
 
+func quest_act(action: String, args: Dictionary) -> void:  # a guest to the host, at most ten a second
+	if state == "visiting":
+		send(way_out(), bytes(QUEST_ACT, [action, args]))
+
+
+func quest_tell(id: int, news: Dictionary) -> void:  # the host to one guest
+	var b := bytes(QUEST_STATE, news)
+	if state != "hosting" or b.size() > QUEST_MOST:
+		return
+	for k: String in links:
+		if links[k] == id:
+			send(k, b)
+
+
 func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody
 	if gray:
 		return
@@ -848,15 +899,19 @@ func spread(who: int, sound: PackedByteArray) -> void:  # a voice goes only to t
 	var from: Variant = pose.call()[0] if who == 1 else players[who].get("at")
 	if from == null:
 		return
-	if who != 1 and from.distance_to(pose.call()[0]) < EARSHOT:
+	if who != 1 and hears(who, 1, from, pose.call()[0]):
 		voiced.emit(who, sound)
 	var b := PackedByteArray([VOICE, 0, 0, 0, 0])
 	b.encode_u32(1, who)
 	b.append_array(sound)
 	for k: String in links:
 		var id: int = links[k]
-		if id > 0 and id != who and players[id].has("at") and from.distance_to(players[id].at) < EARSHOT:
+		if id > 0 and id != who and players[id].has("at") and hears(who, id, from, players[id].at):
 			send(k, b, false)
+
+
+func hears(who: int, id: int, from: Vector3, to: Vector3) -> bool:
+	return from.distance_to(to) < EARSHOT and not (apart.is_valid() and apart.call(who, id, from))
 
 
 func show_row(b: PackedByteArray, i: int) -> void:

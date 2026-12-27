@@ -252,6 +252,8 @@ func _net(g: Good) -> void:  # The safety net, as for the player (walker.gd): th
 	var low: float = main.floor_at(c.x, c.z)
 	if c.y > low - 0.3 or c.y < low - 12.0:  # deeper: it fell off the rim of the island and drifts in under it
 		return
+	if main.remembrance and main.remembrance.below(c):  # the stair under the sand has no land over it
+		return
 	var q := PhysicsRayQueryParameters3D.create(c, c + Vector3.DOWN * 60.0, 1 | main.ROCK)
 	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 		return  # under an overhang the map knows only the land above

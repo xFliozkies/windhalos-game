@@ -209,7 +209,7 @@ func tick(dt: float) -> void:  # after all others: whoever needs the hands has s
 	if main.words.chosen != "pan":
 		leave()
 	var reaches: bool = me.pose == "void"
-	var busy: bool = craft.on() or not me.pose in ["away", "swing", "void"]
+	var busy: bool = craft.on() or main.walker.rides != null or not me.pose in ["away", "swing", "void"]
 	if strikes:
 		_swing(dt)
 	elif busy or leaves:

@@ -109,6 +109,9 @@ func palette(d: CanvasLayer) -> void:
 		["slow", "speed"],
 		["skill", "give"],
 		["screensh", "picture"],
+		["summon", "dragon"],
+		["dragon la", "dragon lands"],
+		["dragon kn", "dragon knows me"],
 		["hour 21", "hour 21"],
 		["give tak m", "give tak mor"],
 		["go villa", "go red_village"]
@@ -282,6 +285,20 @@ func commands(d: CanvasLayer) -> void:
 	ok("the storm of the partner throws this player %.1f m" % stood.distance_to(w.position), stood.distance_to(w.position) > 2.0)
 	d.run("partner goes")
 	d.run("calm")
+	d.run("go start")
+	d.show_palette("dragon ")
+	await wait(0.4)
+	await shot("dragon")
+	d.close()
+	ok("the dragon is not there by itself", main.dragon.visits.role == 0 and not main.dragon.visible)
+	var says: String = d.run("dragon lands")
+	for i in 60:
+		if main.dragon.visits.role != 3:
+			await wait(0.5)
+	ok("dragon lands: %s, %.1f m from me" % [says, main.dragon.walk.place.distance_to(w.position)], main.dragon.visits.role == 3)
+	d.run("dragon goes")
+	await wait(4.0)
+	ok("dragon goes", main.dragon.walk.flies())
 	d.run("speed 0.25")
 	ok("speed", Engine.time_scale == 0.25)
 	d.run("speed 1")

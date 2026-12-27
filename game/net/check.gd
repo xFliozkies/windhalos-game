@@ -21,8 +21,10 @@ var voices := {}
 var words := []
 var graves := []  # the gravest words (session.gd, WAKE)
 var asks := []  # what the host was asked about things (session.gd, ASK), and by whom
-var told := 0  # guests who know what the host decided
+var decided := 0  # guests who know what the host decided
 var rolls := []
+var acts := []  # a quest: what the host hears from the guests, and what a guest hears from the host
+var told := []
 var stranger: Node  # has another land and must not come in
 var refused := ""
 
@@ -83,8 +85,9 @@ func enter(to: String) -> void:
 	)
 	s.thrown.connect(func(id: int, goal: Vector3, _n: Vector3, power: float) -> void: words.append([id, goal, power]))
 	s.waked.connect(func(id: int, v: Array) -> void: graves.append([id, v]))
-	s.told.connect(func(v: Array) -> void: told += 1 if v == [3, 1, 77] else 0)
+	s.told.connect(func(v: Array) -> void: decided += 1 if v == [3, 1, 77] else 0)
 	s.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
+	s.quest_told.connect(func(news: Dictionary) -> void: told.append([s, news]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
 	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
 	s.ended.connect(
@@ -255,7 +258,7 @@ func _process(_dt: float) -> bool:
 			guests[2].wake(w)
 		asks.clear()
 		rolls.clear()
-		told = 0
+		decided = 0
 		for w: Array in good_wishes():
 			guests[0].wish(w)
 		for w: Array in bad_wishes():
@@ -267,6 +270,14 @@ func _process(_dt: float) -> bool:
 		guests[2].roll(row.slice(0, 31))  # half a row
 		host.roll(row, guests[1].me)
 		guests[0].say("  Hello\nthere  ")
+		host.quest_acted.connect(func(id: int, action: String, args: Dictionary) -> void: acts.append([id, action, args]))
+		for i in 30:  # a flood
+			guests[-1].quest_act("turn", {"to": i})
+		guests[1].quest_act("long", {"text": "x".repeat(300)})
+		for v: Variant in ["word", ["word"], [1, {}], ["word", 1], ["word", {}, 1], null]:  # not what was agreed
+			guests[1].send(guests[1].way_out(), Session.bytes(Session.QUEST_ACT, v))
+		host.quest_tell(guests[1].me, {"stage": "oasis"})
+		host.quest_tell(guests[1].me, {"stage": "x".repeat(3000)})
 		var v := PackedByteArray()
 		v.resize(163)
 		guests[0].speak(v)
@@ -302,10 +313,14 @@ func _process(_dt: float) -> bool:
 			),
 			asks.size() == good_wishes().size() and asks.all(func(w: Array) -> bool: return w[0] == threw)
 		)
-		ok("what the host decides reaches all: %d" % told, told == many)
+		ok("what the host decides reaches all: %d" % decided, decided == many)
 		rolls.sort()
 		ok("what moves goes to the host, and from there to one guest: %s" % [rolls], rolls == [[0, 48], [threw, 48]])
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
+		var turns := acts.filter(func(a: Array) -> bool: return a[0] == guests[-1].me and a[1] == "turn")
+		ok("what a guest wants to do in a quest reaches the host, a flood does not: %d of 30" % turns.size(), turns.size() in range(10, 21))
+		ok("nor what is too long or no such message", acts.size() == turns.size())
+		ok("the answer reaches only the one it is for", told == [[guests[1], {"stage": "oasis"}]])
 		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))
 		ok("the host lets nobody hurt each other, everybody knows it", guests.all(func(g: Node) -> bool: return not g.fights))
 		guests[0].stop()

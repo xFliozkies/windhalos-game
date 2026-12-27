@@ -29,7 +29,7 @@ func tick(dt: float) -> void:
 	var w: CharacterBody3D = main.walker
 	if w == null:
 		return
-	var free: bool = not w.held and not w.rooted and not main.menu.open and not main.menu.typing
+	var free: bool = not w.held and w.rides == null and not w.rooted and not main.menu.open and not main.menu.typing
 	var e: bool = w.key(KEY_E) > 0.0
 	if not down:  # the key stays with the door it went down for
 		door = find(w.cam.global_position, -w.cam.global_basis.z) if free else {}

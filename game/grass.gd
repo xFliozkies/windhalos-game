@@ -78,7 +78,12 @@ func setup(m: ShaderMaterial, place: Dictionary, noise: Texture2D, sheets: Array
 var side := 0  # 0: sows the land outside, 1: the island
 
 
-func enter(to: int, fine: Dictionary) -> void:
+func enter(to: int, fine: Dictionary) -> void:  # 0 outside, 1 on the island, 2 in the desert, where no grass is sown
+	visible = to < 2
+	for i in shown:
+		RenderingServer.instance_set_visible(i, visible)
+	if not visible:
+		return
 	side = to
 	map = fine
 	changed()

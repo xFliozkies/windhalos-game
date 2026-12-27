@@ -127,8 +127,10 @@ func names() -> void:
 			all[id].label.text = net.players[id].name
 
 
-func head(id: int) -> Vector3:
-	return all[id].node.position + Vector3.UP * HEAD if all.has(id) and all[id].node.visible else Vector3.INF
+func head(id: int) -> Vector3:  # where the voice comes from. Whoever cannot be seen because of another space or run is far away: too far to be heard
+	if not all.has(id):
+		return Vector3.INF
+	return all[id].node.position + Vector3.UP * (HEAD if all[id].node.visible else 1e4)
 
 
 func flags_of(id: int) -> int:
@@ -167,7 +169,7 @@ func _process(dt: float) -> void:
 		var b: Array = rows[mini(1, rows.size() - 1)]
 		var k := clampf((t - a[0]) / maxf(b[0] - a[0], 1.0), 0.0, 1.0)
 		var n: Node3D = f.node
-		var jump: bool = a[1].distance_to(b[1]) > 100.0  # through the crack into the other space
+		var jump: bool = a[1].distance_to(b[1]) > 100.0  # through the crack or the arch into another space
 		n.position = b[1] if jump else a[1].lerp(b[1], k)
 		n.rotation.y = lerp_angle(a[2], b[2], k)
 		var x: Vector3 = a[4]
@@ -186,7 +188,7 @@ func _process(dt: float) -> void:
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
 		f.way = (f.get("way", Vector3.ZERO) as Vector3).lerp(way, 1.0 - exp(-dt * 12.0))
-		n.visible = main.within(n.position) == main.within(cam.global_position)
+		n.visible = main.meets(id, n.position, cam.global_position)
 		acts(id, f, b[3] & 4 != 0, dt)
 		# nobody sees into the other space
 		if not n.visible:

@@ -158,7 +158,14 @@ func size() -> float:
 func may() -> bool:
 	var r: Node3D = main.ritual
 	var rite: bool = r.s > 0.0 or r.t > 0.0 and r.t != r.Gestures.SEALS
-	return not main.walker.held and not main.menu.open and not main.menu.typing and not rite and not main.craft.on()
+	return (
+		not main.walker.held
+		and main.walker.rides == null
+		and not main.menu.open
+		and not main.menu.typing
+		and not rite
+		and not main.craft.on()
+	)
 
 
 func busy() -> bool:  # the hand belongs to the void: no word is thrown meanwhile

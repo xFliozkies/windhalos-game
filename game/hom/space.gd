@@ -30,6 +30,7 @@ var throws: Callable
 
 class Thing:
 	var kind := ""
+	var drawing := false  # no thing, but how it is made (craft/craft.gd): a figure of light
 	var place := 0
 	var spot := Vector3.ZERO
 	var body: MeshInstance3D
@@ -139,7 +140,7 @@ func tick(dt: float, deep: float, inside: Dictionary) -> void:
 	var own: Camera3D = main.walker.cam
 	if deep == 0.0:
 		_leave()
-		own.fov = FOV
+		own.fov = FOV - main.craft.closer()
 		if not things.is_empty():
 			for t: Thing in things.duplicate():
 				_drop(t)
@@ -231,7 +232,7 @@ func _fill(inside: Dictionary) -> void:
 	var taken := {}
 	for t in things:
 		taken[t.place] = true
-		if t.age < 0.0:
+		if t.age < 0.0 and not t.drawing:
 			many[t.kind] = many.get(t.kind, 0) + 1
 	for kind: String in inside:
 		while many.get(kind, 0) < mini(inside[kind], SOME):
@@ -248,6 +249,17 @@ func _fill(inside: Dictionary) -> void:
 			t.body.set_instance_shader_parameter(&"inside", 1.0)
 			view.add_child(t.body)
 			things.append(t)
+	for kind: String in main.craft.book:  # what one knows how to make stands above the things
+		if things.any(func(t: Thing) -> bool: return t.drawing and t.kind == kind):
+			continue
+		var t := Thing.new()
+		t.kind = kind
+		t.drawing = true
+		t.place = -1
+		t.spot = Vector3(0.42, 0.40, -1.35)
+		t.body = main.craft.drawing(kind)
+		view.add_child(t.body)
+		things.append(t)
 
 
 func _float(dt: float, rush: float) -> void:
@@ -266,6 +278,8 @@ func _float(dt: float, rush: float) -> void:
 				0.45 * sin(moment * 0.13 + p * 1.9) + 0.25, moment * (0.16 + 0.05 * (p % 3)) + p * 1.7, 0.40 * sin(moment * 0.11 + p * 2.7)
 			)
 		)
+		if t.drawing:
+			turned = Basis.from_euler(Vector3(0.10 * sin(moment * 0.4), moment * 0.35, -0.42))
 		t.body.transform = Transform3D(turned, at - turned * Goods.middle(t.kind))
 		if t.age >= 0.0:
 			_swallow(t, at, s, dt)
@@ -276,8 +290,11 @@ func _float(dt: float, rush: float) -> void:
 			best = off
 			chosen = t
 	for t in things:
-		t.on = move_toward(t.on, 1.0 if t == chosen or t.age >= 0.0 else 0.0, dt * 8.0)
+		var wanted: bool = t == chosen or t.age >= 0.0 or chosen and chosen.drawing and main.craft.wants(chosen.kind, t.kind)
+		t.on = move_toward(t.on, 1.0 if wanted else 0.0, dt * 8.0)
 		t.body.set_instance_shader_parameter(&"chosen", t.on)
+		if t.drawing:
+			t.body.set_instance_shader_parameter(&"ready", 1.0 if main.craft.lacks(t.kind, main.hom.inside).is_empty() else 0.0)
 
 
 func take(t: Thing) -> void:  # the black hole comes for it

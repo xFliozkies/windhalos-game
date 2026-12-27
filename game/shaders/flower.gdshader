@@ -10,6 +10,8 @@ varying vec3 up;
 void vertex() {
     mat4 M = MODEL_MATRIX;
     vec3 root = M[3].xyz, eye = CAMERA_POSITION_WORLD;
+    if (kneels.z > 0.0)
+        M[2].x *= 1.0 - 0.85 * knelt(root.xz);
     float c = M[0].x, s = M[0].z, size = M[1].x, high = M[2].x, own = M[2].y, d = distance(root, eye);
     size *= 1.0 - smoothstep(48.0, 62.0, d);
     bool head = CUSTOM0.a > 1.5;

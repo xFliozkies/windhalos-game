@@ -1,7 +1,7 @@
 # Crafting
 How players make things, and **what every new asset must bring along for it**. The other half of the rule in [`README.md`](README.md): that one says what a thing is made of, this one how it is made. Director, 2026-12-27.
 
-**Nothing of it can be played yet.** What stands here is the plan and the data. First step: hands that hold a tool, and the stone axe.
+**One thing can be made so far: the stone axe** (`../craft/`), alone, not yet with friends. Everything else here is the plan and the data. To try it: pick up the cobble, the hammer stone, the branch and the cord behind the starting place (F), hold F, click the drawing of light, then hold the left mouse button.
 
 ## You make a new asset? This is your part
 For everything people made: tools, furniture, workplaces, parts of houses, food, clothes, pots.
@@ -67,10 +67,24 @@ Branch, stone, hemp → cord → **stone axe** and **wooden spade** → logs, tu
 | `must_reach` | what one must be able to get with those two |
 | `things` | names of pieces or files with `at` and `work`. The first line that fits counts; a `craft` in the thing itself comes before all of them; `cask~open` is made like `cask` |
 
+## How the stone axe was made, and the next thing can be
+The hands are not steered while the game runs. Their movement is worked out and tested beforehand, and the game plays it as far as the button has been held.
+
+| Step | Where |
+|---|---|
+| 1. **The things before and after,** out of the finished model: every point knows where it lay on the raw piece and what brings it to its place (which blow, which stroke, how many metres of cord). So nothing is ever swapped | `../../tools/craft/things.py` |
+| 2. **Grips:** the fingers close joint by joint until the real skin touches the real surface. Look at each from four sides | `grips` in `../../tools/craft/stone_axe.py`, `grips.py` |
+| 3. **The movement:** where the working edge must be at each moment; the hand follows from the grip. Then the test: does a hand go through the other one or through a thing? More than 3 mm only for a tenth of a second, while a hand opens or closes | `move`, and `look` for quick pictures |
+| 4. **The raw things as goods,** from the same points | `../../tools/goods/pack.py` |
+| 5. **Sounds** at their moments | `../../tools/craft/sounds.py` |
+| 6. In the game: the drawing in the void, kneeling, the things on the ground | `../craft/craft.gd`, `work.gdshader` |
+
+What proved right: hands reach a thing from the side of the palm, open, and leave it the same way. Forearms come from below, never across the picture. A stone slides in the hand from the palm to the fingertips; it never turns there. Things lie flat on the ground and apart from each other. The thing that is worked on stays in the upper half of the picture.
+
 ## What is not settled
 - **Places, work and amounts are first proposals,** set for whole groups at once. They become right when somebody makes the thing in the game.
 - Where the other blueprints lie, how rare they are, what a blueprint is made of, how one writes one for a friend.
 - How long the charcoal pile and the furnace take.
 - Plane, chisel, auger and tongs belong to their workplace for now and are no tools of their own. A needle is missing.
 - The older models of the kit were made before this rule: their parts are partly one skin. They are opened up when their turn comes.
-- How a tool tells where it is held gets its fixed form with the stone axe; it will stand here then.
+- Hands that carry the finished axe and strike with it. Where it is held, the workshop's model says (`hold`, `strikes` in its `pieces.json`); that gets its fixed form with the first blow at a tree.

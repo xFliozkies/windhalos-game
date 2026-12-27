@@ -294,6 +294,8 @@ func _process(dt: float) -> void:
 		var down: Vector3 = main.life.sinks()
 		cam.position.y -= down.x
 		cam.rotation += Vector3(down.y, 0, down.z)
+	if main.craft:
+		main.craft.tick(dt)
 	if main.me:
 		main.me.tick(dt)
 	if main.ritual:

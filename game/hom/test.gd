@@ -46,6 +46,8 @@ func run(m: Node3D) -> void:
 		await looks_in(true)
 	if "cost" in part:
 		await costs()
+	if "craft" in part:
+		await crafts()
 	print("HOM kept out %d real keys and movements of the mouse" % strangers)
 	main.get_tree().quit()
 
@@ -127,7 +129,7 @@ func rules() -> void:
 		var b := g.global_basis
 		var half_ := (absf(b.x.y) * s.x + absf(b.y.y) * s.y + absf(b.z.y) * s.z) * 0.5
 		low = maxf(low, absf(g.center().y - half_ - main.ground_at(g.center().x, g.center().z)))
-	ok("%d things lie on the ground, at most %.2f m off it" % [all, low], all == 9 and low < 0.4)
+	ok("%d things lie on the ground, at most %.2f m off it" % [all, low], all == 13 and low < 0.4)
 	ok(
 		"they rest: %d of them" % h.goods.loose.filter(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05).size(),
 		h.goods.loose.all(func(g: RigidBody3D) -> bool: return g.linear_velocity.length() < 0.05)
@@ -318,6 +320,87 @@ func looks_in(night: bool) -> void:
 		await main.get_tree().process_frame
 	await shot("throw-%s-back" % n)
 	await wait(1.5)
+
+
+# Real keys: takes the four things into the void, looks at the drawing, kneels down and makes a stone axe
+func crafts() -> void:
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
+		await see(kind, 1.3)
+		ok("%s: the eyes find it" % kind, h.target != null and h.target.kind == kind)
+		if kind == "cobble":
+			await shot("craft-lies")
+		await tap()
+		await wait(1.6)
+	ok("all four are in the void: %s" % h.inside, h.inside.size() == 4)
+	var spot: PackedStringArray = main.args.get("at", "-3:4.5:180").split(":")
+	put(float(spot[0]), float(spot[1]), float(spot[2]), -10)
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	await wait(0.4)
+	press(KEY_F, true)
+	await wait(1.7)
+	await turn_to(h.space.things.filter(func(t: Object) -> bool: return t.drawing)[0].spot)
+	await wait(0.4)
+	await shot("craft-drawing")
+	ok(
+		"the drawing is chosen, nothing is missing: %s" % h.says.text,
+		h.space.chosen and h.space.chosen.drawing and c.lacks("stone_axe", h.inside).is_empty()
+	)
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_LEFT, false)
+	press(KEY_F, false)
+	await wait(0.2)
+	ok("the things are taken from the void", c.on() and h.inside.is_empty())
+	while c.near < 0.5:
+		await main.get_tree().process_frame
+	await shot("craft-kneels")
+	while c.flow < 0.5:
+		await main.get_tree().process_frame
+	await shot("craft-flows")
+	while c.flow < 1.0:
+		await main.get_tree().process_frame
+	await wait(0.6)
+	await shot("craft-00")
+	ok("nothing moves until the button is held", c.s == 0.0)
+	click(MOUSE_BUTTON_LEFT, true)
+	var from := Time.get_ticks_msec()
+	var moments := [
+		0.4, 0.75, 1.5, 1.86, 2.35, 3.1, 4.3, 5.1, 6.0, 6.8, 7.6, 7.9, 8.7, 9.6, 10.2, 11.0, 12.0, 13.0, 14.5, 16.0, 17.6, 18.6, 19.4, 20.4
+	]
+	for u: float in moments:
+		while c.s < u and c.on():
+			await main.get_tree().process_frame
+		if u == 8.7:
+			click(MOUSE_BUTTON_LEFT, false)
+			await wait(0.4)
+			var rests: float = c.s
+			await wait(0.5)
+			ok("let go: the hands rest at %.2f" % c.s, c.s == rests)
+			press(KEY_W, true)
+			press(KEY_W, false)
+			await wait(2.6)
+			ok(
+				"walked away: it waits in the void at %.2f" % c.begun.get("stone_axe", -1.0),
+				not c.on() and c.begun.has("stone_axe") and h.inside.is_empty()
+			)
+			await shot("craft-away")
+			c.begin("stone_axe", h.inside)
+			await wait(2.6)
+			click(MOUSE_BUTTON_LEFT, true)
+			await wait(0.2)
+		await shot("craft-%04.1f" % u)
+	while c.on() and Time.get_ticks_msec() - from < 60000:
+		await main.get_tree().process_frame
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.6)
+	ok("the axe lies there, the stone to strike with too", thing("stone_axe") != null and thing("hammer_stone") != null and not c.on())
+	await shot("craft-made")
+	await see("stone_axe", 1.0)
+	await shot("craft-axe")
+	await tap()
+	await wait(1.6)
+	ok("and goes into the void: %s" % h.inside, h.inside.has("stone_axe"))
 
 
 func costs() -> void:  # on the graphics card, and how long a whole picture takes

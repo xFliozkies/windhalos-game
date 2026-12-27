@@ -34,6 +34,8 @@ void vertex() {
     w.xz += (wind.xy * gust * 0.10 + vec2(sin(wind.w * 2.3 + own + q.x), cos(wind.w * 1.9 + own * 1.7 + q.y)) * 0.012) * COLOR.r * wind.z;
     if (shouts[0].w > 0.0)
         w.xz += shouted(q).xy * COLOR.r * 0.28;
+    if (kneels.z > 0.0)
+        w.y -= max(w.y - root.y, 0.0) * 0.85 * knelt(q);
     dome = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
     data = COLOR;
     tone = fract(dot(root.xz, vec2(0.731, 0.417)));

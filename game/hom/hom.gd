@@ -30,6 +30,8 @@ var clicked := false
 var spare: Array[Tear] = []
 var stored := 0  # how often, for the hint
 var looked := false
+var no := ""  # why something cannot be done, and how long it is still written there
+var no_for := 0.0
 var says := Label.new()
 var count := Label.new()
 var luck := RandomNumberGenerator.new()
@@ -100,7 +102,11 @@ func lay() -> void:
 		["jug_a", -1.6, 8.5, 1.0, 1.0],
 		["firewood", -1.3, 9.6, 0.2, 1.0],
 		["firewood", -0.9, 9.9, 1.5, 1.0],
-		["firewood", -1.5, 10.0, 2.4, 1.0]
+		["firewood", -1.5, 10.0, 2.4, 1.0],
+		["cobble", -3.0, 6.9, 0.5, 1.0],
+		["hammer_stone", -2.6, 7.1, 2.0, 1.0],
+		["branch", -3.5, 7.2, 0.3, 1.0],
+		["cord_coil", -2.2, 6.8, 1.2, 1.0]
 	]:  # name, place, turned, how far it leans with the slope
 		var s := Goods.size(q[0]) * 0.45
 		var h := func(x: float, z: float) -> float: return main.ground_at(q[1] + x, q[2] + z)
@@ -108,6 +114,9 @@ func lay() -> void:
 		var up := Vector3(h.call(-r, 0.0) - h.call(r, 0.0), 2.0 * r, h.call(0.0, -r) - h.call(0.0, r)).normalized()
 		var b := Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(up, q[4]))) * Basis(Vector3.UP, q[3])
 		var y: float = (h.call(-r, 0.0) + h.call(r, 0.0) + h.call(0.0, -r) + h.call(0.0, r)) * 0.25
+		if q[0] in ["cobble", "hammer_stone", "branch"]:  # they have no foot: they lie on their flat side
+			b = b * Basis(Vector3.BACK, PI * 0.5)
+			y -= Goods.list[q[0]].low[0]
 		goods.put(q[0], Transform3D(b, Vector3(q[1], y, q[2]))).sleeping = true  # until somebody touches it
 
 
@@ -128,11 +137,18 @@ func size() -> float:
 func may() -> bool:
 	var r: Node3D = main.ritual
 	var rite: bool = r.s > 0.0 or r.t > 0.0 and r.t != r.Gestures.SEALS
-	return not main.walker.held and not main.menu.open and not main.menu.typing and not rite and main.net.state == "alone"
+	return (
+		not main.walker.held
+		and not main.menu.open
+		and not main.menu.typing
+		and not rite
+		and main.net.state == "alone"
+		and not main.craft.on()
+	)
 
 
 func busy() -> bool:  # the hand belongs to the void: no word is thrown meanwhile
-	return down >= HOLD or open > 0.0
+	return down >= HOLD or open > 0.0 or main.craft.on()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -175,7 +191,7 @@ func tick(dt: float) -> void:  # after the walker, the body, the ritual and the 
 	since += dt
 	_find()
 	_look_in(cam, dt)
-	main.walker.rooted = main.walker.rooted or open > 0.0
+	main.walker.rooted = main.walker.rooted or open > 0.0 or main.craft.on()
 	for a: Act in acts.duplicate():
 		_go(a, dt)
 	if open > 0.0:
@@ -350,6 +366,12 @@ func _end(a: Act) -> void:
 	spare.append(a.tear)
 
 
+func refuse(why: String) -> void:  # and says why
+	gate.say("refuses", -4.0, 1.2)
+	no = why
+	no_for = 2.0
+
+
 func throw_out(kind: String) -> void:  # it comes out before the player, a little to the right: there one sees it through the hole
 	var s := Goods.size(kind)
 	var eye: Vector3 = main.walker.cam.global_position
@@ -394,7 +416,15 @@ func _look_in(cam: Camera3D, dt: float) -> void:
 	chosen = space.chosen.kind if space.chosen else ""
 	if chosen != was and chosen != "" and was != "" and open == 1.0:
 		gate.say("swallows", -22.0, 2.4)
-	if clicked and open > 0.8 and space.chosen:
+	if clicked and open > 0.8 and space.chosen and space.chosen.drawing:
+		clicked = false
+		if main.craft.lacks(chosen, inside).is_empty():
+			gate.say("swallows", -4.0, 1.25)
+			main.craft.begin(chosen, inside)
+			down = -1.0
+		else:
+			gate.say("refuses", -4.0, 1.2)
+	elif clicked and open > 0.8 and space.chosen:
 		clicked = false
 		space.take(space.chosen)
 		gate.say("swallows", -4.0, 1.25)
@@ -414,7 +444,7 @@ func _tell(cam: Camera3D, dt: float) -> void:
 	var on := 0.0
 	if open > 0.0:
 		on = smoothstep(0.8, 1.0, open)
-		says.text = "The void is empty" if inside.is_empty() and space.things.is_empty() else ""
+		says.text = "The void is empty" if inside.is_empty() and space.chosen == null else ""
 		says.position = Vector2(wide.x * 0.5 - 350, wide.y * 0.62)
 		if space.chosen:
 			var many: int = inside.get(chosen, 0)
@@ -422,7 +452,15 @@ func _tell(cam: Camera3D, dt: float) -> void:
 			var p := space.under(space.chosen)
 			says.position = Vector2(clampf(p.x, 200.0, wide.x - 200.0) - 350, clampf(p.y, 60.0, wide.y - 130.0))
 		count.text = "%s of %d m³" % [_number(full()), roundi(size())]
-	else:
+		if space.chosen and space.chosen.drawing:
+			says.text = main.craft.tells(chosen, inside)
+	elif no_for > 0.0:
+		no_for -= dt
+		says.text = no
+		count.text = ""
+		says.position = Vector2(wide.x * 0.5 - 350, wide.y * 0.62)
+		on = 1.0
+	elif not main.craft.on():
 		var refused := acts.any(func(a: Act) -> bool: return a.what == "full")
 		if refused:
 			says.text = "The void is full"

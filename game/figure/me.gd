@@ -12,6 +12,7 @@ var pose := "away"
 var seals := 0.0  # seconds since the hands began, for the poses "seals" and "draw"
 var holds := 0  # how many shards their own God Shard is made of
 var head := Vector3.ZERO
+var sunk := 0.0  # metres the eyes are lower than when one stands: then the body is so far in the ground, one kneels (craft/craft.gd)
 var out := false  # one sees oneself from outside (hom/space.gd)
 
 
@@ -43,7 +44,7 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 	h.y = 0.0
 	head = h if head == Vector3.ZERO else head.lerp(h, 1.0 - exp(-dt * 9.0))
 	var off := figure.basis * (head + Vector3(0, 0, BACK))
-	figure.position = Vector3(cam.position.x - off.x, walker.step_y, cam.position.z - off.z)
+	figure.position = Vector3(cam.position.x - off.x, walker.step_y - sunk, cam.position.z - off.z)
 	hands.gestures.follow(pose, seals, holds)
 	hands.gestures.step(dt)
 	hands.show_now()

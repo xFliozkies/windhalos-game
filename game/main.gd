@@ -26,6 +26,7 @@ const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
 const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
+const Craft := preload("craft/craft.gd")
 const Panel_ := preload("net/panel.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
@@ -116,6 +117,7 @@ var ritual: Ritual
 var words: Words
 var life: Life  # health
 var hom: Hom
+var craft: Craft
 
 
 func _init() -> void:
@@ -181,6 +183,7 @@ func _init() -> void:
 		"lamps_mid"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("kneels", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 	add("shouts", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
@@ -536,6 +539,8 @@ func _ready() -> void:
 		add_child(words)
 		life = Life.new(self)
 		add_child(life)
+		craft = Craft.new(self)
+		add_child(craft)
 		hom = Hom.new(self)
 		add_child(hom)
 		var b := Time.get_ticks_msec()
@@ -710,6 +715,7 @@ func warm() -> void:
 	await words.warm()
 	await life.warm()
 	await hom.warm()
+	await craft.warm()
 	walker.position = home
 	walker.reset_physics_interpolation()
 	walker.set_physics_process(true)

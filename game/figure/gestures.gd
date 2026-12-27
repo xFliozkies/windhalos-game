@@ -34,6 +34,7 @@ const ONE := 11.52  # it is one: a blow
 static var rig := {}
 static var poses := {}
 static var books := {}  # word: the moments of its seals. Every word has at least one seal that no other has (tools/hands/motion.py)
+static var works := {}  # thing that is made: every moment of both hands (craft/craft.gd)
 static var series := PackedFloat32Array()  # the one the hands are making
 static var heads := PackedVector3Array()
 static var parents := PackedInt32Array()
@@ -165,6 +166,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_cast(x)
 	elif name_ == "void":
 		_void(x)
+	elif works.has(name_):
+		work(x, name_)
 	else:
 		pose(name_)
 
@@ -706,7 +709,25 @@ func seal(x: float, word := "mul") -> void:
 		_into = 0.0 if x < 0.2 or x > 3.4 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
 	_clip = true
 	now = "seals"
-	var at := clampf(x, 0.0, SEALS) * RATE
+	_read(clampf(x, 0.0, SEALS) * RATE)
+	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
+	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011 * float(word == "mul")
+	if strain > 0.0:
+		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
+		for h in both:
+			h.to_place += way * Vector3(h.s, 1, 1)
+
+
+func work(x: float, thing: String) -> void:  # both hands make a thing, x seconds after they began
+	if now != thing or series != works[thing]:
+		series = works[thing]
+		_into = 0.0
+	_clip = true
+	now = thing
+	_read(x * RATE)
+
+
+func _read(at: float) -> void:  # the moment number at of the series
 	@warning_ignore("integer_division")
 	var k := mini(int(at), series.size() / (2 * ROW) - 2)
 	for i in 2:
@@ -724,12 +745,6 @@ func seal(x: float, word := "mul") -> void:
 		for f in 5:
 			h.to[f] = Vector4(n.call(10 + 4 * f), n.call(11 + 4 * f), n.call(12 + 4 * f), n.call(13 + 4 * f))
 		h.to_cup = n.call(30)
-	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
-	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011 * float(word == "mul")
-	if strain > 0.0:
-		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
-		for h in both:
-			h.to_place += way * Vector3(h.s, 1, 1)
 
 
 func step(dt: float) -> void:

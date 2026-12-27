@@ -51,6 +51,12 @@ void vertex() {
         p1 += vec3(press.x, 0.0, press.y) * long * 0.30;
         p2 = normalize(p2 + vec3(press.x, -0.55 * abs(press.z), press.y) * long * 1.5) * long;
     }
+    if (kneels.z > 0.0) {
+        float k = knelt(root.xz), long = length(p2);
+        vec2 off = root.xz - kneels.xy;
+        p1 = mix(p1, vec3(p1.x, p1.y * 0.12, p1.z), k);
+        p2 = mix(p2, normalize(vec3(p2.x, 0.0, p2.z) + vec3(off.x, 0.0, off.y) * long + vec3(1e-4, long * 0.10, 0.0)) * long, k);
+    }
     vec3 eye = CAMERA_POSITION_WORLD;
     float d = distance(root, eye);
     vec3 p = root + 2.0 * t * (1.0 - t) * p1 + t * t * p2, along = normalize((1.0 - t) * p1 + t * (p2 - p1));

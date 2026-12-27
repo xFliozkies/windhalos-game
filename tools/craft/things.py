@@ -5,9 +5,11 @@ import numpy as np
 
 HEAD, WOOD, CORD = "trades-and-tools2", "ash-planed", "cord"
 STONE, BARK = "fieldstone", "young-bark"  # what they are before
-MID = np.array([0.0, 0.432, 0.0125])  # the middle of the head on the handle
-PEBBLE = np.array([0.0275, 0.047, 0.079])  # half as thick, high and long as the pebble it comes from
-SPLIT = 0.372  # the branch is split from its end down to here
+S = 1.3  # so much larger than the model of the workshop: 77 cm long (director, 2026-12-27: it looked too small). What is worked out here is worked out on the model and made larger at the end
+MID_ = np.array([0.0, 0.432, 0.0125])  # the middle of the head on the handle
+PEBBLE_ = np.array([0.0275, 0.047, 0.079])  # half as thick, high and long as the pebble it comes from
+SPLIT_ = 0.372  # the branch is split from its end down to here
+MID, PEBBLE, SPLIT = MID_ * S, PEBBLE_ * S, SPLIT_ * S
 BLOWS = [
     (0.15, 1),
     (0.95, -1),
@@ -76,7 +78,7 @@ def head(parts):
     """Each point of the head: where it lay on the pebble, its place in the picture of the raw stone, and the blow that brings it into its form."""
     v, n, uv, c, f = parts[HEAD]
     f = f.reshape(-1, 3)
-    q = v - MID
+    q = v - MID_
     a = np.arctan2(q[:, 1], q[:, 2])  # round the head
     flat = np.hypot(q[:, 1], q[:, 2])
     way = np.linspace(-np.pi, np.pi, 181)
@@ -89,12 +91,12 @@ def head(parts):
         np.clip(np.abs(q[:, 0]) / np.interp(q[:, 2], zs, thick), 0, 1), np.clip(flat / np.interp(a, way, rim), 0, 1)
     )  # from the rim (0) over the wall to the cheek (90 degrees)
     r = np.cos(up)
-    out = 1 / np.hypot(np.cos(a) / PEBBLE[2], np.sin(a) / PEBBLE[1])
-    raw = np.stack([side * PEBBLE[0] * np.sin(up), np.sin(a) * out * r, np.cos(a) * out * r], 1)
-    raw = raw * (1 + lumps(raw, 3, 0.09, 0.07))[:, None] + MID
+    out = 1 / np.hypot(np.cos(a) / PEBBLE_[2], np.sin(a) / PEBBLE_[1])
+    raw = np.stack([side * PEBBLE_[0] * np.sin(up), np.sin(a) * out * r, np.cos(a) * out * r], 1)
+    raw = raw * (1 + lumps(raw, 3, 0.09, 0.07))[:, None] + MID_
     key = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel()
     raw_n = normals(raw, f, key)
-    if ((raw - MID) * raw_n).sum() < 0:
+    if ((raw - MID_) * raw_n).sum() < 0:
         raw_n = -raw_n
     far = (
         out * (np.arcsin(np.clip(r, 0, 1)) / (np.pi / 2)) * 1.18
@@ -105,11 +107,11 @@ def head(parts):
     when = np.exp(-(cost - cost.min(1, keepdims=True)) / 0.16)  # how much of the way each blow brings it
     when /= when.sum(1, keepdims=True)
     ground = np.clip((q[:, 2] - 0.030) / 0.035, 0, 1)  # the edge, ground smooth in the end
-    return dict(p=v, n=n, uv=uv, c=c, f=f, raw=raw, raw_n=raw_n, raw_uv=raw_uv, when=when, more=ground)
+    return dict(p=v * S, n=n, uv=uv, c=c, f=f, raw=raw * S, raw_n=raw_n, raw_uv=(raw_uv - 0.5) * S + 0.5, when=when, more=ground)
 
 
 def handle(parts):
-    """The handle, cut open from its end down to SPLIT: two halves that can bend apart, each with an inner side of fresh wood."""
+    """The handle, cut open from its end down to SPLIT_: two halves that can bend apart, each with an inner side of fresh wood."""
     v, n, uv, c, f = parts[WOOD]
     f = f.reshape(-1, 3)
     axis = np.polyfit(v[:, 1], v[:, 0], 5)
@@ -125,10 +127,10 @@ def handle(parts):
             tris.append([k, k + i, k + i + 1])
 
     for t in f:
-        top = v[t, 1].min() > SPLIT - 0.004
+        top = v[t, 1].min() > SPLIT_ - 0.004
         d = off[t]
         if not top or (d >= 0).all() or (d <= 0).all():
-            put([data[i] for i in t], np.sign(d.sum()) if v[t, 1].max() > SPLIT - 0.004 else 0.0)
+            put([data[i] for i in t], np.sign(d.sum()) if v[t, 1].max() > SPLIT_ - 0.004 else 0.0)
             continue
         for s in (1.0, -1.0):  # cut along the middle
             poly = []
@@ -141,7 +143,7 @@ def handle(parts):
                     poly.append(data[a] + (data[b] - data[a]) * u)
             put(poly, s)
     # the inner sides
-    ys = np.linspace(SPLIT, v[:, 1].max() - 0.002, 14)
+    ys = np.linspace(SPLIT_, v[:, 1].max() - 0.002, 14)
     for s in (1.0, -1.0):
         rows = []
         for y in ys:
@@ -165,8 +167,8 @@ def handle(parts):
     inner = np.zeros(len(p), bool)
     inner[-2 * 2 * len(ys) :] = True
     raw[inner] = p[inner]
-    raw_uv = np.stack([np.abs(ang) / np.pi * 0.5, p[:, 1] / 0.30], 1)  # to and fro round the branch: so no seam shows
-    return dict(p=p, n=n, uv=uv, c=c, f=f, raw=raw, raw_n=n, raw_uv=raw_uv, when=half, more=inner.astype(float))
+    raw_uv = np.stack([np.abs(ang) / np.pi * 0.5, p[:, 1] * S / 0.30], 1)  # to and fro round the branch: so no seam shows
+    return dict(p=p * S, n=n, uv=uv, c=c, f=f, raw=raw * S, raw_n=n, raw_uv=raw_uv, when=half, more=inner.astype(float))
 
 
 ORDER = [0, 1, 2, 3]  # rings below, rings above, then crosswise over both
@@ -194,9 +196,9 @@ def cord(parts):
         line.append(np.c_[mid, at + long])
         at += long[-1]
     return (
-        dict(p=v, n=n, uv=uv, c=c, f=f, raw=v, raw_n=n, raw_uv=uv, when=when, more=np.zeros(len(v))),
-        np.concatenate(line),
-        [x[-1, 3] for x in line],
+        dict(p=v * S, n=n, uv=uv, c=c, f=f, raw=v * S, raw_n=n, raw_uv=uv, when=when * S, more=np.zeros(len(v))),
+        np.concatenate(line) * S,
+        [x[-1, 3] * S for x in line],
     )
 
 
@@ -207,7 +209,7 @@ def load(glb, node="stone_axe_0"):
     return parts
 
 
-HAMMER = np.array([0.029, 0.032, 0.058])  # half the size of the stone one strikes with
+HAMMER = np.array([0.033, 0.037, 0.066])  # half the size of the stone one strikes with
 
 
 def raw(parts):
@@ -246,4 +248,4 @@ def coil(glb, node="cord_coil_0"):
     when = np.where(tie, 0.999, uv[:, 1] / uv[:, 1].max())
     steps = np.unique(np.round(uv[~tie, 1], 3))
     line = np.array([[*v[~tie][np.abs(uv[~tie, 1] - s) < 0.002].mean(0), s / steps[-1]] for s in steps])
-    return dict(p=v, n=n, uv=uv, c=c, f=f, raw=v, raw_n=n, raw_uv=uv, when=when, more=np.zeros(len(v))), line
+    return dict(p=v * S, n=n, uv=uv, c=c, f=f, raw=v * S, raw_n=n, raw_uv=uv, when=when, more=np.zeros(len(v))), line * [S, S, S, 1]

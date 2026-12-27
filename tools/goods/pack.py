@@ -24,15 +24,16 @@ THINGS = {
     "jug_a": ("hearth-and-kitchen", 1.6, "jug", []),
     "firewood": ("trades-and-tools", 2.0, "firewood", []),
     "oak_log": ("trades-and-tools", 85.0, "oak log", []),
-    "stone_axe": ("trades-and-tools", 1.1, "stone axe", []),
-    "cord_coil": ("trades-and-tools", 0.1, "cord", []),
+    "stone_axe": ("trades-and-tools", 2.2, "stone axe", []),
+    "cord_coil": ("trades-and-tools", 0.2, "cord", []),
 }
 # What the stone axe is made from, before hands have touched it: worked out of the finished one (tools/craft/things.py), so that the one becomes the other point by point
 RAW = {
-    "cobble": (0.9, "cobble", "a flat smooth stone, as long as a hand"),
-    "hammer_stone": (0.35, "hammer stone", "a round stone that lies well in the fist: to strike other stones with"),
-    "branch": (0.5, "branch", "a fallen branch with its bark, as thick as a thumb"),
+    "cobble": (1.8, "cobble", "a flat smooth stone, a little longer than a hand"),
+    "hammer_stone": (0.5, "hammer stone", "a round stone that lies well in the fist: to strike other stones with"),
+    "branch": (1.0, "branch", "a branch with its bark, as thick as one can hold well"),
 }
+LARGER = ["stone_axe", "cord_coil"]  # by things.S
 TYPES = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 SIZE = 1024
@@ -136,11 +137,14 @@ def main(models):
                     by.setdefault(surface, []).append(rest)
             for surface, some in by.items():
                 first = np.cumsum([0] + [len(s[0]) for s in some])
+                large = things.S if name in LARGER else 1.0
                 f = np.concatenate([s[4] + first[i] for i, s in enumerate(some)]).reshape(-1, 3)
-                by[surface] = *(np.concatenate([s[k] for s in some]) for k in range(4)), f[:, [0, 2, 1]]  # the engine turns the other way
+                by[surface] = *(np.concatenate([s[k] for s in some]) * (large if k == 0 else 1.0) for k in range(4)), f[:, [0, 2, 1]]  # the engine turns the other way
             levels.append(by)
         put(name, says, heavy, levels)
         pieces.append({"name": name, **{key: told[name][key] for key in ("what", "size", "made_of", "craft") if key in told[name]}})
+        if name in LARGER:
+            pieces[-1]["size"] = [round(x * things.S, 3) for x in pieces[-1]["size"]]
         if name == "stone_axe":
             pieces[-1]["made_of"] = {"cobble": 1, "branch": 1, "cord": 1}  # it takes a small stone, not one as big as a head
     glb = sets["trades-and-tools"][0]

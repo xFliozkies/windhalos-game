@@ -95,9 +95,9 @@
   "name": "stone_axe",
   "what": "the first tool: a stone with a ground edge in a split branch, held by crossed cord",
   "size": [
-   0.065,
-   0.591,
-   0.141
+   0.085,
+   0.768,
+   0.183
   ],
   "made_of": {
    "cobble": 1,
@@ -109,9 +109,9 @@
   "name": "cord_coil",
   "what": "three metres of cord in a coil",
   "size": [
-   0.265,
-   0.029,
-   0.188
+   0.345,
+   0.038,
+   0.244
   ],
   "made_of": {
    "cord": 1
@@ -119,11 +119,11 @@
  },
  {
   "name": "cobble",
-  "what": "a flat smooth stone, as long as a hand",
+  "what": "a flat smooth stone, a little longer than a hand",
   "size": [
-   0.054,
-   0.093,
-   0.161
+   0.07,
+   0.12,
+   0.21
   ],
   "made_of": {
    "cobble": 1
@@ -133,9 +133,9 @@
   "name": "hammer_stone",
   "what": "a round stone that lies well in the fist: to strike other stones with",
   "size": [
-   0.057,
-   0.063,
-   0.118
+   0.065,
+   0.073,
+   0.135
   ],
   "made_of": {
    "cobble": 1
@@ -143,11 +143,11 @@
  },
  {
   "name": "branch",
-  "what": "a fallen branch with its bark, as thick as a thumb",
+  "what": "a branch with its bark, as thick as one can hold well",
   "size": [
-   0.051,
-   0.597,
-   0.048
+   0.066,
+   0.776,
+   0.062
   ],
   "made_of": {
    "branch": 1

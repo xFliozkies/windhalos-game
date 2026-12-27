@@ -21,7 +21,7 @@ from collide import between, inside  # noqa: E402
 from grips import close, solid, tell, thumb  # noqa: E402
 from model import unit  # noqa: E402
 from signs import PINCH, basis, bodies  # noqa: E402
-from things import MID, PEBBLE  # noqa: E402
+from things import MID, PEBBLE, S  # noqa: E402
 
 RATE = 120
 LEFT = ("stone", "head", "poll")  # what only the left hand holds
@@ -29,6 +29,7 @@ OUT = HERE.parents[1] / "game" / "craft"
 EYE, TILT = 0.82, 38.0  # metres of the eyes above the ground while one kneels; degrees one looks down
 LEANS = 0.17  # metres one bends forward to reach the ground
 HAMMER = things.HAMMER
+UP = 0.13  # metres above the lower end of the grip: there the right hand holds the handle, or its far end would lie outside the picture
 M = np.diag([-1.0, 1, 1])
 OPEN = [[-6, 0, 0, 0], [4, -5, 10, 5], [4, 0, 10, 5], [4, 4, 10, 5], [4, 9, 10, 5]]
 SHUT = [[0, 0, 0, 0], [88, -5, 100, 60], [88, 0, 100, 60], [88, 4, 100, 60], [88, 9, 100, 60]]
@@ -43,7 +44,8 @@ STRUCK = [
     [0.006, 0.036, 0.050],
     [-0.006, -0.030, 0.058],
     [0, 0.008, 0.076],
-]  # where on the edge of the head each blow falls
+]  # where on the edge of the head each blow falls, on the model of the workshop
+STRUCK = (np.array(STRUCK) * S).tolist()
 
 # ---- seconds
 TAKES = 0.70  # both hands close on their stones
@@ -81,7 +83,7 @@ def nets(parts):
     v, _, _, _, f = parts[things.WOOD]
     raw = solid(h["raw"] - MID, h["f"])
     return {
-        "haft": solid(v, f.reshape(-1, 3)),
+        "haft": solid(v * S, f.reshape(-1, 3)),
         "stone": raw,
         "head": solid(h["p"] - MID, h["f"]),
         "poll": solid(h["p"] - MID, h["f"]),
@@ -94,8 +96,11 @@ def grip(a):
     if k in LEFT:  # worked out as a right hand: so the thing is mirrored too
         net = net[0] * [-1, 1, 1], net[1][:, ::-1]
     if k == "haft":
+        net = net[0] - [0, UP, 0], net[1]
         q = close(net, fr([-1, 0.0, -0.20], [0, -0.35, -1]), [0, -0.05, -0.092], OPEN, SHUT, cup=6, palm=[0, -1, 0], skip=(0,))
-        return k, thumb(net, q, q["p"] + q["r"] @ np.array([0, 0.055, 0]) + [0, -0.024, -0.012])
+        q = thumb(net, q, q["p"] + q["r"] @ np.array([0, 0.055, 0]) + [0, -0.024, -0.012])
+        q["p"] = q["p"] - q["r"] @ [0, UP, 0]
+        return k, q
     if k == "ham":  # like a pestle: it stands out below the fingers
         q = close(net, fr([0, 0, 1], [0.05, -1, 0]), [-0.002, -0.095, -0.098], OPEN, SHUT, cup=10, palm=[0, -1, 0], skip=(0,))
         return k, thumb(net, q, q["p"] + [-0.033, 0.018, 0.006])
@@ -103,8 +108,8 @@ def grip(a):
         e = np.array([0, -np.sin(np.radians(75)), -np.cos(np.radians(75))])
         begin = [[-6, 0, 0, 0], [15, -3, 34, 12], [15, 1, 36, 12], [30, 5, 40, 16], [40, 9, 44, 20]]
         end = [[0, 0, 0, 0], [85, -3, 49, 30], [85, 1, 51, 30], [62, 5, 54, 30], [70, 9, 59, 35]]
-        q = close(net, fr([1, 0, 0], e), np.array([-0.006, -0.082, -0.125]) + e * 0.045, begin, end, cup=8, skip=(0,))
-        back = [q["p"] + q["r"] @ np.array([x, 0, -0.045]) for x in (-0.014, 0.014)]
+        q = close(net, fr([1, 0, 0], e), np.array([-0.006, -0.082, -0.125]) + e * 0.062, begin, end, cup=8, skip=(0,))
+        back = [q["p"] + q["r"] @ np.array([x, 0, -0.045 * S]) for x in (-0.014, 0.014)]
         return k, thumb(net, q, max(back, key=lambda v: v[2]))
     # the pebble, and the head it becomes: flat along the fingers, the thumb below, the edge ahead and to the side of the thumb
     q = close(net, fr([1, 0, -0.35], [-0.35, -0.15, -1]), [0, -0.045, -0.165], FLAT, BENT, cup=8, palm=[0, -1, 0], skip=(0,))
@@ -268,13 +273,13 @@ class Movement:
         }
         # ---- things as they lie on the ground, all of them flat
         self.lies = {
-            "stone": (level(fr([-1, 0, -0.3], [0.3, 0, -1])), ground(-0.13, 0.62, 0.028, LEANS)),
-            "ham": (level(fr([0, 0.7, 0.7], [-1, 0, 0])), ground(0.17, 0.60, 0.031, LEANS)),
-            "haft": (level(fr([-1, 0, -0.12], [0, 0, -1])), ground(0.27, 0.78, 0.022, LEANS)),
+            "stone": (level(fr([-1, 0, -0.3], [0.3, 0, -1])), ground(-0.13, 0.62, 0.028 * S, LEANS)),
+            "ham": (level(fr([0, 0.7, 0.7], [-1, 0, 0])), ground(0.17, 0.60, 0.035, LEANS)),
+            "haft": (level(fr([-1, 0, -0.12], [0, 0, -1])), ground(0.27 + UP, 0.80, 0.022 * S, LEANS)),
         }
-        drop = (self.lies["ham"][0], ground(0.34, 0.52, 0.031, LEANS))
+        drop = (self.lies["ham"][0], ground(0.34, 0.52, 0.035, LEANS))
         # ---- knapping: the left hand holds the stone, its edge up; the right one strikes from above
-        hold = hand([-0.125, -0.165, -0.400], [0.34, 0.42, -0.84], [-0.86, 0.20, -0.30])
+        hold = hand([-0.125, -0.195, -0.425], [0.34, 0.42, -0.84], [-0.86, 0.20, -0.30])
         stone0 = mul(hold, G.thing("stone", -1))
         strike = basis([-0.42, 0.34, -0.84], [0.10, 0.90, 0.42])
 
@@ -311,14 +316,14 @@ class Movement:
             if i < 1 and u < 0.42:
                 up = 1.0 if i < 0 or x < 0.42 * BLOW else up
             a = contact(x, struck(x - 1e-4) if u > 0.25 or i < 1 else struck(x - BLOW * 0.5), 0)
-            lift = np.array([0.045, 0.115, 0.030]) * max(up, 0)
+            lift = np.array([0.045, 0.100, 0.022]) * max(up, 0)
             tilt_ = Rotation.from_euler("x", 16 * max(up, 0), degrees=True).as_matrix()
             return hand_for("ham", 1, (tilt_ @ a[0], a[1] + lift))
 
         def right_grind(x):
             u = x / STROKE
-            y = 0.026 * np.cos(np.pi * u)
-            a = contact(6 * BLOW, np.array([0.0, y, 0.081 - 9.0 * y * y]), 0)
+            y = 0.026 * S * np.cos(np.pi * u)
+            a = contact(6 * BLOW, np.array([0.0, y, 0.081 * S - 9.0 / S * y * y]), 0)
             return hand_for("ham", 1, a)
 
         # ---- the branch: the right fist holds it, it points to the left
@@ -328,7 +333,7 @@ class Movement:
             roll = 38 * (ease((x - 0.1 - PEEL * 0.66) / 0.3) - ease((x - 0.1 - 2 * PEEL) / 0.5))  # between the two strokes he turns it
             sway = np.array([0.004 * np.sin(x * 2.1), 0.003 * np.sin(x * 1.7 + 1), 0])
             a = Rotation.from_rotvec(np.radians(roll) * unit(y)).as_matrix()
-            to = r @ G.g["haft"][0][1]  # from the wrist to the wood: that stays where it is
+            to = r @ (G.g["haft"][0][1] + G.g["haft"][0][0] @ [0, UP, 0])  # from the wrist to the wood: that stays where it is
             return a @ r, np.array([0.265, -0.150, -0.410]) + to - a @ to + sway
 
         def right_wind(x):
@@ -341,7 +346,7 @@ class Movement:
             a = Rotation.from_euler("y", 22 * np.sin(x * 3.0), degrees=True).as_matrix()
             return a @ fist([-0.35, 0.85, -0.20], [-0.72, -0.33, -0.60]), np.array([0.120, -0.225, -0.540])
 
-        lay = (self.lies["haft"][0], ground(0.24, 0.66, 0.022, LEANS))
+        lay = (self.lies["haft"][0], ground(0.24 + UP, 0.66, 0.022 * S, LEANS))
         const = lambda a: lambda x: a  # noqa: E731
         end = self.END
         right = [
@@ -366,7 +371,7 @@ class Movement:
             i = min(int(x / PEEL), 1)
             u = np.clip((x - i * PEEL) / PEEL, 0, 1)
             back = ease((u - 0.66) / 0.34) if i == 0 else 0.0
-            y = 0.455 - 0.340 * ease(u / 0.66) * (1 - back)
+            y = (0.455 - 0.285 * ease(u / 0.66) * (1 - back)) * S
             h = at(SCRAPE + x)
             up = h[0].T @ np.array([0.0, 0.80, 0.60])
             out = unit(up * [1, 0, 1])  # that side of the wood which one sees
@@ -374,13 +379,13 @@ class Movement:
             z = -np.array([0, 1, 0]) * np.cos(slope) - out * np.sin(slope)
             side = unit(np.cross(np.array([0, 1.0, 0]), out))
             side = side * -np.sign((h[0] @ side)[2])  # the back of the hand up
-            tip = np.array([0, y, 0]) + out * (0.0170 + 0.050 * np.sin(np.pi * np.clip((u - 0.62) / 0.38, 0, 1)))
+            tip = np.array([0, y, 0]) + out * (0.0170 * S + 0.050 * np.sin(np.pi * np.clip((u - 0.62) / 0.38, 0, 1)))
             r = fr(side, z)
-            return hand_for("head", -1, mul(h, (r, tip - r @ np.array([0, 0, 0.0705]))))
+            return hand_for("head", -1, mul(h, (r, tip - r @ np.array([0, 0, 0.0705 * S]))))
 
         def seat(x):  # from the end of the split wood down to its place, in two pushes
             u = np.clip(x / (IN - PUSH), 0, 1)
-            y = 0.128 * (1 - 0.55 * ease(u / 0.42) - 0.45 * ease((u - 0.5) / 0.42))
+            y = 0.128 * S * (1 - 0.55 * ease(u / 0.42) - 0.45 * ease((u - 0.5) / 0.42))
             return hand_for("poll", -1, mul(at(PUSH + x), (np.eye(3), MID + [0, y, 0])))
 
         pinch = self.pinch_at()
@@ -392,7 +397,7 @@ class Movement:
             self.lead = getattr(self, "lead", lead) * 0.92 + lead * 0.08
             q = q + 0.75 * self.lead
             h = np.interp(x, k[:, 0], k[:, 3])
-            wide = 0.098 + 0.026 * max(np.sin(q), 0) ** 2 + 0.014 * max(-np.sin(q), 0) ** 2
+            wide = 0.098 * S - 0.012 + 0.026 * max(np.sin(q), 0) ** 2 + 0.014 * max(-np.sin(q), 0) ** 2
             pull = ease((x - (self.TIGHT - WIND)) / 0.16) * (1 - ease((x - (self.TIGHT - WIND) - 0.2) / 0.2))
             wide += 0.07 * pull
             p = np.array([np.cos(q) * wide, h + 0.035, np.sin(q) * wide])
@@ -489,8 +494,8 @@ class Movement:
             i = round((SCRAPE + (k + 0.3) * PEEL) * RATE)
             out = self.haft[i][0].T @ np.array([0, 0.8, 0.6])
             self.sides.append(float(np.arctan2(out[2], out[0])))
-            y = 0.470 - 0.355 * ease((t - SCRAPE - k * PEEL) / PEEL / 0.66)
-            bare.append(y - (0.23 * ease((t - SCRAPE - 1.66 * PEEL) / 0.35) if k else 0))
+            y = (0.470 - 0.300 * ease((t - SCRAPE - k * PEEL) / PEEL / 0.66)) * S
+            bare.append(y - (0.42 * ease((t - SCRAPE - 1.66 * PEEL) / 0.35) if k else 0))
         gap = np.interp(t, [PUSH - 0.05, PUSH + 0.35, IN - 0.2, IN, WIND, WIND + 1.6], [0, 0.85, 1, 0.62, 0.55, 0])
         joined = np.interp(t, [IN - 0.1, IN, WIND, WIND + 1.6], [0, 0.4, 0.4, 1])
         cord = np.interp(t, np.r_[WIND, WIND + self.keys[1:, 0]], self.keys[:, 1])
@@ -646,6 +651,8 @@ def write(m):
         "tilt": TILT,
         "sides": [round(x, 3) for x in m.sides],
         "split": things.SPLIT,
+        "large": S,
+        "edge": 0.0705 * S,
         "scrapes": [SCRAPE, SCRAPE + 2 * PEEL, PEEL],
         "chips": spots,
         "sounds": sorted(([n, round(float(x), 3)] for n, x in says), key=lambda q: q[1]),
@@ -704,7 +711,7 @@ def main():
             bad = np.nonzero(res[:, k] > 2.0)[0] * every / RATE
             print(
                 f"  {n}: {res[:, k].max():.1f} mm"
-                + (f", over 2 mm at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)})" if len(bad) else "")
+                + (f", most at {res[:, k].argmax() * every / RATE:.2f}, over 2 mm at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)})" if len(bad) else "")
             )
         ends = np.array([sleeve_end(rows[i]) for i in range(0, len(rows), every)])
         for h, n in enumerate(("left", "right")):

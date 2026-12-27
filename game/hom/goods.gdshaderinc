@@ -18,6 +18,7 @@ uniform float ground = 0.0; // how far the edge is ground
 uniform vec2 bare = vec2(1.0); // down to which height each stroke has taken the bark
 uniform vec2 sides = vec2(0.0); // and on which side
 uniform float split = 0.0;
+uniform float large = 1.0; // so much larger than the model of the workshop
 uniform float gap = 0.0; // how far the split stands open
 uniform float joined = 1.0; // 1: the parts sit together, and it is dark between them
 uniform float cord = 0.0; // metres wound, or how much of the coil is left
@@ -52,8 +53,8 @@ void vertex() {
 	} else if (part == 1) {
 		float off = smoothstep(bare.y - 0.004, bare.y + 0.012, VERTEX.y);
 		VERTEX = mix(CUSTOM0.xyz, VERTEX, off);
-		float up = max(VERTEX.y - split, 0.0) / 0.10;
-		VERTEX.x += CUSTOM1.w * gap * 0.0165 * up * (2.0 - min(up, 1.0)) * 0.72;
+		float up = max(VERTEX.y - split, 0.0) / (0.10 * large);
+		VERTEX.x += CUSTOM1.w * gap * 0.0165 * large * up * (2.0 - min(up, 1.0)) * 0.72;
 	}
 #endif
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

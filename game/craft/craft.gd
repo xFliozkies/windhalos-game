@@ -111,6 +111,7 @@ func _read(n: String) -> void:
 		skin.shader = load("res://craft/work.gdshader")
 		skin.set_shader_parameter(&"part", i)
 		skin.set_shader_parameter(&"split", told.split)
+		skin.set_shader_parameter(&"large", told.large)
 		skin.set_shader_parameter(&"sides", Vector2(told.sides[0], told.sides[1]))
 		for q: Array in [
 			["", ["trades-and-tools2", "ash-planed", "cord", "cord"][i]], ["raw_", ["fieldstone", "young-bark", "cord", "cord"][i]]
@@ -394,7 +395,7 @@ func _show(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 			way.append(pinch.lerp(low, u).lerp(low.lerp(end, u), u))
 		_draw_rope(way, eye.origin)
 	var edge := skins[0]
-	var tip: Vector3 = all[0] * Vector3(0, 0, 0.0705)
+	var tip: Vector3 = all[0] * Vector3(0, 0, book[now].edge)
 	var strokes: Array = book[now].scrapes
 	bark.global_position = tip
 	bark.emitting = (
@@ -418,7 +419,7 @@ static func _along(line: PackedVector4Array, at: float) -> Vector3:  # the point
 	return Vector3(a.x, a.y, a.z).lerp(Vector3(b.x, b.y, b.z), u)
 
 
-const THICK := 0.0030  # metres, half as thick as the cord
+const THICK := 0.0039  # metres, half as thick as the cord
 
 
 func _draw_rope(way: PackedVector3Array, eye: Vector3) -> void:
@@ -435,7 +436,7 @@ func _draw_rope(way: PackedVector3Array, eye: Vector3) -> void:
 		for k in 7:
 			var a := k * TAU / 6.0
 			var n := x * cos(a) + y * sin(a)
-			here.append([way[i] + n * THICK, n, Vector2(k / 24.0, long * 7.93)])
+			here.append([way[i] + n * THICK, n, Vector2(k / 24.0, long * 6.1)])
 		if i:
 			for k in 6:
 				for q: Array in [ring[k], here[k], ring[k + 1], ring[k + 1], here[k], here[k + 1]]:

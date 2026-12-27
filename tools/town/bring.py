@@ -738,7 +738,7 @@ def bring(folder, name, only=()):
             e["foot"] = np.round([low[:, 0].min(), low[:, 0].max(), low[:, 2].min(), low[:, 2].max()], 2).tolist()
         if q.get("glow") and q.get("stands_on") == "ground":  # a fire outside lights the ground before it
             e["lamp"] = q["glow"]["light"]["at"]
-        for key in ("dye", "what", "made_of", "variant_of", "trades", "stands_on", "size"):
+        for key in ("dye", "what", "made_of", "craft", "variant_of", "trades", "stands_on", "size"):
             if q.get(key) and not (key == "dye" and isinstance(q[key], dict)):  # what may be dyed is undyed until a plan says a color
                 e[key] = q[key]
         hang = []

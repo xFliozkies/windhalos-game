@@ -96,7 +96,7 @@ uv run play.py world red-canyon
 - **With Claude Code:** open it in the project folder and say what you want to change. `AGENTS.md` tells it to make the copy and the branch by itself. What can be changed where: `land/README.md`.
 - **To show it to somebody:** push the branch. They run `git fetch` and `uv run play.py world red-canyon` with the same name and get your world.
 - **To play together in it:** everybody needs the same world. The game says so if somebody has another one.
-- **When it is good:** open a pull request on GitHub. It is looked at, checked and then merged into `main`.
+- **When it is good:** open a pull request on GitHub. It is looked at, checked and then merged into `main`. **From there it goes to all players:** the launcher offers it to them, with the title of your pull request as the news. So write the title for players.
 - **To remove a copy:** save it first (commit and push), then `git worktree remove worlds/red-canyon`. The branch stays.
 
 ## For work on the game

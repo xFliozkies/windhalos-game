@@ -286,6 +286,26 @@ func commands(d: CanvasLayer) -> void:
 	ok("speed", Engine.time_scale == 0.25)
 	d.run("speed 1")
 	ok("a sound: " + d.run("play words/omen.wav"), d.parts.speaker.playing)
+	ok("store: " + d.run("store hammer stone"), main.hom.inside.get("hammer_stone", 0) == 1)
+	ok("an unknown thing says so: " + d.run("store hammmer"), main.hom.inside.size() == 1)
+	main.hom.inside.clear()
+	d.close()
+	d.run("go -3:4.5")
+	await wait(1.0)
+	ok("make: " + d.run("make stone axe"), main.craft.on() and main.hom.inside.is_empty())
+	await wait(2.6)
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	Input.parse_input_event(button)
+	await wait(0.6)
+	ok("and the hands begin: %.2f" % main.craft.s, main.craft.s > 0.2)
+	button = button.duplicate()
+	button.pressed = false
+	Input.parse_input_event(button)
+	await tap(KEY_W)
+	await wait(2.6)
+	ok("W stands up, the work waits", not main.craft.on() and main.craft.begun.has("stone_axe"))
 	main.net.state = "visiting"
 	ok("a guest changes nothing: " + d.run("hour 5"), absf(main.day.hour() - 5.0) > 1.0)
 	main.net.state = "alone"

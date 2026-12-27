@@ -48,6 +48,8 @@ func run(m: Node3D) -> void:
 		await costs()
 	if "craft" in part:
 		await crafts()
+	if "drop" in part:
+		await drops()
 	print("HOM kept out %d real keys and movements of the mouse" % strangers)
 	main.get_tree().quit()
 
@@ -204,8 +206,11 @@ func rules() -> void:
 	await wait(2.5)
 	var worst := 0.0
 	for q: Node3D in h.goods.loose:
-		worst = minf(worst, q.center().y - main.ground_at(q.center().x, q.center().z))
-	ok("nothing has fallen through the land: %.2f m" % worst, worst > -0.1)
+		var deep: float = q.center().y - main.ground_at(q.center().x, q.center().z)
+		worst = minf(worst, deep)
+		if deep < -0.1:
+			print("HOM   fell: %s, %.2f m, at %s, the player at %s" % [q.kind, deep, q.center(), main.walker.position])
+	ok("nothing has fallen through the land: %.2f m; put back: %s" % [worst, h.goods.caught], worst > -0.1)
 	ok(
 		"20, 26, 28, 30 m³ with 0 to 3 God Shards",
 		[0, 1, 2, 3].map(func(n: int) -> int: return roundi(h.holds_up_to(n))) == [20, 26, 28, 30]
@@ -464,3 +469,31 @@ func costs() -> void:  # on the graphics card, and how long a whole picture take
 			)
 		press(KEY_F, false)
 		await wait(1.5)
+
+
+func drops() -> void:  # everything falls and is thrown onto the land, again and again: nothing may slip through it
+	var goods: Node3D = main.hom.goods
+	put(-3, 0, 180, -10)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	var many := 0
+	for turn in int(main.args.get("turns", "6")):
+		goods.clear()
+		for kind: String in goods.list:
+			for k in 20:
+				var x := dice.randf_range(-40.0, 40.0)
+				var z := dice.randf_range(10.0, 60.0)
+				var b := Basis.from_euler(Vector3(dice.randf() * TAU, dice.randf() * TAU, dice.randf() * TAU))
+				var up: float = goods.size(kind).length() * 0.5 + dice.randf_range(0.05, 1.5)
+				var g: Node3D = goods.put(kind, Transform3D(b, Vector3(x, main.ground_at(x, z) + up, z) - b * goods.middle(kind)))
+				g.linear_velocity = Vector3(dice.randfn(), dice.randf_range(-3.0, 1.0), dice.randfn()) * 2.0
+				g.angular_velocity = Vector3(dice.randfn(), dice.randfn(), dice.randfn()) * 4.0
+				many += 1
+		await wait(4.0)
+	print("HOM %d things fell, slipped through the land and were put back: %s" % [many, goods.caught])
+	var lost := 0
+	for g: Node3D in goods.loose:
+		var c: Vector3 = g.center()
+		if c.y < main.ground_at(c.x, c.z) - 0.4:
+			lost += 1
+	ok("nothing is lost under the land", lost == 0)

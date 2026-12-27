@@ -91,6 +91,9 @@ static func seen(kind: String, level := 0) -> MeshInstance3D:  # only the pictur
 	return m
 
 
+var caught := {}  # which things, and how often each, had slipped through the land and was put back
+
+
 func _init(m: Node3D) -> void:
 	main = m
 	name = "Goods"
@@ -111,7 +114,14 @@ func put(kind: String, at: Transform3D) -> Good:  # at: where its foot is
 	stuff.bounce = 0.12
 	g.physics_material_override = stuff
 	var c := CollisionShape3D.new()
-	c.shape = (meshes[kind][1] as ArrayMesh).create_convex_shape(true, true)
+	var wide := size(kind)
+	if wide.y > 6.0 * maxf(wide.x, wide.z):  # a hull so thin slips through the land, one branch of nine did; and a round rod would roll down every slope
+		var rod := BoxShape3D.new()
+		rod.size = wide * Vector3(0.85, 1.0, 0.85)
+		c.shape = rod
+		c.position = middle(kind)
+	else:
+		c.shape = (meshes[kind][1] as ArrayMesh).create_convex_shape(true, true)
 	g.add_child(c)
 	g.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	g.center_of_mass = middle(kind)
@@ -151,6 +161,8 @@ func _physics_process(_dt: float) -> void:
 			var way := -hit.get_normal() * Vector3(1, 0, 1)
 			g.apply_impulse(way * minf(g.mass * 0.35, 4.0), hit.get_position() - g.global_position)
 	for g in loose:
+		if not g.sleeping and not g.freeze:
+			_net(g)
 		if g.mass >= LIGHT or g.freeze:
 			continue
 		var off := g.global_transform * g.center_of_mass - w.position
@@ -159,3 +171,19 @@ func _physics_process(_dt: float) -> void:
 		if off.y > -0.2 and off.y < 0.8 and flat.length() < 0.42 and speed > 0.5 and g.linear_velocity.length() < speed:
 			var way := (flat.normalized() * 0.5 + Vector3(w.velocity.x, 0, w.velocity.z) / speed).normalized()
 			g.apply_impulse((way * speed * 0.9 + Vector3.UP * 0.9) * g.mass, Vector3.UP * 0.04)
+
+
+func _net(g: Good) -> void:  # The safety net, as for the player (walker.gd): the land is a skin without thickness, and what has slipped through it would be lost
+	var c := g.global_transform * g.center_of_mass
+	var low: float = main.floor_at(c.x, c.z)
+	if c.y > low - 0.3 or c.y < low - 12.0:  # deeper: it fell off the rim of the island and drifts in under it
+		return
+	var q := PhysicsRayQueryParameters3D.create(c, c + Vector3.DOWN * 60.0, 1 | main.ROCK)
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return  # under an overhang the map knows only the land above
+	var to := Vector3(c.x, main.ground_at(c.x, c.z) + size(g.kind).length() * 0.5 + 0.05, c.z)
+	g.global_position += to - c
+	g.linear_velocity = Vector3.ZERO
+	g.angular_velocity = Vector3.ZERO
+	g.reset_physics_interpolation()
+	caught[g.kind] = caught.get(g.kind, 0) + 1

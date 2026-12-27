@@ -34,7 +34,9 @@ const ONE := 11.52  # it is one: a blow
 static var rig := {}
 static var poses := {}
 static var books := {}  # word: the moments of its seals. Every word has at least one seal that no other has (tools/hands/motion.py)
-static var series := PackedFloat32Array()  # the one the hands are making
+static var works := {}  # thing that is made: every moment of both hands (craft/craft.gd)
+static var chests := {}  # and how far the chest turns meanwhile, three numbers a moment: the right shoulder back, forward, to the right
+var series := PackedFloat32Array()  # the one the hands are making
 static var heads := PackedVector3Array()
 static var parents := PackedInt32Array()
 static var half := PackedInt32Array()
@@ -69,6 +71,8 @@ class Hand:  # one hand, always written as if it were the right one; the left is
 
 var both: Array[Hand] = []  # left, right
 var now := ""
+var gives := 0.0  # 1: the right hand holds something, so the left one is stretched out to the void (craft/held.gd)
+var chest := Vector3.ZERO  # of this moment
 var _clip := false  # the series plays, no springs
 var _into := 0.0  # 0 to 1: from wherever the hands were into the series
 var _time := 0.0
@@ -95,7 +99,6 @@ static func _load() -> void:
 	thumb = _v3(rig.thumb).normalized()
 	for word: String in ["mul", "tak", "take", "taki", "taku", "gar", "ren", "rin_rag", "tak_mor", "rag_mulu"]:
 		books[word] = FileAccess.get_file_as_bytes("res://figure/seals%s.bin" % ("" if word == "mul" else "_" + word)).to_float32_array()
-	series = books.mul
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://figure/poses.json"))
 	for k: String in raw:
 		if raw[k] is Dictionary:
@@ -165,6 +168,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_cast(x)
 	elif name_ == "void":
 		_void(x)
+	elif works.has(name_):
+		work(x, name_)
 	else:
 		pose(name_)
 
@@ -706,7 +711,39 @@ func seal(x: float, word := "mul") -> void:
 		_into = 0.0 if x < 0.2 or x > 3.4 else 1.0  # a friend who comes into sight in the middle of it is there at once: on the way the hands could meet
 	_clip = true
 	now = "seals"
-	var at := clampf(x, 0.0, SEALS) * RATE
+	_read(clampf(x, 0.0, SEALS) * RATE)
+	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
+	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011 * float(word == "mul")
+	if strain > 0.0:
+		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
+		for h in both:
+			h.to_place += way * Vector3(h.s, 1, 1)
+
+
+func work(x: float, thing: String) -> void:  # both hands make a thing, x seconds after they began
+	if now != thing or series != works[thing]:
+		series = works[thing]
+		_into = 0.0
+	_clip = true
+	now = thing
+	_read(x * RATE)
+	if chests.has(thing):
+		var c: PackedFloat32Array = chests[thing]
+		var at := clampf(x * RATE, 0.0, c.size() / 3.0 - 1.001)
+		var k := int(at)
+		chest = Vector3(c[k * 3], c[k * 3 + 1], c[k * 3 + 2]).lerp(Vector3(c[k * 3 + 3], c[k * 3 + 4], c[k * 3 + 5]), at - k)
+	if gives > 0.0:
+		var h := both[0]
+		var r: PackedFloat32Array = poses.push.hands[0]
+		h.to_place = h.to_place.lerp(Vector3(r[0], r[1], r[2]) + Vector3(0.085, -0.035, 0.0), gives)
+		h.to_turn = h.to_turn.slerp(Quaternion(r[3], r[4], r[5], r[6]).normalized(), gives)
+		h.to_elbow = h.to_elbow.lerp(Vector3(r[7], r[8], r[9]), gives)
+		for f in 5:
+			h.to[f] = h.to[f].lerp(Vector4(r[10 + 4 * f], r[11 + 4 * f], r[12 + 4 * f], r[13 + 4 * f]), gives)
+		h.to_cup = lerpf(h.to_cup, r[30], gives)
+
+
+func _read(at: float) -> void:  # the moment number at of the series
 	@warning_ignore("integer_division")
 	var k := mini(int(at), series.size() / (2 * ROW) - 2)
 	for i in 2:
@@ -724,12 +761,6 @@ func seal(x: float, word := "mul") -> void:
 		for f in 5:
 			h.to[f] = Vector4(n.call(10 + 4 * f), n.call(11 + 4 * f), n.call(12 + 4 * f), n.call(13 + 4 * f))
 		h.to_cup = n.call(30)
-	# under the strain of the last one both hands tremble, as one: so they do not rub through each other
-	var strain := smoothstep(2.78, 3.0, x) * (1.0 - smoothstep(3.02, 3.08, x)) * 0.0011 * float(word == "mul")
-	if strain > 0.0:
-		var way := Vector3(sin(x * 71.0), sin(x * 83.0 + 1.0), 0) * strain
-		for h in both:
-			h.to_place += way * Vector3(h.s, 1, 1)
 
 
 func step(dt: float) -> void:

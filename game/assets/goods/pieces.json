@@ -90,5 +90,103 @@
   "made_of": {
    "oak log": 1
   }
+ },
+ {
+  "name": "stone_axe",
+  "what": "the first tool: a stone with a ground edge in a split branch, held by crossed cord",
+  "size": [
+   0.085,
+   0.768,
+   0.183
+  ],
+  "made_of": {
+   "cobble": 1,
+   "branch": 1,
+   "cord": 1
+  }
+ },
+ {
+  "name": "cord_coil",
+  "what": "three metres of cord in a coil",
+  "size": [
+   0.345,
+   0.038,
+   0.244
+  ],
+  "made_of": {
+   "cord": 1
+  }
+ },
+ {
+  "name": "cobble",
+  "what": "a flat smooth stone, a little longer than a hand",
+  "size": [
+   0.07,
+   0.12,
+   0.21
+  ],
+  "made_of": {
+   "cobble": 1
+  }
+ },
+ {
+  "name": "hammer_stone",
+  "what": "a round stone that lies well in the fist: to strike other stones with",
+  "size": [
+   0.065,
+   0.073,
+   0.135
+  ],
+  "made_of": {
+   "cobble": 1
+  }
+ },
+ {
+  "name": "branch",
+  "what": "a branch with its bark, as thick as one can hold well",
+  "size": [
+   0.066,
+   0.78,
+   0.062
+  ],
+  "made_of": {
+   "branch": 1
+  }
+ },
+ {
+  "name": "long_grass",
+  "what": "a handful of long grass, pulled out of the meadow",
+  "size": [
+   0.208,
+   0.959,
+   0.22
+  ],
+  "made_of": {
+   "long grass": 1
+  }
+ },
+ {
+  "name": "log",
+  "what": "a short log from a limb, as thick as a thigh, chopped off at both ends",
+  "size": [
+   0.218,
+   1.037,
+   0.233
+  ],
+  "made_of": {
+   "short oak log": 1
+  }
+ },
+ {
+  "name": "pole",
+  "what": "a pole from a thinner limb, as thick as an arm, chopped off at both ends",
+  "size": [
+   0.122,
+   1.61,
+   0.111
+  ],
+  "made_of": {
+   "oak pole": 1
+  }
  }
 ]

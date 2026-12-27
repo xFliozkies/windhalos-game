@@ -1,0 +1,20 @@
+{
+ "makes": "stone_axe",
+ "says": "stone axe",
+ "needs": {"cobble": 1, "branch": 1, "cord_coil": 1},
+ "with": {"hammer_stone": 1},
+ "or": {"hammer_stone": "cobble"},
+ "parts": ["cobble", "branch", "cord_coil", "cord_coil", "hammer_stone"],
+ "moments": 2508,
+ "columns": 36,
+ "rate": 120,
+ "eye": 0.82,
+ "tilt": 38.0,
+ "sides": [-2.62, -1.957],
+ "split": 0.48360000000000003,
+ "large": 1.3,
+ "edge": 0.09165,
+ "scrapes": [7.51, 9.11, 0.8],
+ "chips": [[1.86, 0.0, 0.0078, 0.1027], [2.32, 0.0, 0.0338, 0.0858], [2.78, 0.0, -0.0312, 0.0858], [3.24, 0.0078, 0.0468, 0.065], [3.7, -0.0078, -0.039, 0.0754], [4.16, 0.0, 0.0104, 0.0988]],
+ "sounds": [["take", 0.7], ["knock", 1.86], ["knock", 2.32], ["knock", 2.78], ["knock", 3.24], ["knock", 3.7], ["knock", 4.16], ["grind", 4.21], ["grind", 4.61], ["grind", 5.01], ["lay", 5.96], ["take", 6.76], ["scrape", 7.51], ["scrape", 8.31], ["split", 9.96], ["seat", 10.43], ["take", 11.96], ["wind", 12.76], ["wind", 13.32], ["wind", 13.88], ["wind", 14.44], ["wind", 15.0], ["wind", 15.56], ["wind", 16.12], ["wind", 16.68], ["wind", 17.24], ["tight", 17.61], ["lay", 20.21]]
+}

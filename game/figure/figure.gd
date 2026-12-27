@@ -21,6 +21,7 @@ const FOREARM := ["LowerArm", "LowerArmTwist", "Hand"]
 var skeleton: Skeleton3D
 var player: AnimationPlayer
 var arms: Arms
+var tool: MeshInstance3D  # what the right hand holds (craft/held.gd)
 var now := ""
 var skins: Array[ShaderMaterial] = []
 var _air := 0.0
@@ -230,6 +231,55 @@ func move(way: Vector3, air: bool, dt: float) -> void:
 
 func joint(n: String) -> Vector3:  # in the space of the figure
 	return skeleton.transform * skeleton.get_bone_global_pose(skeleton.find_bone(n)).origin
+
+
+# A tool in the right hand: s seconds of its movement, 0: it is away; high: radians the player looks up. Before gesture(). -> does the arm still belong to it?
+func swings(s: float, high: float, book: Dictionary) -> bool:
+	if s <= 0.0 and (not arms.whole or arms.much == 0.0):
+		arms.swings(false)
+		return false
+	arms.gestures.follow("swing_body", maxf(s, 0.0))
+	arms.swings(true)
+	var goes := 0.0
+	if s > book.rests:
+		goes = (
+			smoothstep(book.rests, book.back, s) * (1.0 - smoothstep(lerpf(book.hits, book.calm, 0.3), book.calm, s))
+			if s < book.bites
+			else 1.0 - smoothstep(book.free, book.ends, s)
+		)
+	arms.aims = clampf(high, -0.9, 0.7) * 0.75 * goes
+	return true
+
+
+func holds(mesh: Mesh, grip: Transform3D, skins: Array, shadow: GeometryInstance3D.ShadowCastingSetting) -> void:  # a tool hangs on the right hand. null: none
+	if tool == null:
+		if mesh == null:
+			return
+		var hangs := BoneAttachment3D.new()
+		hangs.bone_name = "r1"
+		skeleton.add_child(hangs)
+		tool = MeshInstance3D.new()
+		tool.set_meta("kind", "tool")
+		hangs.add_child(tool)
+	tool.visible = mesh != null
+	if mesh == null:
+		return
+	tool.cast_shadow = shadow
+	tool.transform = grip
+	if tool.mesh != mesh:
+		tool.mesh = mesh
+		for i in skins.size():
+			tool.set_surface_override_material(i, skins[i])
+
+
+# Hands that work (craft/held.gd): deep: 0 one stands, 1 one kneels. works: the hands are at it. Every picture, also when it is over
+func bows(deep: float, works: bool, dt: float) -> void:
+	arms.kneel = lerpf(arms.kneel, deep, 1.0 - exp(-dt * 14.0))
+	if arms.kneel < 0.002 and deep == 0.0:
+		arms.kneel = 0.0
+	if works or arms.much == 0.0:
+		arms.real = 1.0 if works else 0.0
+	arms.grown = 1.0 / skeleton.global_basis.get_scale().x
 
 
 # the arms take up a gesture, or let go of it. eyes: in the world

@@ -22,6 +22,7 @@ var dense := Vector3(900, 4.2, 1.55)
 var ends := Vector2(120, 168)
 var ready_ := false
 var stones: Array[Vector4] = []
+var tufts: Array[Vector4] = []  # clumps of long grass near the player, 24 at most: x, z, how tall, radius (craft/pick.gd)
 var map: Dictionary
 var sun: Vector3
 var tall := 1.0
@@ -117,7 +118,7 @@ func prepare(both: Array) -> void:  # on the render thread
 	for i in 4:
 		one.call(5 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_buffer_rd_rid(multi[i])])
 		one.call(9 + i, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [RenderingServer.multimesh_get_command_buffer_rd_rid(multi[i])])
-	look_buffer = rd.uniform_buffer_create(96 + 512 + 128)
+	look_buffer = rd.uniform_buffer_create(96 + 512 + 128 + 384)
 	one.call(13, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, [look_buffer])
 	tiles = rd.storage_buffer_create(60000 * 16)
 	go = rd.storage_buffer_create(16, PackedByteArray(), RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT)
@@ -192,6 +193,12 @@ func tell() -> void:  # hands over everything that does not change from picture 
 	r[29] = combed.y
 	r[30] = combed.z
 	f.append_array(r.to_byte_array())
+	var c := PackedFloat32Array()
+	c.resize(96)
+	for i in mini(tufts.size(), 24):
+		for j in 4:
+			c[i * 4 + j] = tufts[i][j]
+	f.append_array(c.to_byte_array())
 	if look_buffer.is_valid():
 		rd.buffer_update(look_buffer, 0, f.size(), f)
 

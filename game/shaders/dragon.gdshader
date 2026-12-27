@@ -12,7 +12,7 @@ varying float seen;
 
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    seen = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
+    seen = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
 }
 
 void fragment() {

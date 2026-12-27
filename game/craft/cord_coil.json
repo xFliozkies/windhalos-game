@@ -1,0 +1,13 @@
+{
+ "makes": "cord_coil",
+ "says": "cord",
+ "needs": {"long_grass": 3},
+ "with": {},
+ "parts": ["long_grass", "long_grass", "long_grass"],
+ "moments": 1250,
+ "columns": 34,
+ "rate": 120,
+ "eye": 0.82,
+ "tilt": 38.0,
+ "sounds": [["take", 0.75], ["twist", 1.79], ["twist", 2.31], ["twist", 2.83], ["twist", 3.35], ["twist", 3.87], ["twist", 4.39], ["twist", 4.91], ["twist", 5.43], ["twist", 5.95], ["twist", 6.47], ["twist", 6.99], ["twist", 7.51], ["twist", 8.03], ["tight", 8.71], ["lay", 9.66]]
+}

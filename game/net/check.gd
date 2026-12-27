@@ -20,6 +20,9 @@ var rites := 0  # the ritual of another player arrives as it was sent
 var voices := {}
 var words := []
 var graves := []  # the gravest words (session.gd, WAKE)
+var asks := []  # what the host was asked about things (session.gd, ASK), and by whom
+var decided := 0  # guests who know what the host decided
+var rolls := []
 var acts := []  # a quest: what the host hears from the guests, and what a guest hears from the host
 var told := []
 var stranger: Node  # has another land and must not come in
@@ -33,6 +36,8 @@ func _initialize() -> void:
 	many = int(args.get("guests", "5"))
 	began = Time.get_ticks_msec()
 	host = one("Mara")
+	host.asked.connect(func(id: int, v: Array) -> void: asks.append([id, v]))
+	host.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
 	await process_frame
 	host.host(args.has("code"), 24890)
 	if not args.has("code"):
@@ -46,7 +51,8 @@ func one(n: String) -> Node:
 	root.add_child(s)
 	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
-	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37, 40 + k]
+	s.pose = func() -> Array:
+		return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37, 40 + k, Vector3(k % 3, 0.9 + k * 0.01, -0.5)]
 	s.problem.connect(func(t: String) -> void: print("problem: ", t))
 	return s
 
@@ -60,13 +66,14 @@ func enter(to: String) -> void:
 	var s := one("Mara")
 	guests.append(s)
 	s.moved.connect(
-		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float, life: int) -> void:
+		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float, life: int, tool: Vector3) -> void:
 			seen[[s.get_instance_id(), id]] = at
 			if (
 				rite.is_equal_approx(Vector3(rite.z * 1.5, 2.3, rite.z))
 				and rite.z > 0.0
 				and is_equal_approx(word, 0.37)
 				and life == 40 + int(rite.z)
+				and tool.is_equal_approx(Vector3(int(rite.z) % 3, 0.9 + rite.z * 0.01, -0.5))
 			):
 				rites += 1
 			out += 1
@@ -78,6 +85,8 @@ func enter(to: String) -> void:
 	)
 	s.thrown.connect(func(id: int, goal: Vector3, _n: Vector3, power: float) -> void: words.append([id, goal, power]))
 	s.waked.connect(func(id: int, v: Array) -> void: graves.append([id, v]))
+	s.told.connect(func(v: Array) -> void: decided += 1 if v == [3, 1, 77] else 0)
+	s.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
 	s.quest_told.connect(func(news: Dictionary) -> void: told.append([s, news]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
 	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
@@ -150,6 +159,48 @@ func bad_graves() -> Array:  # another time, a splinter that is not there, caugh
 	]
 
 
+func good_wishes() -> Array:  # about things, as hom/share.gd sends them
+	var at := Transform3D(Basis(Vector3.UP, 0.7), place(1))
+	return [
+		[0, 1 << 20 | 1, "stool_a", at, Vector3.ZERO, Vector3.ZERO, 1, []],
+		[0, 1 << 20 | 2, "cobble", at, Vector3.UP, Vector3.ZERO, 0, ["finds", 3]],
+		[1, 1 << 20 | 1, false, -1],
+		[1, 0, false, 4],
+		[2, PackedInt64Array([5, 6])],
+		[3, 7],
+		[4, 7, at, true],
+		[5, "pull", 0],
+		[7, Vector3(0.2, 1.1, 0.4)]
+	]
+
+
+func bad_wishes() -> Array:  # broken places, wrong kinds of values, something missing, a kind that is not there
+	var at := Transform3D(Basis(Vector3.UP, 0.7), place(3))
+	var broken := Transform3D(Basis(Vector3.UP, 0.7), Vector3(0, NAN, 0))
+	var huge := Transform3D(Basis.from_scale(Vector3.ONE * 50.0), place(3))
+	return [
+		[0, 5, "stool_a", broken, Vector3.ZERO, Vector3.ZERO, 1, []],
+		[0, 5, "stool_a", huge, Vector3.ZERO, Vector3.ZERO, 1, []],
+		[0, 5, "stool_a", at, Vector3(INF, 0, 0), Vector3.ZERO, 1, []],
+		[0, 5, "stool_a", at, Vector3.ZERO, Vector3.ZERO, 9, []],
+		[0, -5, "stool_a", at, Vector3.ZERO, Vector3.ZERO, 1, []],
+		[0, 5, 12, at, Vector3.ZERO, Vector3.ZERO, 1, []],
+		[0, 5, "stool_a", at, Vector3.ZERO, Vector3.ZERO, 1, ["finds"]],
+		[0, 5, "stool_a"],
+		[1, "all", false, -1],
+		[1, 5],
+		[2, [5, 6]],
+		[3, 7.5],
+		[4, 7, broken, true],
+		[5, 3, 0],
+		[6, 1],
+		[7, Vector3(NAN, 0, 0)],
+		[8, Vector3.ZERO],
+		["PUT", 5],
+		[]
+	]
+
+
 func ok(what: String, good: bool) -> void:
 	fails += 0 if good else 1
 	print("%s  %s" % ["pass" if good else "FAIL", what])
@@ -205,6 +256,19 @@ func _process(_dt: float) -> bool:
 			guests[0].wake(w)
 		for w: Array in bad_graves():
 			guests[2].wake(w)
+		asks.clear()
+		rolls.clear()
+		decided = 0
+		for w: Array in good_wishes():
+			guests[0].wish(w)
+		for w: Array in bad_wishes():
+			guests[2].wish(w)
+		host.tells([3, 1, 77])
+		var row := PackedByteArray()
+		row.resize(48)
+		guests[0].roll(row)
+		guests[2].roll(row.slice(0, 31))  # half a row
+		host.roll(row, guests[1].me)
 		guests[0].say("  Hello\nthere  ")
 		host.quest_acted.connect(func(id: int, action: String, args: Dictionary) -> void: acts.append([id, action, args]))
 		for i in 30:  # a flood
@@ -242,6 +306,16 @@ func _process(_dt: float) -> bool:
 			),
 			came == fair.size() * (many - 1) and graves.size() == came
 		)
+		ok(
+			(
+				"what a guest asks about things reaches the host: %d of %d, wrong ones: %d"
+				% [asks.size(), good_wishes().size(), asks.filter(func(w: Array) -> bool: return w[0] != threw).size()]
+			),
+			asks.size() == good_wishes().size() and asks.all(func(w: Array) -> bool: return w[0] == threw)
+		)
+		ok("what the host decides reaches all: %d" % decided, decided == many)
+		rolls.sort()
+		ok("what moves goes to the host, and from there to one guest: %s" % [rolls], rolls == [[0, 48], [threw, 48]])
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)
 		var turns := acts.filter(func(a: Array) -> bool: return a[0] == guests[-1].me and a[1] == "turn")
 		ok("what a guest wants to do in a quest reaches the host, a flood does not: %d of 30" % turns.size(), turns.size() in range(10, 21))

@@ -7,9 +7,12 @@ signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
-signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int)  # rite, word, life: see pose
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int, tool: Vector3)  # rite, word, life, tool: see pose
 signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
+signal asked(who: int, v: Array)  # the host: somebody wants to take, lay down or move something (hom/share.gd)
+signal told(v: Array)  # the host has decided it
+signal rolled(who: int, rows: PackedByteArray)  # things that move. who: 0 when the host says it
 signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
 signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
 signal emptied  # somebody has taken the light of the God Shard in this world
@@ -22,9 +25,29 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 118
+const PROTOCOL := 120
 enum {
-	HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE, QUEST_ACT, QUEST_STATE
+	HELLO = 1,
+	WELCOME,
+	REFUSED,
+	PLAYERS,
+	PINGS,
+	MOVE,
+	POSES,
+	PING,
+	PONG,
+	CLOCK,
+	BYE,
+	CHAT,
+	VOICE,
+	TAKEN,
+	WORD,
+	WAKE,
+	QUEST_ACT,
+	QUEST_STATE,
+	ASK,
+	THINGS,
+	ROLL
 }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -35,7 +58,7 @@ const ACT_MOST := 200
 const QUEST_MOST := 2048
 const TICK := 0.05
 const QUIET := 15000
-const ROW := 32
+const ROW := 36
 var state := "alone"  # alone, joining, hosting, visiting
 # id: {name, ping}; the host is 1
 var me := 1
@@ -43,10 +66,11 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
-# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word, life]. flags: 1 microphone on, 2 speaking, 4 in the air.
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word, life, tool]. flags: 1 microphone on, 2 speaking, 4 in the air.
 # rite: seconds since the hands began (first the seals, then the light), how far the own God Shard is out, how many shards that is made of (ritual.gd)
 # word: what the hands do with a word, _cast() in figure/gestures.gd
 # life: health, 1 to 100, 0 while the shard of a player shatters (life/life.gd)
+# tool: what is in the right hand, 0 nothing; seconds of its movement; radians they look up (craft/held.gd)
 var clock: Callable
 var pose: Callable
 var apart: Callable  # (id, id, where) -> bool: near each other and yet in two worlds of their own (remembrance/net_bridge.gd). The host sends no voice across
@@ -463,6 +487,13 @@ func take(from: String, b: PackedByteArray) -> void:
 				):
 					everybody(bytes(WAKE, [who] + v))
 					waked.emit(who, v)
+			ASK:
+				var v: Variant = read(b)
+				if a_wish(v) and players[who].has("at") and often(who, "wish", 90):
+					asked.emit(who, v)
+			ROLL:
+				if (b.size() - 1) % 24 == 0 and players[who].has("at") and often(who, "roll", 45):
+					rolled.emit(who, b.slice(1))
 			QUEST_ACT:
 				var v: Variant = read(b) if b.size() <= ACT_MOST and often(who, "quest", 10) else null
 				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
@@ -538,6 +569,13 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if v is Array and v.size() > 1 and v[0] is int and v[0] != me and players.has(v[0]) and a_wake(v.slice(1)):
 				waked.emit(v[0], v.slice(1))
+		THINGS:
+			var v: Variant = read(b)
+			if state == "visiting" and v is Array and v.size() > 1 and v[0] is int:
+				told.emit(v)
+		ROLL:
+			if state == "visiting" and (b.size() - 1) % 24 == 0:
+				rolled.emit(0, b.slice(1))
 		QUEST_STATE:
 			var v: Variant = read(b) if state == "visiting" and b.size() <= QUEST_MOST else null
 			if v is Dictionary:
@@ -719,6 +757,76 @@ func wake(v: Array) -> void:
 		everybody(bytes(WAKE, [me] + v))
 
 
+# ---- things (hom/share.gd). What a guest may ask for: [0 PUT, number, kind, where, how fast, how it turns, 0 free 1 laid down 2 lies still 3 comes out of a tear, what of the land it was],
+# [1 TAKE, number, for a work, which stone of the path or -1], [2 USED, numbers], [3 CLAIM, number], [4 REST, number, where, laid down], [5 LAND, "pull" or "pick", which], [7 BLOW, where on the tree]
+static func a_wish(v: Variant) -> bool:
+	if not (v is Array and v.size() > 1 and v[0] is int):
+		return false
+	var whole := func(t: Variant) -> bool: return t is Transform3D and t.is_finite() and absf(absf(t.basis.determinant()) - 1.0) < 0.05
+	match v[0]:
+		0:
+			return (
+				v.size() == 8
+				and v[1] is int
+				and v[1] > 0
+				and v[1] < 1 << 32
+				and v[2] is String
+				and whole.call(v[3])
+				and v[4] is Vector3
+				and v[4].is_finite()
+				and v[5] is Vector3
+				and v[5].is_finite()
+				and v[6] is int
+				and v[6] >= 0
+				and v[6] <= 3
+				and v[7] is Array
+				and (v[7].is_empty() or v[7].size() == 2 and v[7][0] is String and v[7][1] is int)
+			)
+		1:
+			return v.size() == 4 and v[1] is int and v[2] is bool and v[3] is int
+		2:
+			return v.size() == 2 and v[1] is PackedInt64Array and v[1].size() <= 12
+		3:
+			return v.size() == 2 and v[1] is int
+		4:
+			return v.size() == 4 and v[1] is int and whole.call(v[2]) and v[3] is bool
+		5:
+			return v.size() == 3 and v[1] is String and v[2] is int
+		7:
+			return v.size() == 2 and v[1] is Vector3 and v[1].is_finite()
+	return false
+
+
+func wish(v: Array) -> void:  # the host asks itself
+	if state == "visiting":
+		send(way_out(), bytes(ASK, v))
+	elif state == "hosting":
+		asked.emit(me, v)
+
+
+func tells(v: Array, to := 0) -> void:  # the host has decided. to: only this one
+	if to == me:
+		told.emit(v)
+		return
+	var b := bytes(THINGS, v)
+	for k: String in links:
+		if links[k] > 0 and (to == 0 or links[k] == to):
+			send(k, b)
+	if to == 0:
+		told.emit(v)
+
+
+func roll(rows: PackedByteArray, to := 0) -> void:  # nobody misses one of these: the next one comes soon
+	var b := PackedByteArray([ROLL])
+	b.append_array(rows)
+	if state == "visiting":
+		send(way_out(), b, false)
+		return
+	for k: String in links:
+		if links[k] == to:
+			send(k, b, false)
+
+
 func quest_act(action: String, args: Dictionary) -> void:  # a guest to the host, at most ten a second
 	if state == "visiting":
 		send(way_out(), bytes(QUEST_ACT, [action, args]))
@@ -818,7 +926,8 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b[i + 24],
 			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
 			b.decode_u16(i + 29) / 500.0,  # the numbers of the hands go beyond 65 (figure/gestures.gd)
-			mini(b[i + 31], 100)
+			mini(b[i + 31], 100),
+			Vector3(b[i + 32], b.decode_u16(i + 33) / 1000.0, b.decode_s8(i + 35) / 80.0)
 		)
 
 
@@ -838,6 +947,9 @@ func my_row() -> PackedByteArray:
 	b[24] = clampi(int(p[4].z), 0, 255)
 	b.encode_u16(25, clampi(ceili(p[5] * 500.0), 0, 65535))
 	b[27] = clampi(int(p[6]), 0, 100)
+	b[28] = clampi(int(p[7].x), 0, 255)
+	b.encode_u16(29, clampi(roundi(p[7].y * 1000.0), 0, 65535))
+	b.encode_s8(31, clampi(roundi(p[7].z * 80.0), -127, 127))
 	return b
 
 

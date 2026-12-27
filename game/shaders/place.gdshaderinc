@@ -64,6 +64,10 @@ vec3 shouted(vec2 p) {  // x z: which way the plants are pressed there, z: how m
     }
     return clamp(sum, vec3(-1.0), vec3(1.0));
 }
+global uniform vec4 kneels;  // somebody works on the ground (craft/craft.gd): x z of the place, z: how far the plants are pressed down there, w: how wide, in metres
+float knelt(vec2 p) {
+    return kneels.z * (1.0 - smoothstep(0.65, 1.0, length(p - kneels.xy) / max(kneels.w, 0.01)));
+}
 float front(vec2 p) {
     return smoothstep(0.30, 0.70, textureLod(noise, (p - wind.xy * wind.w * 7.0) / 330.0, 2.0).r);
 }  // the wide slow gust that runs over the land: 0 calm, 1 it blows. The same in sow.glsl and in main.gd, gust_at

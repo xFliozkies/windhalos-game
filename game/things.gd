@@ -12,6 +12,11 @@ var stones := []
 var spots := PackedVector2Array()
 var rocks := {}
 var tree: Node3D
+var wood := []  # its trunk and limbs, near and far
+var shade: MeshInstance3D  # what throws the shadow of its crown
+var trunk: CollisionShape3D  # what one cannot walk through
+var made := {}  # sprays and side shoots: name of the file, its mesh
+var pieces := {}  # number of a cell in back0.json: its MultiMeshes (craft/pull.gd takes a branch out)
 var solid := []
 
 var outer := Node3D.new()  # what stands in the land outside, and what stands on the island
@@ -109,6 +114,12 @@ func rock() -> void:
 
 # leaves: 19 or 24 numbers a point; wood: 21. tall: how much the tree is drawn upwards; wood is stretched, leaves only move
 func points(file: String, each: int, tall := 1.0) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rows(file, each, tall), [], {}, {21: FLOATS, 24: FLOATS1}.get(each, 0))
+	return out
+
+
+static func rows(file: String, each: int, tall := 1.0) -> Array:  # the same as numbers (craft/timber.gd cuts the wood)
 	var f := FileAccess.open("res://assets/tree/" + file, FileAccess.READ)
 	var n := f.get_32()
 	var m := f.get_32()
@@ -160,20 +171,15 @@ func points(file: String, each: int, tall := 1.0) -> ArrayMesh:
 	s[Mesh.ARRAY_NORMAL] = nn
 	s[Mesh.ARRAY_TANGENT] = t
 	s[Mesh.ARRAY_TEX_UV] = uv
-	var out := ArrayMesh.new()
-	var flags := 0
 	if each == 21:
 		s[Mesh.ARRAY_TEX_UV2] = u2
 		s[Mesh.ARRAY_CUSTOM0] = c0
 		s[Mesh.ARRAY_CUSTOM1] = c1
-		flags = FLOATS
 	else:
 		s[Mesh.ARRAY_COLOR] = c
 		if each == 24:
 			s[Mesh.ARRAY_CUSTOM1] = c1
-			flags = FLOATS1
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s, [], {}, flags)
-	return out
+	return s
 
 
 func lone_tree() -> void:
@@ -192,15 +198,16 @@ func lone_tree() -> void:
 		"bark_n": "assets/tree/bark_n.png",
 		"bark_ar": "assets/tree/bark_ar.png"
 	}
-	var wood := mat("bark", "bark", bark)
+	var skin := mat("bark", "bark", bark)
 	var bough := mat("bark_thin", "bark", {}, {"plain": true})
 	for k: String in bark:
-		bough.set_shader_parameter(k, wood.get_shader_parameter(k))
+		bough.set_shader_parameter(k, skin.get_shader_parameter(k))
 	for l in 2:
 		var n := MeshInstance3D.new()
 		n.mesh = points("bg%d.bin" % l, 21, tall)
 		n.extra_cull_margin = 1.5
-		put(n, wood, at, 1, [70.0, 0.0][l], [0.0, 70.0][l])
+		put(n, skin, at, 1, [70.0, 0.0][l], [0.0, 70.0][l])
+		wood.append(n)
 	var leaf := {"detail": "assets/tree/leaf_detail.png", "relief": "assets/tree/leaf_normal.png"}
 	var near := mat("leaves_near", "leaves", leaf, {"fade": Vector4(-2, -1, 8, 11)})
 	var mid := mat("leaves_mid", "leaves", {}, {"fade": Vector4(8, 11, 34, 40)})
@@ -212,8 +219,8 @@ func lone_tree() -> void:
 			m.set_shader_parameter(k, near.get_shader_parameter(k))
 	var plan: Dictionary = main.read("res://assets/tree/back0.json")
 	var raw := FileAccess.get_file_as_bytes("res://assets/tree/back0.bin")
-	var made := {}
-	for q: Dictionary in plan.cells:
+	for k: int in plan.cells.size():
+		var q: Dictionary = plan.cells[k]
 		if q.what == "thin":
 			continue
 		for l in [0, 1] if q.what == "spray" else [2]:
@@ -229,6 +236,7 @@ func lone_tree() -> void:
 			for i in int(q.n):
 				b[i * 16 + 7] *= tall
 			mm.buffer = b
+			pieces.get_or_add(k, []).append(mm)
 			var n := MultiMeshInstance3D.new()
 			n.multimesh = mm
 			n.extra_cull_margin = 0.5
@@ -247,7 +255,7 @@ func lone_tree() -> void:
 	put(fine, far, at, 0)
 	leaves.append([fine, 2, 13.0 * z * tall])
 	crowns = [crown, fine]
-	var shade := MeshInstance3D.new()
+	shade = MeshInstance3D.new()
 	shade.mesh = points("back0_shade0.bin", 24, tall)
 	put(shade, mat("leaf_shadow", "leaf_shadow", {"detail": "assets/tree/card_detail.png"}), at, 3)
 
@@ -608,9 +616,11 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	var faces := (points("bg1.bin", 21, list.tree.get("tall", 1.0)) as ArrayMesh).get_faces()
 	for i in faces.size():
 		faces[i] = tree.transform * faces[i]
-	var wood := ConcavePolygonShape3D.new()
-	wood.set_faces(faces)
-	one.call(wood, Transform3D())
+	var hard := ConcavePolygonShape3D.new()
+	hard.set_faces(faces)
+	one.call(hard, Transform3D())
+	trunk = get_child(-1).get_child(-1)
+	trunk.set_meta("of", "wood")  # what an axe finds there (craft/held.gd)
 
 
 func square(from: PackedFloat32Array, wide: int, left: int, n: int) -> PackedFloat32Array:  # n x n numbers out of a wider map

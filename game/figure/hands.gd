@@ -147,6 +147,11 @@ func show_now() -> void:
 			bones.set_bone_pose(s * Gestures.COUNT + k, gestures.both[s].bones[k])
 
 
+func whole(on: bool) -> void:  # at work the hands stand as far off as they seem, so that a thing can lie between their fingers. Otherwise they never cut into walls
+	for m in pieces:
+		(m.material_override as ShaderMaterial).set_shader_parameter(&"near_part", 1.0 if on else 0.55)
+
+
 func hollow(side: int, cam: Camera3D) -> Vector3:  # the place in the world where the player SEES the hollow of the hand: the hands have their own field of view
 	return _seen(gestures.hollow(side), cam)
 

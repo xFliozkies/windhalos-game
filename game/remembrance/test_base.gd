@@ -895,7 +895,7 @@ func world() -> void:  # the desert as in the game, as far as one can bump into 
 	walker.held = false
 	main.net = Session.new()
 	main.net.clock = func() -> Array: return [0.0, 0.0]
-	main.net.pose = func() -> Array: return [walker.position, walker.turn, 0.0, 0, Vector3.ZERO, 0.0, 100.0]
+	main.net.pose = func() -> Array: return [walker.position, walker.turn, 0.0, 0, Vector3.ZERO, 0.0, 100.0, Vector3.ZERO]
 	root.add_child(main.net)
 	main.friends = Friends.new(main, main.net)
 	root.add_child(main.friends)
@@ -1183,7 +1183,7 @@ func test_down_the_stair_and_up_again_twenty_times() -> void:
 	physics_frame.disconnect(watch)
 	same("nobody fell, was lifted or got stuck", faults.slice(0, 6), [])
 	var over: float = walker.position.y - main.ground_at(walker.position.x, walker.position.z)
-	ok("in the end one stands on the sand (%.2f m)" % over, absf(over) < 0.12 and walker.collision_mask == 1 | main.ROCK)
+	ok("in the end one stands on the sand (%.2f m)" % over, absf(over) < 0.12 and walker.collision_mask == 1 | main.ROCK | main.THINGS)
 
 
 func test_who_is_seen_in_the_sanctuary() -> void:

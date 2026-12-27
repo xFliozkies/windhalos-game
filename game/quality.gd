@@ -54,6 +54,8 @@ const LEVELS := {
 	}
 }
 
+static var soft := 1  # what the level now in use says; finer while one kneels (craft/craft.gd)
+
 
 static func put(main: Node3D, v: Viewport, q: Dictionary) -> void:
 	v.msaa_3d = Viewport.MSAA_4X if q.smooth == 4 else Viewport.MSAA_2X
@@ -62,7 +64,8 @@ static func put(main: Node3D, v: Viewport, q: Dictionary) -> void:
 	v.scaling_3d_scale = q.get("scale", 1.0)
 	RenderingServer.directional_shadow_atlas_set_size(int(q.shadow[0]), true)
 	main.sun.directional_shadow_max_distance = q.shadow[1]
-	RenderingServer.directional_soft_shadow_filter_set_quality(int(q.soft) as RenderingServer.ShadowQuality)  # 0 leaves teeth on plain walls close by; 2 costs almost a millisecond more
+	soft = int(q.soft)
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft as RenderingServer.ShadowQuality)  # 0 leaves teeth on plain walls close by; 2 costs almost a millisecond more
 	if main.meadow:
 		main.meadow.quality(q)
 	# the ground takes over the color where blades and bushes thin out

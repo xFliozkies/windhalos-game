@@ -61,6 +61,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | `vem ko tao wan` | walk toward you-of home | Walk toward your home. |
 | `nae turi` | I-many return-to-come | We will return. |
 | `hal los` | wind ring | Windhalos |
+| `ven tur` | sky return | The sky comes back. People said it when the dragon crossed over them, until it was his name: **Ven Tur** (`game/dragon/`) |
 
 ## Numbers
 Counting goes by nine, like the aspects. On an unbroken spine with a foot, a bar on the left is worth 1 and a bar on the right 3. Nine is written `10`, ten `11`, eighteen `20`. The font knows `0` to `8`.

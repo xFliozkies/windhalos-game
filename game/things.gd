@@ -585,6 +585,7 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		b.collision_layer = main.ROCK
 		b.position = main.IN
 		add_child(b)
+	add_child(main.dragon.solid())
 	body = StaticBody3D.new()
 	add_child(body)
 	var skins := {}

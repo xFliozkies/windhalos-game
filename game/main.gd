@@ -994,6 +994,8 @@ func measure() -> void:
 	var id := v.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(id, true)
 	var many := int(args.get("frames", "150"))
+	if args.has("passes") and EngineDebugger.has_profiler("visual"):
+		EngineDebugger.profiler_enable("visual", true)
 	for test in (args.get("sweep", "all") as String).strip_edges().split(","):
 		var hidden := []
 		var q: Dictionary = Quality.LEVELS[args.get("quality", "high")].duplicate()
@@ -1039,6 +1041,13 @@ func measure() -> void:
 					from = rd.get_captured_timestamp_gpu_time(i)
 				if rd.get_captured_timestamp_name(i) == "sow b":
 					sow = (rd.get_captured_timestamp_gpu_time(i) - from) / 1e6
+			if args.has("passes"):  # what the card does one after the other, everything over 0.05 ms. Only the engine's own -d names the steps
+				var steps := ""
+				for i in range(1, rd.get_captured_timestamps_count()):
+					var ms := (rd.get_captured_timestamp_gpu_time(i) - rd.get_captured_timestamp_gpu_time(i - 1)) / 1e6
+					if ms > 0.05:
+						steps += "  %s %.2f" % [rd.get_captured_timestamp_name(i - 1), ms]
+				print(steps)
 			g.sort()
 			print(
 				(

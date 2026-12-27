@@ -15,6 +15,9 @@ var much := 0.0  # 0: the arms swing as the movement wants, 1: they follow the g
 var eyes := Transform3D.IDENTITY  # where the gesture lies, in the space of the skeleton
 var whole := false  # the right arm does not follow the eyes but the body: a tool swings (craft/held.gd, ../tools/craft/swing.py). Places are then metres from the middle of the feet
 var aims := 0.0  # radians: so much higher or lower the stroke goes
+var kneel := 0.0  # 0 one stands, 1 one kneels, and the head is where `eyes` is: hands that work on the ground (craft/held.gd)
+var real := 0.0  # 1: the hands are exactly where they are before the own eyes, for they hold something that lies in the world
+var grown := 1.0  # one metre of the world in the space of the skeleton
 var _bob := Vector3.ZERO  # how far the chest is from where it is at rest, by the steps and the breath
 var legs := 0.0  # radians: so far the legs are turned against the chest
 static var _binds := {}
@@ -81,6 +84,8 @@ func _process_modification_with_delta(_dt: float) -> void:
 		_turn(s, "Hips", legs)
 		for n: String in ["Spine", "Chest", "UpperChest"]:
 			_turn(s, n, -legs / 3.0)
+	if kneel > 0.001:
+		_kneel(s)
 	if whole and much > 0.001:
 		var up := _bone(s, "UpperChest")
 		_bob = s.get_bone_global_pose(up).origin - s.get_bone_global_rest(up).origin
@@ -101,6 +106,8 @@ func _process_modification_with_delta(_dt: float) -> void:
 			_arm(s, h, "Right" if h.s > 0.0 else "Left")
 		if _raised() > 0.001:
 			_drape(s)
+	if kneel > 0.001:
+		_settle(s)
 	if not _laid.is_empty():
 		for side in 2:
 			_hand(s, side)
@@ -108,7 +115,100 @@ func _process_modification_with_delta(_dt: float) -> void:
 
 # From the space of the gesture to that of the figure: both hands together, so that they stay as they are to each other
 func _lie(p: Vector3) -> Vector3:
-	return eyes * (p * size + near + Vector3(0, 0, _back))
+	return eyes * (p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, _back))
+
+
+# Down on both knees, the seat on the heels, bent over what lies before them
+const LEANS := 0.74  # radians
+const SEAT := 0.27  # metres: lower the hips do not come
+const ANKLE := 0.115
+const FACE := Vector3(0, 0.08, 0.085)  # from the joint of the head to the eyes
+const COAT := ["Edge", "Inner", "Front", "Outer", "Side", "Rear", "Back", "Vent"]
+
+
+func _kneel(s: Skeleton3D) -> void:
+	for n: String in ["Spine", "Chest", "UpperChest"]:
+		_bend(s, n, Basis(Vector3.RIGHT, LEANS * kneel / 3.0))
+	var hips := _bone(s, "Hips")
+	var head := s.get_bone_global_pose(_bone(s, "Head"))
+	var by := eyes.origin - (head.origin + Basis(Vector3.RIGHT, LEANS * kneel) * FACE)
+	var at := s.get_bone_global_pose(hips).origin
+	at += Vector3(by.x, by.y, by.z) * smoothstep(0.0, 0.25, kneel)
+	at.y = maxf(at.y, SEAT)
+	var above := s.get_bone_global_pose(s.get_bone_parent(hips)).affine_inverse()
+	s.set_bone_pose_position(hips, above * at)
+	if real > 0.0 and much > 0.0 and not _laid.is_empty():  # arms too short for it: the body comes nearer, for the hands must be where the things are
+		for i in 2:
+			at += Vector3(0, 0, _short(s) * much * 1.25)
+			s.set_bone_pose_position(hips, above * at)
+	for side: String in ["Left", "Right"]:
+		var m := 1.0 if side == "Left" else -1.0
+		var u := _bone(s, side + "UpperLeg")
+		var l := _bone(s, side + "LowerLeg")
+		var f := _bone(s, side + "Foot")
+		var a := s.get_bone_rest(l).origin.length()
+		var b := s.get_bone_rest(f).origin.length()
+		var from := s.get_bone_global_pose(u).origin
+		var to := Vector3(from.x + 0.03 * m * kneel, ANKLE, from.z - 0.09 * kneel) - from
+		var far := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
+		var way := to.normalized()
+		var out := Vector3(0.22 * m * kneel, 0, 1)
+		out = (out - way * out.dot(way)).normalized()
+		var along := (a * a + far * far - b * b) / (2.0 * far)
+		var knee := way * along + out * sqrt(maxf(a * a - along * along, 0.0))
+		_point(s, side + "UpperLeg", side + "LowerLeg", knee)
+		_point(s, side + "LowerLeg", side + "Foot", way * far - knee)
+		_bend(s, side + "Foot", Basis(Vector3.RIGHT, 0.9 * kneel))
+
+
+func _point(s: Skeleton3D, n: String, next: String, way: Vector3) -> void:  # the bone turns until the next one lies that way
+	var d := s.get_bone_global_pose(_bone(s, next)).origin - s.get_bone_global_pose(_bone(s, n)).origin
+	_bend(s, n, Basis(Quaternion(d.normalized(), way.normalized())))
+
+
+# The coat lies over the thighs and round the knees on the ground, the stole hangs down and lies beside them. Nothing sinks into the earth
+func _settle(s: Skeleton3D) -> void:
+	var middle := s.get_bone_global_pose(_bone(s, "Hips")).origin
+	for side: String in ["Left", "Right"]:
+		var m := 1.0 if side == "Left" else -1.0
+		var hip := s.get_bone_global_pose(_bone(s, side + "UpperLeg")).origin
+		var thigh := (s.get_bone_global_pose(_bone(s, side + "LowerLeg")).origin - hip).normalized()
+		for part: String in COAT:
+			var chain: Array[String] = []
+			for k in 5:
+				chain.append("%sCoat%s%d" % [side, part, k + 1])
+			var root := s.get_bone_global_pose(_bone(s, chain[0])).origin
+			var out := ((root - middle) * Vector3(1, 0, 1)).normalized()
+			var ways: Array[Vector3] = []
+			if part in ["Edge", "Inner", "Front", "Outer"]:
+				out = Vector3(m * 0.8, 0, -0.3).normalized()
+				ways = [thigh, thigh, (thigh + Vector3(0.5 * m, -0.6, 0)).normalized()]
+			else:
+				ways = [(out + Vector3.DOWN * 0.9).normalized()]
+			_fall(s, chain, ways, out, 0.02)
+	for front: bool in [true, false]:
+		for part: String in ["In", "Mid", "Out"]:
+			var chain: Array[String] = []
+			for k in 6 if front else 5:
+				chain.append("Stole%s%s%d" % ["Front" if front else "Back", part, k + 1])
+			_fall(s, chain, [], Vector3(1, 0, -0.35).normalized() if front else Vector3(0.5, 0, -1).normalized(), 0.075, 1)
+
+
+func _fall(s: Skeleton3D, chain: Array[String], ways: Array, out: Vector3, floor_: float, first := 0) -> void:  # ways: where the first pieces go; the others hang. out: that way they lie on the ground
+	for k in range(first, chain.size()):
+		var i := _bone(s, chain[k])
+		var pose := s.get_bone_global_pose(i)
+		var d := pose.basis.y.normalized()
+		var long := s.get_bone_rest(_bone(s, chain[k + 1])).origin.length() if k + 1 < chain.size() else 0.17
+		if k + 1 < chain.size():
+			d = (s.get_bone_global_pose(_bone(s, chain[k + 1])).origin - pose.origin).normalized()
+		var to: Vector3 = ways[k] if k < ways.size() else Vector3.DOWN
+		to = d.slerp(to, kneel) if d.dot(to) > -0.99 else to
+		if pose.origin.y + to.y * long < floor_:
+			var down := clampf((floor_ - pose.origin.y) / long, -1.0, 1.0)
+			var flat := to * Vector3(1, 0, 1) * 0.3 + out
+			to = flat.normalized() * sqrt(1.0 - down * down) + Vector3.UP * down
+		_bend(s, chain[k], Basis(Quaternion(d, to.normalized())))
 
 
 func _raised() -> float:  # how much of the left arm is up; the stole lies over its shoulder

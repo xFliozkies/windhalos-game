@@ -27,8 +27,8 @@ class Limb:
 
 func _ready() -> void:
 	_read()
-	for i in 2:
-		looks.append([_look("young-bark"), _look("ash-planed")])  # still, bent
+	for i in 3:
+		looks.append([_look("young-bark"), _look("ash-planed")])  # still, bent, bent by a friend
 	var p: Dictionary = main.things.list.tree
 	var tree := Transform3D(Basis(Vector3.UP, p.turn), Vector3(p.x, p.y, p.z))
 	var f := FileAccess.open("res://assets/tree/shoot.bin", FileAccess.READ)
@@ -196,14 +196,33 @@ func _show() -> void:
 		lies.linear_velocity = _ahead() * 1.1
 
 
-func _off(y: float) -> Transform3D:  # how the branch has moved there because it is bent: section() in tools/craft/pull.py
-	var much: float = looks[1][0].get_shader_parameter(&"much") if looks[1][0].get_shader_parameter(&"much") else 0.0
+func much(at: float) -> float:  # how far it is bent at this second
+	var x := clampf(at * float(book.rate), 0.0, book.moments - 1.001)
+	return lerpf(moments[int(x) * wide + 7], moments[(int(x) + 1) * wide + 7], x - int(x))
+
+
+func bends(l: Limb, by: float) -> void:  # a friend pulls at it. below 0: no longer
+	if by < 0.0 or l == now:
+		if l != now:
+			_skin(l, 0)
+		if l.there():
+			l.leaves.transform = l.foot
+		return
+	_skin(l, 2)
+	for m: ShaderMaterial in looks[2]:
+		m.set_shader_parameter(&"much", by)
+	l.leaves.transform = l.foot * _off(0.80, looks[2][0])
+
+
+func _off(y: float, look: ShaderMaterial = looks[1][0]) -> Transform3D:  # how the branch has moved there because it is bent: section() in tools/craft/pull.py
+	var told: Variant = look.get_shader_parameter(&"much")
+	var by: float = told if told else 0.0
 	var way := _v(book.down)
 	var long: float = book.bends[1]
 	var up: float = y - book.bends[0]
 	var u := clampf(up / long, 0.0, 1.0)
-	var off := much * (long * (u * u - u * u * u / 3.0) + maxf(up - long, 0.0))
-	var b := Basis(Vector3.UP.cross(way), much * (2.0 * u - u * u))
+	var off := by * (long * (u * u - u * u * u / 3.0) + maxf(up - long, 0.0))
+	var b := Basis(Vector3.UP.cross(way), by * (2.0 * u - u * u))
 	return Transform3D(b, Vector3(0, y, 0) + way * off - b * Vector3(0, y, 0))
 
 

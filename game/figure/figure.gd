@@ -272,6 +272,16 @@ func holds(mesh: Mesh, grip: Transform3D, skins: Array, shadow: GeometryInstance
 			tool.set_surface_override_material(i, skins[i])
 
 
+# Hands that work (craft/held.gd): deep: 0 one stands, 1 one kneels. works: the hands are at it. Every picture, also when it is over
+func bows(deep: float, works: bool, dt: float) -> void:
+	arms.kneel = lerpf(arms.kneel, deep, 1.0 - exp(-dt * 14.0))
+	if arms.kneel < 0.002 and deep == 0.0:
+		arms.kneel = 0.0
+	if works or arms.much == 0.0:
+		arms.real = 1.0 if works else 0.0
+	arms.grown = 1.0 / skeleton.global_basis.get_scale().x
+
+
 # the arms take up a gesture, or let go of it. eyes: in the world
 func gesture(eyes: Transform3D, on: bool, dt: float) -> void:
 	arms.much = move_toward(arms.much, 1.0 if on else 0.0, dt * 2.6)

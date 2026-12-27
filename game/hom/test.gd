@@ -60,6 +60,8 @@ func run(m: Node3D) -> void:
 		await cuts()
 	if "cord" in part:
 		await twists()
+	if "work" in part:
+		await workers()
 	if "pull" in part:
 		await pulls()
 	if "finds" in part:
@@ -941,6 +943,34 @@ func woods() -> Dictionary:
 		if g.kind in ["oak_log", "log", "pole", "branch"]:
 			got[g.kind] = got.get(g.kind, 0) + 1
 	return got
+
+
+func workers() -> void:  # how friends see somebody who makes something with their hands
+	var d: Node = main.dev.parts
+	d.act_partner("stands")
+	d.partner.at = (
+		Vector3(1.2, main.ground_at(1.2, 8.6), 8.6) if not main.args.has("spot") else Vector3(-7.0, main.ground_at(-7.0, 3.0), 3.0)
+	)
+	d.partner.home = d.partner.at
+	d.partner.turn = 0.0
+	for q: Array in [["stone_axe", [0.4, 3.0, 8.0, 14.0]], ["cord_coil", [4.0]], ["pick", [0.9, 2.0]], ["pull", [1.6]]]:
+		if q[0] == "pull":
+			var l: RefCounted = main.craft.pull.limbs[0]
+			d.partner.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
+			d.partner.home = d.partner.at
+			d.partner.turn = l.eyes.basis.get_euler().y
+		for side: Array in [["front", PI + 0.5], ["side", PI * 0.5]]:
+			var a: float = side[1] + d.partner.turn
+			var from: Vector3 = d.partner.at + Vector3(sin(a), 0, cos(a)) * (1.7 if q[0] != "pull" else 2.6)
+			put(from.x, from.z, rad_to_deg(a))
+			await wait(0.2)
+			look(d.partner.at + Vector3.UP * (0.45 if q[0] != "pull" else 1.2))
+			for u: float in q[1]:
+				d.act_partner(q[0])
+				d.partner.since = maxf(u + 0.8 - 1.5, 0.0) if u > 0.5 else 0.0
+				await wait(1.5 if u > 0.5 else u)
+				await shot("work-%s-%s-%.1f" % [q[0], side[0], u])
+	d.act_partner("goes")
 
 
 func friends_view(foot: Vector3) -> void:  # somebody with the axe beside the stump, as a friend sees them, with a friend's own eyes

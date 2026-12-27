@@ -173,6 +173,12 @@ func tick(dt: float) -> void:
 		_end()
 
 
+func lies_at(at: float) -> Transform3D:  # what the hands hold, in the space of the eyes
+	var x := clampf(at * float(book.rate), 0.0, book.moments - 1.001)
+	var k := int(x)
+	return _lies(moments.slice(k * wide, (k + 1) * wide)).interpolate_with(_lies(moments.slice((k + 1) * wide, (k + 2) * wide)), x - k)
+
+
 func _now(column: int) -> float:
 	var at := clampf(s * float(book.rate), 0.0, book.moments - 1.001)
 	return lerpf(moments[int(at) * wide + column], moments[(int(at) + 1) * wide + column], at - int(at))

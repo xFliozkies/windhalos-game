@@ -356,6 +356,7 @@ func _taken(v: Array) -> void:  # who (0: nobody, it was already gone), number, 
 	if v[3]:  # it goes on lying there under their hands
 		if g and v[1] != net.me:
 			g.lend(true)
+			g.under = v[1]
 		return
 	things.erase(v[2])
 	_forget(v[2])

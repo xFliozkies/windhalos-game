@@ -341,17 +341,6 @@ func made() -> void:  # the guest makes a cord, the host looks on
 	if by(false):
 		look(thing("long_grass").center())
 		await wait(0.5)
-		var lie: Array = main.hom.goods.loose.filter(func(g: Node3D) -> bool: return g.kind == "long_grass")
-		print(
-			"HOM grass ",
-			lie.map(func(g: Node3D) -> Array: return [g.center(), g.taken, g.nr]),
-			" eyes ",
-			main.walker.cam.global_position,
-			" target ",
-			main.hom.target,
-			" offer ",
-			main.craft.offer
-		)
 		ok("they can become a cord: %s" % [main.craft.offer.get("name")], main.craft.offer.get("name") == "cord_coil")
 		press(KEY_E, true)
 		press(KEY_E, false)
@@ -367,9 +356,18 @@ func made() -> void:  # the guest makes a cord, the host looks on
 			"the host sees the grass under their hands and cannot take it",
 			some.size() >= 3 and some.filter(func(g: Node3D) -> bool: return g.taken).size() == 3
 		)
+		var f: Dictionary = main.friends.all.values()[0]
+		ok(
+			"the guest is seen kneeling at it: %.2f, %s" % [f.figure.arms.kneel, f.get("seen").now if f.has("seen") else "nothing"],
+			f.figure.arms.kneel > 0.9 and f.has("seen") and f.seen.now == "cord_coil" and f.seen.have.size() == 3
+		)
 		await shot("sees-work")
 	await both()
 	await wait(1.0)
+	if by(true):
+		await wait(1.0)
+		var f: Dictionary = main.friends.all.values()[0]
+		ok("and gets up again", f.figure.arms.kneel == 0.0 and f.seen.now == "")
 	ok("the grass has become a cord", main.hom.goods.loose.filter(func(g: Node3D) -> bool: return g.kind == "cord_coil").size() >= 1)
 	await same("after making it")
 

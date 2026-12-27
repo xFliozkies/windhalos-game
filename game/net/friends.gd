@@ -226,6 +226,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
 		f.stony = true
 		b.turn_to_stone(main.words.wake.stone_of(id))
+	if main.craft and main.craft.held.at_work(id, f, busy or f.word > 0.0, dt):
+		return
 	if main.craft:
 		var arm: bool = main.craft.held.theirs(id, f, busy or f.word > 0.0)
 		if arm:

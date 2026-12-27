@@ -456,8 +456,31 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI, "life": 100.0, "rest": 99.0, "home": at}
-	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "ren", "rin rag", "tak mor", "rag mulu", "axe", "walks"]:
-		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, axe, walks, goes"
+	if not (
+		does
+		in [
+			"stands",
+			"tak",
+			"take",
+			"taki",
+			"taku",
+			"gar",
+			"ren",
+			"rin rag",
+			"tak mor",
+			"rag mulu",
+			"axe",
+			"stone_axe",
+			"cord_coil",
+			"pull",
+			"pick",
+			"walks"
+		]
+	):
+		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, axe, stone_axe, cord_coil, pull, pick, walks, goes"
+	for g: Node3D in main.hom.goods.loose.duplicate():
+		if g.under == PARTNER and does != partner.get("does", ""):
+			main.hom.goods.drop(g)
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -709,6 +732,8 @@ func _partner(dt: float) -> void:
 			elif s > b.calm:
 				s = b.rests
 		tool = Vector3(1, s, p.get("tilt", 0.0))
+	if p.does in main.craft.held.WORKS:  # their hands make something, again and again
+		tool = _partner_works(p.does, x)
 	main.words.later.steps(PARTNER, p.at)
 	main.words.fire.steps(PARTNER, p.at)
 	for q: RefCounted in main.words.voice.all:
@@ -716,6 +741,33 @@ func _partner(dt: float) -> void:
 	main.friends.moved(
 		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life), tool
 	)
+
+
+func _partner_works(what: String, x: float) -> Vector3:
+	var h: Node3D = main.craft.held
+	var i: int = h.WORKS.find(what) + 1
+	var deep: float = {"pull": 0.0, "pick": 0.92}.get(what, h.DEEP)
+	var down := smoothstep(0.0, 0.8, x) * deep
+	if x < 0.8:
+		return Vector3(h.WORK, 0.0, down)
+	if main.craft.book.has(what) and not main.hom.goods.loose.any(func(g: Node3D) -> bool: return g.under == PARTNER):
+		_partner_takes(what)
+	var book: Dictionary = main.craft.book.get(what, main.craft.pull.book if what == "pull" else main.craft.pick.book)
+	return Vector3(h.WORK + i, fposmod(x - 0.8, (book.moments - 1) / float(book.rate)), down)
+
+
+func _partner_takes(what: String) -> void:  # everything for it lies before them
+	for g: Node3D in main.hom.goods.loose.duplicate():
+		if g.under == PARTNER:
+			main.hom.goods.drop(g)
+	var kinds: Array = main.craft.book[what].parts
+	var at: Transform3D = main.craft.ground(partner.at, partner.turn)[0]
+	for i in kinds.size():
+		if main.craft._own(what, i) >= 0:
+			var g: Node3D = main.hom.goods.put(kinds[i], at * Transform3D(Basis(Vector3.UP, i), Vector3(i * 0.16 - 0.3, 0.08, -0.7)), true)
+			g.freeze = true
+			g.lend(true)
+			g.under = PARTNER
 
 
 # ---- Look: the values of look.json, live

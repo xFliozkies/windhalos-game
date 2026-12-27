@@ -4,7 +4,11 @@ extends Node3D
 # The movement is worked out beforehand (../tools/craft/swing.py): it comes up until `rests`, swings, is there at `hits`; from `calm` it is at rest again. What it struck: from `bites` on, it sticks and is wrenched loose.
 const Goods := preload("../hom/goods.gd")
 const Chips := preload("chips.gd")
+const Seen := preload("seen.gd")
 const KINDS := ["stone_axe"]  # what belongs into the hand
+const WORK := 100  # for the others: from here on the hands do one of WORKS, or are on the way to it
+const WORKS := ["stone_axe", "cord_coil", "pull", "pick"]
+const DEEP := 0.88  # metres the eyes are lower when one kneels
 const REACH := 2.1  # metres from the eyes
 const BENDS := 0.5  # so much farther straight down: one bends over
 const PACE := 1.0
@@ -28,6 +32,7 @@ var hinted := 0
 var shows := 0.0  # seconds the hint is still there
 var grip := Transform3D.IDENTITY  # where the tool lies in the hand
 var before := {}  # of each friend: the second of the movement in the last picture
+var said := Vector3.ZERO  # what the others are told. Kept from when the hands were drawn: in between nobody has said yet what they do
 var tool := MeshInstance3D.new()
 var chips := {}  # stuff: splinters that fly
 var says := Label.new()
@@ -175,6 +180,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 # ---- every picture
 func show_() -> void:  # after the hands have moved, or it would hang one picture behind them
+	said = _says()
 	tool.visible = on() and s > 0.0
 	_on_body(main.me.figure, kind if tool.visible else "", main.me.out)
 	if not on():
@@ -286,8 +292,35 @@ func _meets(from: Vector3, ahead: Vector3) -> Dictionary:  # what lies there, wi
 
 
 # ---- with friends
-func tells() -> Vector3:  # for the others: which tool, the second of its movement, how high the eyes look
+func tells() -> Vector3:
+	return said
+
+
+func _says() -> Vector3:  # for the others: which tool, the second of its movement, how high the eyes look. Or which work, its second, how much lower the eyes are
+	if craft.on():
+		return Vector3(WORK + 1 + WORKS.find(main.me.pose), main.me.seals if main.me.pose in WORKS else 0.0, main.me.sunk)
 	return Vector3(KINDS.find(kind) + 1, s, main.walker.tilt) if on() and s > 0.0 else Vector3.ZERO
+
+
+func at_work(id: int, f: Dictionary, busy: bool, dt: float) -> bool:  # a friend kneels and makes something, or tears something out of the land. -> their arms belong to it
+	var b: Node3D = f.figure
+	var t: Vector3 = f.tool
+	var is_: bool = t.x >= WORK and t.x <= WORK + WORKS.size() and not busy
+	var what: String = WORKS[int(t.x) - WORK - 1] if is_ and t.x > WORK else ""
+	b.bows(clampf(t.z / DEEP, 0.0, 1.0) if is_ else 0.0, what != "", dt)
+	if not is_:
+		if f.has("seen"):
+			f.seen.rests()
+		return false
+	if not f.has("seen"):
+		f.seen = Seen.new(main, id)
+		add_child(f.seen)
+		f.node.tree_exiting.connect(f.seen.queue_free)
+	_on_body(b, "", true)
+	b.arms.swings(false)
+	b.arms.gestures.follow(what if what != "" else "away", t.y)
+	b.gesture(f.seen.tick(f.node, what, t.y, t.z, dt), what != "", dt)
+	return true
 
 
 func theirs(id: int, f: Dictionary, busy: bool) -> bool:  # a friend swings a tool. -> their arm belongs to it

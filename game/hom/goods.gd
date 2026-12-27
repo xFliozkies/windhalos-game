@@ -27,6 +27,7 @@ class Good:
 	var find := -1  # a stone that still lies on the path as it always did (craft/finds.gd): which one
 	var from := []  # what of the land it was
 	var comes := Vector3.ZERO  # it comes out of a tear and will lie so far from here
+	var under := 0  # the friend who makes something out of it (craft/seen.gd)
 	var given := 0  # was it given to whoever asked for it? 1 yes, -1 no
 	var goal := Transform3D.IDENTITY  # where its owner has it
 	var moves := false  # it is not there yet
@@ -34,6 +35,8 @@ class Good:
 
 	func lend(to: bool) -> void:  # somebody makes something out of it
 		taken = to
+		visible = true
+		under = 0
 
 	func center() -> Vector3:
 		return get_global_transform_interpolated() * center_of_mass

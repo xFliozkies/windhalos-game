@@ -238,8 +238,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 # ---- kneeling down
-func _floor(x: float, z: float) -> float:  # the land, or a floor over it
-	var y: float = main.walker.position.y
+func _floor(x: float, z: float, y: float = main.walker.position.y) -> float:  # the land, or a floor over it
 	var q := PhysicsRayQueryParameters3D.create(Vector3(x, y + 0.8, z), Vector3(x, y - 1.2, z), 1 | main.ROCK, [main.walker.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return hit.position.y if hit else main.ground_at(x, z)
@@ -250,16 +249,8 @@ func _place(p0: Vector3, turn: float, but: Array[RID]) -> String:  # finds the g
 	if not w.is_on_floor() or main.depth_at(p0.x, p0.z) > 0.05:
 		return "Not here"
 	var b := Basis(Vector3.UP, turn)
-	var at := func(x: float, ahead: float) -> Vector3:
-		var p: Vector3 = p0 + b * Vector3(x, 0, -ahead)
-		return Vector3(p.x, _floor(p.x, p.z), p.z)
-	var l: Vector3 = (at.call(-0.3, 0.45) + at.call(-0.3, 0.75)) * 0.5
-	var r: Vector3 = (at.call(0.3, 0.45) + at.call(0.3, 0.75)) * 0.5
-	var far: Vector3 = (at.call(-0.25, 0.85) + at.call(0.25, 0.85)) * 0.5
-	var by: Vector3 = (at.call(-0.25, 0.35) + at.call(0.25, 0.35)) * 0.5
-	var up := (r - l).cross(far - by).normalized()
-	if up.y < 0.0:
-		up = -up
+	var lies := ground(p0, turn)
+	var up: Vector3 = lies[1]
 	if Vector2(up.x, up.z).length() / up.y > STEEP:
 		return "Too steep here"
 	var eye: Vector3 = p0 + Vector3.UP * 0.75
@@ -268,10 +259,25 @@ func _place(p0: Vector3, turn: float, but: Array[RID]) -> String:  # finds the g
 		var q := PhysicsRayQueryParameters3D.create(eye, eye + b * Vector3(x, 0.0, -1.0), 1 | main.ROCK | Goods.LAYER, but)
 		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			return "No room here"
+	foot = lies[0]
+	return ""
+
+
+func ground(p0: Vector3, turn: float) -> Array:  # -> how one kneels there, and what is upright on the land
+	var b := Basis(Vector3.UP, turn)
+	var at := func(x: float, ahead: float) -> Vector3:
+		var p: Vector3 = p0 + b * Vector3(x, 0, -ahead)
+		return Vector3(p.x, _floor(p.x, p.z, p0.y), p.z)
+	var l: Vector3 = (at.call(-0.3, 0.45) + at.call(-0.3, 0.75)) * 0.5
+	var r: Vector3 = (at.call(0.3, 0.45) + at.call(0.3, 0.75)) * 0.5
+	var far: Vector3 = (at.call(-0.25, 0.85) + at.call(0.25, 0.85)) * 0.5
+	var by: Vector3 = (at.call(-0.25, 0.35) + at.call(0.25, 0.35)) * 0.5
+	var up := (r - l).cross(far - by).normalized()
+	if up.y < 0.0:
+		up = -up
 	var middle := (l + r) * 0.5
 	var ahead := (b * Vector3.FORWARD).slide(up).normalized()
-	foot = Transform3D(Basis(ahead.cross(up), up, -ahead), middle - ahead * 0.6)
-	return ""
+	return [Transform3D(Basis(ahead.cross(up), up, -ahead), middle - ahead * 0.6), up]
 
 
 func begin(n: String, have: Array) -> void:  # have: the things that lie there. None: one goes on with what was begun

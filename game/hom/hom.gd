@@ -3,7 +3,7 @@ extends Node3D
 # F, short: what one looks at is stored. Space tears open behind it, a little larger than the thing, draws it in and claps shut.
 # F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is laid down where one looked before, beside what lies there. As often as one likes, until F is let go.
 # How much fits: START, and more with every God Shard that was absorbed (holds in ritual/ritual.gd).
-# Only for whoever plays alone: things are not sent over the network yet.
+# With friends only a tool can be taken out, into the hand: things on the ground are not sent over the network yet.
 const Goods := preload("goods.gd")
 const Tear := preload("tear.gd")
 const Space := preload("space.gd")
@@ -90,6 +90,7 @@ func _ready() -> void:
 # Things to try it with. They stand where the path parts, behind the starting place: turn round, 9 m
 func lay() -> void:
 	main.craft.clear()
+	main.craft.held.clear()
 	goods.clear()
 	for a in acts:
 		a.tear.gape = 0.0
@@ -133,6 +134,7 @@ func full() -> float:  # cubic metres
 	for a in acts:
 		if a.what == "in":
 			sum += Goods.room(a.good.kind)
+	sum += main.craft.held.room()  # what is in the hand keeps its place
 	return sum
 
 
@@ -143,14 +145,11 @@ func size() -> float:
 func may() -> bool:
 	var r: Node3D = main.ritual
 	var rite: bool = r.s > 0.0 or r.t > 0.0 and r.t != r.Gestures.SEALS
-	return (
-		not main.walker.held
-		and not main.menu.open
-		and not main.menu.typing
-		and not rite
-		and main.net.state == "alone"
-		and not main.craft.on()
-	)
+	return not main.walker.held and not main.menu.open and not main.menu.typing and not rite and not main.craft.on()
+
+
+func shared() -> bool:  # with friends: things on the ground are not sent over the network yet, so none is picked up or laid down. A tool can be taken into the hand
+	return main.net.state != "alone"
 
 
 func busy() -> bool:  # the hand belongs to the void: no word is thrown meanwhile
@@ -216,7 +215,7 @@ func tick(dt: float) -> void:  # after the walker, the body, the ritual and the 
 func _find() -> void:  # the thing the eyes rest on
 	var was := target
 	target = null
-	if open == 0.0 and down < HOLD and may():
+	if open == 0.0 and down < HOLD and may() and not shared():
 		var cam: Camera3D = main.walker.cam
 		var from := cam.global_position
 		var ahead := -cam.global_basis.z
@@ -256,6 +255,9 @@ func _tear() -> Tear:
 
 
 func store() -> void:
+	if target == null and main.craft.held.on():
+		main.craft.held.leave()
+		return
 	since = 0.0
 	if target == null:
 		return
@@ -386,7 +388,14 @@ func refuse(why: String) -> void:  # and says why
 	no_for = 2.0
 
 
-func throw_out(kind: String) -> void:  # it comes out a little above the place where one looked, and sinks down on it
+func throw_out(kind: String) -> void:  # it comes out a little above the place where one looked, and sinks down on it. A tool comes into the hand
+	if kind in main.craft.held.KINDS:
+		main.craft.held.take(kind)
+		return
+	if shared():
+		inside[kind] = inside.get(kind, 0) + 1
+		refuse("only alone")
+		return
 	var s := Goods.size(kind)
 	var flat := kind in FLAT
 	var b := Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.25, 0.25)) * (Basis(Vector3.BACK, PI * 0.5) if flat else Basis())

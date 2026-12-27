@@ -456,8 +456,8 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI, "life": 100.0, "rest": 99.0, "home": at}
-	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "ren", "rin rag", "tak mor", "rag mulu", "walks"]:
-		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, walks, goes"
+	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "ren", "rin rag", "tak mor", "rag mulu", "axe", "walks"]:
+		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, axe, walks, goes"
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -694,12 +694,27 @@ func _partner(dt: float) -> void:
 				main.net.waked.emit(PARTNER, [g.BEGIN, main.time])
 			var s := x - Gestures.SEALS - 1.0
 			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
+	var tool := Vector3.ZERO
+	if p.does == "axe":  # it swings; if something is before them, they cut it. Now and then they rest
+		var b: Dictionary = main.craft.held.book
+		var s := x
+		if x > b.rests:
+			var y := fposmod(x - b.rests, 3.0)
+			s = b.rests + y
+			if p.get("cuts", false):
+				if s > b.hits:
+					s = s - b.hits + b.bites
+				s = minf(s, b.ends)
+				s = b.rests if s == b.ends else s
+			elif s > b.calm:
+				s = b.rests
+		tool = Vector3(1, s, p.get("tilt", 0.0))
 	main.words.later.steps(PARTNER, p.at)
 	main.words.fire.steps(PARTNER, p.at)
 	for q: RefCounted in main.words.voice.all:
 		main.words.voice.reaches(q, main.time - q.born - main.words.voice.GASP, PARTNER, p.at)
 	main.friends.moved(
-		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life)
+		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life), tool
 	)
 
 

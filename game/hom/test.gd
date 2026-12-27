@@ -52,6 +52,10 @@ func run(m: Node3D) -> void:
 		await offers()
 	if "grass" in part:
 		await grass()
+	if "friend" in part:
+		await friend()
+	if "held" in part:
+		await holds()
 	if "cord" in part:
 		await twists()
 	if "pull" in part:
@@ -393,6 +397,30 @@ func offers() -> void:
 	main.walker.tilt = 0.5
 	await wait(0.4)
 	ok("looked away, and nothing is written there", c.offer.is_empty() and c.told == 0.0)
+	var there: Vector3 = thing("cobble").center()
+	var put_ := func(kind: String, x: float, z: float) -> void: h.goods.put(kind, Transform3D(Basis(), there + Vector3(x, 0.15, z)))
+	put_.call("cord_coil", 0.35, 0.2)
+	await wait(0.8)
+	await see("cobble", 1.4)
+	await wait(0.4)
+	ok("one stone is not enough: %s" % c.small.text, c.small.text == "needs stone")
+	put_.call("cobble", -0.35, 0.3)
+	await wait(0.8)
+	await see("cobble", 1.4)
+	await wait(0.4)
+	ok("two big stones are: %s" % c.small.text, c.small.text == "E   make it" and c.offer.have.size() == 4)
+	await shot("offer-two-stones")
+	h.goods.drop(thing("cobble"))
+	h.goods.drop(thing("cobble"))
+	put_.call("hammer_stone", 0.0, 0.0)
+	await wait(0.8)
+	await see("hammer_stone", 1.4)
+	await wait(0.4)
+	ok("a small one alone: %s" % c.small.text, c.small.text == "needs bigger stone")
+	for kind: String in ["hammer_stone", "cord_coil"]:
+		h.goods.drop(thing(kind))
+	put_.call("cobble", 0.0, 0.0)
+	await wait(0.8)
 	h.goods.drop(thing("branch"))
 	await see("cobble", 1.4)
 	await wait(0.4)
@@ -629,6 +657,222 @@ func grass() -> void:  # long grass by the handful
 	ok("one was away, and they have grown again", near[0].there() and near[1].there() and near[2].there())
 
 
+func out_of_void(kind: String) -> void:  # hold F, look at it, click, let go
+	press(KEY_F, true)
+	await wait(1.7)
+	for t: Object in main.hom.space.things:
+		if t.kind == kind and t.age < 0.0:
+			await turn_to(t.spot)
+			break
+	await wait(0.15)
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.3)
+	press(KEY_F, false)
+	await wait(1.6)
+
+
+func friend() -> void:  # a friend with the axe, as this player sees them: carries it, cuts the air, cuts the tree, looks up and down, walks
+	var d: Node = main.dev.parts
+	var t: Node3D = main.craft.held
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	main.hom.lay()
+	var from_side := func(turn: float, far: float) -> void:  # the eyes go round them
+		var p: Dictionary = d.partner
+		var a: float = p.turn + turn
+		put(p.at.x + sin(a) * far, p.at.z + cos(a) * far, rad_to_deg(a), 0)
+		var eye: float = main.walker.position.y + main.walker.EYE
+		main.walker.tilt = atan2(p.at.y + 1.25 - eye, far)
+	put(-9.0, 4.5, 60.0, 0)
+	await wait(0.4)
+	print(d.act_partner("axe"))
+	d.partner.turn = 0.4
+	d.act_partner("stands")
+	from_side.call(PI + 0.5, 2.9)
+	await wait(1.2)
+	await shot("friend-stands")
+	d.act_partner("axe")
+	for q: Array in [["front", PI + 0.5, 2.9], ["side", PI * 0.5, 2.9], ["behind", -0.6, 2.9]]:
+		from_side.call(q[1], q[2])
+		await wait(0.8)
+		for u: float in [0.42, 0.6, 0.76, 0.84, 0.91, 0.98, 1.1, 1.3]:
+			while main.friends.all[d.PARTNER].tool.y > 0.45:  # each one in a stroke of its own, or taking the picture would slow it down
+				await main.get_tree().process_frame
+			while main.friends.all[d.PARTNER].tool.y < u:
+				await main.get_tree().process_frame
+			await shot("friend-%s-%.2f" % [q[0], u])
+	var hand: Node3D = main.friends.all[d.PARTNER].figure.tool
+	ok("it hangs in the hand", hand != null and hand.is_visible_in_tree())
+	ok("one hears the friend swing", main.craft.voices.has("swish"))
+	from_side.call(PI * 0.6, 3.0)
+	for q: Array in [["up", 0.6], ["down", -0.8]]:
+		d.partner.tilt = q[1]
+		while main.friends.all[d.PARTNER].tool.y > 0.45:
+			await main.get_tree().process_frame
+		while main.friends.all[d.PARTNER].tool.y < 0.9:
+			await main.get_tree().process_frame
+		await shot("friend-" + q[0])
+	d.partner.tilt = 0.0
+	var tree: Vector3 = main.things.tree.position
+	d.partner.at = Vector3(tree.x - 1.75, 0, tree.z)
+	d.partner.at.y = main.ground_at(d.partner.at.x, d.partner.at.z)
+	d.partner.turn = -PI * 0.5
+	d.partner.cuts = true
+	from_side.call(PI * 0.62, 3.2)
+	await wait(0.5)
+	d.partner.since = 0.5
+	while main.friends.all[d.PARTNER].tool.y > 0.7:
+		d.partner.since = 0.5
+		await main.get_tree().process_frame
+	main.craft.voices.erase("chop")
+	while main.friends.all[d.PARTNER].tool.y < t.book.bites:
+		await main.get_tree().process_frame
+	await shot("friend-cuts")
+	await wait(0.1)
+	await shot("friend-cuts-after")
+	ok("and cut the tree: the blow is heard here", main.craft.voices.has("chop"))
+	d.act_partner("goes")
+	# the own body, from outside, and its shadow
+	main.hom.inside = {"stone_axe": 1}
+	put(-9.0, 4.5, 60.0, -35)
+	main.net.state = "hosting"
+	await out_of_void("stone_axe")
+	ok("with friends the void gives the axe", t.on() and t.s == t.book.rests)
+	ok("and the others are told: %s" % main.net.pose.call()[7], main.net.pose.call()[7].x == 1.0)
+	await shot("friend-own-shadow")
+	h_with_friends()
+	main.net.state = "alone"
+
+
+func h_with_friends() -> void:  # things on the ground are not sent yet: nothing is picked up or thrown out
+	var h: Node3D = main.hom
+	h.inside = {}  # it is just being taken out
+	var loose: int = h.goods.loose.size()
+	h.throw_out("jug_a")
+	ok("a jug stays in the void: %s, %s" % [h.inside, h.no], h.inside.get("jug_a", 0) == 1 and h.goods.loose.size() == loose and h.no != "")
+	press(KEY_G, true)
+	press(KEY_G, false)
+	ok("G drops nothing", main.craft.held.on())
+
+
+var apart := 0.0  # metres: how far the hand ever was from where it holds the handle
+
+
+func _apart() -> float:
+	var t: Node3D = main.craft.held
+	var h: RefCounted = main.me.hands.gestures.both[1]
+	return (Transform3D(Basis(h.turn), h.place) * t.grip).origin.distance_to(t.tool.transform.origin)
+
+
+func swings(name_: String, at: Array) -> bool:  # one stroke. -> did it meet something?
+	var t: Node3D = main.craft.held
+	var met := false
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.1)
+	click(MOUSE_BUTTON_LEFT, false)
+	for u: float in at:
+		while t.strikes and t.s < u:
+			await main.get_tree().process_frame
+			apart = maxf(apart, _apart())
+			met = met or t.s >= t.book.bites
+		if t.strikes:
+			await shot("held-%s-%.2f" % [name_, u])
+	while t.strikes:
+		await main.get_tree().process_frame
+		met = met or t.s >= t.book.bites
+	return met
+
+
+func holds() -> void:  # the axe in the hand
+	var h: Node3D = main.hom
+	var c: Node3D = main.craft
+	var t: Node3D = c.held
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	h.inside = {"stone_axe": 1, "basket_a": 1}
+	put(-3.0, 4.5, 60.0, -4)
+	await wait(0.4)
+	await out_of_void("stone_axe")
+	ok(
+		"clicked in the void, and it is in the hand: %s, %s" % [t.kind, h.inside],
+		t.kind == "stone_axe" and t.s == t.book.rests and not h.inside.has("stone_axe")
+	)
+	await shot("held")
+	var met: bool = await swings("air", [0.6, 0.76, 0.84, 0.91, 0.97, 1.2])
+	ok("a stroke through the air meets nothing", not met and t.s == t.book.rests)
+	main.walker.tilt = -1.1
+	await wait(0.3)
+	met = await swings("ground", [1.7, 1.8])
+	ok("into the ground", met and c.voices.has("thud"))
+	var tree: Vector3 = main.things.tree.position
+	for i in 12:  # on that side of the trunk where nothing else is offered
+		var a := i * TAU / 12.0
+		var from := Vector2(tree.x + sin(a) * 1.75, tree.z + cos(a) * 1.75)
+		put(from.x, from.y, rad_to_deg(a), -2)
+		look(tree + Vector3.UP * 1.35)
+		await wait(0.5)
+		var q := PhysicsRayQueryParameters3D.create(
+			main.walker.cam.global_position, main.walker.cam.global_position - main.walker.cam.global_basis.z * t.REACH, 3
+		)
+		var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
+		if c.offer.is_empty() and hit and t.made_of(hit) == "wood":
+			break
+	met = await swings("tree", [0.91, 1.68, 1.76, 1.88])
+	ok("into the tree", met and c.voices.has("chop"))
+	ok("the hand never leaves the handle: %.1f mm" % (apart * 1000.0), apart < 0.004)
+	put(-3.0, 4.5, 60.0, -30)
+	h.goods.put("jug_a", Transform3D(Basis(), main.walker.position + Vector3(-1.5, 0.1, -0.9)))
+	await wait(0.8)
+	await see("jug_a", 1.5)
+	await tap()
+	await wait(0.35)
+	await shot("held-stores")
+	await wait(1.6)
+	ok("F at a thing: the left hand stores it, the axe stays: %s" % h.inside, h.inside.has("jug_a") and t.on() and t.s == t.book.rests)
+	press(KEY_F, true)
+	await wait(1.7)
+	await shot("held-void")
+	ok("F held: the void opens as always", h.open == 1.0 and t.on())
+	press(KEY_F, false)
+	await wait(1.0)
+	put(-9.0, 4.5, 60.0, 5)
+	await wait(0.4)
+	await tap()
+	await wait(0.6)
+	ok("F at nothing: it is in the void again: %s" % h.inside, not t.on() and h.inside.get("stone_axe", 0) == 1 and main.me.pose == "away")
+	await out_of_void("stone_axe")
+	c.give("cord_coil")
+	await wait(2.0)
+	await shot("held-works")
+	ok("hands that work do not hold it", c.on() and t.on() and t.s == 0.0 and not t.tool.visible)
+	c.clear()
+	await wait(1.0)
+	ok("and it is back when they are free", t.on() and t.s == t.book.rests)
+	h.lay()
+	await wait(0.5)
+	ok("a new beginning: empty hands", not t.on())
+	h.inside = {"stone_axe": 1}
+	put(-9.0, 4.5, 60.0, -10)
+	await out_of_void("stone_axe")
+	await tap(KEY_G)
+	await wait(1.6)
+	ok("G: it lies on the ground", not t.on() and thing("stone_axe") != null)
+	look(thing("stone_axe").center())
+	await wait(0.5)
+	await shot("held-dropped")
+	h.goods.drop(thing("stone_axe"))
+	h.inside = {"stone_axe": 1}
+	await out_of_void("stone_axe")
+	click(MOUSE_BUTTON_WHEEL_DOWN, true)
+	click(MOUSE_BUTTON_WHEEL_DOWN, false)
+	await wait(1.2)
+	ok(
+		"the wheel: a word, and the axe is in the void: %s" % main.words.chosen,
+		main.words.chosen != "pan" and not t.on() and h.inside.has("stone_axe")
+	)
+	main.words.chosen = "pan"
+	h.inside.clear()
+
+
 func finds() -> void:  # the stones along the path and at the pond
 	var f: Node3D = main.craft.finds
 	var h: Node3D = main.hom
@@ -736,9 +980,11 @@ func lay_out(many: int) -> void:  # out of the void, one after the other, with t
 func crafts() -> void:
 	var h: Node3D = main.hom
 	var c: Node3D = main.craft
+	var second := "cobble" if main.args.get("stones", "") == "same" else "hammer_stone"  # to strike with: two big ones must do as well
 	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
 		h.goods.drop(thing(kind))
-	h.inside = {"cobble": 1, "hammer_stone": 1, "branch": 1, "cord_coil": 1}
+	h.inside = {"cobble": 1, "branch": 1, "cord_coil": 1}
+	h.inside[second] = h.inside.get(second, 0) + 1
 	var spot: Array = [-3.0, 4.5, 180.0]
 	if main.args.get("spot", "") == "slope":  # the nearest hillside, and across it: the hardest place to kneel
 		for k in 4000:
@@ -760,7 +1006,7 @@ func crafts() -> void:
 	await wait(0.4)
 	await lay_out(4)
 	var where := []
-	for kind: String in ["cobble", "hammer_stone", "branch", "cord_coil"]:
+	for kind: String in ["cobble", second, "branch", "cord_coil"]:
 		var g := thing(kind)
 		where.append(Vector2(g.center().x - main.walker.position.x, g.center().z - main.walker.position.z).length())
 	ok("laid down before the player, %.1f to %.1f m away" % [where.min(), where.max()], h.inside.is_empty() and where.max() < 3.2)
@@ -826,7 +1072,7 @@ func crafts() -> void:
 		await main.get_tree().process_frame
 	click(MOUSE_BUTTON_LEFT, false)
 	await wait(0.6)
-	ok("the axe lies there, the stone to strike with too", thing("stone_axe") != null and thing("hammer_stone") != null and not c.on())
+	ok("the axe lies there, the stone to strike with too", thing("stone_axe") != null and thing(second) != null and not c.on())
 	await shot("craft-made")
 	await see("stone_axe", 1.0)
 	await shot("craft-axe")

@@ -1,7 +1,7 @@
 # Crafting
 How players make things, and **what every new asset must bring along for it**. The other half of the rule in [`README.md`](README.md): that one says what a thing is made of, this one how it is made. Director, 2026-12-27.
 
-**Two things can be made so far: cord and the stone axe** (`../craft/`), alone, not yet with friends. Everything else here is the plan and the data. To try it: cobble, hammer stone, branch and cord lie behind the starting place. Look at them, press E, then hold the left mouse button. Or gather everything: a branch of the tree at the start, stones along the path, three handfuls of long grass for the cord.
+**Two things can be made so far: cord and the stone axe** (`../craft/`), alone, not yet with friends. Everything else here is the plan and the data. To try it: two stones, a branch and cord lie behind the starting place. **Any second stone is good enough to strike with** (`or` in `../craft/stone_axe.json`), the small one as well as a second big one. Look at them, press E, then hold the left mouse button. Or gather everything: a branch of the tree at the start, stones along the path, three handfuls of long grass for the cord.
 
 ## You make a new asset? This is your part
 For everything people made: tools, furniture, workplaces, parts of houses, food, clothes, pots.
@@ -24,6 +24,7 @@ Nature (trees, plants, stones) needs no `craft`, but says what one takes from it
 - **A thing that needs a workplace is not mentioned on the ground.** No line ever says "needs a carpenter's bench".
 - **The void only stores.** No drawings or blueprints float in it.
 - **Hands are animated for each kind of work, never for each thing:** hammer, saw, chop, tie and so on, and the thing grows under them. The stone axe is the only one with a movement of its own.
+- **A tool is used from the hand:** hold F, click it in the void, and the right hand holds it. Left mouse button: it swings. It never lies in a bar or a grid. All tools of one shape share one movement (`../craft/held.gd`), and friends see it on the whole body. With friends a tool can be taken out of the void; other things not yet.
 - **The first materials come with bare hands from what stands near the start:** a thin branch pulled off a tree, stones from the path and the shore of the pond, cord twisted out of long grass. Logs need the axe. **Only some trees have such a branch, and it is one of their own:** a side shoot of the crown within reach, never a lone stick low on the trunk. It bends, creaks, snaps, and grows again after some days.
 - **Thickness decides how wood is won, on every tree:** thin wood (up to about 6 cm) snaps off with bare hands; what is too thick for hands needs the axe. The limb breaks where one stands and cuts, the stump stays on the tree, and everything beyond falls and becomes pieces by its thickness: logs, poles, firewood, branches. Not built yet; it comes after the axe in the hand.
 - **Parts are not held together piece by piece in two hands** either. That does not scale to a chest of sixteen parts. The ground, a table or a workplace holds them.
@@ -94,4 +95,3 @@ What proved right: hands reach a thing from the side of the palm, open, and leav
 - How long the charcoal pile and the furnace take.
 - Plane, chisel, auger and tongs belong to their workplace for now and are no tools of their own. A needle is missing.
 - The older models of the kit were made before this rule: their parts are partly one skin. They are opened up when their turn comes.
-- Hands that carry the finished axe and strike with it. Where it is held, the workshop's model says (`hold`, `strikes` in its `pieces.json`); that gets its fixed form with the first blow at a tree.

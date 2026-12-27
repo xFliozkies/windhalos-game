@@ -44,7 +44,8 @@ func one(n: String) -> Node:
 	root.add_child(s)
 	var k := guests.size() + 1
 	s.clock = func() -> Array: return [1234.5, 60.0]
-	s.pose = func() -> Array: return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37, 40 + k]
+	s.pose = func() -> Array:
+		return [place(k), 1.0, 4.2, k % 4, Vector3(k * 1.5, 2.3, k), 0.37, 40 + k, Vector3(k % 3, 0.9 + k * 0.01, -0.5)]
 	s.problem.connect(func(t: String) -> void: print("problem: ", t))
 	return s
 
@@ -58,13 +59,14 @@ func enter(to: String) -> void:
 	var s := one("Mara")
 	guests.append(s)
 	s.moved.connect(
-		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float, life: int) -> void:
+		func(id: int, _t: int, at: Vector3, _w: float, _s: float, _f: int, rite: Vector3, word: float, life: int, tool: Vector3) -> void:
 			seen[[s.get_instance_id(), id]] = at
 			if (
 				rite.is_equal_approx(Vector3(rite.z * 1.5, 2.3, rite.z))
 				and rite.z > 0.0
 				and is_equal_approx(word, 0.37)
 				and life == 40 + int(rite.z)
+				and tool.is_equal_approx(Vector3(int(rite.z) % 3, 0.9 + rite.z * 0.01, -0.5))
 			):
 				rites += 1
 			out += 1

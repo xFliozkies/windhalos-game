@@ -78,6 +78,7 @@ func door(one: Dictionary, d: Dictionary, q: Dictionary) -> void:  # stands for 
 	hinge.name = "door"
 	hinge.sync_to_physics = false
 	town.body(town.shapes(kit.pieces[d.leaf].solid), hinge)
+	hinge.set_meta("of", "wood")
 	add_child(hinge)
 	d.hinge = hinge
 	d.indoors = q.indoors

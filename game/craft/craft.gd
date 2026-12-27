@@ -9,6 +9,7 @@ const Twist := preload("twist.gd")
 const Pull := preload("pull.gd")
 const Pick := preload("pick.gd")
 const Finds := preload("finds.gd")
+const Held := preload("held.gd")
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 0.8  # seconds until everything lies where the hands need it
 const TOGETHER := 1.2  # metres: what lies so near to the thing one looks at belongs together
@@ -25,9 +26,11 @@ var pull: Pull  # a branch of the tree
 var pick: Pick  # long grass
 var takes := []  # both of them: what bare hands take out of the land (reach.gd)
 var finds: Finds  # stones along the path
+var held: Held  # a tool in the hand
 var book := {}  # name of the thing: what belongs to it
 var works := {}  # name: the movement that makes it (work.gd)
 var begun := {}  # name: seconds of work already done. It lies there
+var stands := {}  # thing the work needs: another thing that does its part. Any second stone is good enough to strike with (director, 2026-12-27)
 var offer := {}  # what could be made of the things one looks at: name, have (the things), miss (what is still needed), at (where)
 var since := 0.0  # seconds since the last look
 var told := 0.0  # how clearly the offer is written there
@@ -39,7 +42,7 @@ var flow := 0.0  # 0 everything lies as it lay, 1 it is where the hands need it
 var goal := Vector3.ZERO  # where one kneels, and which way
 var yaw := 0.0
 var pace := 0.0
-var held := false
+var holds := false  # the button
 var bed := Vector3.ZERO  # where the plants are pressed down, how much, and where they should be
 var bed_to := Vector3.ZERO
 var flat := 0.0
@@ -72,6 +75,8 @@ func _ready() -> void:
 		add_child(t)
 	finds = Finds.new(main)
 	add_child(finds)
+	held = Held.new(main, self)
+	add_child(held)
 	var layer := CanvasLayer.new()
 	layer.layer = 41
 	add_child(layer)
@@ -175,6 +180,7 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 			continue
 		var have := []
 		var miss := []
+		var does := {}  # thing: whose part it does
 		var sum := Vector3.ZERO
 		for kind: String in needs:
 			var some: Array = by.get(kind, [])
@@ -183,16 +189,33 @@ func find(target: Goods.Good) -> Dictionary:  # the thing one looks at and whate
 					return a.center().distance_squared_to(middle) < b.center().distance_squared_to(middle)
 			)
 			some = some.slice(0, needs[kind])
+			var other: String = book[n].get("or", {}).get(kind, "")
+			for g: Goods.Good in by.get(other, []):
+				if some.size() < needs[kind] and not g in have:
+					some.append(g)
+			for g: Goods.Good in some:
+				does[g] = kind
 			have.append_array(some)
 			if some.size() < needs[kind]:
 				var less: int = needs[kind] - some.size()
-				miss.append(Goods.list[kind].says if needs[kind] == 1 else "%d more %s" % [less, Goods.list[kind].says])
+				var word := _word(n, kind, by) if needs[kind] == 1 else "%d more %s" % [less, Goods.list[kind].says]
+				if not word in miss:
+					miss.append(word)
 		if have.size() < 2:
 			continue
 		for g: Goods.Good in have:
 			sum += g.center()
-		return {"name": n, "have": have, "miss": miss, "at": sum / have.size(), "waits": not begun.is_empty()}
+		return {"name": n, "have": have, "does": does, "miss": miss, "at": sum / have.size(), "waits": not begun.is_empty()}
 	return {}
+
+
+func _word(n: String, kind: String, by: Dictionary) -> String:  # what is missing, so that one knows which one to look for
+	var or_: Dictionary = book[n].get("or", {})
+	if or_.has(kind):
+		return Goods.list[or_[kind]].says  # only "stone", never "second stone" (director, 2026-12-27)
+	if kind in or_.values() and by.has(or_.find_key(kind)):
+		return "bigger " + Goods.list[kind].says
+	return Goods.list[kind].says
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -263,10 +286,14 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 		return
 	if not begun.has(n):
 		var lie := {}
+		stands.clear()
 		for g: Goods.Good in have:
-			if not lie.has(g.kind):
-				lie[g.kind] = []
-			lie[g.kind].append(g.get_global_transform_interpolated())
+			var kind: String = offer.get("does", {}).get(g, g.kind)
+			if kind != g.kind:
+				stands[kind] = g.kind
+			if not lie.has(kind):
+				lie[kind] = []
+			lie[kind].append(g.get_global_transform_interpolated())
 			main.hom.goods.drop(g)
 		var kinds: Array = book[n].parts
 		from.clear()
@@ -281,7 +308,7 @@ func begin(n: String, have: Array) -> void:  # have: the things that lie there. 
 	flow = 0.0
 	pace = 0.0
 	idle = 0.0
-	held = false
+	holds = false
 	leaving = false
 	look = Vector2.ZERO
 
@@ -343,7 +370,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and mine:
 		if e.button_index == MOUSE_BUTTON_LEFT:
-			held = e.pressed
+			holds = e.pressed
 		get_viewport().set_input_as_handled()
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in LEAVES:
 		if near == 1.0 and not leaving:
@@ -368,7 +395,7 @@ func tick(dt: float) -> void:
 		return
 	dt = minf(dt, 0.05)
 	if main.menu.open or main.menu.typing:
-		held = false
+		holds = false
 	if main.life and main.life.dead() or main.net.state != "alone":
 		if not leaving:
 			_rests()
@@ -378,8 +405,8 @@ func tick(dt: float) -> void:
 	near = move_toward(near, 0.0 if (leaving and flow == 0.0) or done else 1.0, dt / KNEELS)
 	if not done:
 		flow = move_toward(flow, 0.0 if leaving else (1.0 if near > 0.2 else 0.0), dt / FLOWS)
-	pace = move_toward(pace, PACE if held and flow == 1.0 and near == 1.0 and not leaving else 0.0, dt * 9.0)
-	idle = 0.0 if held else idle + dt
+	pace = move_toward(pace, PACE if holds and flow == 1.0 and near == 1.0 and not leaving else 0.0, dt * 9.0)
+	idle = 0.0 if holds else idle + dt
 	var was := s
 	s = minf(s + pace * dt, ends)
 	if not leaving:
@@ -401,8 +428,9 @@ func tick(dt: float) -> void:
 	main.me.sunk = maxf(stood - cam.position.y, 0.0)
 	main.me.hands.transform = cam.global_transform.affine_inverse() * eye if near == 1.0 else Transform3D.IDENTITY
 	main.me.hands.whole(near > 0.5)
-	main.me.pose = now if flow > 0.35 and not done and not leaving else "away"
-	main.me.seals = s
+	var works_: bool = flow > 0.35 and not done and not leaving
+	main.me.pose = now if works_ else held.pose()
+	main.me.seals = s if works_ else held.s
 	_press(dt)
 	_light(u)
 	works[now].show_(m, eye, done)
@@ -491,7 +519,7 @@ func _lay_down() -> void:  # nothing was done to them yet: they are things of th
 	var kinds: Array = book[now].parts
 	for i in kinds.size():
 		if begun.has(now) and _own(now, i) >= 0:
-			main.hom.goods.put(kinds[i], from[i]).sleeping = true
+			main.hom.goods.put(stands.get(kinds[i], kinds[i]), from[i]).sleeping = true
 	begun.erase(now)
 	_hide()
 
@@ -564,6 +592,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 		w.warm(ahead)
 	for t: Node3D in takes:
 		await t.warm()
+	await held.warm()
 	main.me.hands.whole(true)
 	for i in 3:
 		await RenderingServer.frame_post_draw

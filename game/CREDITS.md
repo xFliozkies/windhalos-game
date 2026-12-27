@@ -66,7 +66,9 @@ The wood that splits and grips the stone while one makes an axe (`sound/craft/sp
 
 | Recording | Author | Page |
 |---|---|---|
+| Single rock hitting wood.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319226/ |
 | Single Rock hitting wood 4.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319227/ |
+| Single Rock hitting wood 2.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319228/ |
 | Wood crack | Diramus | https://freesound.org/people/Diramus/sounds/351422/ |
 | splitting an old tree trunk, close up, one single crack, H6.wav | Bini_trns | https://freesound.org/people/Bini_trns/sounds/354104/ |
 | Light Wood Surface Scratching 1_1 | Joao_Janz | https://freesound.org/people/Joao_Janz/sounds/477717/ |
@@ -79,6 +81,8 @@ The dry branch that creaks and snaps (`sound/craft/creak_*.wav`, `snap.wav`), cu
 | Recording | Author | Page |
 |---|---|---|
 | Foley_Wood_Medium_Friction_Short_Sequence_Stereo.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/699644/ |
+
+The axe in the hand: `sound/craft/chop_*.wav` and `thud_*.wav` are cut and mixed from the recordings of the two tables above and Dry Grass Rustle.wav below; `swish_*.wav` is computed.
 
 The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`, `twist_*.wav`), CC0 1.0, taken 2026-12-27:
 

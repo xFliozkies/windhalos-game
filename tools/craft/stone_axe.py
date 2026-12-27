@@ -644,6 +644,7 @@ def write(m):
         "says": "stone axe",
         "needs": {"cobble": 1, "branch": 1, "cord_coil": 1},
         "with": {"hammer_stone": 1},
+        "or": {"hammer_stone": "cobble"},
         "parts": ["cobble", "branch", "cord_coil", "cord_coil", "hammer_stone"],
         "moments": len(rows),
         "columns": th.shape[1],

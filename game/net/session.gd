@@ -7,7 +7,7 @@ signal changed  # who is here, or the state
 signal ended(why: String)  # this world is over for us
 signal joined(id: int)
 signal left(id: int)
-signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int)  # rite, word, life: see pose
+signal moved(id: int, stamp: int, at: Vector3, turn: float, speed: float, flags: int, rite: Vector3, word: float, life: int, tool: Vector3)  # rite, word, life, tool: see pose
 signal waked(id: int, v: Array)  # somebody calls the storm, says where it strikes, or breaks it off (words/wake.gd)
 signal thrown(id: int, goal: Vector3, normal: Vector3, power: float)  # a word of somebody else (words/words.gd)
 signal emptied  # somebody has taken the light of the God Shard in this world
@@ -20,7 +20,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 117
+const PROTOCOL := 118
 enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, PINGS, MOVE, POSES, PING, PONG, CLOCK, BYE, CHAT, VOICE, TAKEN, WORD, WAKE }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -29,7 +29,7 @@ const SOUND := 163
 const LONGEST := 160
 const TICK := 0.05
 const QUIET := 15000
-const ROW := 32
+const ROW := 36
 var state := "alone"  # alone, joining, hosting, visiting
 # id: {name, ping}; the host is 1
 var me := 1
@@ -37,10 +37,11 @@ var my_name := "Traveler"
 var players := {}
 # the land we stand on: its name and its fingerprint, written by play.py. Players can only meet on the same land
 var land := FileAccess.get_file_as_string("res://data/world.txt").strip_edges().split("\n")
-# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word, life]. flags: 1 microphone on, 2 speaking, 4 in the air.
+# clock() -> [time, ahead]; pose() -> [place, turn, speed, flags, rite, word, life, tool]. flags: 1 microphone on, 2 speaking, 4 in the air.
 # rite: seconds since the hands began (first the seals, then the light), how far the own God Shard is out, how many shards that is made of (ritual.gd)
 # word: what the hands do with a word, _cast() in figure/gestures.gd
 # life: health, 1 to 100, 0 while the shard of a player shatters (life/life.gd)
+# tool: what is in the right hand, 0 nothing; seconds of its movement; radians they look up (craft/held.gd)
 var clock: Callable
 var pose: Callable
 signal clocked(time: float, ahead: float)
@@ -783,7 +784,8 @@ func show_row(b: PackedByteArray, i: int) -> void:
 			b[i + 24],
 			Vector3(b.decode_u16(i + 25) / 1000.0, b[i + 27] / 100.0, b[i + 28]),
 			b.decode_u16(i + 29) / 500.0,  # the numbers of the hands go beyond 65 (figure/gestures.gd)
-			mini(b[i + 31], 100)
+			mini(b[i + 31], 100),
+			Vector3(b[i + 32], b.decode_u16(i + 33) / 1000.0, b.decode_s8(i + 35) / 80.0)
 		)
 
 
@@ -803,6 +805,9 @@ func my_row() -> PackedByteArray:
 	b[24] = clampi(int(p[4].z), 0, 255)
 	b.encode_u16(25, clampi(ceili(p[5] * 500.0), 0, 65535))
 	b[27] = clampi(int(p[6]), 0, 100)
+	b[28] = clampi(int(p[7].x), 0, 255)
+	b.encode_u16(29, clampi(roundi(p[7].y * 1000.0), 0, 65535))
+	b.encode_s8(31, clampi(roundi(p[7].z * 80.0), -127, 127))
 	return b
 
 

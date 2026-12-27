@@ -64,26 +64,29 @@ def close(thing, r, at, begin, end, cup=4.0, press=0.0006, palm=None, order=None
     return dict(at=now, cup=cup, r=np.array(r), p=at, gap=gap, palm=-1e3 * deep(p.v[b.of < 0], at).max(), own=1e3 * own(p).max())
 
 
-def thumb(thing, g, target, press=0.0006, least=-30):
-    """The thumb comes from the other side. All its bends are tried; of those in which it goes neither into the thing nor into its own hand, the one whose pad lies nearest to target counts."""
+def thumb(thing, g, target, press=0.0006, least=-30, front=None, most=32):
+    """The thumb comes from the other side. All its bends are tried; of those in which it goes neither into the thing nor into its own hand, the one whose pad lies nearest to target counts.
+    front: metres the end of the thumb must at least lie out of the palm, beyond the middle of the thing: on the other side of it than the palm"""
     b = bodies()[1]
     v, f = thing
     m = b.of == 0
     k = FIRST[0] + 2
     best, out = 9.0, None
-    grid = [(a, c, d, e) for a in range(least, 33, 7) for c in range(-45, 46, 9) for d in (0, 20, 42) for e in (0, 22, 48)]
+    grid = [(a, c, d, e) for a in range(least, most + 1, 7) for c in range(-45, 46, 9) for d in (0, 20, 42) for e in (0, 22, 48)]
     for step in (None, 4.0, 2.0):
         if step:
             grid = [tuple(np.array(out) + step * np.array(q)) for q in np.ndindex(3, 3, 3, 3) for q in [np.array(q) - 1]]
         first = []
         for q in grid:  # the nearest first: then the first that touches nothing is the one
-            if not (least <= q[0] <= 32 and -45 <= q[1] <= 45 and -2 <= q[2] <= 55 and -5 <= q[3] <= 75):
+            if not (least <= q[0] <= most and -45 <= q[1] <= 45 and -2 <= q[2] <= 55 and -5 <= q[3] <= 75):
                 continue
             at = g["at"].copy()
             at[0] = q
             p = b.pose(*HERE, at, g["cup"])
             tip = p.p[k] + p.r[k] @ (b.hand.tips["thumb"] - b.hand.heads[k])
             pad = tip * 0.6 + p.p[k] * 0.4
+            if front is not None and max(tip[1], pad[1]) > g["p"][1] - front:
+                continue
             first.append((np.linalg.norm(pad - target) + 0.00004 * abs(q[2] - 15) + 0.00004 * abs(q[3] - 20), tuple(q), p))
         for off, q, p in sorted(first, key=lambda x: x[0]):
             if off >= best:
@@ -91,6 +94,8 @@ def thumb(thing, g, target, press=0.0006, least=-30):
             if inside((p.v[m] - g["p"]) @ g["r"], v, f).max() <= press and own(p)[m].max() < 0.0015:
                 best, out = off, q
                 break
+    if out is None:
+        raise ValueError("the thumb finds no place: it touches something everywhere")
     g["at"][0] = out
     p = b.pose(*HERE, g["at"], g["cup"])
     g["gap"][0] = -1e3 * inside((p.v[m] - g["p"]) @ g["r"], v, f).max()

@@ -7,6 +7,10 @@ uniform float metal = 0.0;
 uniform float grass = 0.0; // 1: thin blades, the light goes round and through them as in the meadow (shaders/grass.gdshader)
 instance uniform vec4 pull = vec4(0.0); // where the tear is; w: how far the thing has been drawn into it, 0 to 1
 instance uniform vec4 axis = vec4(0.0, 1.0, 0.0, 1.0); // the long way of the tear; w: metres from the middle of the thing to its farthest point
+#ifdef HELD
+uniform float fov = 50.0; // in the player's own hand (craft/held.gd): its own field of view and nearer than any wall, as the hands (shaders/figure.gdshaderinc)
+uniform float near_part = 0.55;
+#endif
 instance uniform float inside = 0.0; // it floats in the void: no sun there
 instance uniform float chosen = 0.0; // the eyes rest on it
 varying vec3 world;
@@ -90,6 +94,14 @@ void vertex() {
 		world = drawn(world);
 		VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 	}
+#ifdef HELD
+	if (PROJECTION_MATRIX[3][3] < 0.5) { // not in the picture of the sun: there it lies where it is
+		float f = 1.0 / tan(radians(fov) * 0.5), aspect = PROJECTION_MATRIX[1][1] / PROJECTION_MATRIX[0][0];
+		PROJECTION_MATRIX[0][0] = f / abs(aspect);
+		PROJECTION_MATRIX[1][1] = f * sign(PROJECTION_MATRIX[1][1]);
+		Z_CLIP_SCALE = near_part;
+	}
+#endif
 }
 
 void fragment() {

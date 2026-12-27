@@ -10,6 +10,7 @@ var figure: Figure
 var hands: Hands
 var pose := "away"
 var seals := 0.0  # seconds since the hands began, for the poses "seals" and "draw"
+var swing := {}  # the moments of the tool in the hand (craft/held.gd)
 var holds := 0  # how many shards their own God Shard is made of
 var head := Vector3.ZERO
 var sunk := 0.0  # metres the eyes are lower than when one stands: then the body is so far in the ground, one kneels (craft/craft.gd)
@@ -49,7 +50,12 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 	hands.gestures.step(dt)
 	hands.show_now()
 	hands.visible = hands.visible and not out
-	figure.arms.gestures.follow(pose, seals, holds)
+	figure.arms.gestures.gives = hands.gestures.gives
+	if not swing.is_empty() and pose in ["swing", "away"] and figure.swings(seals if pose == "swing" else 0.0, walker.tilt, swing):
+		pass
+	else:
+		figure.arms.swings(false)
+		figure.arms.gestures.follow(pose, seals, holds)
 	figure.gesture(cam.global_transform, pose != "away", dt)
 	var bare := 1.0 if hands.visible else 0.0
 	for i in figure.parts():
@@ -62,6 +68,10 @@ func outside(on: bool) -> void:  # hat and head are there again, and the hands o
 	hands.visible = hands.visible and not on
 	for i in figure.parts():
 		match i.get_meta("kind"):
+			"tool":
+				i.cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				)
 			"hat":
 				i.cast_shadow = (
 					GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

@@ -610,6 +610,7 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	var wood := ConcavePolygonShape3D.new()
 	wood.set_faces(faces)
 	one.call(wood, Transform3D())
+	get_child(-1).get_child(-1).set_meta("of", "wood")  # what an axe finds there (craft/held.gd)
 
 
 func square(from: PackedFloat32Array, wide: int, left: int, n: int) -> PackedFloat32Array:  # n x n numbers out of a wider map

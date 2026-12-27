@@ -30,8 +30,8 @@ THINGS = {
 }
 # What the stone axe is made from, before hands have touched it: worked out of the finished one (tools/craft/things.py), so that the one becomes the other point by point
 RAW = {
-    "cobble": (1.8, "cobble", "a flat smooth stone, a little longer than a hand"),
-    "hammer_stone": (0.5, "hammer stone", "a round stone that lies well in the fist: to strike other stones with"),
+    "cobble": (1.8, "stone", "a flat smooth stone, a little longer than a hand"),
+    "hammer_stone": (0.5, "small stone", "a round stone that lies well in the fist: to strike other stones with"),
     "branch": (1.0, "branch", "a branch with its bark, as thick as one can hold well"),
 }
 LARGER = ["stone_axe", "cord_coil"]  # by things.S

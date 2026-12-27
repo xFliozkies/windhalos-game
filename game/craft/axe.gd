@@ -51,8 +51,10 @@ func _starts() -> void:
 	for i in 2:
 		lines.append(f.get_buffer(f.get_32() * 16).to_vector4_array())
 	_part(Goods.meshes[told.with.keys()[0]][0], null)
-	_scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
-	_scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
+	add_child(chips)
+	add_child(bark)
+	scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
+	scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
 	bark.one_shot = false
 	bark.explosiveness = 0.0
 
@@ -73,6 +75,9 @@ func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 		all[i] = craft.from[i].interpolate_with(all[i], there)
 		if not craft.leaving:
 			all[i].origin += craft.foot.basis.y * 0.05 * sin(PI * there)
+	var striker: String = book.with.keys()[0]
+	parts[4].mesh = Goods.meshes[craft.stands.get(striker, striker)][0]
+	all[4] = all[4].scaled_local(Vector3.ONE.lerp(_small(), there))
 	var haft := all[1]
 	var left := 0.998 if m[INHAND] > 0.5 or m[CORD] > 0.0 else 1.0
 	var length: float = lines[0][-1].w
@@ -117,11 +122,22 @@ func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 	)
 
 
+func _small() -> Vector3:  # a big stone that strikes: the small one has the same shape, so under the hands it is only drawn smaller
+	var kind: String = book.with.keys()[0]
+	return Goods.size(kind) / Goods.size(craft.stands.get(kind, kind))
+
+
 func finish(m: PackedFloat32Array, eye: Transform3D) -> void:
 	var goods: Node3D = craft.main.hom.goods
 	goods.put(what, eye * _lies(m, HAFT)).sleeping = true
 	for kind: String in book.with:
-		goods.put(kind, eye * _lies(m, HAM)).sleeping = true
+		var g: Goods.Good = goods.put(craft.stands.get(kind, kind), eye * _lies(m, HAM))
+		g.sleeping = true
+		if craft.stands.has(kind):  # while one gets up it has its own size again
+			var grow := g.create_tween()
+			for p in g.parts:
+				p.scale = _small()
+				grow.parallel().tween_property(p, ^"scale", Vector3.ONE, craft.KNEELS).set_trans(Tween.TRANS_SINE)
 
 
 func rests(at: Array[Transform3D], m: PackedFloat32Array) -> void:  # what holds together stays together
@@ -148,7 +164,7 @@ func warm(ahead: Vector3) -> void:
 		p.restart()
 
 
-func _scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: float) -> void:  # small flat splinters that fly and fall
+func scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: float) -> void:  # small flat splinters that fly and fall
 	var b := SurfaceTool.new()
 	b.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c := [Vector3(-1, 0.2, -0.7), Vector3(1, 0, -0.4), Vector3(0.3, 0.3, 1), Vector3(-0.1, 1, 0), Vector3(0, -1, 0.1)]
@@ -176,4 +192,3 @@ func _scatter(p: CPUParticles3D, skin: String, half_: Vector3, many: int, fast: 
 	p.scale_amount_min = 0.35
 	p.scale_amount_max = 1.2
 	p.top_level = true
-	add_child(p)

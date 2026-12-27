@@ -611,7 +611,8 @@ func together() -> void:  # everything for playing with others, see net/session.
 			voice.flags() | (0 if walker.is_on_floor() else 4),
 			ritual.state() if ritual else Vector3.ZERO,
 			words.state() if words else 0.0,
-			life.tells() if life else 100
+			life.tells() if life else 100,
+			craft.held.tells() if craft else Vector3.ZERO
 		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(

@@ -161,8 +161,9 @@ func tick(dt: float) -> void:
 	main.me.sunk = maxf(stood - cam.position.y, 0.0)
 	main.me.hands.transform = cam.global_transform.affine_inverse() * now.eyes if near > 0.7 else Transform3D.IDENTITY
 	main.me.hands.whole(near > 0.5)
-	main.me.pose = what if near > 0.7 and s < ends else "away"
-	main.me.seals = s
+	var works: bool = near > 0.7 and s < ends
+	main.me.pose = what if works else craft.held.pose()
+	main.me.seals = s if works else craft.held.s
 	for t: Label in [craft.says, craft.small]:
 		t.modulate.a = move_toward(t.modulate.a, 0.0, dt * 6.0)
 	craft.told = craft.says.modulate.a

@@ -52,10 +52,21 @@ func _init(m: Node3D) -> void:
 	houses = load(DATA + "houses.res").get_meta("pieces")
 
 
+var files := {}
+
+
+# The same file for everybody who needs it, read once. The kingdom asks on a thread for what is here already: when it read them there itself, the engine lost track of its own reading and never gave it back
+func file(n: String) -> Resource:
+	if not files.has(n):
+		files[n] = load(DATA + n)
+	return files[n]
+
+
 func setup() -> void:
 	for n: String in ["dune", "ripple", "wash", "sandstone"]:
 		for k: String in ["base", "normal"]:
 			sheets[n + k] = main.picture(PICTURES + "%s_%s.webp" % [n, k])
+			await main.breathe()
 	mats.ground = look("")
 	mats.ground_open = look("")
 	mats.ground_open.shader.code = HEAD.replace("#define GROUND", "#define GROUND\n#define PIT")
@@ -65,6 +76,7 @@ func setup() -> void:
 		var wide := main.picture(DATA + "far_%s.png" % n) as Texture2D
 		for m: ShaderMaterial in [mats.ground, mats.ground_open, mats.ground_trail]:
 			m.set_shader_parameter("wide_" + n, wide)
+		await main.breathe()
 	var far: Dictionary = place.far.duplicate()
 	far.x += main.DESERT.x
 	far.z += main.DESERT.z
@@ -72,12 +84,18 @@ func setup() -> void:
 		m.set_shader_parameter("wide_map", main.spread(far))
 	for n: String in ["rock", "building", "cloth", "water", "drift", "bird"]:
 		mats[n] = look(n)
-	for piece: Mesh in load(DATA + "ground.res").get_meta("pieces"):
+	var land: Resource = await main.bring(DATA + "ground.res")
+	for piece: Mesh in land.get_meta("pieces"):
 		grounds.append(node(piece, Transform3D(), mats.ground, false))
+	await main.breathe()
 	stones()
+	await main.breathe()
 	plants()
+	await main.breathe()
 	people()
+	await main.breathe()
 	water()
+	await main.breathe()
 	air()
 	reach(1.0)
 
@@ -179,7 +197,7 @@ func big(q: Array) -> Transform3D:  # one rock of rocks.json
 
 
 func stones() -> void:
-	var r: Resource = load(DATA + "rocks.res")
+	var r: Resource = file("rocks.res")
 	var names: Array = r.get_meta("names")
 	var pieces: Array = r.get_meta("pieces")
 	var home: Transform3D = gate_at(main.gates[1])
@@ -245,7 +263,7 @@ func arch() -> Transform3D:
 
 
 func plants() -> void:
-	var pieces: Dictionary = load(DATA + "plants.res").get_meta("pieces")
+	var pieces: Dictionary = file("plants.res").get_meta("pieces")
 	var level := func(n: String, l: int) -> Mesh: return pieces[n].levels[l]
 	mats.plant = look("plant")
 	var how := func(n: String) -> Array:
@@ -587,7 +605,7 @@ func solids() -> Array[StaticBody3D]:
 		c.shape = s
 		c.transform = t
 		b.add_child(c)
-	var r: Resource = load(DATA + "rocks.res")
+	var r: Resource = file("rocks.res")
 	var names: Array = r.get_meta("names")
 	var solid: Array = r.get_meta("solid")
 	var net := func(faces: PackedVector3Array) -> ConcavePolygonShape3D:

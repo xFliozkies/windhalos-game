@@ -10,6 +10,7 @@ const INK := Color(0.97, 0.95, 0.90)
 const GOLD := Color(0.95, 0.83, 0.58)
 const KEEP := "user://settings.json"
 const Music := preload("res://music.gd")
+const Cover := preload("res://loading/cover.gd")
 var main: Node3D
 var kept := {}
 var music: Music  # null in the tests
@@ -18,7 +19,8 @@ var testing := false
 var font := FontFile.new()
 var thin := FontFile.new()
 # typing: somebody writes a chat message
-var cover: Control
+var cover: Cover
+var emblem: TextureRect  # the name in the main menu
 var page: Control
 var hint: Label
 var rate: Label
@@ -145,37 +147,20 @@ func logo(width: float) -> TextureRect:
 	return r
 
 
-# ---- the loading picture: the sky of this place, the name, nothing else
+# ---- the loading picture: loading/README.md
 func show_cover() -> void:
 	fit()
 	if not testing:
 		music = Music.new()
 		add_child(music)
 		music.loudness(float(kept.get("music", 100)))
-		music.rise()
-	cover = full(Control.new())
+	cover = Cover.new(self)
 	add_child(cover)
-	cover.add_child(full(shade(Color("#5f94c9"), Color("#c3daea"), Vector2(0, 1))))
-	var middle := CenterContainer.new()
-	cover.add_child(full(middle))
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 34)
-	middle.add_child(column)
-	var l := logo(620)
-	l.custom_minimum_size = l.size
-	column.add_child(l)
-	var t := label("Preparing the land for the first time. This takes a little longer." if first_time() else "Loading", 22, Vector2.ZERO)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(t)
 
 
 func lift_cover() -> void:
-	if cover == null:
-		return
-	var t := create_tween()
-	t.tween_property(cover, "modulate:a", 0.0, 1.1).set_trans(Tween.TRANS_SINE)
-	t.tween_callback(cover.queue_free)
+	if cover and is_instance_valid(cover):
+		cover.part_(not main.args.has("dev"))
 
 
 # ---- the menu
@@ -212,6 +197,7 @@ func build() -> void:
 	dark.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	dark.offset_right = 1250
 	var l := logo(400)
+	emblem = l
 	l.position = Vector2(112, 120)
 	page.add_child(l)
 	for n: String in ["home", "host", "join", "world", "settings"]:
@@ -278,7 +264,7 @@ func home(p: Control) -> void:
 	put(p, "Host a world", 564, show_sheet.bind("host"))
 	put(p, "Join a world", 624, show_sheet.bind("join"))
 	put(p, "Settings", 684, show_sheet.bind("settings"))
-	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
+	put(p, "Leave the game", 760, main.leave)
 	word = folded(label("", 22, Vector2(120, 838), GOLD), 760)
 	p.add_child(word)
 
@@ -367,7 +353,7 @@ func world(p: Control) -> void:
 			main.net.stop()
 			show_home()
 	)
-	put(p, "Leave the game", 760, func() -> void: get_tree().quit())
+	put(p, "Leave the game", 760, main.leave)
 
 
 func dashed(c: String) -> String:
@@ -685,7 +671,11 @@ func show_menu(sheet := "world") -> void:
 	open = true
 	page.visible = true
 	page.modulate.a = 0.0
-	create_tween().tween_property(page, "modulate:a", 1.0, 0.18)
+	var first := cover != null and is_instance_valid(cover) and cover.leaving
+	var t := create_tween()
+	if first:  # after the loading picture: when the name has come to its place
+		t.tween_interval(1.5)
+	t.tween_property(page, "modulate:a", 1.0, 1.0 if first else 0.18)
 	levels[main.level].button_pressed = true
 	tell()
 	if not testing:
@@ -695,6 +685,8 @@ func show_menu(sheet := "world") -> void:
 func close() -> void:
 	open = false
 	page.visible = false
+	if cover and is_instance_valid(cover) and cover.leaving:
+		cover.arrive()
 	if not testing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

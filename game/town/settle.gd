@@ -9,19 +9,42 @@ const GAP := 1.0  # metres that must stay free between two houses, with everythi
 static func begin(main: Node3D, into: Node, homes: Array, paths := []) -> Town:
 	var town := Town.new(main)
 	into.add_child(town)
-	var bare := main.sheets[0].fine_grows.get_image() as Image if main.sheets[0].has("fine_grows") else null
+	var bare := bare_of(main)
 	for i in homes.size():
-		var q: Array = homes[i]
-		var one := town.put(q[0], place_for(main, town, q), i, q[4] if q.size() > 4 else "", q[5] if q.size() > 5 else {})
-		if bare:
-			wear(main, town, bare, one)
+		one(main, town, bare, homes[i], i)
+	finish(main, bare, paths)
+	return town
+
+
+static func begin_slowly(main: Node3D, into: Node, homes: Array, paths := []) -> Town:  # the same behind the loading picture, which goes on moving meanwhile
+	var town := Town.new(main)
+	into.add_child(town)
+	var bare := bare_of(main)
+	for i in homes.size():
+		await main.breathe()
+		one(main, town, bare, homes[i], i)
+	await main.breathe()
+	finish(main, bare, paths)
+	return town
+
+
+static func bare_of(main: Node3D) -> Image:
+	return main.sheets[0].fine_grows.get_image() as Image if main.sheets[0].has("fine_grows") else null
+
+
+static func one(main: Node3D, town: Town, bare: Image, q: Array, i: int) -> void:
+	var house := town.put(q[0], place_for(main, town, q), i, q[4] if q.size() > 4 else "", q[5] if q.size() > 5 else {})
+	if bare:
+		wear(main, town, bare, house)
+
+
+static func finish(main: Node3D, bare: Image, paths: Array) -> void:
 	if bare:
 		for p: Dictionary in paths:
 			tread(main, bare, p.line, p.half)
 		bare.generate_mipmaps()
 		main.sheets[0].fine_grows.update(bare)
 		main.maps[main.LAND + "fine_grows"] = bare
-	return town
 
 
 static func place_for(main: Node3D, all: Town, q: Array) -> Transform3D:  # the floor lies a little over the highest ground below the house

@@ -353,8 +353,8 @@ func cut() -> void:  # on the thread
 	if Threads.over:
 		return
 	if main.dune and main.dune.mats.has("plant"):  # the palms of the desert grew here before
-		grown = load(main.dune.DATA + "plants.res")
-		stones = load(main.dune.DATA + "rocks.res")
+		grown = main.dune.file("plants.res")
+		stones = main.dune.file("rocks.res")
 
 
 func wait_() -> void:  # the thread is not ready: look again, for the rest of this picture's time

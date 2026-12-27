@@ -32,14 +32,19 @@ func setup(m: Node3D) -> void:
 	for s: Dictionary in stones:
 		spots.append(Vector2(s.x, s.z))
 	var t := Time.get_ticks_msec()
-	rock()
+	await rock()
+	await main.breathe()
 	var a := Time.get_ticks_msec()
 	lone_tree()
+	await main.breathe()
 	var b := Time.get_ticks_msec()
 	bushes("heather", "data/heather.png", 2, 80.0)
+	await main.breathe()
 	bushes("juniper", "data/juniper.png", 5, 150.0)
+	await main.breathe()
 	var c := Time.get_ticks_msec()
 	water()
+	await main.breathe()
 	flowers()
 	print("stones %d ms, tree %d ms, heather %d ms" % [a - t, b - a, c - b])
 
@@ -76,15 +81,23 @@ func put(n: GeometryInstance3D, m: Material, at: Transform3D, shadow := 1, end :
 	return n
 
 
+static func read_rock(path: String) -> GLTFState:
+	var st := GLTFState.new()
+	GLTFDocument.new().append_from_file(path, st)
+	(st.get_meshes()[0].mesh as ImporterMesh).generate_lods(25, 60, [])
+	return st
+
+
 func rock() -> void:
 	var grain := {"grain_n": "assets/rocks/normal.png", "grain_v": "assets/rocks/variation.png"}
 	var first: ShaderMaterial
-	for k: String in FOOT:
-		var doc := GLTFDocument.new()
-		var st := GLTFState.new()
-		doc.append_from_file(ProjectSettings.globalize_path("res://assets/rocks/%s/low.glb" % k), st)
+	var kinds: Array = FOOT.keys()
+	var read_ones: Array = await main.asides(
+		kinds.map(func(k: String) -> Callable: return read_rock.bind(ProjectSettings.globalize_path("res://assets/rocks/%s/low.glb" % k)))
+	)
+	for k: String in kinds:
+		var st: GLTFState = read_ones[kinds.find(k)]
 		var im: ImporterMesh = st.get_meshes()[0].mesh
-		im.generate_lods(25, 60, [])
 		var d := "assets/rocks/%s/" % k
 		var tex := {"base": d + "base.png", "relief": d + "normal.png", "ao": d + "ao.png"}
 		if first == null:
@@ -96,6 +109,7 @@ func rock() -> void:
 			for g: String in grain:
 				m.set_shader_parameter(g, first.get_shader_parameter(g))
 		rocks[k] = [im.get_mesh(), m]
+		await main.breathe()
 	for s: Dictionary in stones:
 		var z: float = s.size
 		var b := Basis(Vector3(1, 0, 0), s.lean[0]) * Basis(Vector3(0, 0, 1), s.lean[1]) * Basis(Vector3.UP, s.turn)
@@ -550,6 +564,15 @@ func near_places(eye: Vector2) -> Array[Vector4]:
 	return out
 
 
+static func read_solid(path: String, void_: bool) -> PackedFloat32Array:
+	var high := FileAccess.get_file_as_bytes(path).to_float32_array()
+	if void_:
+		for i in high.size():  # nothing at all in the void: there one falls
+			if high[i] < -300.0:
+				high[i] = NAN
+	return high
+
+
 func solids() -> void:  # what one cannot walk through: land, cliffs, stones, the tree
 	var body := StaticBody3D.new()
 	add_child(body)
@@ -558,27 +581,30 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		c.shape = shape
 		c.transform = at
 		get_child(-1).add_child(c)
-	for from: String in [main.LAND, main.ISLAND, main.SANDS]:
+	var lands := [main.LAND, main.ISLAND, main.SANDS]
+	var highs: Array = await main.asides(
+		lands.map(func(l: String) -> Callable: return read_solid.bind(l + "fine_solid.f32", l == main.ISLAND))
+	)
+	for from: String in lands:
 		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine if from == main.ISLAND else main.sands.fine
-		var high := FileAccess.get_file_as_bytes(from + "fine_solid.f32").to_float32_array()
-		if from == main.ISLAND:
-			for i in high.size():  # nothing at all in the void: there one falls
-				if high[i] < -300.0:
-					high[i] = NAN
+		var high: PackedFloat32Array = highs[lands.find(from)]
 		var n := int(f.nz)  # the engine wants squares: the land outside is two of them, with one column in common
 		for part in roundi(f.nx / f.nz):
 			var left: int = part * (n - 1)
 			var land := HeightMapShape3D.new()
 			land.map_width = n
 			land.map_depth = n
-			land.map_data = high if f.nx == f.nz else square(high, int(f.nx), left, n)
+			land.map_data = high if f.nx == f.nz else await main.aside(square.bind(high, int(f.nx), left, n))
+			await main.breathe()
 			one.call(land, Transform3D(Basis(), Vector3(f.x + left + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)))
+			await main.breathe()
 	# each rock wall is a body of its own: the engine has room for only so many parts in one body, and beyond that it drops all of them, the land too
 	for e: MeshInstance3D in main.find_children("cliff_*", "MeshInstance3D", true, false):
 		body = StaticBody3D.new()
 		body.collision_layer = main.ROCK
 		add_child(body)
 		one.call(e.mesh.create_trimesh_shape(), Transform3D())
+		await main.breathe()
 	for e: MeshInstance3D in main.find_children("crag_*", "MeshInstance3D", true, false):
 		if not e.has_meta("solid") or e.get_meta("solid").is_empty():
 			continue
@@ -589,19 +615,23 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		var c := ConcavePolygonShape3D.new()
 		c.set_faces(e.get_meta("solid"))
 		one.call(c, Transform3D())
+		await main.breathe()
 	for b: StaticBody3D in main.village.solids() + [main.flora.solids()]:
 		b.collision_layer = main.ROCK
 		b.position = main.IN
 		add_child(b)
+		await main.breathe()
 	for b: StaticBody3D in main.dune.solids():
 		b.collision_layer = main.ROCK
 		add_child(b)
+		await main.breathe()
 	add_child(main.dragon.solid())
 	body = StaticBody3D.new()
 	add_child(body)
 	var skins := {}
 	for k: String in rocks:
 		skins[k] = (rocks[k][0] as ArrayMesh).create_convex_shape(true, true).points
+		await main.breathe()
 	for i in stones.size():
 		var s: Dictionary = stones[i]
 		if s.size < 0.45:

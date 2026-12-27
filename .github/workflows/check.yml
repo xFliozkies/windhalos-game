@@ -25,6 +25,7 @@ jobs:
       - run: uv run play.py setup
       - run: uv run play.py check
       - run: uv run play.py friends
+      - run: uv run play.py launcher
       - run: uv run play.py remembrance
       - name: a copy of the world is made, starts by itself and leaves the original alone
         shell: bash
@@ -43,7 +44,7 @@ jobs:
           uv run play.py package
           Expand-Archive builds/Windhalos-Windows.zip -DestinationPath $env:RUNNER_TEMP/friend
           cd $env:RUNNER_TEMP/friend/Windhalos
-          cmd /c "Windhalos.exe --headless --script res://net/check.gd > friends.txt 2>&1"
+          cmd /c "Windhalos.exe --path game --headless --script res://net/check.gd > friends.txt 2>&1"
           $code = $LASTEXITCODE; Get-Content friends.txt; if ($code) { exit $code }
   double-click:      # a new player on a Windows without uv: play.bat brings everything itself
     if: github.event_name != 'pull_request'
@@ -61,3 +62,20 @@ jobs:
           cd worlds\trial
           call play.bat friends || exit /b 1
           if exist .local\uv exit /b 1
+  publish:      # what has passed on both systems is offered to the players; each of them decides whether to take it (launcher/README.md)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, double-click]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: publish
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run play.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}

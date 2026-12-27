@@ -60,7 +60,7 @@ void fragment() {
 }
 
 void light() {
-	float land = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra) * (1.0 - inside), c = max(dot(NORMAL, LIGHT), 0.0);
+	float land = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra) * (1.0 - inside), c = max(dot(NORMAL, LIGHT), 0.0);
 	DIFFUSE_LIGHT += c * ATTENUATION * land * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS, a2 = a * a, nh = max(dot(NORMAL, h), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;

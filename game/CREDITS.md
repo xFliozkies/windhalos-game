@@ -10,6 +10,9 @@ Models, textures and the land were made for this game.
 ## Night sky
 The galaxy is made from **Deep Star Maps 2020**, NASA's Scientific Visualization Studio, visualization by Ernie Wright (USRA), data: Gaia DR2, ESA/Gaia. https://svs.gsfc.nasa.gov/4851 , read on 2026-12-25. NASA pictures are generally free of copyright; NASA does not endorse this game.
 
+## The desert
+The four materials in `assets/dune/` (`dune`, `ripple`, `wash`, `sandstone`: color, relief, height, openness) were supplied by the owner of the project on 2026-12-26 as PNG files; **their origin and license were not stated**. `land/dune/dune_textures.py` made the WebP files out of them. Dunes, rocks, plants, houses and clouds of the desert were made for this game by script, nothing downloaded.
+
 ## Playing together
 WebRTC Native 1.2.2 by the Godot Engine contributors (MIT) with libdatachannel, libjuice, libsrtp, usrsctp, mbedTLS and plog. `play.py` downloads it with all license texts into `addons/webrtc_native/`. https://github.com/godotengine/webrtc-native
 
@@ -78,6 +81,11 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 **The ritual** (`sound/ritual/`): calculated by a script of our own, except the hum, see the table.
 
 **The words the player throws** (`sound/words/`): calculated by a script of our own.
+
+## The things of the quest Remembrance
+**Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files.
+
+**Sounds** (`remembrance/audio.gd`): calculated by a script of our own while the game starts, no recording. Only the water uses `sound/laps.wav`, see the table.
 
 ## The figure in the black coat, and the hands
 `assets/figure/character.glb` and `figure/hand_rig.json` were made for this game. In them:

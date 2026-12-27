@@ -10,6 +10,8 @@ uv run play.py land         build the land again: only the parts whose scripts h
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
 uv run play.py materials    does everything people made say what it is made of and how it is made, and can one get it? Also: materials FILE.json, for a set not in the game yet
+uv run play.py remembrance  the quest of the desert without a picture: its rules, saving and playing together
+uv run play.py --quest hall begins Remembrance at that stage, for a try: idle, tablet, veyrath, dunes, oasis, seal, hall ... Never touches your own journey
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py town         the test place of the houses: walk round them. With --pics or --measure: see game/town/test.gd. --check 1: walkers go through every door and up every stair
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
@@ -221,7 +223,7 @@ def make(job: str) -> bool:
     began = time.time()
     if name == "engine":
         return make_meshes(job, args[0], began)
-    land = "red" if name.startswith("red/") and name != "red/range" else "highland"
+    land = "dune" if name.startswith("dune/") else "red" if name.startswith("red/") and name != "red/range" else "highland"
     with tempfile.TemporaryDirectory() as folder:
         notes = Path(folder) / "notes.json"
         r = subprocess.run(
@@ -233,7 +235,7 @@ def make(job: str) -> bool:
             env={
                 **os.environ,
                 "PYTHONUTF8": "1",
-                "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red")]),
+                "PYTHONPATH": os.pathsep.join([str(LAND), str(LAND / "red"), str(LAND / "dune")]),
                 "LAND": land,
             },
         )
@@ -247,6 +249,7 @@ def make(job: str) -> bool:
 MESHES = {  # what build.gd makes for the engine: from which files, which files
     "highland": (("ground.bin", "range.bin"), ("ground.res", "range.res"), ()),
     "red": (("ground.bin", "isle.bin"), ("ground.res", "isle.res", "buildings.res", "flora.res"), ("wrath", "flora")),
+    "dune": (("ground.bin", "rocks.bin", "houses.bin", "plants.bin"), ("ground.res", "rocks.res", "houses.res", "plants.res"), ()),
 }
 
 
@@ -291,6 +294,12 @@ STEPS = {
     "rock": ("ground fine", "red/range"),
     "engine highland": ("mesh", "red/range", "rock"),
     "engine red": ("red/sculpt", "red/isle_mesh"),
+    "dune/dune_ground": (),
+    "dune/dune_mesh": ("dune/dune_ground",),
+    "dune/dune_rocks": ("dune/dune_ground",),
+    "dune/dune_flora": ("dune/dune_rocks",),
+    "dune/dune_village": ("dune/dune_ground",),
+    "engine dune": ("dune/dune_mesh", "dune/dune_rocks", "dune/dune_flora", "dune/dune_village"),
 }
 
 
@@ -342,7 +351,19 @@ def build_land() -> None:
     except RuntimeError as e:
         sys.exit(str(e))
     for name in MESHES:  # only the build needed them
-        for big in ("ground.bin", "isle.bin", "range.bin", "isle.npz", "range.npz", "before.npz", "far_before.f32", "far_solid.f32"):
+        for big in (
+            "rocks.bin",
+            "houses.bin",
+            "plants.bin",
+            "ground.bin",
+            "isle.bin",
+            "range.bin",
+            "isle.npz",
+            "range.npz",
+            "before.npz",
+            "far_before.f32",
+            "far_solid.f32",
+        ):
             (data / name / big).unlink(missing_ok=True)
     (data / "stamp.txt").write_text(state + "\n")  # if a script has changed meanwhile, the next start builds again
     tidy()
@@ -637,6 +658,45 @@ def version(files: dict[str, Path | bytes]) -> dict:
     return {"format": 1, "commit": commit, "time": int(when), "protocol": protocol, "news": news, "files": listed}
 
 
+def remembrance() -> None:
+    """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once.
+    One whose halves do not need each other names them, "# parts: first second", and is run once for each."""
+    tests = sorted((GAME / "remembrance").glob("test_*.gd"))
+
+    def one(test: Path, part: str) -> tuple[str, bool]:
+        command = [
+            str(engine()),
+            "--headless",
+            "--path",
+            str(GAME),
+            "--script",
+            f"res://remembrance/{test.name}",
+            *(["--", part] if part else []),
+        ]
+        began = time.time()
+        try:
+            r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+            text, good = r.stdout.decode("utf-8", "replace"), r.returncode == 0
+        except subprocess.TimeoutExpired as e:
+            text, good = (e.stdout or b"").decode("utf-8", "replace") + "\nIt did not come to an end.", False
+        good = good and "SCRIPT ERROR" not in text  # the engine goes on after an error in a script and may still end with 0
+        return f"---- {test.name} {part}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
+
+    with ThreadPoolExecutor(8) as light, ThreadPoolExecutor(2) as heavy:
+        runs = []
+        for t in tests:
+            text = t.read_text(encoding="utf-8")
+            parts = re.search(r"^# parts: (.+)$", text, re.M)
+            for part in parts[1].split() if parts else [""]:
+                runs.append((heavy if "# needs the land" in text else light).submit(one, t, part))
+        done = [f.result() for f in runs]
+    for text, _ in done:
+        print(text, flush=True)
+    if not done or not all(good for _, good in done):
+        sys.exit("Remembrance has faults.")
+    print("All good.")
+
+
 def package() -> None:
     """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project: the launcher."""
     setup()
@@ -747,7 +807,7 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "town", "publish", "launcher"):
+    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "town", "remembrance", "publish", "launcher"):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
@@ -775,6 +835,10 @@ def main() -> None:
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
+    if word == "town" and "--reached" in args:
+        run(args, ["--headless", "--script", "res://town/reached.gd"], game)
+    if word == "remembrance":
+        return remembrance()
     if word == "town" and "--check" in args and not {"--map", "--sizes"} & set(args):
         return town_check(args, game)
     if word == "town" and "--check" in args:
@@ -790,7 +854,7 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args or "--rite" in args or "--hom" in args:
+    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args or "--devtest" in args:
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, [*scene, "--fullscreen"], game)
 

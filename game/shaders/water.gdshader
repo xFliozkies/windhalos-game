@@ -16,7 +16,7 @@ void vertex() {
 }
 float ground(vec2 p) {
     vec2 u = on(fine_map, p);
-    return all(greaterThan(u, vec2(0.001))) && all(lessThan(u, vec2(0.999))) ? textureLod(fine_height, u, 0.0).r : -50.0;
+    return all(greaterThan(u, vec2(0.001))) && all(lessThan(u, vec2(0.999))) ? LAND_LOD(height, u, 0.0).r : -50.0;
 }
 void fragment() {
     vec3 eye = CAMERA_POSITION_WORLD, v = normalize(world - eye);
@@ -39,9 +39,9 @@ void fragment() {
             most = g;
             if (cover < 0.0) {
                 vec2 u = on(fine_map, h.xz);
-                float gd = textureLod(fine_grows, u, 1.0).r;
-                vec4 l = textureLod(fine_light, u, 1.0);
-                vec3 k = mix(green.rgb, gold.rgb, gd) * mix(0.50, 0.92, sunlit(textureLod(fine_sun, u, 1.0).ra));
+                float gd = LAND_LOD(grows, u, 1.0).r;
+                vec4 l = LAND_LOD(light, u, 1.0);
+                vec3 k = mix(green.rgb, gold.rgb, gd) * mix(0.50, 0.92, sunlit(LAND_LOD(sun, u, 1.0).ra));
                 k = mix(k, cliff.rgb, smoothstep(0.65, 0.85, length(l.rg * 2.0 - 1.0)) * step(30.0, h.y));
                 k *= day_tint.rgb;
                 vec4 f = air(h, world);

@@ -16,6 +16,8 @@ func run(m: Node3D) -> void:
 			await places(d)
 		"looks":
 			await looks(d)
+		"cost":
+			await load("res://dev/cost.gd").new().run(main)
 		_:
 			await palette(d)
 			await commands(d)

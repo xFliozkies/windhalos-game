@@ -213,7 +213,7 @@ func _process(_dt: float) -> void:
 		if q.born < 0.0:
 			continue
 		var s: float = main.time - q.born - GASP
-		if s > LASTS or main.within(main.walker.position) != main.within(q.at):
+		if s > LASTS or main.space_at(main.walker.position) != main.space_at(q.at):
 			_ends(q)
 			continue
 		if s < 0.0:
@@ -306,7 +306,7 @@ func reaches(q: Shout, s: float, victim: int, feet: Vector3) -> void:
 	if d >= q.full or s < q.when(d):
 		return
 	q.hit[victim] = true
-	if s > q.when(d) + 0.35 or absf(off.y) > 1.5 + d * 0.8 or main.within(feet) != main.within(q.at) or _shut(q.at, feet):
+	if s > q.when(d) + 0.35 or absf(off.y) > 1.5 + d * 0.8 or main.space_at(feet) != main.space_at(q.at) or _shut(q.at, feet):
 		return
 	var foot := q.at + Vector3.UP * 0.9
 	if main.words.guard.catches(victim, foot, q.id, MOST) or main.words.ward.catches(victim, foot, q.id):

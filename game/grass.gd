@@ -77,7 +77,12 @@ func setup(m: ShaderMaterial, place: Dictionary, noise: Texture2D, sheets: Array
 var side := 0  # 0: sows the land outside, 1: the island
 
 
-func enter(to: int, fine: Dictionary) -> void:
+func enter(to: int, fine: Dictionary) -> void:  # 0 outside, 1 on the island, 2 in the desert, where no grass is sown
+	visible = to < 2
+	for i in shown:
+		RenderingServer.instance_set_visible(i, visible)
+	if not visible:
+		return
 	side = to
 	map = fine
 	changed()
@@ -135,6 +140,7 @@ func prepare(both: Array) -> void:  # on the render thread
 	tell()
 
 
+var hills := 1.0  # 1: blades behind a hill are not sown. 0 only to compare
 var combed := Vector3.ZERO  # x, z of a place from which the blades lean away, and how strongly
 
 
@@ -278,7 +284,7 @@ func dispatch(base: PackedFloat32Array, jobs: Array, p: Vector2, turned: float, 
 	var tell_ := func(list: int, at: Array) -> void:
 		var b := base.to_byte_array()
 		b.append_array(PackedInt32Array(at).to_byte_array())
-		b.append_array(PackedFloat32Array([p.x, p.y, turned, 0.0]).to_byte_array())
+		b.append_array(PackedFloat32Array([p.x, p.y, turned, hills]).to_byte_array())
 		rd.compute_list_set_push_constant(list, b, b.size())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, pipes[0])

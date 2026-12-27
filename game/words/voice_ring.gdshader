@@ -7,6 +7,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 uniform sampler2D picture : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
 global uniform sampler2D fine_height : filter_linear, repeat_disable;
+global uniform sampler2D isle_height : filter_linear, repeat_disable;  // the same on the island, see LAND in shaders/place.gdshaderinc
 global uniform vec4 fine_map;
 instance uniform float radius = 1.0;
 instance uniform float strength = 0.0; // of the bent air
@@ -24,7 +25,7 @@ void vertex() {
 	float high = 2.4 * smoothstep(0.0, 3.0, radius + 0.8) * mix(1.0, 0.75, settles);
 	float r = radius + 0.55 * sin(v * 2.6) - 0.95 * v * v + 0.8 * settles * v; // it leans outward like a sail, and its top falls behind
 	vec3 p = foot + way * max(r, 0.05);
-	p.y = textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0).r + v * high - 0.05;
+	p.y = (isle_set.w > 0.5 ? textureLod(isle_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0) : textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0)).r + v * high - 0.05;
 	world = p;
 	out_ = way;
 	at = vec2(VERTEX.x, v);

@@ -64,6 +64,7 @@ func _ready() -> void:
 	cam.fov = FOV
 	cam.near = 0.05
 	cam.far = 200.0
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # turned with every picture, not with the steps of the physics
 	view.add_child(cam)
 	cam.current = true
 	var round_ := SphereMesh.new()

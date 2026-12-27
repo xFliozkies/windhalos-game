@@ -60,6 +60,7 @@ func _init(m: Node3D) -> void:
 		or m.args.has("devtest")
 		or m.args.has("life")
 		or m.args.has("hom")
+		or m.args.has("quest-tour")
 	)
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")
@@ -75,6 +76,11 @@ func keep() -> void:
 	var f := FileAccess.open(KEEP, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(kept, " "))
+
+
+# What makes it easier to see and to hear, asked from everywhere: "subtitles" (sounds are also written), "calm" (little motion), "large" (larger letters of the quest)
+func wants(n: String) -> bool:
+	return kept.get(n, n == "subtitles") == true
 
 
 func level() -> String:  # the player's choice for this chip, or what suits it
@@ -208,7 +214,7 @@ func build() -> void:
 		page
 		. add_child(
 			label(
-				"W A S D  walk      Shift  run      Space  jump      Enter  chat      V  microphone      Tab  players      Hold T  time runs faster      F3  FPS",
+				"W A S D  walk      Shift  run      Space  jump      F  use      J  journal      Enter  chat      V  microphone      Tab  players      Hold T  time runs faster      F3  FPS",
 				19,
 				Vector2(120, 990),
 				Color(INK, 0.62),
@@ -545,12 +551,33 @@ func settings(p: Control) -> void:
 	)
 	v.drag_ended.connect(func(_c: bool) -> void: keep())
 	p.add_child(v)
-	y += 90
+	y += 64
 	voices()
-	put(p, "Back", y, back)
-	y += 40
-	rate = label("", 19, Vector2(120, y + 60), Color(INK, 0.62), thin)
+	for q: Array in [
+		["Subtitles", "subtitles", "On", "Off"], ["Motion", "calm", "Reduced", "Full"], ["Letters", "large", "Large", "Normal"]
+	]:
+		either(p, y, q[0], q[1], q[2], q[3])
+		y += 50
+	put(p, "Back", y + 10, back)
+	rate = label("", 19, Vector2(300, y + 22), Color(INK, 0.62), thin)
 	p.add_child(rate)
+
+
+func either(p: Control, y: float, what: String, n: String, yes: String, no: String) -> void:  # one of two, for wants()
+	p.add_child(label(tr(what), 28, Vector2(120, y + 6)))
+	var both := {}
+	var show := func() -> void:
+		for v: bool in both:
+			both[v].add_theme_color_override("font_color", GOLD if v == wants(n) else Color(INK, 0.62))
+	var x := 300.0
+	for v: bool in [n == "subtitles", n != "subtitles"]:  # what everybody begins with stands first
+		var set_ := func() -> void:
+			kept[n] = v
+			keep()
+			show.call()
+		both[v] = put(p, tr(yes if v else no), y, set_, 28, x)
+		x += both[v].get_minimum_size().x + 38
+	show.call()
 
 
 func voices() -> void:

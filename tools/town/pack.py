@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import lighter
 import press
-from geo import GLASS, HALF, INDOORS, LAYER, MEASURE, WASH, swap
+from geo import GLASS, HALF, INDOORS, LAYER, MEASURE, SOD, WASH, swap
 from paint import W, images
 from scipy.spatial import cKDTree
 
@@ -145,7 +145,10 @@ def weld(p, n, t, l, c, f):
     return p[i], n[i], t[i], l[i], c[i], inv.reshape(-1)[f]
 
 
-def shrink(a, hit, k=4):
+FINE = 2048  # pixels of the picture for the far level, a layer of its own (far.bc7). SLOT counts for 1024
+
+
+def shrink(a, hit, k=2):
     n = a.shape[0] // k
     b = (a * hit[..., None]).reshape(n, k, n, k, -1).sum((1, 3))
     s = hit.reshape(n, k, n, k).sum((1, 3))
@@ -170,7 +173,7 @@ def main(draft):
         x, row = x + s, max(row, s)
     assert y + row <= 1024, f"the layer for far pictures is full: {y + row}"
     print("far pictures fill", y + row, "of 1024 rows")
-    base = LAYER["far"] * 1024
+    far_c, far_r = np.full((FINE, FINE, 4), 0.5, np.float32), np.full((FINE, FINE, 3), 0.5, np.float32)
     blob, table = bytearray(), {}
 
     def put(a, kind):
@@ -185,8 +188,10 @@ def main(draft):
         if not len(f):
             return None
         p, nn, t, k, c4, f = weld(p, nn, t, k, c4, f)
-        f = lighter.lighter(
-            p, nn, t, k, np.clip(c4, 0, 1) * 255, f, (lighter.THINGS if k[f[0, 0], 1] >= INDOORS else lighter.OUTSIDE)[level]
+        error = (lighter.THINGS if k[f[0, 0], 1] >= INDOORS else lighter.OUTSIDE)[level]
+        turf = (k[f[:, 0], 1] == SOD) & (level > 0)  # two pieces must keep the same corners where they meet, or the sky shines through
+        f = np.concatenate(
+            [lighter.lighter(p, nn, t, k, np.clip(c4, 0, 1) * 255, f[q], error, edges=e) for q, e in ((~turf, False), (turf, True))]
         )
         used, i = np.unique(f, return_inverse=True)
         p, nn, t, k, c4, f = p[used], nn[used], t[used], k[used], c4[used], i.reshape(-1, 3)
@@ -225,7 +230,7 @@ def main(draft):
                         near = cKDTree(fine[0][q]).query_ball_point(p[mine], 0.35)
                         o[mine] = [np.clip(b["0"][q][i], 0.16, 1).mean() if len(i) else 1 for i in near]
             if l == 2 and n in slot:
-                x, y, s = slot[n]
+                x, y, s = (2 * q for q in slot[n])
                 rest = split(a, lambda q: q[:, 1] % 3 != 0)
                 p, nn, t, k, c, f = D[n]["far"]
                 p, nn, c = p[f.ravel()], nn[f.ravel()], np.ones((f.size, 3))
@@ -237,14 +242,18 @@ def main(draft):
                     cc, w = shrink(col[..., :3], hit)
                     bb, _ = shrink(both[..., :2], hit)
                     nr, _ = shrink(nor[..., :3] * 2 - 1, hit)
+                    dark, _ = shrink(b["joints"][..., :1].astype(np.float32), hit)
+                    mean = (dark[..., 0] * w).sum() / w.sum()
+                    if mean > 0.2:  # less: it stands inside another piece, and the bake says nothing about it
+                        cc *= np.sqrt(np.clip(dark / mean, 0.1, 1.5))  # colors are stored as roots
                     void = w < 0.02
                     if void.any():
                         i = tuple(ndimage.distance_transform_edt(void, return_distances=False, return_indices=True))
                         cc, bb, nr = cc[i], bb[i], nr[i]
                     nr /= np.maximum(np.linalg.norm(nr, axis=-1, keepdims=True), 1e-6)
-                    C[base + y : base + y + s, x : x + s] = np.concatenate([cc, np.clip(bb[..., :1], 0.2, 1)], -1)
-                    R[base + y : base + y + s, x : x + s] = np.concatenate([nr[..., :2] * 0.5 + 0.5, bb[..., 1:]], -1)
-                    t = np.stack([(x + 1 + b["uv"][:, 0] * (s - 2)) / 1024, (y + 1 + (1 - b["uv"][:, 1]) * (s - 2)) / 1024], 1)
+                    far_c[y : y + s, x : x + s] = np.concatenate([cc, np.clip(bb[..., :1], 0.2, 1)], -1)
+                    far_r[y : y + s, x : x + s] = np.concatenate([nr[..., :2] * 0.5 + 0.5, bb[..., 1:]], -1)
+                    t = np.stack([(x + 1 + b["uv"][:, 0] * (s - 2)) / FINE, (y + 1 + (1 - b["uv"][:, 1]) * (s - 2)) / FINE], 1)
                 else:
                     c = np.repeat(D[n]["far"][4][D[n]["far"][5].ravel()].mean(0, keepdims=True), len(p), 0) / 0.36
                     t = np.zeros((len(p), 2)) + 0.99
@@ -283,6 +292,8 @@ def main(draft):
     press.FROM.mkdir(parents=True, exist_ok=True)
     base_.save(press.FROM / "kit_base.png")
     relief.save(press.FROM / "kit_relief.png")
+    for q, kind in zip(images(far_c, far_r), ("base", "relief")):
+        q.save(press.FROM / f"far_{kind}.png")
     press.press()
     print("kit.bin", len(blob) // 1024, "KB")
     late = sorted(old | (set(D) - set(B)))

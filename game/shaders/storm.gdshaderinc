@@ -36,9 +36,12 @@ vec4 dust_seen(vec3 eye, vec3 dir, float d, float banks) {  // light it adds, an
     if (storm.w <= 0.0)
         return vec4(0.0);
     // it drifts over the land in banks, thicker here and thinner there
-    vec2 there = eye.xz + dir.xz * min(d, 700.0) - wind.xy * wind.w * 2.6;
-    float drift = textureLod(noise, there / 310.0, 1.0).r * 0.65 + textureLod(noise, there / 97.0 + 0.4, 1.0).g * 0.35;
-    drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(450.0, 900.0, d)) * (1.0 - smoothstep(-0.012, 0.012, dir.y)) * banks);  // only where one looks down on it; upwards it would hang like curtains
+    float drift = 1.0, much = smoothstep(15.0, 90.0, d) * (1.0 - smoothstep(450.0, 900.0, d)) * (1.0 - smoothstep(-0.012, 0.012, dir.y)) * banks;
+    if (much > 0.0) {
+        vec2 there = eye.xz + dir.xz * min(d, 700.0) - wind.xy * wind.w * 2.6;
+        drift = textureLod(noise, there / 310.0, 1.0).r * 0.65 + textureLod(noise, there / 97.0 + 0.4, 1.0).g * 0.35;
+        drift = mix(1.0, 0.15 + 3.6 * smoothstep(0.38, 0.72, drift), much);
+    }  // only where one looks down on it; upwards it would hang like curtains
     float h = dust_set.y, up = dir.y * d / h, base = exp(-max(eye.y - lost_at.w, -h) / h);
     float thin = base * (abs(up) > 0.001 ? (1.0 - exp(-clamp(up, -8.0, 40.0))) / up : 1.0);
     vec3 heart = vec3(storm.x, storm.z + 8.0, storm.y);
@@ -46,7 +49,7 @@ vec4 dust_seen(vec3 eye, vec3 dir, float d, float banks) {  // light it adds, an
     float lost = lost_at.z > 0.0 ? ball(eye, dir, d, vec3(lost_at.x, lost_at.w + 3.0, lost_at.y), lost_at.z) * 0.62 : 0.0;
     float a = 1.0 - exp(-(d * thin * dust_set.x * drift + cap + lost) * storm.w);
     float away = distance(eye, heart), soft = clamp(away * 0.10, 3.0, 60.0);  // from afar no point of light, only a glow in the cloud
-    float red = lamp(eye, dir, d, heart - vec3(0.0, 4.0, 0.0), soft) * (1.0 + soft * 0.09), white = lamp(eye, dir, d, flash_at.xyz, 16.0);
+    float red = lamp(eye, dir, d, heart - vec3(0.0, 4.0, 0.0), soft) * (1.0 + soft * 0.09), white = flash_at.w > 0.0 ? lamp(eye, dir, d, flash_at.xyz, 16.0) : 0.0;
     vec3 c = mix(dust_color.rgb, dust_color.rgb * vec3(0.72, 0.80, 0.95), clamp(cap, 0.0, 1.0) * exp(-lost)) * a * (1.0 + flash_color.rgb * flash_at.w * 0.55);
     c += (shard_light.rgb * red * dust_color.w * storm.w + flash_color.rgb * white * flash_at.w * 3.6) * exp(-lost);  // nothing shines through the fog in the crack
     return vec4(c, a);

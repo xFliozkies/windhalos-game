@@ -263,7 +263,9 @@ static func by_distance(harm: float, near: float) -> float:  # near: 0 at the ri
 
 func _fallen(speed: float) -> void:
 	var p: Vector3 = main.walker.position
-	if main.depth_at(p.x, p.z) < 0.8 or p.y > main.place.pond.level + 0.5:
+	if main.space_at(p) == 3:  # in the rooms of Remembrance nothing hurts (remembrance/README.md)
+		return
+	if main.depth_at(p.x, p.z) < 0.8 or p.y > main.pond_at(p.z).level + 0.5:
 		hurts((speed - FALLS) * FALLEN)
 
 

@@ -13,7 +13,7 @@ void vertex() {
     out_ = VERTEX.xz;
     vec2 p = foot.xz + VERTEX.xz * (1.7 + 1.1 * dark_place(foot.xz)) * size;
     at = p;
-    float y = textureLod(fine_height, on(fine_map, p), 0.0).r;
+    float y = LAND_LOD(height, on(fine_map, p), 0.0).r;
     // the coarse land may lie a hand's breadth higher than the map: the disc keeps its place, but counts as a little nearer
     vec4 real = PROJECTION_MATRIX * VIEW_MATRIX * vec4(p.x, y + 0.05, p.y, 1.0);
     vec3 there = vec3(p.x, y + 0.05, p.y), to = CAMERA_POSITION_WORLD - there;

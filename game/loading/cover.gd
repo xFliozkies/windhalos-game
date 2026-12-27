@@ -4,18 +4,18 @@ extends Control
 const INK := Color(0.97, 0.95, 0.90)
 # where each step of the loading begins, as a part of the whole: measured (--loading 1 prints it)
 const STEPS := {
-	"ground": 0.02,
-	"town": 0.11,
-	"meadow": 0.16,
-	"things": 0.17,
-	"cliffs": 0.42,
-	"stones": 0.425,
-	"storm": 0.43,
-	"village": 0.44,
-	"flora": 0.45,
-	"solids": 0.48,
-	"walker": 0.83,
-	"warm": 0.87
+	"ground": 0.03,
+	"town": 0.07,
+	"meadow": 0.12,
+	"things": 0.125,
+	"cliffs": 0.3,
+	"stones": 0.302,
+	"storm": 0.305,
+	"village": 0.32,
+	"flora": 0.33,
+	"solids": 0.43,
+	"walker": 0.74,
+	"warm": 0.79
 }
 const MUSIC := 0.22  # so long the wind is alone
 const WIND := -19.0

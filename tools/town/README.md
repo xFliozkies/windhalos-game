@@ -122,14 +122,14 @@ Rooms are drawn only from near (19 m) or through an open door; things are set up
 - In the game now: see `sets/*.json`. What the plans put on a table, a wall or a peg is written out in `houses.py`.
 
 ## Three levels
-Up to 18 m everything is cut out of single stones and boards; up to 44 m the same stones with fewer corners; beyond that plain shapes with pictures baked from the first level. They melt into each other dot by dot, all parts of a house at the same moment. Every stone draws its shape and color from a number of its own (`own_luck` in `geo.py`), so both near levels have the same stones.
+Up to 18 m everything is cut out of single stones and boards; up to 44 m the same stones with fewer corners; beyond that plain shapes with pictures baked from the first level. They melt into each other dot by dot, all parts of a house at the same moment. **The change must not be seen** (director, 2026-12-27): compare `--only 1` with `--only 2` at 35 and 44 m, on Low and on High. The far pictures (`far_base`, `far_relief`) are made with the pieces beside them in place, or every joint gets a dark line, and hold the shadow in the joints of stones and slates. Far shapes lap over each other by some centimetres, and where two pieces of turf meet both keep the same corners: else the sky shines through as white dots. Every stone draws its shape and color from a number of its own (`own_luck` in `geo.py`), so both near levels have the same stones.
 
 ## Build again
 | Step | File |
 |---|---|
 | shared pictures (only when they change) | `paint.py SCANS SHARED`: the folder with the scans named in `game/CREDITS.md`, and that of the shared surfaces of the towns: oak and the face of slate are the same as on doors and furniture |
 | shapes | `geo.py` (stone, block, beam, sheet), `pieces.py` (the pieces). `pack.py raw` |
-| shade in the corners, pictures of the far level | `blender -b --python bake.py -- [piece ...]` |
+| pictures of the far level | `blender -b --python bake.py -- far [piece ...]`, about a minute. **After every change of a piece's look or far shape**; without it the piece is one flat color from 35 m on (so it was until 2026-12-27). It needs 3 GB of the graphics card, so nothing else on it; `far cpu` works without the card. Without `far` it also works out the shade in the corners of the near levels: the director has never seen that, do not use it unasked |
 | what the game knows of the pieces | `kit_list.py`, `made.py`; the pieces themselves also in `rooms.py`, `yard.py`, `things.py` |
 | sounds of doors and lids | `sounds.py` writes `game/town/sound/` |
 | into the game | `pack.py`. `pack.py draft`: a first look without Blender. New files are written beside the old ones and take their place at the very end, so the game never loads half a kit |

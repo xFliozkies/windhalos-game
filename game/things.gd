@@ -573,12 +573,12 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		c.shape = shape
 		c.transform = at
 		get_child(-1).add_child(c)
-	var lands := [main.LAND, main.ISLAND]
+	var lands := [main.LAND, main.ISLAND, main.SANDS]
 	var highs: Array = await main.asides(
 		lands.map(func(l: String) -> Callable: return read_solid.bind(l + "fine_solid.f32", l == main.ISLAND))
 	)
 	for from: String in lands:
-		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine
+		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine if from == main.ISLAND else main.sands.fine
 		var high: PackedFloat32Array = highs[lands.find(from)]
 		var n := int(f.nz)  # the engine wants squares: the land outside is two of them, with one column in common
 		for part in roundi(f.nx / f.nz):
@@ -611,6 +611,10 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	for b: StaticBody3D in main.village.solids() + [main.flora.solids()]:
 		b.collision_layer = main.ROCK
 		b.position = main.IN
+		add_child(b)
+		await main.breathe()
+	for b: StaticBody3D in main.dune.solids():
+		b.collision_layer = main.ROCK
 		add_child(b)
 		await main.breathe()
 	add_child(main.dragon.solid())

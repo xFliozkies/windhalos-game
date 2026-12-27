@@ -129,7 +129,7 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 	if only > 0:
 		return false
 	var w: CharacterBody3D = main.walker
-	if w.held or main.within(w.position) != main.within(foot):
+	if w.held or main.space_at(w.position) != main.space_at(foot):
 		return false
 	var off: Vector3 = w.position - foot
 	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, not only the feet

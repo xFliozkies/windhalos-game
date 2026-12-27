@@ -389,7 +389,7 @@ func _shows(b: Blaze, dt: float) -> void:
 	var t: float = main.time - b.born
 	var s := t - HITS
 	var ear: Vector3 = main.walker.cam.global_position
-	if t < -3.0 or s > b.dies + GOES + HEALS or main.within(b.points[0]) != main.within(main.walker.position):
+	if t < -3.0 or s > b.dies + GOES + HEALS or main.space_at(b.points[0]) != main.space_at(main.walker.position):
 		_ends(b)
 		return
 	if s >= 0.0 and b.led and b.id == 0:

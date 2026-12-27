@@ -11,6 +11,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+sys.path.append(str(Path(__file__).resolve().parents[1] / "craft"))
+import things  # noqa: E402
+
 OUT = Path(__file__).resolve().parents[2] / "game" / "assets" / "goods"
 # name: set, how heavy (kg), name for the player, bundle
 THINGS = {
@@ -21,10 +24,32 @@ THINGS = {
     "jug_a": ("hearth-and-kitchen", 1.6, "jug", []),
     "firewood": ("trades-and-tools", 2.0, "firewood", []),
     "oak_log": ("trades-and-tools", 85.0, "oak log", []),
+    "stone_axe": ("trades-and-tools", 1.1, "stone axe", []),
+    "cord_coil": ("trades-and-tools", 0.1, "cord", []),
+}
+# What the stone axe is made from, before hands have touched it: worked out of the finished one (tools/craft/things.py), so that the one becomes the other point by point
+RAW = {
+    "cobble": (0.9, "cobble", "a flat smooth stone, as long as a hand"),
+    "hammer_stone": (0.35, "hammer stone", "a round stone that lies well in the fist: to strike other stones with"),
+    "branch": (0.5, "branch", "a fallen branch with its bark, as thick as a thumb"),
 }
 TYPES = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 SIZE = 1024
+
+
+class Set:  # the models of one set; a large one comes in several files
+    def __init__(self, folder):
+        self.files = [Glb(f) for f in sorted(folder.glob("*.glb"))]
+
+    def of(self, node):
+        return next(g for g in self.files if node in g.nodes)
+
+    def has(self, node):
+        return any(node in g.nodes for g in self.files)
+
+    def parts(self, node):
+        return self.of(node).parts(node)
 
 
 class Glb:
@@ -77,38 +102,48 @@ def main(models):
     for f in OUT.iterdir():
         f.unlink()
     blob, about, seen, sets, pieces = bytearray(), {}, set(), {}, []
+
+    def put(name, says, heavy, levels):  # levels: for each {surface: points, normals, uv, color, triangles as the engine turns them}
+        out = []
+        for by in levels:
+            out.append([])
+            for surface, (v, n, uv, c, f) in by.items():
+                out[-1].append({"surface": surface, "at": len(blob), "points": len(v), "corners": f.size})
+                c8 = np.clip(np.concatenate([c, np.ones((len(c), 4 - c.shape[1]))], 1) * 255 + 0.5, 0, 255).astype("u1")
+                for a, kind in ((v, "<f4"), (n, "<f4"), (uv, "<f4"), (c8, "u1"), (f, "<i4")):
+                    blob.extend(np.ascontiguousarray(a).astype(kind).tobytes())
+                seen.add(surface)
+        all_ = np.concatenate([p[0] for p in levels[0].values()])
+        about[name] = {"low": all_.min(0).tolist(), "high": all_.max(0).tolist(), "says": says, "heavy": heavy, "levels": out}
+
     for name, (set_, heavy, says, moving) in THINGS.items():
         if set_ not in sets:
             told = json.loads((models / set_ / "final" / "pieces.json").read_text())
             told = told if isinstance(told, list) else told.get("pieces", told)
             told = list(told.values()) if isinstance(told, dict) else told
-            sets[set_] = Glb(models / set_ / "final" / f"{set_}.glb"), {p["name"]: p for p in told}
+            sets[set_] = Set(models / set_ / "final"), {p["name"]: p for p in told}
         glb, told = sets[set_]
         levels = []
         for level in (0, 1):
             by = {}
-            for node in [f"{name}_{level}"] + [f"{name}_{m}_{level}" for m in moving if f"{name}_{m}_{level}" in glb.nodes]:
+            for node in [f"{name}_{level}"] + [f"{name}_{m}_{level}" for m in moving if glb.has(f"{name}_{m}_{level}")]:
                 for surface, *rest in glb.parts(node):
                     by.setdefault(surface, []).append(rest)
-            out = []
             for surface, some in by.items():
                 first = np.cumsum([0] + [len(s[0]) for s in some])
-                v, n, uv, c = (np.concatenate([s[k] for s in some]) for k in range(4))
-                f = np.concatenate([s[4] + first[i] for i, s in enumerate(some)]).reshape(-1, 3)[
-                    :, [0, 2, 1]
-                ]  # the engine turns the other way
-                out.append({"surface": surface, "at": len(blob), "points": len(v), "corners": f.size})
-                c8 = np.clip(np.concatenate([c, np.ones((len(c), 4 - c.shape[1]))], 1) * 255 + 0.5, 0, 255).astype("u1")
-                for a, kind in ((v, "<f4"), (n, "<f4"), (uv, "<f4"), (c8, "u1"), (f, "<i4")):
-                    blob += np.ascontiguousarray(a).astype(kind).tobytes()
-                if level == 0:
-                    lo = np.minimum(v.min(0), about.get(name, {}).get("low", v.min(0)))
-                    hi = np.maximum(v.max(0), about.get(name, {}).get("high", v.max(0)))
-                    about[name] = {"low": lo.tolist(), "high": hi.tolist()}
-                seen.add(surface)
-            levels.append(out)
-        about[name] |= {"says": says, "heavy": heavy, "levels": levels}
+                f = np.concatenate([s[4] + first[i] for i, s in enumerate(some)]).reshape(-1, 3)
+                by[surface] = *(np.concatenate([s[k] for s in some]) for k in range(4)), f[:, [0, 2, 1]]  # the engine turns the other way
+            levels.append(by)
+        put(name, says, heavy, levels)
         pieces.append({"name": name, **{key: told[name][key] for key in ("what", "size", "made_of", "craft") if key in told[name]}})
+        if name == "stone_axe":
+            pieces[-1]["made_of"] = {"cobble": 1, "branch": 1, "cord": 1}  # it takes a small stone, not one as big as a head
+    glb = sets["trades-and-tools"][0]
+    raw = [things.raw(things.load(glb, f"stone_axe_{level}")) for level in (0, 1)]
+    for name, (heavy, says, what) in RAW.items():
+        put(name, says, heavy, [r[name] for r in raw])
+        size = [round(h - l, 3) for l, h in zip(about[name]["low"], about[name]["high"], strict=True)]
+        pieces.append({"name": name, "what": what, "size": size, "made_of": {"branch" if name == "branch" else "cobble": 1}})
     for s in sorted(seen):
         picture(models, s)
     (OUT / "goods.bin").write_bytes(blob)

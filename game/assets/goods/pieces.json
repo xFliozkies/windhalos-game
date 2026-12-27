@@ -90,5 +90,67 @@
   "made_of": {
    "oak log": 1
   }
+ },
+ {
+  "name": "stone_axe",
+  "what": "the first tool: a stone with a ground edge in a split branch, held by crossed cord",
+  "size": [
+   0.065,
+   0.591,
+   0.141
+  ],
+  "made_of": {
+   "cobble": 1,
+   "branch": 1,
+   "cord": 1
+  }
+ },
+ {
+  "name": "cord_coil",
+  "what": "three metres of cord in a coil",
+  "size": [
+   0.265,
+   0.029,
+   0.188
+  ],
+  "made_of": {
+   "cord": 1
+  }
+ },
+ {
+  "name": "cobble",
+  "what": "a flat smooth stone, as long as a hand",
+  "size": [
+   0.054,
+   0.093,
+   0.161
+  ],
+  "made_of": {
+   "cobble": 1
+  }
+ },
+ {
+  "name": "hammer_stone",
+  "what": "a round stone that lies well in the fist: to strike other stones with",
+  "size": [
+   0.057,
+   0.063,
+   0.118
+  ],
+  "made_of": {
+   "cobble": 1
+  }
+ },
+ {
+  "name": "branch",
+  "what": "a fallen branch with its bark, as thick as a thumb",
+  "size": [
+   0.051,
+   0.597,
+   0.048
+  ],
+  "made_of": {
+   "branch": 1
+  }
  }
 ]

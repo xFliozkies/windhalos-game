@@ -1,0 +1,207 @@
+"""The stone axe in its parts, each as it is found and as it is in the end: pebble -> axe head, branch with bark -> split handle, cord turn by turn. Out of the finished model of the workshop
+(trades-and-tools: stone_axe), so that what the hands make is exactly the thing that lies there afterwards. Frame of the axe: metres, y up along the handle, 0 where the hand holds it, the edge looks to +z."""
+
+import numpy as np
+
+HEAD, WOOD, CORD = "trades-and-tools2", "ash-planed", "cord"
+STONE, BARK = "fieldstone", "oak-bark"  # what they are before
+MID = np.array([0.0, 0.432, 0.0125])  # the middle of the head on the handle
+PEBBLE = np.array([0.0275, 0.047, 0.079])  # half as thick, high and long as the pebble it comes from
+SPLIT = 0.372  # the branch is split from its end down to here
+BLOWS = [
+    (0.15, 1),
+    (0.95, -1),
+    (-0.75, 1),
+    (2.3, -1),
+    (-2.2, 1),
+    (3.1, -1),
+]  # where each blow falls: angle round the head (0: the edge), cheek
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
+def lumps(p, seed, size, deep):  # a few soft lumps, always the same
+    r = np.random.default_rng(seed)
+    out = np.zeros(len(p))
+    for _ in range(7):
+        k = unit(r.normal(size=3)) / size * r.uniform(0.6, 1.4)
+        out += np.sin(p @ k * 2 * np.pi + r.uniform(0, 6.3))
+    return out / 7 * 1.6 * deep
+
+
+def normals(p, f, key=None):
+    if key is None:
+        key = np.unique(np.round(p, 6), axis=0, return_inverse=True)[1].ravel()
+    n = np.zeros((key.max() + 1, 3))
+    c = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+    for k in range(3):
+        np.add.at(n, key[f[:, k]], c)
+    return unit(n)[key]
+
+
+def head(parts):
+    """Each point of the head: where it lay on the pebble, its place in the picture of the raw stone, and the blow that brings it into its form."""
+    v, n, uv, c, f = parts[HEAD]
+    f = f.reshape(-1, 3)
+    q = v - MID
+    a = np.arctan2(q[:, 1], q[:, 2])  # round the head
+    flat = np.hypot(q[:, 1], q[:, 2])
+    way = np.linspace(-np.pi, np.pi, 181)
+    rim = np.array([flat[np.abs(np.angle(np.exp(1j * (a - w)))) < 0.09].max(initial=0.02) for w in way])
+    rim = np.convolve(np.pad(rim, 3, "wrap"), np.ones(7) / 7, "valid")
+    zs = np.linspace(q[:, 2].min(), q[:, 2].max(), 60)
+    thick = np.array([np.abs(q[np.abs(q[:, 2] - z) < 0.006, 0]).max(initial=0.002) for z in zs])
+    side = np.sign(q[:, 0])
+    up = np.arctan2(
+        np.clip(np.abs(q[:, 0]) / np.interp(q[:, 2], zs, thick), 0, 1), np.clip(flat / np.interp(a, way, rim), 0, 1)
+    )  # from the rim (0) over the wall to the cheek (90 degrees)
+    r = np.cos(up)
+    out = 1 / np.hypot(np.cos(a) / PEBBLE[2], np.sin(a) / PEBBLE[1])
+    raw = np.stack([side * PEBBLE[0] * np.sin(up), np.sin(a) * out * r, np.cos(a) * out * r], 1)
+    raw = raw * (1 + lumps(raw, 3, 0.09, 0.07))[:, None] + MID
+    key = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel()
+    raw_n = normals(raw, f, key)
+    if ((raw - MID) * raw_n).sum() < 0:
+        raw_n = -raw_n
+    far = (
+        out * (np.arcsin(np.clip(r, 0, 1)) / (np.pi / 2)) * 1.18
+    )  # along the skin from the middle of the cheek, so that nothing is stretched at the rim
+    raw_uv = np.stack([np.cos(a) * far, np.sin(a) * far], 1) / 0.34 + 0.5
+    cost = np.stack([np.abs(np.angle(np.exp(1j * (a - b)))) + 0.75 * (side != s) * np.clip(1.15 - r, 0, 1) for b, s in BLOWS], 1)
+    cost += 0.10 * np.stack([lumps(raw, 20 + i, 0.022, 1.0) for i in range(len(BLOWS))], 1)
+    when = np.exp(-(cost - cost.min(1, keepdims=True)) / 0.16)  # how much of the way each blow brings it
+    when /= when.sum(1, keepdims=True)
+    ground = np.clip((q[:, 2] - 0.030) / 0.035, 0, 1)  # the edge, ground smooth in the end
+    return dict(p=v, n=n, uv=uv, c=c, f=f, raw=raw, raw_n=raw_n, raw_uv=raw_uv, when=when, more=ground)
+
+
+def handle(parts):
+    """The handle, cut open from its end down to SPLIT: two halves that can bend apart, each with an inner side of fresh wood."""
+    v, n, uv, c, f = parts[WOOD]
+    f = f.reshape(-1, 3)
+    axis = np.polyfit(v[:, 1], v[:, 0], 5)
+    off = v[:, 0] - np.polyval(axis, v[:, 1])
+    data = np.concatenate([v, n, uv, c], 1)
+    out, tris, half = [], [], []
+
+    def put(rows, s):
+        k = len(out)
+        out.extend(rows)
+        half.extend([s] * len(rows))
+        for i in range(1, len(rows) - 1):
+            tris.append([k, k + i, k + i + 1])
+
+    for t in f:
+        top = v[t, 1].min() > SPLIT - 0.004
+        d = off[t]
+        if not top or (d >= 0).all() or (d <= 0).all():
+            put([data[i] for i in t], np.sign(d.sum()) if v[t, 1].max() > SPLIT - 0.004 else 0.0)
+            continue
+        for s in (1.0, -1.0):  # cut along the middle
+            poly = []
+            for i in range(3):
+                a, b = t[i], t[(i + 1) % 3]
+                if off[a] * s >= 0:
+                    poly.append(data[a])
+                if off[a] * off[b] < 0:
+                    u = off[a] / (off[a] - off[b])
+                    poly.append(data[a] + (data[b] - data[a]) * u)
+            put(poly, s)
+    # the inner sides
+    ys = np.linspace(SPLIT, v[:, 1].max() - 0.002, 14)
+    for s in (1.0, -1.0):
+        rows = []
+        for y in ys:
+            m = (np.abs(v[:, 1] - y) < 0.012) & (np.abs(off) < 0.010)
+            m = m if m.sum() > 1 else np.abs(v[:, 1] - y) < 0.02
+            lo, hi = v[m, 2].min(), v[m, 2].max()
+            for z in (lo + 0.0012, hi - 0.0012):
+                rows.append(np.r_[np.polyval(axis, y), y, z, -s, 0, 0, 0.80 + (z - lo) * 0.9, y * 2.1, 1.04, 0.98, 0.86, 1.0])
+        k = len(out)
+        out.extend(rows)
+        half.extend([s] * len(rows))
+        for i in range(len(ys) - 1):
+            a, b, c_, d = (k + 2 * i + j for j in (0, 1, 3, 2))
+            tris.extend([[a, b, c_], [a, c_, d]] if s > 0 else [[a, c_, b], [a, d, c_]])
+    o = np.array(out)
+    p, n, uv, c = o[:, :3], unit(o[:, 3:6]), o[:, 6:8], o[:, 8:12]
+    half = np.array(half)
+    f = np.array(tris)
+    ang = np.arctan2(p[:, 2], p[:, 0] - np.polyval(axis, p[:, 1]))
+    raw = p + n * (0.0016 + 0.0009 * np.sin(ang * 3 + p[:, 1] * 31) + 0.0008 * np.sin(ang * 5 - p[:, 1] * 57))[:, None]
+    inner = np.zeros(len(p), bool)
+    inner[-2 * 2 * len(ys) :] = True
+    raw[inner] = p[inner]
+    raw_uv = np.stack([ang / (2 * np.pi) * 0.5, p[:, 1] * 1.6], 1)
+    # a triangle that runs over the seam of the picture of the bark
+    jump = np.ptp(raw_uv[f, 0], axis=1) > 0.25
+    for i in np.nonzero(jump)[0]:
+        for j in range(3):
+            if raw_uv[f[i, j], 0] < 0:
+                k = len(p)
+                p, n, uv, c, raw = (np.r_[x, x[f[i, j]][None]] for x in (p, n, uv, c, raw))
+                raw_uv = np.r_[raw_uv, raw_uv[f[i, j]][None] + [0.5, 0]]
+                half, inner = np.r_[half, half[f[i, j]]], np.r_[inner, False]
+                f[i, j] = k
+    return dict(p=p, n=n, uv=uv, c=c, f=f, raw=raw, raw_n=n, raw_uv=raw_uv, when=half, more=inner.astype(float))
+
+
+ORDER = [0, 1, 2, 3]  # rings below, rings above, then crosswise over both
+
+
+def cord(parts):
+    """The cord on the axe. when: metres of cord from its beginning, in the order in which it is wound. Also the line of its middle."""
+    v, n, uv, c, f = parts[CORD]
+    f = f.reshape(-1, 3)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    k = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel()
+    e = np.concatenate([k[f[:, [0, 1]]], k[f[:, [1, 2]]]])
+    many, l = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (k.max() + 1,) * 2), False)
+    l = l[k]
+    when, line, at = np.zeros(len(v)), [], 0.0
+    ropes = sorted(range(many), key=lambda i: np.nonzero(l == i)[0][0])  # as they were made
+    for i in ropes:
+        m = l == i
+        steps = np.unique(np.round(uv[m, 1], 3))
+        mid = np.array([v[m][np.abs(uv[m, 1] - s) < 0.002].mean(0) for s in steps])
+        long = np.r_[0, np.cumsum(np.linalg.norm(np.diff(mid, axis=0), axis=1))]
+        when[m] = at + np.interp(uv[m, 1], steps, long)
+        line.append(np.c_[mid, at + long])
+        at += long[-1]
+    return (
+        dict(p=v, n=n, uv=uv, c=c, f=f, raw=v, raw_n=n, raw_uv=uv, when=when, more=np.zeros(len(v))),
+        np.concatenate(line),
+        [x[-1, 3] for x in line],
+    )
+
+
+def load(glb, node="stone_axe_0"):
+    parts = {}
+    for s, *rest in glb.parts(node):
+        parts[s] = rest
+    return parts
+
+
+HAMMER = np.array([0.029, 0.032, 0.058])  # half the size of the stone one strikes with
+
+
+def raw(parts):
+    """Pebble, branch and the stone to strike with, as they are found. {name: {surface: points, normals, uv, color, triangles as the engine turns them}}"""
+    h, w = head(parts), handle(parts)
+    white = np.ones((len(h["p"]), 4))
+    stone = (h["raw"] - MID) / PEBBLE * HAMMER
+    key = np.unique(np.round(h["p"], 6), axis=0, return_inverse=True)[1].ravel()
+    n = normals(stone, h["f"], key)
+    n = n if (stone * n).sum() > 0 else -n
+    turn = lambda f: f[:, [0, 2, 1]]  # noqa: E731
+    outside = w["f"][~(w["more"][w["f"]] > 0).any(1)]  # the inner sides of the split do not show yet
+    bark = np.ones((len(w["p"]), 4))
+    return {
+        "cobble": {STONE: (h["raw"] - MID, h["raw_n"], h["raw_uv"], white, turn(h["f"]))},
+        "hammer_stone": {STONE: (stone, n, h["raw_uv"] * 0.72, white, turn(h["f"]))},
+        "branch": {BARK: (w["raw"], w["raw_n"], w["raw_uv"], bark, turn(outside))},
+    }

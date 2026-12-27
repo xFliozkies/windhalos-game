@@ -5,6 +5,8 @@
  },
  "work": {
   "gather": {"with": "hand", "what": "break off, pull up, pick, lift, bundle"},
+  "knap": {"with": "hand", "what": "strike stone on stone: flakes fly, an edge is left"},
+  "scrape": {"with": "hand", "what": "pull a stone edge along the wood: the bark comes off, it grows smooth"},
   "tie": {"with": "hand", "what": "wind cord round and draw it tight"},
   "weave": {"with": "hand", "what": "over and under: rods, straw, cloth"},
   "spin": {"with": "spinning_wheel", "what": "turn the wheel and draw out the thread"},
@@ -29,7 +31,7 @@
  },
  "known": {
   "slate knife": {"at": "ground", "work": ["gather", "grind"]},
-  "stone axe": {"at": "ground", "work": ["grind", "tie"]},
+  "stone axe": {"at": "ground", "work": ["knap", "grind", "scrape", "tie"]},
   "wooden spade": {"at": "ground", "work": ["grind", "tie"]},
   "cord": {"at": "ground", "work": ["gather", "tie"]},
   "rope": {"at": "ground", "work": ["tie"]},
@@ -68,7 +70,8 @@
   {"names": ["cloak_a", "shirt_a", "pillow_a", "sack_*", "curtain_*", "rug_b"], "at": "first_table", "work": ["snip", "sew"]},
   {"names": ["cheese~*", "cheeses"], "at": "chainpot", "work": ["pour", "stir"]},
   {"names": ["loaf~*"], "at": "bread_oven", "work": ["knead", "load"]},
-  {"names": ["slate_heap", "charcoal_heap", "clay_heap", "carrots", "turnips", "eggs"], "at": "ground", "work": ["gather"]},
+  {"names": ["stone_axe"], "at": "ground", "work": ["knap", "grind", "scrape", "tie"]},
+  {"names": ["cobble", "hammer_stone", "branch", "slate_heap", "charcoal_heap", "clay_heap", "carrots", "turnips", "eggs"], "at": "ground", "work": ["gather"]},
   {"names": ["slate_stack"], "at": "slate_bench", "work": ["hammer"]},
   {"names": ["cord_coil", "flax_bundle", "reed_bundle", "fleece_roll", "hay", "herbs_*", "onion_string"], "at": "ground", "work": ["gather", "tie"]},
   {"names": ["firewood*", "wood_pile", "oak_log"], "at": "ground", "work": ["chop"]},

@@ -643,6 +643,7 @@ func move_hands(dt: float) -> void:
 func may() -> bool:
 	return (
 		not main.walker.held
+		and main.walker.rides == null
 		and not main.walker.rooted
 		and not main.menu.open
 		and not main.menu.typing

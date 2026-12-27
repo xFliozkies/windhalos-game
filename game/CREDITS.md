@@ -57,6 +57,21 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **Villages, ruins, trees and plants of the red land** and the God Shard (`assets/wrath/`, `assets/flora/`, `assets/shard/`): made for this game by script, nothing downloaded.
 
+**The dragon** (`assets/dragon/`): sculpted and painted for this game by script, after pictures the director gave; nothing downloaded.
+
+**The sounds of the dragon** (`sound/dragon/`): layered in the workshop from two kinds of sources. (1) Sounds made for this game with Stable Audio 3 Small SFX by Stability AI (https://huggingface.co/stabilityai/stable-audio-3-optimized , read on 2026-12-27), Stability AI Community License: what it makes belongs to us; free, also for sale, below 1,000,000 US dollars of revenue a year; commercial use must be registered at https://stability.ai/community-license . The model itself is not in this repository and must not be. (2) Recordings from Freesound, all CC0, read on 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Horse Breathing.wav | metaepitome | https://freesound.org/people/metaepitome/sounds/275388/ |
+| horse snort breathe eat recording | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/531429/ |
+| horse snort.wav | bruno.auzet | https://freesound.org/people/bruno.auzet/sounds/538697/ |
+| Wing Flap (Flag Flapping) 5a | ani_music | https://freesound.org/people/ani_music/sounds/244982/ |
+| Wing Flap Heavy (prototype).mp3 | GearArcanaNo37 | https://freesound.org/people/GearArcanaNo37/sounds/561364/ |
+| Alligator Growls 02.wav | D.jones | https://freesound.org/people/D.jones/sounds/527844/ |
+| LION ROAR | Podcapocalipsis | https://freesound.org/people/Podcapocalipsis/sounds/559600/ |
+| Tiger roar female | eZZin | https://freesound.org/people/eZZin/sounds/811790/ |
+
 **The houses of the towns** (`assets/town/`): made for this game by `tools/town/`. The structure of plaster and thatch in their shared pictures and the clouds of the slate come, calmed down and painted over, from three scans of Poly Haven, CC0 1.0, read on 2026-12-26: https://polyhaven.com/a/dark_rock_02 , https://polyhaven.com/a/clay_plaster , https://polyhaven.com/a/thatch_roof_angled . The oak was made with ChatGPT for this game, its seam closed and its height worked out there too. The sounds of doors, lids and shutters (`town/sound/`) are made by `tools/town/sounds.py` out of numbers, nothing is recorded
 
 **Kirren**, its font and the carved words (`assets/kirren/`): drawn for this game by `kirren/build.py`, nothing downloaded.

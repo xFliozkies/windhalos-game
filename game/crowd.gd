@@ -93,6 +93,7 @@ func _finalize() -> void:
 	main.village.free()
 	main.flora.free()
 	main.dune.free()
+	main.dragon.free()
 	main.free()
 
 
@@ -103,6 +104,9 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 	main.cliffs()
 	main.stones()
 	main.village = Village.new(main)
+	main.dragon = main.Dragon.new(main)
+	main.dragon.prepare()
+	main.dragon.setup()
 	main.flora = Main.Flora.new(main)
 	main.dune = Dune.new(main)
 	var t := Things.new()

@@ -3,6 +3,7 @@
  {"files": "assets/tree/*", "kind": "nature"},
  {"files": "assets/rocks/*", "kind": "nature"},
  {"files": "assets/dune/*", "kind": "nature"},
+ {"files": "assets/dragon/*", "kind": "body"},
  {"files": "assets/soil_*.png", "kind": "nature"},
  {"files": "assets/shard/*", "kind": "wonder"},
  {"files": "assets/sky/*", "kind": "picture"},

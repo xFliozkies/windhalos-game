@@ -3,6 +3,7 @@ extends Node3D
 # The rooms are shapes of their own and only drawn when somebody can see them: from near through the glass, or through an open door.
 const Kit := preload("kit.gd")
 const Leaves := preload("leaves.gd")
+const Reached := preload("reached.gd")
 const REACH := [13.0, 44.0]  # metres at which a level hands over to the next, on the highest setting: the first measured to each section of a house, the second to its heart
 const ROOM := 8.0  # the same for the two levels of the rooms
 const GRASS := 18.0  # and for the grass on the roof
@@ -130,6 +131,8 @@ func put(n: String, at: Transform3D, number := 0, wash := "", home := {}) -> Dic
 
 func work(n: String, h: Dictionary) -> void:
 	var b := kit.build(h)
+	if not main.args.has("whole-shadows") and not Reached.only(n, b):
+		push_warning("%s has changed: its shadow is drawn with everything, until somebody runs play.py town --reached 1" % n)
 	prepared(b)
 	b.inside = b.inside.map(func(l: Array) -> Array: return l.map(func(a: Array) -> ArrayMesh: return Kit.mesh(a)))
 	b.lawn = b.blades.map(func(l: Array) -> Array: return l.map(func(a: Array) -> ArrayMesh: return Kit.mesh(a, true)))
@@ -399,6 +402,7 @@ static func named(e: Node3D, part: String) -> Node3D:  # test.gd counts how much
 
 # ---------- distance ----------
 func reach(share: float) -> void:  # 1 on the highest setting, less on the others
+	quiet_for = 0.0
 	if share != how:  # the things are set up anew
 		for one in standing:
 			if one.up:
@@ -473,16 +477,26 @@ const CLOSE := 26.0  # the same for what stands in closed rooms: one sees it onl
 const BUDGET := 600  # microseconds for setting up things in one frame
 const FIRES := 90.0  # metres: so far one sees a fire outside
 
+const QUIET := 100.0  # metres: farther off nothing about a house changes any more; all distances here are shorter
+var quiet_at := Vector3()  # from this place the nearest house was so far away that
+var quiet_for := 0.0  # nobody needs to ask again before the eye has gone so many metres
+
 
 func look_in(eye: Vector3, at_once := false) -> void:
+	if quiet_for > 0.0 and not at_once and eye.distance_to(quiet_at) < quiet_for:
+		return
 	var evening: bool = main.day == null or main.day.light < 0.72
 	var until := Time.get_ticks_usec() + BUDGET
 	var free_now := true
 	seen.clear()
+	quiet_at = eye
+	quiet_for = 1e6
 	for one in standing:
 		if not one.up:
+			quiet_for = 0.0
 			continue
 		var d: float = eye.distance_to(one.at.origin)
+		quiet_for = minf(quiet_for, d - QUIET)
 		if d < MIDDLE * how + 2.0 and one.middle.is_empty() and (free_now or at_once):
 			middle(one)
 			free_now = false

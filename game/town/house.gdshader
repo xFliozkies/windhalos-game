@@ -63,7 +63,7 @@ void vertex() {
     float d = distance(heart, CAMERA_POSITION_WORLD);
     level = vec2(smoothstep(fade.x, fade.y, distance(middle, CAMERA_POSITION_WORLD)), smoothstep(fade.z, fade.w, d));
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    over = world.y - textureLod(fine_height, on(fine_map, world.xz), 0.0).r;
+    over = world.y - LAND_LOD(height, on(fine_map, world.xz), 0.0).r;
     kind = floor(UV2 + 0.5);
     int leaf = int(kind.x) / 256 - 1;
     if (leaf >= 0) {
@@ -151,7 +151,7 @@ void fragment() {
         c = mix(c, mix(under_green.rgb, soil.rgb, 0.45) * 0.80, foot * 0.75);
         open *= mix(0.55, 1.0, smoothstep(-0.05, 0.40, over));
     }
-    float land = sunlit(textureLod(fine_sun, on(fine_map, world.xz), 0.0).ra);
+    float land = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
     lit = clamp((dot(w, sun_dir.xyz) + wrap) / (1.0 + wrap), 0.0, 1.0) * land * mix(1.0, 0.0, wrap > 0.0 ? (1.0 - open) * 0.6 : 0.0);
     lit *= sun;
     ALBEDO = c;

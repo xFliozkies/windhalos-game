@@ -42,6 +42,8 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `uv run play.py --pics DIR --views start,grass` | pictures, 1920 x 1080. Views: `VIEWS` in `main.gd` |
 | `uv run play.py --tour DIR --walk 2395,2660` | runs by itself along a piece of the way (a point each metre), here through the crack, and tells where a picture took long |
 | `uv run play.py --measure 1 --views start --sweep "high,low"` | milliseconds from picture to picture |
+| `uv run play.py --devtest DIR --part cost --views start,town` | what a frame of the whole game costs the processor: scripts, physics, drawing. For the card use `--measure`: on an invisible screen the time of a whole picture says nothing |
+| `uv run play.py town --reached 1` | **after every change of a house** (`town/houses/`, `assets/town/`, `kit.gd`): finds the triangles that sun or moon can reach and writes `town/houses/NAME.lit`; the shadow leaves out all others. A quarter of an hour. If it was forgotten the game says so and draws everything, which is only slower |
 | `uv run play.py --measure 1 --versus "shaders,try/a" --views start,red_plain` | **is a rewritten shader faster?** Copies of `shaders/` in other folders of `game/` take turns at the same place and moment. Whole versions of the game: start both in turns, three times each |
 | `uv run play.py --measure 1 --hills 160` | **after every change of `hidden()` in `sow.glsl` or of the ground:** does the meadow leave out a blade that one could see? 160 random places, with and without the test; 0 may differ. `--same 1` shows what is only noise |
 | `--quality low`, `--change "bold=1.2&scale=0.7"` | with any of the tests: another setting, or single values of it |

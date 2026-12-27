@@ -41,7 +41,7 @@ void vertex() {
     color = mix(mix(a, b, smoothstep(0.0, 0.42, t)), c, smoothstep(0.40, 1.0, t)) * (1.0 + (fract(r * 13.0) - 0.5) * 0.30);
     color = mix(color, mix(leaf.rgb, straw.rgb, old), far * 0.45);
     open = mix(mix(0.46, 1.0, smoothstep(0.0, 0.6, t)), 0.92, far * 0.6);
-    sunny = sunlit(textureLod(fine_sun, on(fine_map, q), 0.0).ra);
+    sunny = sunlit(LAND_LOD(sun, on(fine_map, q), 0.0).ra);
 }
 void fragment() {
     if (level.x < 1.0 || level.y > 0.0) {

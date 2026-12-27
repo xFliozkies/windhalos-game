@@ -652,6 +652,8 @@ def main() -> None:
         run(args or ["--many", "200", "--seconds", "20"], ["--headless", "--fixed-fps", "120", "--script", "res://crowd.gd"], game)
     if word == "friends":
         run(args, ["--headless", "--script", "res://net/check.gd"], game)
+    if word == "town" and "--reached" in args:
+        run(args, ["--headless", "--script", "res://town/reached.gd"], game)
     if word == "town" and "--check" in args and not {"--map", "--sizes"} & set(args):
         return town_check(args, game)
     if word == "town" and "--check" in args:

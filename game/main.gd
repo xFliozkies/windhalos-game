@@ -124,7 +124,16 @@ func _init() -> void:
 		if a[i].begins_with("--"):
 			args[a[i].substr(2)] = a[i + 1] if i + 1 < a.size() and not a[i + 1].begins_with("--") else "1"
 	picturing = args.has("pics") or args.has("measure")
-	var quiet := picturing or args.has("tour") or args.has("meet") or args.has("rite") or args.has("words") or args.has("devtest") or args.has("life") or args.has("hom")
+	var quiet := (
+		picturing
+		or args.has("tour")
+		or args.has("meet")
+		or args.has("rite")
+		or args.has("words")
+		or args.has("devtest")
+		or args.has("life")
+		or args.has("hom")
+	)
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	look = read(args.get("look", "res://look.json"))
@@ -688,7 +697,13 @@ func warm() -> void:
 	# the red land and the island as well, or the step through the fog would stop for a moment
 	var home := walker.position
 	walker.set_physics_process(false)
-	var stops := [[354.0, -168.0], [OUT.x - 14.0, -150.0], [OUT.x + 4.0, -430.0], [red.fog[0], red.fog[1] - 126.0], [red.places[1][0], red.places[1][1]]]
+	var stops := [
+		[354.0, -168.0],
+		[OUT.x - 14.0, -150.0],
+		[OUT.x + 4.0, -430.0],
+		[red.fog[0], red.fog[1] - 126.0],
+		[red.places[1][0], red.places[1][1]]
+	]
 	for x: Array in stops:
 		walker.position = Vector3(x[0], ground_at(x[0], x[1]) + 0.1, x[1])
 		walker.reset_physics_interpolation()
@@ -761,7 +776,7 @@ func stone(file: String, into: Node3D) -> void:
 		e.name = "crag_" + names[i]
 		e.mesh = r.get_meta("pieces")[i]
 		e.material_override = mats.crag
-		e.lod_bias = 0.5
+		e.lod_bias = 0.33  # with more, most triangles of the red rock are smaller than a pixel: 0.4 ms for nothing one can see
 		if names[i].begins_with("root"):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var c := e.mesh.get_aabb().get_center() + into.position

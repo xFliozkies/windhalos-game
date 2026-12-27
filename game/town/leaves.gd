@@ -86,7 +86,14 @@ func door(one: Dictionary, d: Dictionary, q: Dictionary) -> void:  # stands for 
 	if not d.indoors:
 		var shade: MeshInstance3D = town.node(kit.piece_mesh(d.leaf, 1), Transform3D(), plain, hinge)
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		shade.visibility_range_end = 60.0
+		one.shades.append(
+			[
+				shade,
+				0,
+				0,
+				CASTS + ((d.at as Transform3D).origin).distance_to(one.at * (town.made[one.name].box as AABB).get_center()) * 1.3 + 1.0
+			]
+		)
 	one.doors.append(d)
 	put(d)
 
@@ -111,7 +118,7 @@ func shutters(one: Dictionary, list: Array) -> void:  # shutters and leaves of w
 		e.material_override = plain
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		add_child(e)
-		one.shades.append([e, 0, 60])
+		one.shades.append([e, 0, 0, CASTS])
 		for i in mine.size():
 			var q: Dictionary = mine[i]
 			var d := make(one, q.name, leaf, "casement" if q.has("pane") else "shutter", one.at * (q.at as Transform3D), q)
@@ -158,6 +165,18 @@ func loose(d: Dictionary, now: Transform3D) -> void:
 		mask(one, d.index, false)
 	if one.loose.has(d.index):
 		one.loose[d.index][0].transform = now * d.flip
+	casts(one)
+
+
+# From 30 m on a house throws the shadow of its far shape, and that has all leaves in it as the plan says (town.gd, erect). Their own shadows go on beyond that only while one of them stands otherwise
+const CASTS := 30.0
+
+
+func casts(one: Dictionary) -> void:
+	for s: Array in one.shades:
+		if s.size() > 3:
+			s[2] = s[3] if one.loose.is_empty() else 60.0
+			s[0].visibility_range_end = s[2] * town.how
 
 
 func mask(one: Dictionary, index: int, on: bool) -> void:

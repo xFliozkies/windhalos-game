@@ -10,6 +10,7 @@ instance uniform float opens = 0.0; // and since when they are out
 instance uniform float much = 0.0;
 instance uniform float alive = 511.0; // one bit for each word that is still there
 global uniform sampler2D fine_height : filter_linear, repeat_disable;
+global uniform sampler2D isle_height : filter_linear, repeat_disable;  // the same on the island, see LAND in shaders/place.gdshaderinc
 global uniform vec4 fine_map;
 varying float side;
 varying float left;
@@ -31,7 +32,7 @@ vec3 lies(int i, float back, vec3 foot) {
 	vec3 p = way(i, round_ - back);
 	p.xz *= spread(opens - back);
 	p += foot;
-	p.y = max(p.y, textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0).r + 0.35);
+	p.y = max(p.y, (isle_set.w > 0.5 ? textureLod(isle_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0) : textureLod(fine_height, (p.xz - fine_map.xy) * fine_map.zw, 0.0)).r + 0.35);
 	return p;
 }
 

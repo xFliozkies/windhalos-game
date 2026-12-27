@@ -1,4 +1,6 @@
-"""blender -b --python bake.py [-- piece ...]   how open every point lies (levels 0 and 1) and the pictures of level 2, from work/raw.npz to work/baked_PIECE.npz"""
+"""blender -b --python bake.py [-- piece ...]   how open every point lies (levels 0 and 1) and the pictures of level 2, from work/raw.npz to work/baked_PIECE.npz
+-- far [piece ...]   only the pictures. The near levels stay without baked shade, as the director knows them (2026-12-27), and so does the picture: near and far have to look alike
+-- far cpu [piece ...]   the same without the graphics card, while somebody plays"""
 
 import sys
 from pathlib import Path
@@ -9,12 +11,13 @@ import numpy as np
 W = Path(__file__).resolve().parent / "work"
 D = np.load(W / "raw.npz", allow_pickle=True)["d"].item()
 want = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-want = want or list(D["pieces"])
+FAR, CPU = "far" in want, "cpu" in want
+want = [n for n in want if n not in ("far", "cpu")] or [n for n in D["pieces"] if not FAR or D["pieces"][n]["far"] is not None]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
 S.render.engine = "CYCLES"
 pr = bpy.context.preferences.addons["cycles"].preferences
-for kind in ("OPTIX", "CUDA"):
+for kind in () if CPU else ("OPTIX", "CUDA"):
     try:
         pr.compute_device_type = kind
         pr.get_devices()
@@ -117,6 +120,8 @@ OUT = HI.node_tree.nodes["Material Output"]
 
 
 def ao(o, a, samples, name):
+    if FAR:
+        return np.ones(len(a[0]), np.float32)
     bpy.context.view_layer.update()
     only(o)
     o.data.color_attributes.active_color = o.data.color_attributes["AO"]
@@ -131,6 +136,8 @@ def ao(o, a, samples, name):
 for name in want:
     for o in list(S.objects):
         bpy.data.objects.remove(o)
+    for me in list(bpy.data.meshes):  # or they fill the memory of the card
+        bpy.data.meshes.remove(me)
     P = D["pieces"][name]
     if P[0] is None:  # only leaves, they are pieces of their own
         continue
@@ -149,7 +156,10 @@ for name in want:
         bpy.data.objects.remove(g)
     lo = P["far"]
     if lo is not None:
-        hi = S.objects["L0"]
+        hi = [S.objects["L0"]]
+        for g, s in P["ghosts"]:  # what stands beside it belongs in the picture: stones and slates of two pieces reach into each other
+            hi.append(obj("beside", D["pieces"][g][0], s))
+            hi[-1].data.materials.append(HI)
         o = obj("L2", lo)
         only(o)
         bpy.ops.object.mode_set(mode="EDIT")
@@ -171,32 +181,36 @@ for name in want:
             "TANGENT",
             True,
         )
-        for kind in ("color", "both", "normal"):
+        for kind in ("color", "both", "normal", "joints"):
             i = bpy.data.images.new(kind, n, n, alpha=True, float_buffer=True, is_data=True)
             im.image = i
             for x in list(OUT.inputs[0].links):
                 T.links.remove(x)
-            if kind == "normal":
+            if kind in ("normal", "joints"):
                 T.links.new(BSDF, OUT.inputs[0])
             else:
                 for x in list(EM.inputs[0].links):
                     T.links.remove(x)
                 T.links.new(ROOT if kind == "color" else BOTH, EM.inputs[0])
                 T.links.new(EM.outputs[0], OUT.inputs[0])
-            hi.select_set(True)
+            for h in hi:
+                h.select_set(True)
             o.select_set(True)
             bpy.context.view_layer.objects.active = o
-            S.cycles.samples = 4
-            bpy.ops.object.bake(type="NORMAL" if kind == "normal" else "EMIT")
+            S.cycles.samples = 64 if kind == "joints" else 4
+            S.world.light_settings.distance = 0.12 if kind == "joints" else 1.6
+            bpy.ops.object.bake(type={"normal": "NORMAL", "joints": "AO"}.get(kind, "EMIT"))
             px = np.zeros(n * n * 4, np.float32)
             i.pixels.foreach_get(px)
             out[kind] = px.reshape(n, n, 4)[::-1].astype(np.float16)
             bpy.data.images.remove(i)
+        assert (out["both"][..., 2] > 0.5).any(), f"{name}: the picture is empty. Was the memory of the card full?"
         uv = np.zeros(len(lo[5]) * 6, np.float32)
         o.data.uv_layers["UV"].data.foreach_get("uv", uv)
         out["uv"] = uv.reshape(-1, 2)
         for x in list(OUT.inputs[0].links):
             T.links.remove(x)
         T.links.new(BSDF, OUT.inputs[0])
+        S.world.light_settings.distance = 1.6
     np.savez(W / f"baked_{name}.npz", **{str(k): v for k, v in out.items()})
     print("baked", name, flush=True)

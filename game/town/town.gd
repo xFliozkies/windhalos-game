@@ -26,6 +26,7 @@ var fire := ShaderMaterial.new()
 var plain := StandardMaterial3D.new()  # for the shadow only: both sides, or the sun would shine through the boards of the roof
 var how := 1.0
 var lamps: Array[Vector3] = []
+var far_sheet := 0  # the picture of the far level lies behind the sheets of the sets
 
 
 func _init(m: Node3D) -> void:
@@ -39,7 +40,8 @@ func _init(m: Node3D) -> void:
 	for n: String in ["base", "relief"]:
 		var own := func(name_: Variant) -> String: return "%s_%s" % [name_, n]
 		base[n] = layers((range(Kit.LAYERS).map(func(i: int) -> String: return "kit_%d" % i) + sets.shared).map(own))
-		base["sheet_" + n] = layers(range(sheets).map(func(i: int) -> String: return "sheet_%d" % i).map(own))
+		base["sheet_" + n] = layers((range(sheets).map(func(i: int) -> String: return "sheet_%d" % i) + ["far"]).map(own))
+	far_sheet = sheets
 	grass.shader = load("res://town/roof_grass.gdshader")
 	for k: String in ["leaf_foot", "leaf", "leaf_tip", "straw_foot", "straw", "straw_tip", "pale"]:
 		grass.set_shader_parameter(k, Color(main.look.grass[k]))
@@ -63,6 +65,7 @@ func paint() -> ShaderMaterial:  # one for each plan: it holds the light of its 
 		look.set_shader_parameter(n, base[n])
 	for k: String in ["gold", "green", "under_gold", "under_green"]:
 		look.set_shader_parameter(k, Color(main.look.ground[k]))
+	look.set_shader_parameter("far_sheet", float(far_sheet))
 	look.set_shader_parameter("storey", Kit.storey)
 	look.set_shader_parameter("moss", Color(main.look.bark.moss))
 	look.set_shader_parameter("soil", Color(main.look.ground.dirt_dark))

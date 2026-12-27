@@ -142,8 +142,6 @@ def refuses():  # full: it opens a hand wide, groans and throws the thing back
     return room(x, much=0.2)
 
 
-save("opens", opens(), -5)
-save("swallows", swallows(), -8)
-save("shuts", shuts(), -3)
+# opens, swallows and shuts are made by skill_sounds.py now
 save("hums", hums(), -14, loop=True)
 save("refuses", refuses(), -7)

@@ -23,7 +23,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 |---|---|---|
 | `land/` | scripts that build the land: here the highland and the one map of everything outside, in `land/red/` the red land | **`land/README.md`: what to change where**, `land/red/README.md` |
 | `game/` | the Godot project | `game/README.md`: every file and every test |
-| `game/materials/` | **what everything people made is made of, and where that comes from** | `game/materials/README.md` |
+| `game/materials/` | **what everything people made is made of, where that comes from, and how players make it** | `game/materials/README.md`, **`game/materials/CRAFTING.md`** |
 | `game/data/` | the built land; never edit by hand, not in Git | |
 | `kirren/` | Kirren, the language of the ruins: grammar, dictionary, and the script that makes its font and the carved words | `kirren/README.md` |
 | `play.py`, `play.bat` | setup, start, tests, copies | the top of `play.py` |
@@ -44,6 +44,7 @@ Report faults first. Say what you did not test.
 ## Rules
 - One world: highland, red land and the island behind the crack hang together (`game/README.md`). A change for one region must not change how the other looks: compare pictures of both.
 - **Everything people made must be reproducible** (director, 2026-12-26). Players build this world, so every made thing they see says in `made_of` what it is made of and how much; every material stands in `game/materials/materials.json` with its source in the land. If the source has no model yet, it is listed as `missing`, never left out. New models go into `game/materials/assets.json` in the same commit. The hook before each commit and GitHub refuse anything else.
+- **Everything people made must be craftable by hands one can see** (director, 2026-12-27). Before you make or order any model of a tool, a workplace, furniture, a house part, food or clothes, read `game/materials/CRAFTING.md`: the thing says in `craft` at which place and by which work it is made, tools and moving parts stay separate, and the model is built from the parts it is put together from. The same check refuses a thing without it.
 - One step at a time: something one can walk through, shown early.
 - Everything must run on Linux and Windows. No paths of one computer.
 - The same land on every computer: random numbers only from a fixed seed. Raise `PROTOCOL` in `game/net/session.gd` when the network messages change.

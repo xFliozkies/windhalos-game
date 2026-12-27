@@ -1589,7 +1589,7 @@ if __name__ == "__main__":
     take_seal()
     take_splits()
     take_holds()
-    take_spoken()
+    # take_spoken is made by skill_sounds.py now
     for i in range(1, 6):
         take_breaks(i)
     taki_seal()

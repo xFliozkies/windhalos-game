@@ -9,7 +9,7 @@ uv run play.py setup        only set up
 uv run play.py land         build the land again: only the parts whose scripts have changed (land all: every part from the beginning)
 uv run play.py check        200 walkers cross the world without a picture; must report 0 stops without a reason and 0 falls through the land
 uv run play.py friends      a host and 5 guests play together without a picture (--code 1: over the internet, by invite code)
-uv run play.py materials    does everything people made say what it is made of, and can one get it? Also: materials FILE.json, for a set not in the game yet
+uv run play.py materials    does everything people made say what it is made of and how it is made, and can one get it? Also: materials FILE.json, for a set not in the game yet
 uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own branch world/NAME, to change without touching the real one
 uv run play.py town         the test place of the houses: walk round them. With --pics or --measure: see game/town/test.gd. --check 1: walkers go through every door and up every stair
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)

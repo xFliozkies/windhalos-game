@@ -475,17 +475,17 @@
   "levels": [
    [
     {
-     "surface": "oak-bark",
+     "surface": "young-bark",
      "at": 3899424,
-     "points": 10641,
+     "points": 10468,
      "corners": 10518
     }
    ],
    [
     {
-     "surface": "oak-bark",
-     "at": 4324572,
-     "points": 1752,
+     "surface": "young-bark",
+     "at": 4318344,
+     "points": 1676,
      "corners": 1674
     }
    ]

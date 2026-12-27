@@ -22,7 +22,12 @@ def grains(r, sec, many, lo, hi, form):  # many tiny cracks one after the other:
     t = clock(0.012)
     for at in np.sort(r.uniform(0, sec, many)):
         f = np.exp(r.uniform(np.log(lo), np.log(hi)))
-        add(x, np.sin(2 * np.pi * f * t + r.uniform(0, 6)) * np.exp(-t * r.uniform(350, 1100)), at, form(at / sec) * r.uniform(0.15, 1.0) ** 2)
+        add(
+            x,
+            np.sin(2 * np.pi * f * t + r.uniform(0, 6)) * np.exp(-t * r.uniform(350, 1100)),
+            at,
+            form(at / sec) * r.uniform(0.15, 1.0) ** 2,
+        )
     return x
 
 
@@ -33,7 +38,12 @@ def knock(r):  # two stones in two fists: short and dry, then the flake that fal
     add(x, rings(r, [(2150, 1.0, 0.012), (3480, 0.8, 0.009), (5230, 0.55, 0.006), (7600, 0.3, 0.004)], 0.10), 0.0, 1.1)
     add(x, rings(r, [(410, 1.0, 0.016), (690, 0.6, 0.012)], 0.12), 0.0, 0.75)
     for k in range(r.integers(2, 5)):
-        add(x, rings(r, [(r.uniform(3800, 6800), 1.0, 0.007), (r.uniform(7000, 9800), 0.5, 0.004)], 0.04), r.uniform(0.05, 0.24), 0.10 * 0.8**k)
+        add(
+            x,
+            rings(r, [(r.uniform(3800, 6800), 1.0, 0.007), (r.uniform(7000, 9800), 0.5, 0.004)], 0.04),
+            r.uniform(0.05, 0.24),
+            0.10 * 0.8**k,
+        )
     return x
 
 

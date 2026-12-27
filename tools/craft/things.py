@@ -4,7 +4,7 @@
 import numpy as np
 
 HEAD, WOOD, CORD = "trades-and-tools2", "ash-planed", "cord"
-STONE, BARK = "fieldstone", "oak-bark"  # what they are before
+STONE, BARK = "fieldstone", "young-bark"  # what they are before
 MID = np.array([0.0, 0.432, 0.0125])  # the middle of the head on the handle
 PEBBLE = np.array([0.0275, 0.047, 0.079])  # half as thick, high and long as the pebble it comes from
 SPLIT = 0.372  # the branch is split from its end down to here
@@ -16,6 +16,37 @@ BLOWS = [
     (-2.2, 1),
     (3.1, -1),
 ]  # where each blow falls: angle round the head (0: the edge), cheek
+
+
+def young_bark(size):
+    """The skin of a thin branch: smooth, gray-brown, with short pale marks across it. A tile is 9 cm round and 30 cm long. -> color, relief, both 0 to 255"""
+    r = np.random.default_rng(12)
+    fy, fx = np.meshgrid(np.fft.fftfreq(size, 0.30 / size), np.fft.fftfreq(size, 0.09 / size), indexing="ij")  # waves for each metre
+
+    def cloud(across, along, seed):  # even noise, its spots so many metres wide and long; it closes at the edges
+        n = np.random.default_rng(seed).normal(size=(size, size))
+        x = np.fft.ifft2(np.fft.fft2(n) * np.exp(-((fx * across) ** 2 + (fy * along) ** 2) * 4)).real
+        return x / x.std()
+
+    x, y = np.meshgrid(np.arange(size) / size * 0.09, np.arange(size) / size * 0.30)
+    marks = np.zeros((size, size))
+    for _ in range(210):
+        at, long, high = r.uniform(0, [0.09, 0.30]), r.uniform(0.0012, 0.0045), r.uniform(0.0004, 0.0008)
+        dx, dy = (x - at[0] + 0.045) % 0.09 - 0.045, (y - at[1] + 0.15) % 0.30 - 0.15
+        marks = np.maximum(marks, np.exp(-((dx / long) ** 4) - (dy / high) ** 2) * r.uniform(0.4, 1.0))
+    soft, fine, folds = cloud(0.016, 0.05, 1), cloud(0.0009, 0.006, 2), cloud(0.004, 0.0016, 3)
+    tone = 1 + 0.13 * soft + 0.07 * fine + 0.05 * folds
+    color = (
+        np.array([101, 84, 64])[None, None] * tone[..., None]
+        + marks[..., None] * np.array([52, 47, 38])
+        + np.maximum(soft - 0.6, 0)[..., None] * [2, 12, 4]
+    )
+    high = 0.00010 * fine + 0.00013 * folds + 0.00035 * marks + 0.0002 * soft  # metres
+    gx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) / (2 * 0.09 / size)
+    gy = (np.roll(high, -1, 0) - np.roll(high, 1, 0)) / (2 * 0.30 / size)
+    n = unit(np.stack([-gx, gy, np.ones_like(gx)], -1))
+    relief = np.stack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, 0.80 - 0.06 * fine.clip(-1, 1)], -1) * 255
+    return color.clip(0, 255).astype(np.uint8), relief.clip(0, 255).astype(np.uint8)
 
 
 def unit(v):
@@ -134,17 +165,7 @@ def handle(parts):
     inner = np.zeros(len(p), bool)
     inner[-2 * 2 * len(ys) :] = True
     raw[inner] = p[inner]
-    raw_uv = np.stack([ang / (2 * np.pi) * 0.5, p[:, 1] * 1.6], 1)
-    # a triangle that runs over the seam of the picture of the bark
-    jump = np.ptp(raw_uv[f, 0], axis=1) > 0.25
-    for i in np.nonzero(jump)[0]:
-        for j in range(3):
-            if raw_uv[f[i, j], 0] < 0:
-                k = len(p)
-                p, n, uv, c, raw = (np.r_[x, x[f[i, j]][None]] for x in (p, n, uv, c, raw))
-                raw_uv = np.r_[raw_uv, raw_uv[f[i, j]][None] + [0.5, 0]]
-                half, inner = np.r_[half, half[f[i, j]]], np.r_[inner, False]
-                f[i, j] = k
+    raw_uv = np.stack([np.abs(ang) / np.pi * 0.5, p[:, 1] / 0.30], 1)  # to and fro round the branch: so no seam shows
     return dict(p=p, n=n, uv=uv, c=c, f=f, raw=raw, raw_n=n, raw_uv=raw_uv, when=half, more=inner.astype(float))
 
 

@@ -56,7 +56,7 @@ func _ready() -> void:
 	rope.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	add_child(rope)
 	_scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
-	_scatter(bark, "oak-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
+	_scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
 	bark.one_shot = false
 	bark.explosiveness = 0.0
 	var layer := CanvasLayer.new()
@@ -71,7 +71,7 @@ func _ready() -> void:
 		l.size = Vector2(900, 40)
 		l.modulate.a = 0.0
 		layer.add_child(l)
-	says.text = "Hold the left mouse button   work"
+	says.text = "Hold the left mouse button"
 	small.text = "W A S D   stop, and go on later"
 
 
@@ -112,7 +112,7 @@ func _read(n: String) -> void:
 		skin.set_shader_parameter(&"split", told.split)
 		skin.set_shader_parameter(&"sides", Vector2(told.sides[0], told.sides[1]))
 		for q: Array in [
-			["", ["trades-and-tools2", "ash-planed", "cord", "cord"][i]], ["raw_", ["fieldstone", "oak-bark", "cord", "cord"][i]]
+			["", ["trades-and-tools2", "ash-planed", "cord", "cord"][i]], ["raw_", ["fieldstone", "young-bark", "cord", "cord"][i]]
 		]:
 			var from := Goods._skin(q[1])
 			skin.set_shader_parameter(q[0] + "base", from.get_shader_parameter(&"base"))
@@ -271,7 +271,7 @@ func _input(e: InputEvent) -> void:
 		return
 	var mine: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or main.menu.testing
 	if e is InputEventMouseMotion and mine:
-		look = (look - e.relative * 0.0012).clamp(-LOOK, LOOK)
+		look = (look - e.relative * 0.0012).clamp(Vector2(-LOOK.x, -0.03), LOOK)  # not lower: there the arms end
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and mine:
 		if e.button_index == MOUSE_BUTTON_LEFT:
@@ -322,6 +322,7 @@ func tick(dt: float) -> void:
 	main.me.pose = now if flow > 0.55 and not done and not leaving else "away"
 	main.me.seals = s
 	_press(u)
+	_light(u)
 	_show(m, eye, done)
 	_tear(dt, eye)
 	_tell(dt)
@@ -450,6 +451,19 @@ func _press(much: float) -> void:  # grass and heather lie down where one works
 	RenderingServer.global_shader_parameter_set(&"kneels", Vector4(c.x, c.z, much, 1.15))
 
 
+var sun_was := []
+
+
+func _light(much: float) -> void:  # so near the eyes soft shadows are a cloud of dots: the first picture of the sun covers less land and is finer
+	var sun: DirectionalLight3D = main.sun
+	if sun_was.is_empty():
+		sun_was = [sun.directional_shadow_split_1, sun.shadow_blur, sun.directional_shadow_max_distance]
+	sun.directional_shadow_split_1 = lerpf(sun_was[0], 2.2 / sun_was[2], much)
+	sun.shadow_blur = lerpf(sun_was[1], 0.55, much)
+	if much == 0.0:
+		sun_was = []
+
+
 func _spring(eye: Transform3D) -> Vector3:  # where space opens for the things
 	return foot * Vector3(0.05, 0.30, -0.92) if eye else foot.origin
 
@@ -492,6 +506,7 @@ func _end(done: bool) -> void:
 	main.me.pose = "away"
 	main.me.seals = 0.0
 	_press(0.0)
+	_light(0.0)
 	gate.gape = 0.0
 	gate.show_now(0.0)
 	main.hom.spare.append(gate)

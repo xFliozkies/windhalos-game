@@ -89,6 +89,11 @@ class Glb:
 
 
 def picture(models, name):
+    if name == things.BARK:
+        base, relief = things.young_bark(SIZE)
+        Image.fromarray(base).save(OUT / f"{name}_base.jpg", quality=90)
+        Image.fromarray(relief).save(OUT / f"{name}_relief.jpg", quality=92, subsampling=0)
+        return
     own = next(models.glob(f"*/final/maps/{name}_base.png"), None)
     path = (lambda n: own.parent / f"{name}_{n}.png") if own else (lambda n: models / "shared" / name / f"{n}.png")
     size = lambda n, mode: Image.open(path(n)).convert(mode).resize((SIZE, SIZE), Image.LANCZOS)

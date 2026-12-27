@@ -334,8 +334,23 @@ func crafts() -> void:
 		await tap()
 		await wait(1.6)
 	ok("all four are in the void: %s" % h.inside, h.inside.size() == 4)
-	var spot: PackedStringArray = main.args.get("at", "-3:4.5:180").split(":")
-	put(float(spot[0]), float(spot[1]), float(spot[2]), -10)
+	var spot: Array = [-3.0, 4.5, 180.0]
+	if main.args.get("spot", "") == "slope":  # the nearest hillside, and across it: the hardest place to kneel
+		for k in 4000:
+			var a := k * 2.4
+			var p := Vector2(cos(a), sin(a)) * (8.0 + k * 0.05)
+			var fall := (
+				Vector2(
+					main.ground_at(p.x + 0.8, p.y) - main.ground_at(p.x - 0.8, p.y),
+					main.ground_at(p.x, p.y + 0.8) - main.ground_at(p.x, p.y - 0.8)
+				)
+				/ 1.6
+			)
+			if fall.length() > 0.30 and fall.length() < 0.36:
+				spot = [p.x, p.y, rad_to_deg(atan2(fall.y, -fall.x))]
+				print("HOM kneels on a slope of %.0f degrees at %s" % [rad_to_deg(atan(fall.length())), p])
+				break
+	put(spot[0], spot[1], spot[2], -10)
 	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
 	await wait(0.4)
 	press(KEY_F, true)

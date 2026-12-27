@@ -404,7 +404,7 @@ class Movement:
 
         wait = hand([-0.260, -0.240, -0.400], [0.70, 0.10, -0.70], [-0.30, 0.90, -0.20])
         down = level(basis([0.25, -0.75, -0.62], [-0.10, 0.60, -0.78]))
-        spool = (down, ground(-0.25, 0.72, 0.02, LEANS * 0.8) - down @ pinch)
+        spool = (down, ground(-0.37, 0.60, 0.02, LEANS * 0.8) - down @ pinch)
         left = [
             (0.0, 0.0, const(away[-1]), None),
             (TAKES - 0.30, TAKES + 0.05, comes(hand_for("stone", -1, self.lies["stone"])), (0, 0.05, 0)),
@@ -480,7 +480,7 @@ class Movement:
             rests(self.lies["ham"], i) if s < TAKES else (rests(drop, i) if s > DROPS else mul(self.R[i], G.thing("ham", 1)))
             for i, s in when
         ]
-        self.coil = [rests((np.eye(3), ground(-0.25, 0.72, 0.004, LEANS)), i)[1] for i, s in when]
+        self.coil = [rests((np.eye(3), ground(-0.37, 0.60, 0.004, LEANS)), i)[1] for i, s in when]
         self.pinch = np.array([a[0] @ pinch + a[1] for a in self.L])
         blows = np.array([sum(np.clip((s - KNAP - (k + 1) * BLOW) / 0.035, 0, 1) for k in range(6)) for s in t])
         self.sides = []  # which side of the wood each stroke clears, in the frame of the axe
@@ -578,6 +578,17 @@ def placed(row):
         bodies()[h].pose(row[h, :3], Rotation.from_quat(row[h, 3:7]).as_matrix(), row[h, 7:10], row[h, 10:30].reshape(5, 4), row[h, 30])
         for h in (0, 1)
     ]
+
+
+def sleeve_end(row):  # how far the open end of each sleeve reaches into the picture, in half heights of it: 0 or less, one does not see it
+    out = []
+    for q in placed(row):
+        v = q.b.sleeve.v
+        end = v[v[:, 2] > v[:, 2].max() - 0.01]
+        p = (end @ q.r[0].T + q.p[1]) * q.m
+        far = np.maximum(-p[:, 2], 0.05) * np.tan(np.radians(25))
+        out.append(np.minimum(1 - np.abs(p[:, 1]) / far, 16 / 9 - np.abs(p[:, 0]) / far).max())
+    return out
 
 
 def test(a):
@@ -694,6 +705,17 @@ def main():
             print(
                 f"  {n}: {res[:, k].max():.1f} mm"
                 + (f", over 2 mm at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)})" if len(bad) else "")
+            )
+        ends = np.array([sleeve_end(rows[i]) for i in range(0, len(rows), every)])
+        for h, n in enumerate(("left", "right")):
+            bad = np.nonzero(ends[:, h] > 0.0)[0] * every / RATE
+            print(
+                f"  open end of the {n} sleeve in the picture: "
+                + (
+                    f"at {np.round(bad[:: max(len(bad) // 12, 1)], 2).tolist()} ({len(bad)}), {ends[:, h].max():.2f}"
+                    if len(bad)
+                    else "never"
+                )
             )
         v = np.linalg.norm(np.diff(rows[:, :, :3], axis=0), axis=2) * RATE
         print("fastest", v.max(0).round(1), "m/s at", m.t[v.argmax(0)])

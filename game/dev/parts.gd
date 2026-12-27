@@ -11,6 +11,7 @@ const GROUPS := {
 	"Time and wind": "clock",
 	"Skills": "shard",
 	"Health": "shard",
+	"Crafting": "copy",
 	"Colors and light": "drop",
 	"Sound": "sound",
 	"Testing": "curve"
@@ -34,6 +35,8 @@ const SHOWN := {  # command: title, drawing, other words somebody might write fo
 	"calm": ["End the storm", "stop", "stop weather"],
 	"shards": ["God Shards I hold", "shard", "absorb"],
 	"fill the shard": ["Fill the God Shard with light", "shard", "refill again"],
+	"make": ["Make a thing by hand", "copy", "craft crafting stone axe tool build recipe"],
+	"store": ["Put a thing into the void", "save", "item inventory materials give spawn"],
 	"partner": ["A partner to try things on", "person", "enemy dummy npc player bot friend"],
 	"look": ["Colors and light", "drop", "sky fog sun grass tune edit"],
 	"save look": ["Save the colors", "save", "write keep"],
@@ -118,6 +121,7 @@ func _ready() -> void:
 	_sky()
 	_words()
 	_life()
+	_crafts()
 	_look()
 	_sound()
 	_measure()
@@ -333,6 +337,47 @@ func _life() -> void:
 		func() -> bool: return main.net.fights,
 		func(on: bool) -> void: main.net.fights = on
 	)
+
+
+func _crafts() -> void:
+	dev.pick("Crafting", "make", "with everything it needs, here on the ground", _spoken(main.craft.book), make)
+	dev.pick("Crafting", "store", "one more of it", ["all"] + _spoken(main.hom.Goods.list), store)
+
+
+func _spoken(names: Dictionary) -> Array:  # as one says it, without the marks of the files
+	return names.keys().map(func(n: String) -> String: return n.trim_suffix("_a").replace("_", " "))
+
+
+func _name(names: Dictionary, said_: String) -> String:
+	for n: String in names:
+		if n.trim_suffix("_a").replace("_", " ") == said_:
+			return n
+	return ""
+
+
+func make(said_: String) -> String:
+	var n := _name(main.craft.book, said_)
+	if n == "":
+		return "Nobody knows how to make this: " + said_
+	if main.craft.on():
+		return "The hands are at work already"
+	if main.net.state != "alone":
+		return "Only when I play alone"
+	var here := {}
+	for group: Dictionary in [main.craft.book[n].needs, main.craft.book[n].with]:
+		here.merge(group)
+	main.craft.begin(n, here.duplicate())
+	return "Hold the left mouse button" if main.craft.on() else main.hom.no
+
+
+func store(said_: String) -> String:
+	var list: Dictionary = main.hom.Goods.list
+	var n := _name(list, said_)
+	if n == "" and said_ != "all":
+		return "No such thing: " + said_
+	for one: String in list if said_ == "all" else [n]:
+		main.hom.inside[one] = main.hom.inside.get(one, 0) + 1
+	return "It floats in the void: hold F"
 
 
 func skills() -> Array:  # those that must be won

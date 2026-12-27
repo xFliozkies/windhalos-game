@@ -1134,12 +1134,30 @@ func stands() -> void:  # what is laid down stands as it should, on flat ground 
 			if kind == "stool_a":
 				await see(kind, 1.6)
 				press(KEY_W, true)
-				var pushed := 0.0  # the farthest: it rocks back
+				var from: Vector3 = main.walker.position
 				for i in 25:
 					await wait(0.1)
-					pushed = maxf(pushed, g.center().distance_to(c))
+					if i % 6 == 5:
+						print(
+							(
+								"HOM stool %.2f m, player %.2f m, leans %.0f"
+								% [
+									g.center().distance_to(c),
+									main.walker.position.distance_to(from),
+									rad_to_deg(g.global_basis.y.angle_to(Vector3.UP))
+								]
+							)
+						)
 				press(KEY_W, false)
-				ok("and gives way when one walks against it: %.2f m" % pushed, not g.laid and pushed > 0.05)
+				await shot("slides-%d" % spot[2])
+				var pushed: float = g.center().distance_to(c)
+				ok("and slides along when one walks against it: %.2f m" % pushed, not g.laid and pushed > 1.0)
+			if kind == "chest_a":
+				await see(kind, 1.6)
+				press(KEY_W, true)
+				await wait(1.5)
+				press(KEY_W, false)
+				ok("too heavy to slide: %.2f m" % g.center().distance_to(c), g.center().distance_to(c) < 0.6)
 
 
 func lay_out(many: int) -> void:  # out of the void, one after the other, with the mouse

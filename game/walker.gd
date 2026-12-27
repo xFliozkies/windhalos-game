@@ -70,6 +70,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 	shown = 99.0
 
 
+var wants := Vector3.ZERO  # how fast the feet would go if nothing stood in the way
 var rooted := false  # during the ritual the feet stand still
 var using := false  # the same for what the quest offers (remembrance/quest.gd)
 var rides: Object  # dragon/ride.gd, while one sits on the dragon: it says where one is and where the eyes are
@@ -149,6 +150,7 @@ func _physics_process(dt: float) -> void:
 	)
 	velocity.x = now.x
 	velocity.z = now.y
+	wants = Vector3(want.x, 0, want.y)
 	thrown = maxf(thrown - dt, 0.0)
 	if thrown > 0.0:
 		velocity.y -= 13.0 * dt

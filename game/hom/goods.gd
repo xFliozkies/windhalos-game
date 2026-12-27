@@ -3,6 +3,9 @@ extends Node3D
 const FOLDER := "res://assets/goods/"
 const LAYER := 4  # collision: 1 the ground, 2 rock (main.ROCK), 4 things
 const LIGHT := 3.0  # kg: what is lighter does not stop anybody, it is kicked away
+const RUBS := 0.8  # friction
+const SLIP := 0.2  # seconds it slides on easily after the last touch
+const SLIDES := 12.0  # kg: and what is lighter than this slides along before whoever walks against it; the heavier, the slower
 const SMALLER := 14.0  # metres: from here on the smaller model
 const JUMP := 1.0  # metres in one step: nobody walks or falls that fast
 static var list := {}
@@ -17,6 +20,7 @@ var stood := Vector3.INF  # where the player was one step ago
 class Good:
 	extends RigidBody3D
 	var kind := ""
+	var slid := 0.0  # seconds: it was just pushed along
 	var laid := false  # laid down with care: it is held (freeze) until somebody touches it, or it would fall over on a slope
 	var parts: Array[MeshInstance3D] = []
 	var taken := false  # it is on its way into the void or out of it, or under somebody's hands: nobody else gets it
@@ -139,7 +143,7 @@ func put(kind: String, at: Transform3D, quiet := false) -> Good:  # at: where it
 	g.angular_damp = 0.8
 	g.linear_damp = 0.05
 	var stuff := PhysicsMaterial.new()
-	stuff.friction = 0.8
+	stuff.friction = RUBS
 	stuff.bounce = 0.12
 	g.physics_material_override = stuff
 	var c := CollisionShape3D.new()
@@ -201,7 +205,7 @@ func clear() -> void:
 	loose.clear()
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	var w: CharacterBody3D = main.walker
 	if w == null:
 		return
@@ -217,10 +221,15 @@ func _physics_process(_dt: float) -> void:
 			var way := -hit.get_normal() * Vector3(1, 0, 1)
 			if g.laid:
 				stir(g)
-			g.apply_impulse(way * minf(g.mass * 0.35, 4.0), hit.get_position() - g.global_position)
+			if g.mass < SLIDES:
+				_slides(g, way.normalized(), w)
+			else:
+				g.apply_impulse(way * minf(g.mass * 0.35, 4.0), hit.get_position() - g.global_position)
 	for g in loose:
 		if not g.sleeping and not g.freeze:
 			_net(g)
+			if g.slid > 0.0:
+				_stays_up(g, dt)
 		if g.mass >= LIGHT or g.taken:
 			continue
 		var off := g.global_transform * g.center_of_mass - w.position
@@ -238,6 +247,31 @@ func _physics_process(_dt: float) -> void:
 				stir(g)
 			var way := (flat.normalized() * 0.5 + Vector3(w.velocity.x, 0, w.velocity.z) / speed).normalized()
 			g.apply_impulse((way * speed * 0.9 + Vector3.UP * 0.9) * g.mass, Vector3.UP * 0.04)
+
+
+# It goes where the feet go, a little slower for its weight, stays before them and on its own legs. Meanwhile it hardly rubs on the ground, or its legs would stay behind and it would fall over
+func _slides(g: Good, way: Vector3, w: CharacterBody3D) -> void:
+	if w.wants.dot(way) < 0.5 * w.wants.length() or w.wants.length() < 0.5:
+		return
+	var to: Vector3 = w.wants * lerpf(1.0, 0.5, g.mass / SLIDES)
+	var ahead := to.normalized()
+	var goes := g.linear_velocity.dot(ahead)
+	if goes > to.length() * 0.3:  # it does go, and the feet are not stopped anew by each touch
+		w.velocity += ahead * maxf(minf(goes, to.length()) - w.velocity.dot(ahead), 0.0)
+	g.linear_velocity = Vector3(to.x, g.linear_velocity.y, to.z)
+	g.slid = SLIP
+	g.physics_material_override.friction = 0.1
+
+
+func _stays_up(g: Good, dt: float) -> void:
+	g.slid -= dt
+	if g.slid <= 0.0:
+		g.physics_material_override.friction = RUBS
+		return
+	var up: Vector3 = main.hom._slope(g.center(), 0.3)
+	if g.global_basis.y.dot(up) > 0.6:  # what lies on its side slides on its side
+		var back := g.global_basis.y.cross(up) * 9.0
+		g.angular_velocity = Vector3(back.x, g.angular_velocity.y * 0.9, back.z)
 
 
 func _jumped(w: CharacterBody3D) -> void:  # The player was set down somewhere else. For the engine they flew there within one step, and a log that they touch would fly on with 400 m/s

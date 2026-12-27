@@ -212,9 +212,9 @@ func show_state() -> void:
 		"looking":
 			head.text = "Looking for news"
 		"source":
-			head.text = "Ready to play"
+			head.text = ""  # the button says it
 		"offline":
-			head.text = "Ready to play"
+			head.text = ""
 			note.text = "GitHub does not answer, so nobody knows whether there is something new. You can play what you have."
 			offer.text = "Look again"
 		"current":

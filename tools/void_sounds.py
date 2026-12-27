@@ -143,5 +143,6 @@ def refuses():  # full: it opens a hand wide, groans and throws the thing back
 
 
 # opens, swallows and shuts are made by skill_sounds.py now
-save("hums", hums(), -14, loop=True)
-save("refuses", refuses(), -7)
+if __name__ == "__main__":  # tools/craft/sounds.py takes its tools from here
+    save("hums", hums(), -14, loop=True)
+    save("refuses", refuses(), -7)

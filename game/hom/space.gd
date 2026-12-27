@@ -140,7 +140,7 @@ func tick(dt: float, deep: float, inside: Dictionary) -> void:
 	var own: Camera3D = main.walker.cam
 	if deep == 0.0:
 		_leave()
-		own.fov = FOV
+		own.fov = FOV - main.craft.closer()
 		if not things.is_empty():
 			for t: Thing in things.duplicate():
 				_drop(t)
@@ -277,7 +277,8 @@ func _float(dt: float, rush: float) -> void:
 			best = off
 			chosen = t
 	for t in things:
-		t.on = move_toward(t.on, 1.0 if t == chosen or t.age >= 0.0 else 0.0, dt * 8.0)
+		var wanted: bool = t == chosen or t.age >= 0.0
+		t.on = move_toward(t.on, 1.0 if wanted else 0.0, dt * 8.0)
 		t.body.set_instance_shader_parameter(&"chosen", t.on)
 
 

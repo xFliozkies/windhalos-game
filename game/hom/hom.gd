@@ -1,21 +1,25 @@
 extends Node3D
 # "hom", the void: everybody carries this word on the back of the right hand, therefore it needs no seals. It is the bag of every player.
 # F, short: what one looks at is stored. Space tears open behind it, a little larger than the thing, draws it in and claps shut.
-# F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is thrown out. As often as one likes, until F is let go.
+# F, held: one flies into the void, and everything stored floats round one (space.gd). Look at a thing and click: it is laid down where one looked before, beside what lies there. As often as one likes, until F is let go.
 # How much fits: START, and more with every God Shard that was absorbed (holds in ritual/ritual.gd).
-# Only for whoever plays alone: things are not sent over the network yet.
+# With friends everybody sees the same things, and the tears of the others as well (share.gd).
 const Goods := preload("goods.gd")
 const Tear := preload("tear.gd")
 const Space := preload("space.gd")
+const Share := preload("share.gd")
 const START := 20.0  # cubic metres, a small room
 const HOLD := 0.26  # seconds: longer than that is held
 const REACH := 3.8  # metres
 const IN := 1.05  # seconds until one is inside
 const BACK := 0.50  # and back again
-const SPEED := 3.6  # metres a second, a thing that is thrown out
+const RISE := 0.22  # metres above its place, there it comes out and sinks down
+const FAR := 2.8  # metres: as far away it can be laid down
+const FLAT := ["cobble", "hammer_stone", "branch", "stone_axe", "log", "pole"]  # they have no foot: they lie on their flat side
 const COLOR := Color(0.62, 0.80, 1.0)
 var main: Node3D
 var goods: Goods
+var share: Share
 var inside := {}  # name of the thing: how many
 var acts: Array[Act] = []
 var target: Goods.Good
@@ -30,6 +34,8 @@ var clicked := false
 var spare: Array[Tear] = []
 var stored := 0  # how often, for the hint
 var looked := false
+var no := ""  # why something cannot be done, and how long it is still written there
+var no_for := 0.0
 var says := Label.new()
 var count := Label.new()
 var luck := RandomNumberGenerator.new()
@@ -43,7 +49,9 @@ class Act:  # something goes in, comes out, or is refused
 	var long := 1.0
 	var at := Vector3.ZERO
 	var fly := Vector3.ZERO
+	var sunk := 0.0
 	var told := 0
+	var mine := true  # not the tear of a friend
 
 
 # The more God Shards, the larger: 1.3 times the first size after one, 1.4 after two, 1.5 after three ... (director, 2026-12-26)
@@ -65,6 +73,8 @@ func _ready() -> void:
 	goods = Goods.new(main)
 	goods.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(goods)
+	share = Share.new(main)
+	add_child(share)
 	add_child(gate)
 	space = Space.new(main, throw_out)
 	add_child(space)
@@ -83,32 +93,51 @@ func _ready() -> void:
 
 
 # Things to try it with. They stand where the path parts, behind the starting place: turn round, 9 m
-func lay() -> void:
+func lay(first := true) -> void:  # first: with those. A guest gets the things of the host, and keeps what they carry
+	main.craft.clear()
+	if first:
+		main.craft.held.clear()
+	main.craft.cut.clear()
 	goods.clear()
+	share.again()
 	for a in acts:
 		a.tear.gape = 0.0
 		a.tear.show_now(0.0)
 		spare.append(a.tear)
 	acts.clear()
-	inside.clear()
-	for q: Array in [
-		["wardrobe_a", -3.0, 8.6, 3.0, 1.0],
-		["chest_a", -2.3, 10.7, 2.8, 0.7],
-		["oak_log", -5.9, 8.3, 1.5, 1.0],
-		["stool_a", -4.1, 10.6, 0.4, 1.0],
-		["basket_a", -4.2, 8.9, 2.0, 1.0],
-		["jug_a", -1.6, 8.5, 1.0, 1.0],
-		["firewood", -1.3, 9.6, 0.2, 1.0],
-		["firewood", -0.9, 9.9, 1.5, 1.0],
-		["firewood", -1.5, 10.0, 2.4, 1.0]
-	]:  # name, place, turned, how far it leans with the slope
+	if first:
+		inside.clear()
+	main.craft.press(Vector3(-2.85, main.ground_at(-2.85, 7.0), 7.0))
+	for q: Array in (
+		[
+			["wardrobe_a", -3.0, 8.6, 3.0, 1.0],
+			["chest_a", -2.3, 10.7, 2.8, 0.7],
+			["oak_log", -5.9, 8.3, 1.5, 1.0],
+			["stool_a", -4.1, 10.6, 0.4, 1.0],
+			["basket_a", -4.2, 8.9, 2.0, 1.0],
+			["jug_a", -1.6, 8.5, 1.0, 1.0],
+			["firewood", -1.3, 9.6, 0.2, 1.0],
+			["firewood", -0.9, 9.9, 1.5, 1.0],
+			["firewood", -1.5, 10.0, 2.4, 1.0],
+			["cobble", -3.0, 6.9, 0.5, 1.0],
+			["hammer_stone", -2.6, 7.1, 2.0, 1.0],
+			["branch", -3.5, 7.2, 0.3, 1.0],
+			["cord_coil", -2.2, 6.8, 1.2, 1.0]
+		]
+		if first
+		else []
+	):  # name, place, turned, how far it leans with the slope
 		var s := Goods.size(q[0]) * 0.45
 		var h := func(x: float, z: float) -> float: return main.ground_at(q[1] + x, q[2] + z)
 		var r := maxf(s.x, s.z)
 		var up := Vector3(h.call(-r, 0.0) - h.call(r, 0.0), 2.0 * r, h.call(0.0, -r) - h.call(0.0, r)).normalized()
 		var b := Basis(Quaternion(Vector3.UP, Vector3.UP.slerp(up, q[4]))) * Basis(Vector3.UP, q[3])
 		var y: float = (h.call(-r, 0.0) + h.call(r, 0.0) + h.call(0.0, -r) + h.call(0.0, r)) * 0.25
+		if q[0] in FLAT:
+			b = b * Basis(Vector3.BACK, PI * 0.5)
+			y -= Goods.list[q[0]].low[0]
 		goods.put(q[0], Transform3D(b, Vector3(q[1], y, q[2]))).sleeping = true  # until somebody touches it
+	main.craft.finds.clear()
 
 
 func full() -> float:  # cubic metres
@@ -116,8 +145,9 @@ func full() -> float:  # cubic metres
 	for kind: String in inside:
 		sum += inside[kind] * Goods.room(kind)
 	for a in acts:
-		if a.what == "in":
+		if a.what == "in" and a.mine:
 			sum += Goods.room(a.good.kind)
+	sum += main.craft.held.room()  # what is in the hand keeps its place
 	return sum
 
 
@@ -128,11 +158,18 @@ func size() -> float:
 func may() -> bool:
 	var r: Node3D = main.ritual
 	var rite: bool = r.s > 0.0 or r.t > 0.0 and r.t != r.Gestures.SEALS
-	return not main.walker.held and main.walker.rides == null and not main.menu.open and not main.menu.typing and not rite and main.net.state == "alone"
+	return (
+		not main.walker.held
+		and main.walker.rides == null
+		and not main.menu.open
+		and not main.menu.typing
+		and not rite
+		and not main.craft.on()
+	)
 
 
 func busy() -> bool:  # the hand belongs to the void: no word is thrown meanwhile
-	return down >= HOLD or open > 0.0
+	return down >= HOLD or open > 0.0 or main.craft.on()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -175,7 +212,7 @@ func tick(dt: float) -> void:  # after the walker, the body, the ritual and the 
 	since += dt
 	_find()
 	_look_in(cam, dt)
-	main.walker.rooted = main.walker.rooted or open > 0.0
+	main.walker.rooted = main.walker.rooted or open > 0.0 or main.craft.on()
 	for a: Act in acts.duplicate():
 		_go(a, dt)
 	if open > 0.0:
@@ -201,13 +238,13 @@ func _find() -> void:  # the thing the eyes rest on
 		var best := 1.0
 		var q := PhysicsRayQueryParameters3D.create(from, from + ahead * REACH, 1 | main.ROCK | Goods.LAYER, [main.walker.get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if hit and hit.collider is Goods.Good:
+		if hit and hit.collider is Goods.Good and not hit.collider.taken:
 			target = hit.collider
 		for g in goods.loose if target == null else ([] as Array[Goods.Good]):  # none exactly there: the nearest to the middle of the picture
 			var to := g.center() - from
 			var away := to.length()
 			var half_ := Goods.size(g.kind).length() * 0.5
-			if away - half_ > REACH or g.freeze:
+			if away - half_ > REACH or g.taken:
 				continue
 			var off := ahead.angle_to(to) / (atan(half_ * 0.62 / maxf(away, 0.3)) + 0.05)
 			if off < best and _free(from, g):
@@ -234,15 +271,32 @@ func _tear() -> Tear:
 
 
 func store() -> void:
+	if target == null and main.craft.held.on():
+		main.craft.held.leave()
+		return
 	since = 0.0
-	if target == null:
+	if target == null or target.taken:  # taken: a friend was faster by a blink
 		return
 	var g := target
 	var s := Goods.size(g.kind)
 	var eye: Vector3 = main.walker.cam.global_position
+	var fits := full() + Goods.room(g.kind) <= size()
+	if not fits and not share.mine(g):
+		return
 	var a := Act.new()
 	a.good = g
-	a.what = "in" if full() + Goods.room(g.kind) <= size() else "full"
+	a.what = "in" if fits else "full"
+	if fits:
+		share.take(g)
+	_draws_in(a, eye)
+	target = null
+
+
+func _draws_in(a: Act, eye: Vector3) -> void:  # eye: of whoever stores it
+	var g := a.good
+	var s := Goods.size(g.kind)
+	g.laid = false
+	goods.stir(g)
 	a.tear = _tear()
 	a.long = clampf(0.95 + 0.30 * s.length(), 1.0, 1.6)
 	var c := g.center()
@@ -254,15 +308,31 @@ func store() -> void:
 	a.tear.put(a.at, eye, half_, luck.randf() * 40.0)
 	a.tear.age = 0.0
 	g.freeze = true
+	g.taken = true
 	g.collision_layer = 0
 	g.tell(&"chosen", 0.0)
 	acts.append(a)
-	target = null
 	var deep := clampf(1.25 - 0.22 * s.length(), 0.72, 1.2)
 	if a.what == "in":
 		a.tear.say("opens", 0.0, deep)
 	else:
 		a.tear.say("refuses", 0.0, deep)
+
+
+func sees_in(g: Goods.Good, eye: Vector3) -> void:  # a friend stores it
+	for a in acts:
+		if a.good == g:  # I was a blink too late, and it is already on its way
+			return
+	var a := Act.new()
+	a.good = g
+	a.what = "in"
+	a.mine = false
+	_draws_in(a, eye)
+
+
+func lost(g: Goods.Good) -> void:  # it is no longer in the world of the host
+	if not acts.any(func(a: Act) -> bool: return a.good == g):
+		goods.drop(g)
 
 
 # A little more than the thing needs, as the eye sees it: half its width and half its height
@@ -289,7 +359,7 @@ func _go(a: Act, dt: float) -> void:
 	var t := a.tear
 	t.flash = 0.0
 	if a.what == "in":
-		since = 0.0 if u < 0.8 else since
+		since = 0.0 if u < 0.8 and a.mine else since
 		t.gape = smoothstep(0.0, 0.26, u) * (1.0 - smoothstep(0.80, 0.94, u))
 		t.flash = exp(-maxf(u - 0.86, 0.0) * 18.0) * smoothstep(0.76, 0.86, u) + 0.5 * exp(-u * 16.0)
 		_pull(a, pow(clampf((u - 0.16) / 0.68, 0.0, 1.0), 1.25))
@@ -301,9 +371,12 @@ func _go(a: Act, dt: float) -> void:
 			t.say("shuts")
 		if u >= 0.84:
 			a.good.visible = false
-		if u >= 1.0:
-			inside[a.good.kind] = inside.get(a.good.kind, 0) + 1
-			stored += 1
+		if u >= 1.0 and (not a.mine or a.good.given != 0):
+			if a.mine and a.good.given == 1:
+				inside[a.good.kind] = inside.get(a.good.kind, 0) + 1
+				stored += 1
+			elif a.mine:
+				refuse("Somebody else has it")
 			goods.drop(a.good)
 			_end(a)
 	elif a.what == "full":
@@ -316,17 +389,22 @@ func _go(a: Act, dt: float) -> void:
 			_let_go(a.good, (main.walker.cam.global_position - a.at).normalized() * 1.2 + Vector3.UP * 1.4)
 			_end(a)
 	else:
-		since = 0.0 if u < 0.5 else since
+		since = 0.0 if u < 0.5 and a.mine else since
 		t.gape = smoothstep(0.0, 0.22, u) * (1.0 - smoothstep(0.62, 0.86, u))
 		t.flash = 0.6 * exp(-u * 14.0) + exp(-maxf(u - 0.80, 0.0) * 18.0) * smoothstep(0.7, 0.80, u)
-		if a.good.freeze:
+		if a.sunk < 1.0:
 			var out := smoothstep(0.12, 0.46, u)
 			_pull(a, 1.0 - out)
 			a.good.visible = u > 0.13
-			a.good.global_position += a.fly * dt * out
-			if u >= 0.46:
+			var sunk := smoothstep(0.30, 0.72, u)
+			a.good.global_position += a.fly * (sunk - a.sunk)
+			a.sunk = sunk
+			if u >= 0.72:
 				_pull(a, 0.0)
-				_let_go(a.good, a.fly)
+				a.good.collision_layer = Goods.LAYER
+				a.good.laid = true
+				a.good.taken = false
+				a.good.reset_physics_interpolation()
 		if a.told == 0 and a.age > 0.80 * a.long - 0.05:
 			a.told = 1
 			t.say("shuts", -4.0, 1.1)
@@ -337,10 +415,13 @@ func _go(a: Act, dt: float) -> void:
 
 func _let_go(g: Goods.Good, fly: Vector3) -> void:
 	g.collision_layer = Goods.LAYER
+	g.taken = false
 	g.freeze = false
 	g.reset_physics_interpolation()
 	g.linear_velocity = fly
-	g.angular_velocity = Vector3(luck.randf_range(-1, 1), luck.randf_range(-1, 1), luck.randf_range(-1, 1)) * clampf(6.0 / g.mass, 0.3, 2.2)
+	g.angular_velocity = (
+		Vector3(luck.randf_range(-1, 1), luck.randf_range(-1, 1), luck.randf_range(-1, 1)) * clampf(6.0 / g.mass, 0.3, 2.2)
+	)
 
 
 func _end(a: Act) -> void:
@@ -350,35 +431,114 @@ func _end(a: Act) -> void:
 	spare.append(a.tear)
 
 
-func throw_out(kind: String) -> void:  # it comes out before the player, a little to the right: there one sees it through the hole
+func refuse(why: String) -> void:  # and says why
+	gate.say("refuses", -4.0, 1.2)
+	no = why
+	no_for = 2.0
+
+
+func throw_out(kind: String) -> void:  # it comes out a little above the place where one looked, and sinks down on it. A tool comes into the hand
+	if kind in main.craft.held.KINDS:
+		main.craft.held.take(kind)
+		return
 	var s := Goods.size(kind)
+	var flat := kind in FLAT
+	var b := Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.25, 0.25)) * (Basis(Vector3.BACK, PI * 0.5) if flat else Basis())
+	var high := s.x if flat else s.y
 	var eye: Vector3 = main.walker.cam.global_position
-	var b := Basis(Vector3.UP, main.walker.turn)
-	var ahead := -b.z
-	var way := ahead * (1.7 + s.length() * 0.5) + b.x * (0.75 + luck.randf_range(-0.25, 0.35)) + Vector3.DOWN * 0.45
-	var q := PhysicsRayQueryParameters3D.create(eye, eye + way * 1.2, 1 | main.ROCK)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var at := eye + way
-	if hit:
-		at = hit.position + hit.normal * (s.length() * 0.5 + 0.05)
-	at.y = maxf(at.y, main.ground_at(at.x, at.z) + s.length() * 0.5 + 0.05)
+	var half_ := maxf(s.y if flat else s.x, s.z) * 0.5
+	var at := _spot(half_)
+	var b_up := _slope(at, half_)
+	b = Basis(Quaternion(Vector3.UP, b_up)) * b  # it stands as the ground does, or a wardrobe would fall over
+	at += b_up * high * 0.5  # exactly there it will lie
+	var rest := at
+	at += Vector3.UP * RISE
 	var a := Act.new()
 	a.what = "out"
+	a.at = at
+	a.fly = rest - at
+	main.craft.press(at)
+	a.good = goods.put(kind, Transform3D(b, at - b * Goods.middle(kind)))
+	a.good.comes = a.fly
+	_brings_out(a, space.eye.global_position if space.out else eye)
+
+
+func sees_out(g: Goods.Good, eye: Vector3) -> void:  # a friend lays it down: it lies where it will lie
+	var a := Act.new()
+	a.what = "out"
+	a.mine = false
+	a.good = g
+	a.fly = Vector3.DOWN * RISE
+	g.global_position -= a.fly
+	g.reset_physics_interpolation()
+	a.at = g.global_transform * Goods.middle(g.kind)
+	_brings_out(a, eye)
+
+
+func _brings_out(a: Act, from: Vector3) -> void:
+	var s := Goods.size(a.good.kind)
 	a.tear = _tear()
 	a.long = clampf(0.85 + 0.2 * s.length(), 0.9, 1.3)
-	a.at = at
-	a.fly = ahead * SPEED * clampf(1.15 - 0.008 * Goods.list[kind].heavy, 0.45, 1.1) + Vector3.UP * 1.3
-	b = Basis(Vector3.UP, main.walker.turn + luck.randf_range(-0.4, 0.4))
-	a.good = goods.put(kind, Transform3D(b, at - b * Goods.middle(kind)))
 	a.good.freeze = true
+	a.good.taken = true
 	a.good.collision_layer = 0
 	a.good.visible = false
-	var from := space.eye.global_position if space.out else eye
-	a.tear.put(at, from, _wound(b, s, from - at), luck.randf() * 40.0)
+	a.tear.put(a.at, from, _wound(a.good.global_basis, s, from - a.at), luck.randf() * 40.0)
 	a.tear.age = 0.0
 	_pull(a, 1.0)
 	a.tear.say("opens", -2.0, clampf(1.35 - 0.22 * s.length(), 0.8, 1.3))
 	acts.append(a)
+
+
+func _spot(half_: float) -> Vector3:  # where one looks, or the nearest free place beside it
+	var w: CharacterBody3D = main.walker
+	var space_ := get_world_3d().direct_space_state
+	var eye := w.position + Vector3.UP * 1.6
+	var way := Basis(Vector3.UP, w.turn) * (Basis(Vector3.RIGHT, w.tilt) * Vector3.FORWARD)
+	var near := 0.75 + half_
+	var q := PhysicsRayQueryParameters3D.create(eye, eye + way * 4.0, 1 | main.ROCK, [w.get_rid()])
+	var hit := space_.intersect_ray(q)
+	var to: Vector3 = (hit.position - w.position if hit else way * 9.0) * Vector3(1, 0, 1)
+	var ahead := Basis(Vector3.UP, w.turn) * Vector3.FORWARD
+	to = to.normalized() * clampf(to.length(), near, FAR + half_) if to.length() > 0.2 else ahead * near
+	if not hit:  # they look at the sky or far away
+		to = ahead * (near + 0.6)
+	var best := w.position + ahead * near
+	for k in 90:
+		var a := k * 2.39996
+		var p := w.position + to + Vector3(cos(a), 0, sin(a)) * 0.13 * sqrt(float(k))
+		if Vector2(p.x - w.position.x, p.z - w.position.z).length() < near - 0.15:
+			continue
+		var top := eye.y - 0.1
+		q = PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, top - 4.0, p.z), 1 | main.ROCK, [w.get_rid()])
+		var under := space_.intersect_ray(q)
+		if under.is_empty() or under.normal.y < 0.7:
+			continue
+		p = under.position
+		if goods.loose.any(func(g: Goods.Good) -> bool: return _touches(g, p, half_)):
+			continue
+		q = PhysicsRayQueryParameters3D.create(eye, p + Vector3.UP * 0.15, 1 | main.ROCK, [w.get_rid()])
+		if space_.intersect_ray(q).is_empty():  # not behind a wall
+			return p
+		best = w.position + ahead * near
+	return Vector3(best.x, main.craft._floor(best.x, best.z), best.z)
+
+
+func _slope(p: Vector3, half_: float) -> Vector3:
+	var r := maxf(half_, 0.1)
+	var h := func(x: float, z: float) -> float: return main.craft._floor(p.x + x, p.z + z)
+	var up := Vector3(h.call(-r, 0.0) - h.call(r, 0.0), 2.0 * r, h.call(0.0, -r) - h.call(0.0, r)).normalized()
+	return up if up.y > 0.85 else Vector3.UP  # an edge is no slope
+
+
+func _touches(g: Goods.Good, p: Vector3, half_: float) -> bool:
+	var c := g.center()
+	var s := Goods.size(g.kind)
+	var b := g.global_basis
+	var x := absf(b.x.x) * s.x + absf(b.y.x) * s.y + absf(b.z.x) * s.z
+	var z := absf(b.x.z) * s.x + absf(b.y.z) * s.y + absf(b.z.z) * s.z
+	var off := Vector2(maxf(absf(c.x - p.x) - x * 0.5, 0.0), maxf(absf(c.z - p.z) - z * 0.5, 0.0))
+	return off.length() < half_ + 0.03 and absf(c.y - p.y) < 1.5
 
 
 func _look_in(cam: Camera3D, dt: float) -> void:
@@ -414,7 +574,7 @@ func _tell(cam: Camera3D, dt: float) -> void:
 	var on := 0.0
 	if open > 0.0:
 		on = smoothstep(0.8, 1.0, open)
-		says.text = "The void is empty" if inside.is_empty() and space.things.is_empty() else ""
+		says.text = "The void is empty" if inside.is_empty() and space.chosen == null else ""
 		says.position = Vector2(wide.x * 0.5 - 350, wide.y * 0.62)
 		if space.chosen:
 			var many: int = inside.get(chosen, 0)
@@ -422,7 +582,13 @@ func _tell(cam: Camera3D, dt: float) -> void:
 			var p := space.under(space.chosen)
 			says.position = Vector2(clampf(p.x, 200.0, wide.x - 200.0) - 350, clampf(p.y, 60.0, wide.y - 130.0))
 		count.text = "%s of %d m³" % [_number(full()), roundi(size())]
-	else:
+	elif no_for > 0.0:
+		no_for -= dt
+		says.text = no
+		count.text = ""
+		says.position = Vector2(wide.x * 0.5 - 350, wide.y * 0.62)
+		on = 1.0
+	elif not main.craft.on():
 		var refused := acts.any(func(a: Act) -> bool: return a.what == "full")
 		if refused:
 			says.text = "The void is full"
@@ -450,7 +616,7 @@ func warm() -> void:  # behind the loading picture: every part of it is drawn on
 	gate.show_now(0.0)
 	var some: Array[Goods.Good] = []
 	for kind: String in Goods.list:
-		var g := goods.put(kind, Transform3D(Basis(), ahead))
+		var g := goods.put(kind, Transform3D(Basis(), ahead), true)
 		g.freeze = true
 		some.append(g)
 	var all := {}

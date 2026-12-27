@@ -82,6 +82,36 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 
 **The words the player throws** (`sound/words/`): calculated by a script of our own.
 
+The wood that splits and grips the stone while one makes an axe (`sound/craft/split.wav`, `seat.wav`), cut and mixed from these, all CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Single rock hitting wood.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319226/ |
+| Single Rock hitting wood 4.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319227/ |
+| Single Rock hitting wood 2.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319228/ |
+| Wood crack | Diramus | https://freesound.org/people/Diramus/sounds/351422/ |
+| splitting an old tree trunk, close up, one single crack, H6.wav | Bini_trns | https://freesound.org/people/Bini_trns/sounds/354104/ |
+| Light Wood Surface Scratching 1_1 | Joao_Janz | https://freesound.org/people/Joao_Janz/sounds/477717/ |
+| splitting logs | Nivatius | https://freesound.org/people/Nivatius/sounds/519567/ |
+| Tearing pieces of wood | melle_teich | https://freesound.org/people/melle_teich/sounds/628398/ |
+| Branch Crack | lukabea | https://freesound.org/people/lukabea/sounds/660471/ |
+
+The dry branch that creaks and snaps (`sound/craft/creak_*.wav`, `snap.wav`), cut and mixed from Wood crack, splitting an old tree trunk, splitting logs and Branch Crack of the table above, and from this one, CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Foley_Wood_Medium_Friction_Short_Sequence_Stereo.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/699644/ |
+
+The axe in the hand: `sound/craft/chop_*.wav` and `thud_*.wav` are cut and mixed from the recordings of the two tables above and Dry Grass Rustle.wav below; `swish_*.wav` is computed.
+
+The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`, `twist_*.wav`), CC0 1.0, taken 2026-12-27:
+
+| Recording | Author | Page |
+|---|---|---|
+| Grass Rip.m4a | RoyalRose | https://freesound.org/people/RoyalRose/sounds/560274/ |
+| Dry Grass Rustle.wav | TheSupremeMuffinPooter | https://freesound.org/people/TheSupremeMuffinPooter/sounds/525268/ |
+| Vegetation, grass, moss, foliage, handling, rustling | Oldome | https://freesound.org/people/Oldome/sounds/853612/ |
+
 ## The things of the quest Remembrance
 **Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files.
 
@@ -98,3 +128,5 @@ Cut, cleaned and evened out from these recordings. All are CC0 (public domain); 
 | fine texture of hat, coat and stole | pictures made with Gemini for this game | |
 
 The body was sculpted for this game from the base mesh of MakeHuman. So were the bare hands: palm, back, nails and their creases are shaped and painted by scripts of our own; the rest of their skin picture belongs to that base mesh (CC0). The movement of the stole was worked out with the cloth simulation Newton (https://github.com/newton-physics/newton , Apache 2.0); only the result is in the game. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).
+
+The layers of wood on fresh cuts (`assets/goods/oak-rings_*.jpg`) are pictures made with Gemini for this game on 2026-12-27, painted into outlines of our own (`../tools/craft/rings.py`).

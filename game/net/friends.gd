@@ -88,11 +88,14 @@ func body(id: int) -> Dictionary:
 		"now": Vector3.ZERO,
 		"word": 0.0,
 		"life": 100.0,  # health, 0: their shard shatters (life/life.gd)
-		"casts": false
+		"casts": false,
+		"tool": Vector3.ZERO
 	}
 
 
-func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0, life := 100) -> void:
+func moved(
+	id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: int, rite: Vector3, word := 0.0, life := 100, tool := Vector3.ZERO
+) -> void:
 	if not all.has(id):
 		all[id] = body(id)
 		names()
@@ -113,7 +116,7 @@ func moved(id: int, stamp: int, at: Vector3, turn: float, _speed: float, flags: 
 	f.last = now
 	f.flags = flags
 	f.life = float(life)
-	f.rows.append([stamp, at, turn, flags, rite, word])
+	f.rows.append([stamp, at, turn, flags, rite, word, tool])
 	if f.rows.size() > 24:
 		f.rows.pop_front()
 
@@ -175,6 +178,12 @@ func _process(dt: float) -> void:
 		var calls: bool = a[5] >= 10.0 and b[5] >= 10.0 and absf(a[5] - b[5]) < 0.6  # the numbers of figure/gestures.gd
 		var same: bool = ceili(minf(a[5], 5.0)) == ceili(minf(b[5], 5.0)) and a[5] > 0.0 and maxf(a[5], b[5]) < 10.0
 		f.word = lerpf(a[5], b[5], k) if calls or same else b[5]
+		var at_: Vector3 = a[6]
+		var to_: Vector3 = b[6]
+		f.tool = to_
+		if at_.x == to_.x and absf(to_.y - at_.y) < 0.35:  # else it bit, and the movement goes on elsewhere
+			f.tool.y = lerpf(at_.y, to_.y, k)
+			f.tool.z = lerpf(at_.z, to_.z, k)
 		var way: Vector3 = (
 			(b[1] - a[1]) / maxf((b[0] - a[0]) / 1000.0, 0.001) if b[0] > a[0] and t < b[0] + 250.0 and not jump else Vector3.ZERO
 		)
@@ -219,6 +228,13 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
 		f.stony = true
 		b.turn_to_stone(main.words.wake.stone_of(id))
+	if main.craft and main.craft.held.at_work(id, f, busy or f.word > 0.0, dt):
+		return
+	if main.craft:
+		var arm: bool = main.craft.held.theirs(id, f, busy or f.word > 0.0)
+		if arm:
+			b.gesture(b.global_transform, f.tool.y > 0.0, dt)
+			return
 	if main.words and not busy and (f.word > 0.0 or f.casts):
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)

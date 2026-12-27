@@ -33,7 +33,7 @@ class Player:
 		net = Ear.new()
 		net.my_name = n
 		net.clock = func() -> Array: return [1234.5, 60.0]
-		net.pose = func() -> Array: return [at, 0.0, 0.0, 0, Vector3.ZERO, 0.0, 100.0]  # the last: health
+		net.pose = func() -> Array: return [at, 0.0, 0.0, 0, Vector3.ZERO, 0.0, 100.0, Vector3.ZERO]  # the last: health, what is in the hand
 		net.clocked.connect(func(t: float, ahead: float) -> void: times.append([t, ahead]))
 		net.said.connect(func(_id: int, t: String) -> void: chat.append(t))
 		add_child(net)

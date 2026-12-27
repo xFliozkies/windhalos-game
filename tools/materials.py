@@ -134,8 +134,12 @@ def craft_of(name: str, thing: dict, craft: dict) -> dict:
     """Where and how a thing is made: its own word first, then the list. A state such as cask~open is made like the thing itself."""
     if "craft" in thing:
         return thing["craft"]
+    names = (name, name.split("~")[0])
+    for row in craft["things"]:  # its whole name counts before a pattern: stone_axe is no stone_* of a wall
+        if any(n in row["names"] for n in names):
+            return row
     for row in craft["things"]:
-        if any(fnmatch(n, p) for n in (name, name.split("~")[0]) for p in row["names"]):
+        if any(fnmatch(n, p) for n in names for p in row["names"]):
             return row
     return craft["known"].get(name.replace("_", " "), {})
 

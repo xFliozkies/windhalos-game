@@ -163,7 +163,8 @@ func limits() -> void:
 		click(MOUSE_BUTTON_LEFT, false)
 		await wait(0.55)
 	ok("fourteen in a row: %d nodes" % w.pool.size(), w.pool.size() == w.POOL)
-	ok("after the throws it is still ready", w.state() == 3.0)
+	await wait(0.4)  # at few FPS the thrust takes longer
+	ok("after the throws it is still ready: %.2f, %.0f FPS" % [w.state(), Engine.get_frames_per_second()], w.state() == 3.0)
 	click(MOUSE_BUTTON_LEFT, true)
 	await wait(0.5)
 	scroll()

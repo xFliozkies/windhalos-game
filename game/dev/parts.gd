@@ -11,6 +11,7 @@ const GROUPS := {
 	"Time and wind": "clock",
 	"Skills": "shard",
 	"Health": "shard",
+	"Crafting": "copy",
 	"Colors and light": "drop",
 	"Sound": "sound",
 	"Testing": "curve"
@@ -34,6 +35,8 @@ const SHOWN := {  # command: title, drawing, other words somebody might write fo
 	"calm": ["End the storm", "stop", "stop weather"],
 	"shards": ["God Shards I hold", "shard", "absorb"],
 	"fill the shard": ["Fill the God Shard with light", "shard", "refill again"],
+	"make": ["Make a thing by hand", "copy", "craft crafting stone axe tool build recipe"],
+	"store": ["Put a thing into the void", "save", "item inventory materials give spawn"],
 	"dragon": ["Ven Tur, the dragon", "wing", "beast creature fly ride summon spawn monster"],
 	"partner": ["A partner to try things on", "person", "enemy dummy npc player bot friend"],
 	"look": ["Colors and light", "drop", "sky fog sun grass tune edit"],
@@ -125,6 +128,7 @@ func _ready() -> void:
 	_sky()
 	_words()
 	_life()
+	_crafts()
 	_look()
 	_sound()
 	_measure()
@@ -357,6 +361,44 @@ func _life() -> void:
 	)
 
 
+func _crafts() -> void:
+	dev.pick("Crafting", "make", "with everything it needs, here on the ground", _spoken(main.craft.book), make)
+	dev.pick("Crafting", "store", "one more of it", ["all"] + _spoken(main.hom.Goods.list), store)
+
+
+func _spoken(names: Dictionary) -> Array:  # as one says it, without the marks of the files
+	return names.keys().map(func(n: String) -> String: return n.trim_suffix("_a").replace("_", " "))
+
+
+func _name(names: Dictionary, said_: String) -> String:
+	for n: String in names:
+		if n.trim_suffix("_a").replace("_", " ") == said_:
+			return n
+	return ""
+
+
+func make(said_: String) -> String:
+	var n := _name(main.craft.book, said_)
+	if n == "":
+		return "Nobody knows how to make this: " + said_
+	if main.craft.on():
+		return "The hands are at work already"
+	if main.net.state != "alone":
+		return "Only when I play alone"
+	var why: String = main.craft.give(n)
+	return "Hold the left mouse button" if why == "" else why
+
+
+func store(said_: String) -> String:
+	var list: Dictionary = main.hom.Goods.list
+	var n := _name(list, said_)
+	if n == "" and said_ != "all":
+		return "No such thing: " + said_
+	for one: String in list if said_ == "all" else [n]:
+		main.hom.inside[one] = main.hom.inside.get(one, 0) + 1
+	return "It floats in the void: hold F"
+
+
 func skills() -> Array:  # those that must be won
 	return main.words.LIST.keys().filter(func(n: String) -> bool: return main.words.LIST[n][1] > 0)
 
@@ -436,8 +478,31 @@ func act_partner(does: String) -> String:
 		at.y = main.ground_at(at.x, at.z)
 		main.net.players[PARTNER] = {"name": "Partner", "ping": 0}
 		partner = {"at": at, "speed": Vector3.ZERO, "turn": w.turn + PI, "life": 100.0, "rest": 99.0, "home": at}
-	if not does in ["stands", "tak", "take", "taki", "taku", "gar", "ren", "rin rag", "tak mor", "rag mulu", "walks"]:
-		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, walks, goes"
+	if not (
+		does
+		in [
+			"stands",
+			"tak",
+			"take",
+			"taki",
+			"taku",
+			"gar",
+			"ren",
+			"rin rag",
+			"tak mor",
+			"rag mulu",
+			"axe",
+			"stone_axe",
+			"cord_coil",
+			"pull",
+			"pick",
+			"walks"
+		]
+	):
+		return "The partner can: stands, tak, take, taki, taku, gar, ren, rin rag, tak mor, rag mulu, axe, stone_axe, cord_coil, pull, pick, walks, goes"
+	for g: Node3D in main.hom.goods.loose.duplicate():
+		if g.under == PARTNER and does != partner.get("does", ""):
+			main.hom.goods.drop(g)
 	partner.does = does
 	partner.since = 0.0
 	partner.did = false
@@ -674,13 +739,57 @@ func _partner(dt: float) -> void:
 				main.net.waked.emit(PARTNER, [g.BEGIN, main.time])
 			var s := x - Gestures.SEALS - 1.0
 			now = g.base + Gestures.RISES + s if s < g.DONE else 0.0
+	var tool := Vector3.ZERO
+	if p.does == "axe":  # it swings; if something is before them, they cut it. Now and then they rest
+		var b: Dictionary = main.craft.held.book
+		var s := x
+		if x > b.rests:
+			var y := fposmod(x - b.rests, 3.0)
+			s = b.rests + y
+			if p.get("cuts", false):
+				if s > b.hits:
+					s = s - b.hits + b.bites
+				s = minf(s, b.ends)
+				s = b.rests if s == b.ends else s
+			elif s > b.calm:
+				s = b.rests
+		tool = Vector3(1, s, p.get("tilt", 0.0))
+	if p.does in main.craft.held.WORKS:  # their hands make something, again and again
+		tool = _partner_works(p.does, x)
 	main.words.later.steps(PARTNER, p.at)
 	main.words.fire.steps(PARTNER, p.at)
 	for q: RefCounted in main.words.voice.all:
 		main.words.voice.reaches(q, main.time - q.born - main.words.voice.GASP, PARTNER, p.at)
 	main.friends.moved(
-		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life)
+		PARTNER, Time.get_ticks_msec(), p.at, p.turn, 0.0, 0 if p.at.y - under < 0.1 else 4, Vector3(0, 0, 1), now, ceili(p.life), tool
 	)
+
+
+func _partner_works(what: String, x: float) -> Vector3:
+	var h: Node3D = main.craft.held
+	var i: int = h.WORKS.find(what) + 1
+	var deep: float = {"pull": 0.0, "pick": 0.92}.get(what, h.DEEP)
+	var down := smoothstep(0.0, 0.8, x) * deep
+	if x < 0.8:
+		return Vector3(h.WORK, 0.0, down)
+	if main.craft.book.has(what) and not main.hom.goods.loose.any(func(g: Node3D) -> bool: return g.under == PARTNER):
+		_partner_takes(what)
+	var book: Dictionary = main.craft.book.get(what, main.craft.pull.book if what == "pull" else main.craft.pick.book)
+	return Vector3(h.WORK + i, fposmod(x - 0.8, (book.moments - 1) / float(book.rate)), down)
+
+
+func _partner_takes(what: String) -> void:  # everything for it lies before them
+	for g: Node3D in main.hom.goods.loose.duplicate():
+		if g.under == PARTNER:
+			main.hom.goods.drop(g)
+	var kinds: Array = main.craft.book[what].parts
+	var at: Transform3D = main.craft.ground(partner.at, partner.turn)[0]
+	for i in kinds.size():
+		if main.craft._own(what, i) >= 0:
+			var g: Node3D = main.hom.goods.put(kinds[i], at * Transform3D(Basis(Vector3.UP, i), Vector3(i * 0.16 - 0.3, 0.08, -0.7)), true)
+			g.freeze = true
+			g.lend(true)
+			g.under = PARTNER
 
 
 # ---- Look: the values of look.json, live

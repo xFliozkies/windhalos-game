@@ -31,6 +31,7 @@ const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
 const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
+const Craft := preload("craft/craft.gd")
 const Panel_ := preload("net/panel.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
@@ -147,6 +148,7 @@ var ritual: Ritual
 var words: Words
 var life: Life  # health
 var hom: Hom
+var craft: Craft
 var remembrance: Node3D  # the quest of the desert (remembrance/quest.gd); null in pictures, and where it cannot be read
 
 
@@ -226,6 +228,7 @@ func _init() -> void:
 		"dune_gate"
 	]:
 		add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	add("kneels", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 	add("shouts", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 	add("struck_at", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection(Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO))
 
@@ -765,6 +768,9 @@ func _ready() -> void:
 		life = Life.new(self)
 		add_child(life)
 		await breathe()
+		craft = Craft.new(self)
+		add_child(craft)
+		await breathe()
 		hom = Hom.new(self)
 		add_child(hom)
 		await breathe()
@@ -794,7 +800,7 @@ func _ready() -> void:
 			set_meta("test", load("res://life/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("hom"):
-			set_meta("test", load("res://hom/test.gd").new())
+			set_meta("test", load("res://hom/share_test.gd" if args.has("as") else "res://hom/test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
@@ -876,7 +882,8 @@ func together() -> void:  # everything for playing with others, see net/session.
 			voice.flags() | (0 if walker.is_on_floor() else 4),
 			ritual.state() if ritual else Vector3.ZERO,
 			words.state() if words else 0.0,
-			life.tells() if life else 100
+			life.tells() if life else 100,
+			craft.held.tells() if craft else Vector3.ZERO
 		]
 	# everybody has the time of the host: the same sun, the same gusts
 	net.clocked.connect(
@@ -935,6 +942,8 @@ func play(id := 1) -> void:
 			ritual.again()
 		if hom:
 			hom.lay()
+	elif hom:
+		hom.lay(false)
 	if dragon:
 		dragon.visits.forget()
 	if words:
@@ -995,6 +1004,7 @@ func warm() -> void:
 	await words.warm()
 	await life.warm()
 	await hom.warm()
+	await craft.warm()
 	if remembrance:
 		await remembrance.warm()
 	walker.position = home
@@ -1076,6 +1086,7 @@ const VAULT_LINE := 9000.0  # greater z: the space of the sanctuary
 const VAULT := {"x": -1024.0, "z": 11264.0, "s": 1.0, "nx": 2048.0, "nz": 2048.0}  # how far one could walk there, like the maps of the others
 const DRY := {"x": 0.0, "z": 12288.0, "rx": 1.0, "rz": 1.0, "level": -100.0}
 const ROCK := 2  # collision layer; 1: the ground
+const THINGS := 4  # and this one: what one can carry (hom/goods.gd, LAYER)
 var outer := Node3D.new()
 var inner := Node3D.new()
 var desert := Node3D.new()
@@ -1121,8 +1132,8 @@ func meets(id: int, there: Vector3, here: Vector3) -> bool:
 	return k == space_at(here) and (k != 3 or remembrance != null and remembrance.with_me(id))
 
 
-func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land and what stands on it; in the box of the stair under the seal only that
-	return ROCK if remembrance and remembrance.below(p) else 1 | ROCK
+func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land, what stands on it, and the things that lie there; in the box of the stair under the seal no land
+	return (ROCK if remembrance and remembrance.below(p) else 1 | ROCK) | THINGS
 
 
 func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back. The step happens a little behind the middle, so that nobody is sent back at once

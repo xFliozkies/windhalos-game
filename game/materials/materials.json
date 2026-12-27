@@ -53,7 +53,9 @@
   "ochre earth": {"what": "red, yellow and brown earth for painting", "where": "desert, under the red cliffs", "asset": "missing"}
  },
  "materials": {
-  "branch": {"unit": "a fallen branch, 1 m", "take": "oak tree", "by": "hand", "also": ["twig"]},
+  "short oak log": {"unit": "a piece of a limb, 1 m long, 0.2 m thick", "take": "oak tree", "by": "axe"},
+  "oak pole": {"unit": "a piece of a thinner limb, round, 1.6 m long, 8 cm thick", "take": "oak tree", "by": "axe"},
+  "branch": {"unit": "a side shoot of a tree, 0.8 m, pulled off by hand", "take": "oak tree", "by": "hand", "also": ["twig"]},
   "root": {"unit": "a root as it grew", "take": "oak tree", "by": "hand", "also": ["found root"]},
   "oak log": {"unit": "a trunk piece, 2 m long, 0.25 m thick", "take": "oak tree", "by": "axe", "also": ["split log", "log"]},
   "ash log": {"unit": "a trunk piece, 2 m long, 0.2 m thick", "take": "ash tree", "by": "axe"},
@@ -77,6 +79,7 @@
   "slate": {"unit": "a slab one can carry, 0.4 m", "take": "scree", "by": "hand", "also": ["split slate", "rubble"]},
   "roof slate": {"unit": "thin, holed, 0.3 m x 0.4 m", "made_of": {"slate": 1}, "gives": 3, "by": "hammer"},
   "slate slab": {"unit": "dressed: a step, a cover, a sill, 1 m", "made_of": {"slate": 5}, "gives": 1, "by": "hammer", "also": ["coping slab", "slate tread"]},
+  "cobble": {"unit": "a smooth stone that lies well in one hand, 0.16 m", "take": "boulder field", "by": "hand"},
   "fieldstone": {"unit": "round, as big as a head", "take": "boulder field", "by": "hand"},
   "red stone": {"unit": "a block one can carry, 0.4 m", "take": "red rock", "by": "hand"},
   "red stone slab": {"unit": "split, 1 m; roofs, steps, floors", "made_of": {"red stone": 5}, "gives": 1, "by": "hammer"},
@@ -103,6 +106,7 @@
   "rye grain": {"unit": "a bowl", "take": "rye", "by": "sickle", "also": ["rye"]},
   "reed bundle": {"unit": "an armful", "take": "reed", "by": "sickle"},
   "flax fiber": {"unit": "a hank", "take": "flax", "by": "hand", "also": ["flax"]},
+  "long grass": {"unit": "a handful, as long as an arm", "take": "meadow", "by": "hand"},
   "hemp fiber": {"unit": "a hank", "take": "hemp", "by": "hand"},
   "sage bunch": {"unit": "a handful", "take": "sage", "by": "hand", "also": ["cutting", "sage"]},
   "hyssop bunch": {"unit": "a handful", "take": "hyssop", "by": "hand", "also": ["hyssop"]},
@@ -126,7 +130,7 @@
   "bread": {"unit": "a loaf", "made_of": {"rye grain": 2, "water": 1}, "gives": 2, "by": "hand", "at": "bread_oven", "also": ["loaf"]},
   "vegetable soup": {"unit": "a full pot, eight bowls", "made_of": {"water": 1, "carrots": 1, "turnips": 1, "onions": 1, "beans": 1, "herb bunch": 1}, "gives": 1, "by": "hand", "at": "chainpot", "also": ["soup"]},
   "ale": {"unit": "a cask", "made_of": {"rye grain": 6, "water": 4, "herb bunch": 1}, "gives": 1, "by": "hand", "at": "chainpot"},
-  "cord": {"unit": "3 m, as thick as a pencil", "made_of": {"hemp fiber": 1}, "gives": 2, "by": "hand"},
+  "cord": {"unit": "3 m, as thick as a pencil", "made_of": {"long grass": 3}, "gives": 1, "by": "hand"},
   "rope": {"unit": "3 m, as thick as a thumb", "made_of": {"cord": 4}, "gives": 1, "by": "hand", "also": ["hemp rope"]},
   "linen yarn": {"unit": "a ball", "made_of": {"flax fiber": 1}, "gives": 1, "by": "hand", "at": "spinning_wheel"},
   "linen": {"unit": "a cloth, 1 m x 1 m", "made_of": {"linen yarn": 3}, "gives": 1, "by": "hand", "at": "loom"},
@@ -177,7 +181,7 @@
   "soot ink": {"unit": "a small pot", "made_of": {"charcoal": 1, "well water": 1}, "gives": 6, "by": "hand", "also": ["ink"]}
  },
  "tools": {
-  "stone axe": {"what": "the first tool: everything can be begun with it", "does": ["axe", "hammer"], "made_of": {"fieldstone": 1, "branch": 1, "cord": 1}, "asset": "missing"},
+  "stone axe": {"what": "the first tool: everything can be begun with it", "does": ["axe", "hammer"], "made_of": {"cobble": 1, "branch": 1, "cord": 1}, "asset": "assets/goods/pieces.json: stone_axe"},
   "slate knife": {"what": "a sharp split edge; slow", "does": ["knife", "sickle", "shears"], "made_of": {"slate": 1}, "asset": "missing"},
   "wooden spade": {"what": "cuts turf", "does": ["spade"], "made_of": {"branch": 3, "cord": 1}, "asset": "missing"},
   "felling axe": {"what": "", "does": ["axe"], "made_of": {"iron": 2, "ash pole": 1}, "asset": "assets/town/sets/trades-and-tools.json: felling_axe"},

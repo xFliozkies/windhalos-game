@@ -1058,6 +1058,21 @@ func films() -> void:
 			p.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
 			p.turn = l.eyes.basis.get_euler().y
 			way = [1.25, 0.55, 2.7, 1.25, 1.6, 44.0]
+		elif n in ["tak", "ren"]:  # the whole body throws a word: from ahead, then from the side
+			p.at = Vector3(-2.7, main.ground_at(-2.7, -4.3), -4.3)  # on the path, where no grass hides the feet
+			p.turn = PI
+			p.home = p.at
+			way = [PI - 0.65, PI - 0.35, 3.9, 0.98, 1.65, 36.0]
+			var side := [PI - 1.65, PI - 1.35, 3.9, 0.98, 1.65, 36.0]
+			var lasts := 5.6 if n == "tak" else 7.0
+			await _goes_round(cam, p, way, 1.2, 0.0)
+			d.act_partner(n)
+			var begins := Engine.get_frames_drawn()
+			await _goes_round(cam, p, way, lasts, 1.0)
+			d.act_partner(n)
+			await _goes_round(cam, p, side, lasts, 1.0)
+			print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
+			continue
 		else:
 			p.at = Vector3(1.2, main.ground_at(1.2, 8.6), 8.6)
 			p.turn = 0.0

@@ -15,6 +15,7 @@
  {"files": "figure/seals.bin", "kind": "body"},
  {"files": "figure/seals_*.bin", "kind": "body"},
  {"files": "figure/kneel.bin", "kind": "body"},
+ {"files": "figure/casts.bin", "kind": "body"},
  {"files": "craft/*.bin", "kind": "body"},
  {"files": "dragon/climb.bin", "kind": "body"},
  {"files": "assets/wrath/slabs.bin", "kind": "nature"},

@@ -42,6 +42,7 @@ func _ready() -> void:
 
 # Reads the file without Godot's import and does by itself what that would do: smaller versions of the pictures for the distance, movements that go round
 func read(path: String, shader: Shader) -> bool:
+	Arms.Casts.learn()  # here, beside the loading, or the first word of a friend would hold up a picture
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	if doc.append_from_file(path, state) != OK:
@@ -282,6 +283,27 @@ func bows(deep: float, works: bool, dt: float) -> void:
 	if works or arms.much == 0.0:
 		arms.real = 1.0 if works else 0.0
 	arms.grown = 1.0 / skeleton.global_basis.get_scale().x
+
+
+func throws(word: float, dt: float) -> void:  # a friend with a word in the hands: the whole body works. word: _cast() in gestures.gd, 0: none. Every picture
+	if arms.casts == null:
+		if word <= 0.0:
+			return
+		arms.casts = Arms.Casts.new()
+		_stands_still(arms.casts)
+	arms.casts.hears(word, dt)
+
+
+func _stands_still(c: Arms.Casts) -> void:
+	var a := player.get_animation("Idle")
+	for t in a.get_track_count():
+		var n := String(a.track_get_path(t).get_concatenated_subnames())
+		if "Coat" in n or n.begins_with("Stole"):
+			continue
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			c.still[n] = a.rotation_track_interpolate(t, 0.0)
+		elif a.track_get_type(t) == Animation.TYPE_POSITION_3D and n == "Hips":
+			c.still_hips = a.position_track_interpolate(t, 0.0)
 
 
 # the arms take up a gesture, or let go of it. eyes: in the world

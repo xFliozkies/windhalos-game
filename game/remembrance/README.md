@@ -38,7 +38,7 @@ The village and oasis are 818 metres apart. The marker heights follow the built 
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
 | `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the arch with the seal and its stair. Its top lists them and explains how one gets below a land that has no hole |
 | `test_slider.gd` | Mouse and keyboard controls, painting both references, movement and reduced motion. |
-| `slider.gd`, `slides.gd` | The lost city and the sacred count. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
+| `slider.gd`, `slides.gd` | The village (3 x 3) and the shard (4 x 4, each stone with its number as Egypt wrote it): the same two paintings that hang in the church. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
 | `people.gd` | the echoes one meets: two children with a hoop, and who goes ahead over the dunes. **Stand-ins:** the game's own figure in the look of a memory |
 | `sanctuary.gd` | the part below: the vestibule, and class `Room`, what all rooms below share: walls, columns, doors, candles, water, who is sent outside |
@@ -51,7 +51,8 @@ The village and oasis are 818 metres apart. The marker heights follow the built 
 | `kingdom.gd` | stage 10, the Kingdom Remembered: `enter()` and `back()`, the ground (`height()`, `deck()`), and `Mason`, which cuts all of the city on a thread while the game loads. No houses of a modeller yet: **stand-ins**, see `script_made` in quest.json |
 | `threads.gd` | work on threads beside the game, and how to wait for its end. **Never load the file of a shader on a thread, and never wait for one in any other way:** its top says why the game would stand still for good |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
-| `book.gd` | the Ancient Book in the hands: a thing on the camera, its words drawn once on two sheets. **Stand-in:** boards and lectern are models of the kit, named in `MODELS` |
+| `book.gd` | the Ancient Book in the hands: the open book and the gloves on the camera, its words drawn once on two sheets. Models in `MODELS`, the letters in `FACE`. The measure of the stone is only drawn as cuts, never as a number |
+| `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. Doors, tiles, mirror, receiver, sundial, guide, cairn, arch, banner and compass are not in the world yet |
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
 | `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |

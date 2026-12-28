@@ -6,8 +6,10 @@ extends Node3D
 #     take_up()   close()   show_spread(i)   warm(on)    behind the loading picture: written and drawn once, so that nothing has to be prepared later
 const Vision := preload("vision.gd")
 const State := preload("state.gd")
-const MODELS := {"shut": "Bound_Folio", "board": "Bound_Folio", "stand": "Courtyard_Table"}  # of the kit. Stand-ins until the book has models of its own
-const PAGE := Vector2(0.225, 0.30)  # metres, one page
+const MODELS := {"shut": "Ancient_Book_Closed", "open": "Ancient_Book_Open", "hands": "Readers_Gloves", "stand": "Book_Pedestal"}  # of the kit
+const FACE := "res://assets/ui/FacultyGlyphic-Regular.ttf"  # what the book is written in. What it lacks comes from the font of the game
+const PAGE := Vector2(0.213, 0.29)  # metres, one page
+const BLOCK := 0.0335  # so high over the middle of the model its leaves end: there lie the pages one reads
 const SHEET := Vector2i(1200, 800)  # both pages, points
 const EDGE := 64
 const PLACE := Vector3(0, -0.185, -0.54)  # before the eye: its upper edge stays under the middle of the view
@@ -48,6 +50,7 @@ var spread := 0  # the page that lies open, or the one that is just being turned
 var turning := -1.0  # seconds; under 0: no leaf turns
 var forward := true
 var up := 0.0  # 0: out of sight, 1: before the eye
+var face := FontFile.new()
 var held := Node3D.new()  # hangs on the camera
 var leaf := Node3D.new()
 var now: Sheet
@@ -66,6 +69,8 @@ func _init(q: Node3D) -> void:
 func _ready() -> void:
 	now = Sheet.new(self)
 	next = Sheet.new(self)
+	face.load_dynamic_font(FACE)
+	face.fallbacks = [main.menu.font]
 	for s: Sheet in [now, next]:
 		add_child(s)
 	held.visible = false
@@ -76,6 +81,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(held):
 		held.queue_free()
+	if is_instance_valid(main.walker):
+		main.walker.note.visible = true
 
 
 func build() -> void:  # one of the jobs of desert.gd: now the kit is there
@@ -87,23 +94,25 @@ func build() -> void:  # one of the jobs of desert.gd: now the kit is there
 		m.set_shader_parameter("leaf", 1.0 if n == "leaf" else 0.0)
 		lies[n] = m
 		var e := MeshInstance3D.new()
-		e.mesh = paper(-1.0 if n == "left" else 1.0, 0.0 if n == "leaf" else 0.013)
+		e.mesh = paper(-1.0 if n == "left" else 1.0, 0.0 if n == "leaf" else 0.006)
 		e.material_override = m
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(leaf if n == "leaf" else held).add_child(e)
 	leaf.position.y = 0.004
 	leaf.visible = false
 	held.add_child(leaf)
-	for s: float in [-1.0, 1.0]:  # two boards side by side, each a shut book pressed flat
-		var board: Node3D = quest.kit.make(MODELS.board)
-		if board == null:
+	for n: String in [MODELS.open, MODELS.hands]:
+		var thing: Node3D = quest.kit.make(n)
+		if thing == null:
 			continue
-		board.scale = Vector3(0.94, 0.3, 0.96)
-		board.position = Vector3(s * 0.119, -0.028, 0)
-		board.rotation.y = 0.0 if s > 0.0 else PI
-		held.add_child(board)
-		for e: GeometryInstance3D in board.find_children("*", "GeometryInstance3D", true, false):
+		thing.position.y = -BLOCK
+		if n == MODELS.hands:
+			thing.scale.x = 1.08  # a little further apart: the thumbs lie on the edge of the pages, not on the words
+		held.add_child(thing)
+		for e: GeometryInstance3D in thing.find_children("*", "GeometryInstance3D", true, false):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for s: Sheet in [now, next]:
+		s.parchment.texture = quest.kit.painting("Papyrus")
 	spread = bookmark()
 	put_down()
 
@@ -268,6 +277,8 @@ func _process(dt: float) -> void:
 	var gone: bool = main.walker.held or main.menu.open or quest.journal.visible or main.walker.rooted
 	up = 1.0 if warming else 0.0 if gone else float(open) if quest.calm() else move_toward(up, float(open), dt / RISES)
 	held.visible = up > 0.0
+	main.walker.note.visible = not open  # the row of keys would stand on the pages
+	quest.hud.make_room(open)
 	if not held.visible:
 		return
 	var k := smoothstep(0.0, 1.0, up)
@@ -308,6 +319,7 @@ class Sheet:
 	var now: Label
 	var task: Label
 	var drawing: Drawing
+	var parchment := TextureRect.new()
 
 	func _init(b: Node3D) -> void:
 		book = b
@@ -316,22 +328,22 @@ class Sheet:
 		render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 	func _ready() -> void:
-		var parchment := ColorRect.new()
-		parchment.color = Color(0.86, 0.76, 0.57)
+		parchment.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		parchment.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		parchment.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		parchment.size = SHEET
 		add_child(parchment)
 		drawing = Drawing.new()
 		drawing.quest = book.quest
 		drawing.size = SHEET
 		add_child(drawing)
-		var menu: CanvasLayer = book.main.menu
 		var half := SHEET.x * 0.5
-		title = label(menu.font, RED, Rect2(EDGE, 56, half - EDGE * 1.75, 60))
-		text = label(menu.font, INK, Rect2(EDGE, 150, half - EDGE * 1.75, 550))
-		foot = label(menu.thin, Color(INK, 0.75), Rect2(EDGE, 730, half - EDGE * 1.75, 34))
-		now = label(menu.thin, RED, Rect2(half + EDGE * 0.75, 56, half - EDGE * 1.75, 34))
-		task = label(menu.font, INK, Rect2(half + EDGE * 0.75, 98, half - EDGE * 1.75, 236))
-		number = label(menu.thin, Color(INK, 0.75), Rect2(half + EDGE * 0.75, 730, half - EDGE * 1.75, 34))
+		title = label(book.face, RED, Rect2(EDGE, 56, half - EDGE * 1.75, 60))
+		text = label(book.face, INK, Rect2(EDGE, 150, half - EDGE * 1.75, 550))
+		foot = label(book.face, Color(INK, 0.75), Rect2(EDGE, 730, half - EDGE * 1.75, 34))
+		now = label(book.face, RED, Rect2(half + EDGE * 0.75, 56, half - EDGE * 1.75, 34))
+		task = label(book.face, INK, Rect2(half + EDGE * 0.75, 98, half - EDGE * 1.75, 236))
+		number = label(book.face, Color(INK, 0.75), Rect2(half + EDGE * 0.75, 730, half - EDGE * 1.75, 34))
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	func label(font: Font, color: Color, at: Rect2) -> Label:
@@ -349,7 +361,8 @@ class Sheet:
 		var key := id.to_upper()
 		var large: float = 1.22 if book.main.menu.wants("large") else 1.0
 		for q: Array in [[title, 40], [text, 38], [foot, 25], [number, 25], [now, 27], [task, 34]]:
-			q[0].add_theme_font_size_override("font_size", roundi(q[1] * large))
+			q[0].add_theme_font_size_override("font_size", roundi(q[1] * large * 0.94))  # its letters are wider than those of the game
+			q[0].add_theme_constant_override("line_spacing", -4)
 		title.text = tr("EXPEDITION_FOLIO_TITLE_" + key)
 		text.text = tr("EXPEDITION_FOLIO_" + key)
 		text.position.y = title.position.y + title.get_line_count() * title.get_line_height() + 36  # large letters may need two lines for the title
@@ -362,7 +375,7 @@ class Sheet:
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 
 	func words() -> String:
-		return "\n".join([title, text, foot, number, now, task].map(func(l: Label) -> String: return l.text) + [drawing.words()])
+		return "\n".join([title, text, foot, number, now, task].map(func(l: Label) -> String: return l.text))
 
 	func fits() -> bool:  # does every text stay in its place?
 		var ends := func(l: Label) -> float: return l.position.y + l.get_line_count() * l.get_line_height()
@@ -383,8 +396,8 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 	func knows(clue: String) -> bool:
 		return clue in quest.snap.get("mine", {}).get("clues", [])
 
-	func words() -> String:
-		return tr("TABLET_INSCRIPTION") if id == "survey" and knows("coord_147w_032n") else ""
+	func measure() -> Array:  # as on the edge of the stone: an edge and its groups. Never as a number: counting them is left to the reader
+		return [["W", [8, 4, 7]], ["N", [0, 3, 2]]] if id == "survey" and knows("coord_147w_032n") else []
 
 	func line(points: Array, wide := 5.0) -> void:
 		draw_polyline(PackedVector2Array(points.map(func(p: Vector2) -> Vector2: return MIDDLE + p)), INK, wide, true)
@@ -409,11 +422,10 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 				for i in 6:
 					line([Vector2(180, -90 + i * 38), Vector2(200, -90 + i * 38)], 4.0)
 			"survey":
-				if knows("coord_147w_032n"):
-					cuts("W", [8, 4, 7], -110.0)
-					cuts("N", [0, 3, 2], 10.0)
-					write(Vector2(-240, 160), tr("TABLET_INSCRIPTION"), 38, HORIZONTAL_ALIGNMENT_CENTER, 480.0)
-				else:
+				var edges := measure()
+				for i in edges.size():
+					cuts(edges[i][0], edges[i][1], -100.0 + i * 130.0)
+				if edges.is_empty():
 					rose(Vector2(0, 0), 120.0)
 			"homes":
 				var all: Dictionary = quest.snap.get("fragments", {})
@@ -434,21 +446,22 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 						draw_rect(Rect2(MIDDLE + Vector2(x - 20, 0), Vector2(40, 54)), RED)
 			"table":
 				var all: Dictionary = quest.snap.get("fragments", {})
+				var upper := [Vector2(-106, -16), Vector2(-14, -60), Vector2(35, -31), Vector2(106, -69)]
+				var lower := [Vector2(-106, 59), Vector2(-55, 25), Vector2(16, 65), Vector2(106, 29)]
 				var parts := {
-					"left": [Vector2(-130, -120), Vector2(-50, -120), Vector2(-28, -20), Vector2(-62, 130), Vector2(-130, 130)],
-					"center":
-					[Vector2(-50, -120), Vector2(44, -120), Vector2(66, 30), Vector2(30, 130), Vector2(-62, 130), Vector2(-28, -20)],
-					"right": [Vector2(44, -120), Vector2(130, -120), Vector2(130, 130), Vector2(30, 130), Vector2(66, 30)]
+					"left": [Vector2(106, -130), Vector2(-106, -130)] + upper,
+					"center": upper + [lower[3], lower[2], lower[1], lower[0]],
+					"right": lower + [Vector2(106, 130), Vector2(-106, 130)]
 				}
 				for f: String in parts:
 					if all.get(f, "hidden") == "placed":
 						draw_colored_polygon(
 							PackedVector2Array(parts[f].map(func(p: Vector2) -> Vector2: return MIDDLE + p)), Color(RED, 0.4)
 						)
-				line([Vector2(-130, -120), Vector2(130, -120), Vector2(130, 130), Vector2(-130, 130), Vector2(-130, -120)])
+				line([Vector2(-106, -130), Vector2(106, -130), Vector2(106, 130), Vector2(-106, 130), Vector2(-106, -130)])
 				if all.values().any(func(f: String) -> bool: return f != "hidden"):
-					line([Vector2(-50, -120), Vector2(-28, -20), Vector2(-62, 130)], 3.0)
-					line([Vector2(44, -120), Vector2(66, 30), Vector2(30, 130)], 3.0)
+					line(upper, 3.0)
+					line(lower, 3.0)
 			"footsteps":
 				for i in 7:
 					heel(Vector2(-200 + i * 64, 90 - i * 26 + (34 if i % 2 else 0)), 0.75, 1.05)
@@ -477,7 +490,7 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 					)
 
 	func write(at: Vector2, what: String, large: int, how := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
-		draw_string(quest.main.menu.font, MIDDLE + at, what, how, wide, large, INK)
+		draw_string(quest.book.face, MIDDLE + at, what, how, wide, large, INK)
 
 	func rose(at: Vector2, r: float) -> void:  # north is up
 		draw_colored_polygon(Vision.star(MIDDLE + at, r, 4, 0.22), INK)
@@ -490,16 +503,16 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 		for i in 5:
 			draw_circle(MIDDLE + at + Vector2(-12 + i * 7, -36 + absf(i - 1.0) * 3.0).rotated(lean) * large, 4.0 * large, INK)
 
-	func cuts(edge: String, digits: Array, y: float) -> void:  # as on the edge of the stone: in groups, an empty ring for none
+	func cuts(edge: String, digits: Array, y: float) -> void:  # in groups, an empty ring for none
 		write(Vector2(-240, y + 58), edge, 46)
-		var x := -170.0
+		var x := -160.0
 		for d: int in digits:
 			if d == 0:
 				ring(Vector2(x + 14, y + 40), 14.0, 4.0)
 				x += 30.0
 			for i in d:
-				line([Vector2(x + i * 17, y + 8), Vector2(x + i * 17 - 5, y + 74)])
-			x += d * 17 + 34
+				line([Vector2(x + i * 15, y + 8), Vector2(x + i * 15 - 5, y + 74)])
+			x += d * 15 + 34
 
 	func signs(y: float, large := 1.0) -> void:
 		draw_colored_polygon(Vision.moon(MIDDLE + Vector2(-140, y), 46.0 * large), RED)

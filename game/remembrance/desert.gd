@@ -25,8 +25,9 @@ const DOOR := 144.4  # z of the dark door; the step into the other space happens
 const STEP := 0.3
 const INNER := 4.9  # and the same door in the sanctuary, from its middle (sanctuary.gd)
 const TABLET := 0.83  # the height of the desk
-const LECTERN_SIZE := 1.45  # of the thing the book lies on, against the kit
-const LECTERN := 0.81  # and how high it lies
+const LECTERN := 1.04  # and of the pedestal the Ancient Book lies on
+const MURAL := 2.4  # how much larger the two paintings hang in the church than in the kit
+const PIECE := 0.7  # how large the broken tablet and its pedestal are: a piece fits the hands
 const NEAR := 30.0  # so near one sees the scenes
 const HOME := {"left": "house_b", "center": "house_c", "right": "house_d"}  # who had which piece
 const DOORS := {"house_b": Vector3(-1.2, 0, 3.2), "house_c": Vector3(-2.6, 0, 4.6), "house_d": Vector3(-0.5, 0, 2.4)}  # in the frame of the house (land/dune/dune_village.py)
@@ -196,34 +197,6 @@ func survey() -> void:
 # ---- Azhara
 var volumes := {}
 
-
-func wall_image(at: Vector3, side: int) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var canvas := SubViewport.new()
-	canvas.size = Vector2i(640, 640)
-	canvas.disable_3d = true
-	canvas.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(canvas)
-	var painting := preload("res://remembrance/slider.gd").new()
-	painting.size = Vector2(640, 640)
-	canvas.add_child(painting)
-	painting.painted.connect(func() -> void: canvas.render_target_update_mode = SubViewport.UPDATE_ONCE)
-	painting.setup(side, [], true)
-	var slab := MeshInstance3D.new()
-	var face := QuadMesh.new()
-	face.size = Vector2(2.8, 2.8)
-	slab.mesh = face
-	var pigment := StandardMaterial3D.new()
-	pigment.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pigment.albedo_color = Color(0.78, 0.69, 0.57)
-	pigment.albedo_texture = canvas.get_texture()
-	slab.material_override = pigment
-	slab.position = at
-	slab.visibility_range_end = 65
-	shell.add_child(slab)
-
-
 const Church := preload("res://remembrance/church.gd")
 var church_task := -1
 var church_parts := []
@@ -296,7 +269,17 @@ func church() -> void:
 		var n := 3 if sign_ < 0 else 4
 		var key := "PICTURE_NAME" if n == 3 else "COUNT_NAME"
 		var anchor := Vector3(5 * sign_, 1.5, -9.50)
-		jobs.append(wall_image.bind(h * (anchor + Vector3.UP), n))
+		jobs.append(
+			put.bind(
+				"Church_Mural_Village" if n == 3 else "Church_Mural_Shard",
+				h * (anchor + Vector3(0, 1, -0.12)),
+				0.0,
+				false,
+				0.9,
+				65.0,
+				MURAL
+			)
+		)
 		offer(h * (anchor + Vector3.UP), key, 3.0, inspect_wall.bind(n, key))
 	for z in [-5, -2, 1, 4, 7]:
 		later("Indigo_Carpet", h, Vector3(0, 0.055, z), 0, false)
@@ -333,7 +316,7 @@ func church() -> void:
 
 
 func lectern() -> void:  # the Ancient Book, for each reader until it is one's own
-	put(quest.book.MODELS.stand, spot("lectern"), rad_to_deg(turned("lectern")), true, 0.65, 0.0, LECTERN_SIZE)
+	put(quest.book.MODELS.stand, spot("lectern"), rad_to_deg(turned("lectern")), true, 0.65)
 	parts.book = put(quest.book.MODELS.shut, spot("lectern") + Vector3.UP * LECTERN, rad_to_deg(turned("lectern")), false, 0.9)
 	show_church({})
 
@@ -463,7 +446,7 @@ func veyrath() -> void:
 	later("Clay_Cistern", c, Vector3(0.85, 0, -2.7))
 	later("Teal_Amphora", c, Vector3(4.1, 0, 1.6))
 	later("Indigo_Carpet", c, Vector3(2.8, 0.035, 0.6), 90.0, false)
-	stow("center", c, Transform3D(Basis.from_euler(Vector3(-1.25, 0.1, 0)), Vector3(3.2, 0.42, -3.38)))
+	stow("center", c, Transform3D(Basis.from_euler(Vector3(-1.35, 0.1, 0)), Vector3(3.2, 0.51, -3.42)))
 	offer(c * Vector3(3.2, 0.5, -3.3), "DO_OPEN", 2.2, lift, func() -> bool: return not lid)
 	var r := house("house_d", spot("fragment_right"))  # one who read
 	later("Archive_Shelves", r, Vector3(1.4, 0, -1.78))
@@ -483,17 +466,17 @@ func veyrath() -> void:
 
 
 func fragment(f: String) -> Node3D:  # one part of the tablet by itself; it turns round its own middle
-	var whole := put("Time_Tablet", Vector3.ZERO, 0.0, false, 0.5, 60.0)
+	var whole := put("Fragment_" + f.capitalize(), Vector3.ZERO, 0.0, false, 0.5, 60.0)
 	if whole == null:
 		return null
-	var m: Node3D = whole.get_node(f.capitalize())
+	var m: Node3D = whole.get_node("Body")
 	m.reparent(self, false)
 	whole.free()
 	return m
 
 
 func stow(f: String, h: Transform3D, at: Transform3D) -> void:
-	rests[f] = {"hidden": h * at}
+	rests[f] = {"hidden": h * at.scaled_local(Vector3.ONE * PIECE)}
 	var take := func() -> void: quest.do("take_fragment", {"fragment": f})
 	offer(h * at.origin, "DO_TAKE", 2.4, take, func() -> bool: return lies(f) == "hidden" and (f != "center" or lid))
 
@@ -507,7 +490,7 @@ func lift() -> void:
 	quest.play("door", quest.place("fragment_center"))
 
 
-func table() -> void:  # three pieces lie loose before the print of a tablet that leaned there
+func table() -> void:  # three pieces lie loose beside the empty frame of a tablet
 	var t := Transform3D(Basis(Vector3.UP, turned("elder_table")), spot("elder_table"))
 	var h := house("house_a", spot("elder_table"))
 	jobs.append(func() -> void: put("Archivist_Desk", t.origin, rad_to_deg(turned("elder_table")), true, 0.5))
@@ -518,29 +501,29 @@ func table() -> void:  # three pieces lie loose before the print of a tablet tha
 	later("Round_Stool", h, Vector3(2.4, 0, -0.6))
 	later("Clay_Cistern", h, Vector3(-3.0, 0, -2.1))
 	later("Dates_Tray", h, Vector3(2.4, 0.48, -0.6), 0.0, false)
-	var leans := t * Transform3D(Basis(Vector3.RIGHT, -0.32), Vector3(0.0, TABLET + 0.01, -0.26))
-	jobs.append(
-		func() -> void:
-			parts.print = kit.make("Time_Tablet", "memory")
-			if parts.print:
-				parts.print.transform = leans
-				kit.tell(parts.print, &"seen", 0.35)
-				kit.without(parts.print, "Ink", true, "memory")
-				add_child(parts.print)
-	)
-	var loose := {"left": [0.52, 0.4], "center": [-0.42, -0.15], "right": [0.08, 0.2]}  # not in their order
-	var slot := {"left": Vector3(-0.3, 0.2, 0), "center": Vector3(0, 0.2, 0), "right": Vector3(0.31, 0.2, 0)}  # as in the kit
+	var stand := t * Transform3D(Basis(Vector3.UP, deg_to_rad(-40.0)), Vector3(1.62, 0, -0.05))
+	jobs.append(func() -> void: put("Assembly_Pedestal", stand.origin, rad_to_deg(stand.basis.get_euler().y), true, 0.5, 0.0, PIECE))
+	var loose := {"left": [0.47, 0.16], "center": [-0.38, -0.12], "right": [0.04, 0.08]}  # not in their order
+	var slot := {"left": Vector3(0, 1.66, 0.105), "center": Vector3(0, 1.46, 0.105), "right": Vector3(0, 1.26, 0.105)}  # one over the other, in the frame of the pedestal
 	for f: String in HOME:
 		rests[f].found = (
 			t
 			* Transform3D(
-				Basis.from_euler(Vector3(-PI / 2.0, 0, 0)).rotated(Vector3.UP, loose[f][1]), Vector3(loose[f][0], TABLET + 0.06, 0.20)
+				Basis.from_euler(Vector3(-PI / 2.0, 0, 0)).rotated(Vector3.UP, loose[f][1]), Vector3(loose[f][0], TABLET + 0.02, 0.20)
 			)
 		)
-		rests[f].placed = leans * Transform3D(Basis(), slot[f])
+		rests[f].found = rests[f].found.scaled_local(Vector3.ONE * PIECE)
+		rests[f].placed = (stand * Transform3D(Basis(), slot[f] * PIECE)).scaled_local(Vector3.ONE * PIECE)
 		offer(rests[f].found.origin, "DO_TAKE", 2.4, func() -> void: piece = f, func() -> bool: return piece == "" and lies(f) == "found")
 		var use := func() -> void: quest.do("place_fragment", {"fragment": piece, "slot": f})
-		offer(rests[f].placed.origin, "DO_PLACE", 2.4, use, func() -> bool: return piece != "" and lies(f) != "placed", {"slot": f})
+		offer(
+			rests[f].placed.origin,
+			"DO_PLACE",
+			2.4,
+			use,
+			func() -> bool: return piece != "" and lies(f) != "placed",
+			{"slot": f, "aimed": true}
+		)
 	offer(
 		t * Vector3(-0.74, TABLET + 0.05, -0.18),
 		"DO_READ",
@@ -570,7 +553,7 @@ func pieces(dt: float) -> void:  # each glides to where it belongs
 		if piece == f:
 			var over: String = quest.offered.get("slot", "")
 			to = rests[over].placed if over != "" else to
-			to.origin += (to.basis.z * 0.16) if over != "" else Vector3.UP * 0.16
+			to.origin += (to.basis.z.normalized() * 0.16) if over != "" else Vector3.UP * 0.16
 		if quest.calm() or m.position.distance_to(to.origin) > 3.0:
 			m.transform = to
 		else:
@@ -1057,8 +1040,6 @@ func follow(s: Dictionary) -> void:
 	open = now
 	way_in(open)
 	seal_(1.0 if open else 0.0)
-	if parts.get("print"):
-		parts.print.visible = not is_whole()
 	for f: String in HOME:
 		if parts.get(f):
 			kit.tell(parts[f], &"woken", Color(1.0, 0.75, 0.35, 0.5 if is_whole() else 0.0))

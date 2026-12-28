@@ -19,7 +19,8 @@ extends Node3D
 # and has: quest, main, space (2 the desert, 3 the sanctuary; it counts from the middle of that space), look (of the kit), shell, jobs, offers, put(), dark
 # A room under the sand is a part too, see Room in sanctuary.gd.
 # An offer: {"at": place in the world, "text": key of strings.json, "use": Callable, "reach": metres from the eye, "when": Callable -> bool, or nothing,
-#     "thick": how far before "at" the thing itself may begin, 0.4 if nothing is said}
+#     "thick": how far before "at" the thing itself may begin, 0.4 if nothing is said
+#     "aimed": true, where several lie close together: only the way of the eye counts, not what is a little nearer}
 #
 # For the parts: do(), snap, play(), keep(), say(), voice(), read(), place(), calm(), and hold(): the feet stand still, and W A S D move a thing until E lets go. Angles and other things that glide go to do() when the hand lets go:
 # a host hears at most ten wishes a second.
@@ -113,8 +114,9 @@ class Part:
 			if d > o.reach or o.has("when") and not o.when.call():
 				continue
 			var k := way.dot(to / maxf(d, 0.01))
-			if k > 0.82 and k - d * 0.05 > most:
-				most = k - d * 0.05
+			var worth := k if o.get("aimed", false) else k - d * 0.05
+			if k > 0.82 and worth > most:
+				most = worth
 				best = o
 		return best
 

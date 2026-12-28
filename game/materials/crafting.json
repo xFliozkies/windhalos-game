@@ -102,6 +102,15 @@
   {"names": ["assets/remembrance/Flagstone_2m.gltf", "assets/remembrance/Mosaic_2m.gltf"], "at": "site", "work": ["hammer", "lay"]},
   {"names": ["assets/remembrance/Lattice_Window.gltf", "assets/remembrance/Sun_Door.gltf"], "at": "site", "work": ["knead", "lay", "saw", "plane", "hammer"]},
   {"names": ["assets/remembrance/Coordinate_Tablet.gltf", "assets/remembrance/Time_Tablet.gltf"], "at": "ground", "work": ["hammer", "grind", "paint"]},
+  {"names": ["assets/remembrance/Ancient_Book_Open.gltf", "assets/remembrance/Ancient_Book_Closed.gltf"], "at": "first_table", "work": ["paint", "snip", "sew"]},
+  {"names": ["assets/remembrance/Readers_Gloves.gltf"], "at": "first_table", "work": ["snip", "sew"]},
+  {"names": ["assets/remembrance/Fragment_Left.gltf", "assets/remembrance/Fragment_Center.gltf", "assets/remembrance/Fragment_Right.gltf"], "at": "ground", "work": ["hammer", "grind", "paint"]},
+  {"names": ["assets/remembrance/Book_Pedestal.gltf", "assets/remembrance/Assembly_Pedestal.gltf", "assets/remembrance/Solar_Receiver.gltf", "assets/remembrance/Pilgrim_Sundial.gltf", "assets/remembrance/Solar_Mirror.gltf"], "at": "site", "work": ["hammer", "lay", "pour", "paint"]},
+  {"names": ["assets/remembrance/Sanctuary_Door.gltf"], "at": "site", "work": ["lay", "saw", "plane", "hammer", "paint"]},
+  {"names": ["assets/remembrance/Door_Tiles_Village.gltf", "assets/remembrance/Door_Tiles_Shard.gltf", "assets/remembrance/Church_Mural_Village.gltf", "assets/remembrance/Church_Mural_Shard.gltf"], "at": "site", "work": ["hammer", "lay", "knead", "paint"]},
+  {"names": ["assets/remembrance/Cairn.gltf", "assets/remembrance/Ruined_Arch.gltf"], "at": "site", "work": ["hammer", "lay"]},
+  {"names": ["assets/remembrance/Trail_Banner.gltf"], "at": "site", "work": ["chop", "snip", "sew", "tie"]},
+  {"names": ["assets/remembrance/Travellers_Compass.gltf"], "at": "forge", "work": ["heat", "pour", "hammer", "cool"]},
   {"names": ["assets/remembrance/Mural_*.gltf"], "at": "site", "work": ["lay", "knead", "paint"]},
   {"names": ["assets/remembrance/Sanctuary_Column.gltf", "assets/remembrance/Vaulted_Arch.gltf", "assets/remembrance/Wind_Marker.gltf", "assets/remembrance/Sun_Dial.gltf", "assets/remembrance/Obelisk_*.gltf", "assets/remembrance/Plate_*.gltf", "assets/remembrance/Shard_Platform.gltf", "assets/remembrance/Solar_Seal.gltf", "assets/remembrance/Celestial_Rings.gltf"], "at": "site", "work": ["hammer", "lay", "pour", "paint"]}
  ]

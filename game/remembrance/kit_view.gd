@@ -1,7 +1,7 @@
 extends SceneTree
 # Pictures of the things of Remembrance on a plain ground, without the land, in the light the game has (day.gd). Look at them after every change of a surface.
-#     GODOT --path game --script res://remembrance/kit_view.gd -- --out DIR [--only sun,shade,hall,close,looks]
-# sun, shade, hall: all things on one sheet each. close: single things from 1 to 5 m. looks: memory, glow, night. It also says how long reading holds up the game.
+#     GODOT --path game --script res://remembrance/kit_view.gd -- --out DIR [--only sun,shade,hall,close,looks,pack]
+# sun, shade, hall: all things on one sheet each. close: single things from 1 to 5 m. looks: memory, glow, night. pack: what tools/expedition.py has made, each on a sheet of its own from 1, 2 and 5 m, in sun and shade, front and back. It also says how long reading holds up the game.
 const Kit := preload("kit.gd")
 const Day := preload("../day.gd")
 const CELL := Vector2i(300, 260)
@@ -36,6 +36,31 @@ const CLOSE := {
 	"shard_memory": ["Remembrance_Shard", 25, 6, 1.1, 0.28, "hall", "memory"],
 	"chair_memory": ["Spindle_Chair", 25, 10, 2.0, 0.5, "sun", "memory"],
 }
+
+const PACK := [
+	"Ancient_Book_Open",
+	"Ancient_Book_Closed",
+	"Readers_Gloves",
+	"Book_Pedestal",
+	"Fragment_Left",
+	"Fragment_Center",
+	"Fragment_Right",
+	"Assembly_Pedestal",
+	"Shadow_Guide",
+	"Solar_Mirror",
+	"Solar_Receiver",
+	"Pilgrim_Sundial",
+	"Sanctuary_Door",
+	"Door_Tiles_Village",
+	"Door_Tiles_Shard",
+	"Church_Mural_Village",
+	"Church_Mural_Shard",
+	"Cairn",
+	"Ruined_Arch",
+	"Trail_Banner",
+	"Travellers_Compass",
+	"Coordinate_Tablet"
+]
 
 
 class Place:  # what day.gd asks of main.gd
@@ -89,6 +114,8 @@ func _initialize() -> void:
 		await close()
 	if "looks" in only.split(","):
 		await looks()
+	if "pack" in only.split(","):
+		await pack()
 	kit.queue_free()
 	await process_frame
 	quit()
@@ -101,8 +128,21 @@ func shared() -> void:  # what main.gd gives to all shaders. The maps of a land 
 		i.fill(c)
 		return ImageTexture.create_from_image(i)
 	for n: String in [
-		"fine_grows", "far_grows", "fine_light", "far_light", "fine_more", "realm", "fine_height", "plant_glow", "fine_sun", "far_sun",
-		"isle_grows", "isle_light", "isle_more", "isle_height", "isle_sun"
+		"fine_grows",
+		"far_grows",
+		"fine_light",
+		"far_light",
+		"fine_more",
+		"realm",
+		"fine_height",
+		"plant_glow",
+		"fine_sun",
+		"far_sun",
+		"isle_grows",
+		"isle_light",
+		"isle_more",
+		"isle_height",
+		"isle_sun"
 	]:
 		add.call(n, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, flat.call(Color(0, 0, 0, 0)))
 	var rng := FastNoiseLite.new()
@@ -297,3 +337,28 @@ func looks() -> void:  # the same row as a memory, awake, in a house, and at nig
 		for m in row:
 			m.free()
 	print("looks: memory, memory_hall, glow, house, night")
+
+
+func pack() -> void:
+	var cell := Vector2i(400, 320)
+	view.size = cell
+	for n: String in PACK:
+		var all := Image.create_empty(cell.x * 6, cell.y * 2, false, Image.FORMAT_RGBA8)
+		var m := kit.make(n)
+		main.add_child(m)
+		var box := AABB(m.get_child(0).position, Vector3.ZERO)
+		for e: MeshInstance3D in m.get_children():
+			box = box.merge(e.transform * e.mesh.get_aabb())
+		m.position.y = maxf(-box.position.y, 0.0)
+		var middle := m.position + box.get_center()
+		for i in 12:
+			lit("sun" if i % 6 < 3 else "shade")
+			var far: float = [1.0, 2.0, 5.0][i % 3]
+			var high := 50.0 if box.size.y < box.size.x * 0.3 else 8.0
+			var at := middle + Vector3(0, box.size.y * 0.2 if box.size.y > 1.2 and far < 3.0 else 0.0, 0)
+			var p := await shoot(25 if i < 6 else 205, high, far + box.size.z * 0.5, at)
+			p.convert(Image.FORMAT_RGBA8)
+			all.blit_rect(p, Rect2i(Vector2i.ZERO, cell), Vector2i(i % 6, i / 6) * cell)
+		m.free()
+		all.save_png("%s/pack_%s.png" % [out, n])
+	print("pack: ", ", ".join(PACK))

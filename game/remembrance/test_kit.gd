@@ -32,6 +32,56 @@ const PARTS := {
 		"Bell_7": Vector3(0.645, 1.623, 0),
 		"Bell_8": Vector3(0.903, 1.623, 0),
 	},
+	# of the Expedition pack (tools/expedition.py)
+	"Ancient_Book_Open": {"Body": Vector3.ZERO, "Left": Vector3.ZERO, "Right": Vector3.ZERO},
+	"Ancient_Book_Closed": {"Body": Vector3.ZERO, "Cover": Vector3(-0.108, 0.074, 0)},
+	"Fragment_Left": {"Body": Vector3(0, 0.2, 0)},
+	"Fragment_Center": {"Body": Vector3.ZERO},
+	"Fragment_Right": {"Body": Vector3(0, -0.2, 0)},
+	"Shadow_Guide":
+	{
+		"Mantle": Vector3(0, 1.28, 0),
+		"Hood": Vector3(0, 1.34, 0),
+		"SleeveL": Vector3(-0.17, 1.24, 0),
+		"SleeveR": Vector3(0.17, 1.24, 0),
+		"BootL": Vector3(-0.146, 0.19, 0),
+		"BootR": Vector3(0.146, 0.19, 0)
+	},
+	"Solar_Mirror": {"Body": Vector3.ZERO, "Collar": Vector3(0, 1.04, 0), "Reflector": Vector3(0, 1.66, 0)},
+	"Sanctuary_Door": {"Body": Vector3.ZERO, "LeafL": Vector3(-0.83, 0, 0), "LeafR": Vector3(0.83, 0, 0)},
+	"Trail_Banner": {"Body": Vector3.ZERO, "Cloth": Vector3(0, 1.07, 0)},
+	"Travellers_Compass": {"Body": Vector3.ZERO, "Needle": Vector3(0, 0.065, 0)},
+	"Door_Tiles_Village":
+	{
+		"Body": Vector3.ZERO,
+		"Tile_01": Vector3(-0.333333, 0.333333, 0.055),
+		"Tile_02": Vector3(0, 0.333333, 0.055),
+		"Tile_03": Vector3(0.333333, 0.333333, 0.055),
+		"Tile_04": Vector3(-0.333333, 0, 0.055),
+		"Tile_05": Vector3(0, 0, 0.055),
+		"Tile_06": Vector3(0.333333, 0, 0.055),
+		"Tile_07": Vector3(-0.333333, -0.333333, 0.055),
+		"Tile_08": Vector3(0, -0.333333, 0.055)
+	},
+	"Door_Tiles_Shard":
+	{
+		"Body": Vector3.ZERO,
+		"Tile_01": Vector3(-0.375, 0.375, 0.055),
+		"Tile_02": Vector3(-0.125, 0.375, 0.055),
+		"Tile_03": Vector3(0.125, 0.375, 0.055),
+		"Tile_04": Vector3(0.375, 0.375, 0.055),
+		"Tile_05": Vector3(-0.375, 0.125, 0.055),
+		"Tile_06": Vector3(-0.125, 0.125, 0.055),
+		"Tile_07": Vector3(0.125, 0.125, 0.055),
+		"Tile_08": Vector3(0.375, 0.125, 0.055),
+		"Tile_09": Vector3(-0.375, -0.125, 0.055),
+		"Tile_10": Vector3(-0.125, -0.125, 0.055),
+		"Tile_11": Vector3(0.125, -0.125, 0.055),
+		"Tile_12": Vector3(0.375, -0.125, 0.055),
+		"Tile_13": Vector3(-0.375, -0.375, 0.055),
+		"Tile_14": Vector3(-0.125, -0.375, 0.055),
+		"Tile_15": Vector3(0.125, -0.375, 0.055)
+	}
 }
 const SINGLE := [
 	"Archivist_Desk",
@@ -74,7 +124,16 @@ const SINGLE := [
 	"Mural_Spring",
 	"Mural_Kingdom",
 	"Mural_Fracture",
-	"Mural_Burial"
+	"Mural_Burial",
+	"Readers_Gloves",
+	"Book_Pedestal",
+	"Assembly_Pedestal",
+	"Solar_Receiver",
+	"Pilgrim_Sundial",
+	"Church_Mural_Village",
+	"Church_Mural_Shard",
+	"Cairn",
+	"Ruined_Arch"
 ]
 # These have a plain color in the kit. All others need their three pictures
 const PLAIN := ["Gold", "Jet", "Light", "Mirror", "Quartz", "Wax"]
@@ -162,7 +221,7 @@ func test_every_surface_has_its_pictures() -> void:
 						continue
 					var kind: String = made.resource_name
 					seen[kind] = true
-					for k: String in [] if kind in PLAIN else ["base"] if kind == "Fresco" else ["base", "relief", "orm"]:
+					for k: String in [] if kind in PLAIN else ["base"] if kind in Kit.PAINTED else ["base", "relief", "orm"]:
 						var t: Texture2D = made.get_shader_parameter(k)
 						if t == null or t.get_width() < 1024:
 							faults.append("%s of %s" % [k, kind])
@@ -170,7 +229,7 @@ func test_every_surface_has_its_pictures() -> void:
 							faults.append("%s of %s is not packed for the card" % [k, kind])
 			m.free()
 	all("%d surfaces in %d looks" % [seen.size(), Kit.LOOKS.size()], faults)
-	ok("all 24 of the kit are used", seen.size() == 24)
+	ok("all 24 of the kit are used, and the 5 that came with the Expedition pack", seen.size() == 29)
 
 
 func test_pictures_are_there_once() -> void:
@@ -186,6 +245,45 @@ func test_pictures_are_there_once() -> void:
 	b.free()
 
 
+func seen_at(e: MeshInstance3D, surface: String) -> AABB:  # where this surface of a part is, in the thing
+	var made: PackedStringArray = e.mesh.get_meta("made")
+	var points: PackedVector3Array = e.mesh.surface_get_arrays(made.find(surface))[Mesh.ARRAY_VERTEX]
+	var out := AABB(e.transform * points[0], Vector3.ZERO)
+	for p in points:
+		out = out.expand(e.transform * p)
+	return out
+
+
+func test_a_tile_takes_its_picture_along() -> void:
+	for q: Array in [["Door_Tiles_Village", "Village", 8, 1.0 / 3.0], ["Door_Tiles_Shard", "Shard", 15, 0.25]]:
+		var m := kit.make(q[0])
+		var last: MeshInstance3D = m.get_node("Tile_%02d" % q[2])
+		var others: Array = m.get_children().filter(func(e: Node) -> bool: return e != last)
+		var before: Array = others.map(func(e: MeshInstance3D) -> Transform3D: return e.transform)
+		var art := seen_at(last, q[1])
+		last.position.x += q[3]  # into the gap
+		var now := seen_at(last, q[1])
+		ok("%s: the art lies on the stone" % q[0], now.position.z > seen_at(last, "Limestone").position.z + 0.03)
+		ok("and goes one place on", now.position.is_equal_approx(art.position + Vector3(q[3], 0, 0)) and now.size.is_equal_approx(art.size))
+		ok("inside the frame", now.end.x < 0.5 and now.position.y > -0.5)
+		ok("nothing else moves", before == others.map(func(e: MeshInstance3D) -> Transform3D: return e.transform))
+		m.free()
+
+
+func test_three_pieces_are_one_tablet() -> void:
+	var whole := AABB()
+	var ink := 0
+	for n: String in ["Fragment_Left", "Fragment_Center", "Fragment_Right"]:
+		var m := kit.make(n)
+		var e: MeshInstance3D = m.get_node("Body")
+		var stone := seen_at(e, "Limestone")
+		whole = stone if ink == 0 else whole.merge(stone)
+		ink += 1 if stone.grow(0.01).encloses(seen_at(e, "Ink")) else 0
+		m.free()
+	ok("as large as the frame of the pedestal holds", whole.size.is_equal_approx(Vector3(0.54, 0.66, 0.044)))
+	ok("each carries its part of the drawing", ink == 3)
+
+
 func test_shapes_to_bump_into() -> void:
 	var faults := []
 	for n: String in every():
@@ -199,13 +297,16 @@ func test_shapes_to_bump_into() -> void:
 					faults.append("%s/%s: %s stands out of %s" % [n, p, it, around])
 		m.free()
 	all("none is larger than its thing", faults)
-	for n: String in ["Archivist_Desk", "Sanctuary_Column", "Obelisk_Sun", "Plaster_Wall_2m", "Shard_Platform"]:
+	for n: String in [
+		"Archivist_Desk", "Sanctuary_Column", "Obelisk_Sun", "Plaster_Wall_2m", "Shard_Platform", "Book_Pedestal", "Assembly_Pedestal"
+	]:
 		ok("%s is solid" % n, not kit.solid(n).is_empty())
 	ok("one walks over the carpet", kit.solid("Indigo_Carpet").is_empty())
 	# the walker is 0.64 m wide; through the open door, under the canopy and the arch, between the posts of the chimes nothing may stand
 	var way := {
 		"Sun_Door": AABB(Vector3(-0.55, 0.05, -1), Vector3(1.1, 2.1, 2)), "Vaulted_Arch": AABB(Vector3(-1, 0.05, -1), Vector3(2, 0.9, 2))
 	}
+	way.Ruined_Arch = AABB(Vector3(-1.1, 0.05, -1), Vector3(2.2, 2.4, 2))
 	way.Shade_Canopy = AABB(Vector3(-0.9, 0.05, -1), Vector3(1.8, 1.9, 2))
 	for n: String in way:
 		var free_ := true

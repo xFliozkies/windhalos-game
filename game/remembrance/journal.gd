@@ -103,6 +103,7 @@ func puzzle(n: int, reference := false) -> void:
 	column.add_child(text(tr("PICTURE_NAME" if n == 3 else "COUNT_NAME"), 26, main.menu.GOLD))
 	board = preload("res://remembrance/slider.gd").new()
 	board.calm = quest.calm()
+	board.art = quest.kit.painting("Village" if n == 3 else "Shard")
 	column.add_child(board)
 	if reference:
 		board.setup(n, [], true)

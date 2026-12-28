@@ -511,6 +511,45 @@ class Tour:
 		await shot("f4-stair")
 
 	# What the quest costs on the graphics card, in the size of the window. The same view with everything of it, and without: --part cost
+	# --part church [--quality low]: what the church costs, always from the same three places
+	func church() -> void:
+		var port: RID = main.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(port, true)
+		var middle: Vector3 = quest.place("church")
+		await wait(2.0)
+		for q: Array in [
+			["nave", Vector3(0, 0.1, 8), Vector3(0, 2.5, -9)],
+			["walls", Vector3(0, 0.1, -1), Vector3(0, 2.2, -9.5)],
+			["lectern", Vector3(1.6, 0.1, -3.6), Vector3(1.9, 1.0, -5.4)]
+		]:
+			await stand(middle + q[1], 0)
+			await look_at_(middle + q[2])
+			await wait(0.5)
+			await shot("church-" + q[0])
+			var card: Array[float] = []
+			var whole: Array[float] = []
+			for i in 400:
+				var from := Time.get_ticks_usec()
+				await RenderingServer.frame_post_draw
+				whole.append((Time.get_ticks_usec() - from) / 1000.0)
+				card.append(RenderingServer.viewport_get_measured_render_time_gpu(port))
+			card.sort()
+			whole.sort()
+			tell(
+				(
+					"%s, %s: card %.2f ms, 95 of 100 under %.2f; picture %.2f ms, 95 of 100 under %.2f; %d draws"
+					% [
+						q[0],
+						main.level,
+						card[200],
+						card[380],
+						whole[200],
+						whole[380],
+						RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+					]
+				)
+			)
+
 	func cost() -> void:
 		var port: RID = main.get_viewport().get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(port, true)
@@ -1362,6 +1401,11 @@ func test_the_book_goes_away_for_everything_else() -> void:
 	ok("and for what one reads with E", quest.hud.card.visible and not book.open)
 	await tap(KEY_B)
 	ok("B lays that page aside", book.open and not quest.hud.card.visible)
+	quest.hud.say("A line over the book.")
+	await frames(3)
+	var row: Rect2 = quest.hud.lines.get_global_rect()
+	ok("what is said stands over the pages, not on them", row.position.y >= 0.0 and row.end.y < 480.0)  # of 1080; the book begins at 590
+	ok("and the row of keys is gone", not walker.note.visible)
 	ok("the stone has begun the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	same("no page was turned by it", book.spread, 4)
 	ok(
@@ -1370,7 +1414,8 @@ func test_the_book_goes_away_for_everything_else() -> void:
 	)
 	for i in 3:
 		await turn_page(KEY_LEFT)
-	ok("the measure stands there now", "847 W / 032 N" in book.written())
+	same("the cuts of the stone are drawn there now, in their groups", book.now.drawing.measure(), [["W", [8, 4, 7]], ["N", [0, 3, 2]]])
+	ok("but never as a number", "847" not in book.written() and "032" not in book.written())
 
 
 func test_the_bookmark_after_a_new_start() -> void:

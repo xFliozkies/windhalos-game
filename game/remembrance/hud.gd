@@ -43,13 +43,12 @@ func text(t: String, size: int, c: Color = main.menu.INK, font: Font = main.menu
 
 
 func _ready() -> void:
-	for q: Array in [[prompt, 232], [lines, 84], [card, 300]]:
-		var c: Control = q[0]
-		c.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, q[1])
-		c.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	for c: Control in [prompt, lines, card]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(c)
+	hang(card, Control.PRESET_CENTER_BOTTOM, 300)
+	hang(prompt, Control.PRESET_CENTER_BOTTOM, 232)
+	hang(lines, Control.PRESET_CENTER_BOTTOM, 84)
 	prompt.add_theme_constant_override("separation", 12)
 	prompt.modulate.a = 0.0
 	var key := PanelContainer.new()
@@ -64,6 +63,23 @@ func _ready() -> void:
 	card.add_theme_stylebox_override("panel", plate(0.78))
 	card.add_child(column)
 	card.visible = false
+
+
+static func hang(c: Control, where: Control.LayoutPreset, far: int) -> void:
+	c.set_anchors_and_offsets_preset(where, Control.PRESET_MODE_MINSIZE, far)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_END if where == Control.PRESET_CENTER_TOP else Control.GROW_DIRECTION_BEGIN
+
+
+var roomy := false
+
+
+func make_room(on: bool) -> void:  # the open book fills the lower half: the lines go to the upper edge, what E does stands over the pages
+	if on == roomy:
+		return
+	roomy = on
+	hang(lines, Control.PRESET_CENTER_TOP if on else Control.PRESET_CENTER_BOTTOM, 60 if on else 84)
+	hang(prompt, Control.PRESET_CENTER_BOTTOM, 520 if on else 232)
 
 
 func offer(o: Dictionary, full := 0.0) -> void:  # what one stands at, or {}. While one reads, the same key closes the page

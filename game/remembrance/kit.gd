@@ -1,5 +1,5 @@
 extends Node
-# The things of Remembrance: 55 models with their moving parts, and the surfaces they share. Everything is read beside the game.
+# The things of Remembrance: 76 models with their moving parts (21 of them made by tools/expedition.py), and the surfaces they share. Everything is read beside the game.
 #     var kit := Kit.new()    # once; add it to the scene
 #     kit.begin()    # then wait for "loaded"
 #     add_child(kit.make("Sun_Door"))    # its parts are its children: get_node("Swing").rotation.y = ...
@@ -25,7 +25,19 @@ const LOOKS := ["desert", "hall", "vestibule", "echo", "trial", "memory"]  # eac
 const SURFACES := [
 	"Bronze", "Cedar", "Flagstone", "Indigo", "Lapis", "Leather", "Limestone", "Linen", "Papyrus", "Plaster", "Terracotta", "Turquoise"
 ]
-const SAME := {"Blue": "Turquoise", "Ink": "Leather", "Oiled": "Cedar", "Oxide": "Bronze", "Walnut": "Cedar"}  # another tint of that surface
+const SAME := {  # another tint of that surface
+	"Blue": "Turquoise",
+	"Crimson": "Linen",
+	"Ink": "Leather",
+	"Night": "Linen",
+	"Oiled": "Cedar",
+	"Oxide": "Bronze",
+	"Sandstone": "Limestone",
+	"Walnut": "Cedar"
+}
+const PAINTED := {
+	"Fresco": "Fresco_Source.webp", "Village": "Expedition_Village_BaseColor.webp", "Shard": "Expedition_Shard_BaseColor.webp"  # surface -> its picture alone, without relief: paintings
+}
 const PICTURES := {"base": "BaseColor", "relief": "NormalGL", "orm": "ORM"}
 const GLOWS := {"Gold": 1.0, "Light": 1.0, "Quartz": 1.0, "Mirror": 1.0, "Blue": 0.35}  # who takes the light of "woken"; the rest a little
 # What one bumps into. A part that is not named has nothing: small things, cloth, what the player turns
@@ -42,7 +54,9 @@ const ROUND := [
 	"Plate_Moon",
 	"Plate_Star",
 	"Plate_Sun",
-	"Plate_Water"
+	"Plate_Water",
+	"Solar_Receiver",
+	"Pilgrim_Sundial"
 ]
 const WHOLE := [
 	"Archivist_Desk",
@@ -66,7 +80,15 @@ const WHOLE := [
 	"Mural_Spring",
 	"Mural_Kingdom",
 	"Mural_Fracture",
-	"Mural_Burial"
+	"Mural_Burial",
+	"Book_Pedestal",
+	"Assembly_Pedestal",
+	"Solar_Mirror",
+	"Sanctuary_Door",
+	"Door_Tiles_Village",
+	"Door_Tiles_Shard",
+	"Church_Mural_Village",
+	"Church_Mural_Shard"
 ]
 const BOXES := {  # corner and size, metres
 	"Sun_Door":
@@ -85,6 +107,16 @@ const BOXES := {  # corner and size, metres
 		AABB(Vector3(0.85, 1.1, -0.4), Vector3(0.7, 0.4, 0.8)),
 		AABB(Vector3(-1.1, 1.5, -0.4), Vector3(2.2, 0.48, 0.8))
 	],
+	"Ruined_Arch":
+	[
+		AABB(Vector3(-1.9, 0, -0.44), Vector3(0.76, 2.9, 0.88)),
+		AABB(Vector3(1.14, 0, -0.44), Vector3(0.76, 2.9, 0.88)),
+		AABB(Vector3(-1.5, 2.9, -0.44), Vector3(0.7, 0.7, 0.88)),
+		AABB(Vector3(0.8, 2.9, -0.44), Vector3(0.7, 0.7, 0.88)),
+		AABB(Vector3(-1.0, 3.5, -0.44), Vector3(2.0, 0.6, 0.88))
+	],
+	"Cairn": [AABB(Vector3(-0.5, 0, -0.45), Vector3(1.0, 1.35, 0.9))],
+	"Trail_Banner": [AABB(Vector3(-0.08, 0, -0.08), Vector3(0.16, 3.2, 0.16))],
 	"Shade_Canopy": [AABB(Vector3(-1.1, 0, 0.55), Vector3(0.12, 1.8, 0.12)), AABB(Vector3(0.98, 0, 0.55), Vector3(0.12, 1.8, 0.12))],
 	"Chimes": [AABB(Vector3(-1.1, 0, -0.06), Vector3(0.12, 1.68, 0.12)), AABB(Vector3(0.98, 0, -0.06), Vector3(0.12, 1.68, 0.12))]
 }
@@ -113,7 +145,8 @@ func begin() -> void:
 	for s: String in SURFACES:
 		for k: String in PICTURES:
 			_jobs.append(_picture.bind(s + k, "%s_%s.webp" % [s, PICTURES[k]], k == "relief"))
-	_jobs.append(_picture.bind("Frescobase", "Fresco_Source.webp", false))
+	for s: String in PAINTED:
+		_jobs.append(_picture.bind(s + "base", PAINTED[s], false))
 	for f: String in DirAccess.get_files_at(DIR):
 		if f.ends_with(".gltf"):
 			_jobs.append(_model.bind(f.get_basename()))
@@ -234,6 +267,10 @@ func _surface(n: String, look: String) -> ShaderMaterial:
 	return m
 
 
+func painting(n: String) -> Texture2D:  # "Village" or "Shard", for whoever draws it flat: the board, the journal
+	return _pictures.get(n + "base")
+
+
 func make(n: String, look := "desert") -> Node3D:  # null: there is no such thing
 	if not things.has(n):
 		return null
@@ -259,11 +296,15 @@ func wear(model: Node3D, look: String) -> void:  # changes the look of something
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if look == "desert" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func without(model: Node3D, surface: String, gone: bool, look := "desert") -> void:  # takes one surface away, like the ink of a writing that is not yet to be read
+static func meshes(model: Node3D) -> Array:  # of a thing, or of one part by itself
 	var all: Array = model.find_children("*", "MeshInstance3D", true, false)
 	if model is MeshInstance3D:
 		all.append(model)
-	for e: MeshInstance3D in all:
+	return all
+
+
+func without(model: Node3D, surface: String, gone: bool, look := "desert") -> void:  # takes one surface away, like the ink of a writing that is not yet to be read
+	for e: MeshInstance3D in meshes(model):
 		var at: int = e.mesh.get_meta("made", PackedStringArray()).find(surface)
 		if at >= 0:
 			e.set_surface_override_material(at, _nothing if gone else mats[look][surface])
@@ -271,7 +312,7 @@ func without(model: Node3D, surface: String, gone: bool, look := "desert") -> vo
 
 # One thing alone. "woken": Color, its alpha is how strong; gold takes most of it. "open": how much sky reaches it, about 0.3 in a house. "seen": a memory, 0 is gone
 func tell(model: Node3D, what: StringName, value: Variant) -> void:
-	for e: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+	for e: MeshInstance3D in meshes(model):
 		e.set_instance_shader_parameter(what, value)
 
 
@@ -296,7 +337,7 @@ func solid(n: String) -> Dictionary:
 			c.radius = maxf(around.size.x, around.size.z) / 2.0
 			c.height = around.size.y
 			out.Body = [[c, Transform3D(Basis(), around.get_center())]]
-		elif part.name in ["Swing", "Lid"] or part.name == "Body" and n in WHOLE:
+		elif part.name in ["Swing", "Lid", "LeafL", "LeafR"] or part.name == "Body" and n in WHOLE:
 			out[part.name] = [_box(around)]
 	return out
 

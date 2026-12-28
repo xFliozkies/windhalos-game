@@ -5,7 +5,7 @@ Models, textures and the land were made for this game.
 | Font | Used for | License |
 |---|---|---|
 | Barlow, The Barlow Project Authors | menu | SIL Open Font License, `assets/ui/Barlow-OFL.txt` |
-| Faculty Glyphic, The Faculty Glyphic Project Authors | logo | SIL Open Font License, `assets/ui/logo-OFL.txt` |
+| Faculty Glyphic 1.004, The Faculty Glyphic Project Authors, https://github.com/google/fonts/tree/main/ofl/facultyglyphic , loaded on 2026-12-28 | logo; the pages of the Ancient Book (`assets/ui/FacultyGlyphic-Regular.ttf`, unchanged) | SIL Open Font License, `assets/ui/logo-OFL.txt` |
 
 ## Night sky
 The galaxy is made from **Deep Star Maps 2020**, NASA's Scientific Visualization Studio, visualization by Ernie Wright (USRA), data: Gaia DR2, ESA/Gaia. https://svs.gsfc.nasa.gov/4851 , read on 2026-12-25. NASA pictures are generally free of copyright; NASA does not endorse this game.
@@ -115,7 +115,9 @@ The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`
 | Vegetation, grass, moss, foliage, handling, rustling | Oldome | https://freesound.org/people/Oldome/sounds/853612/ |
 
 ## The things of the quest Remembrance
-**Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files.
+**Models and pictures** (`assets/remembrance/`): the "Windhalos Kit", 55 models, their surfaces and the fresco, given to this game by its owner on 2026-12-26. The kit names no author, no source and no license. **To be confirmed by the owner before the game is given to others.** Changed here: pictures from PNG to WebP, the fresco made 2 pixels narrower, the pictures taken out of the model files; the first number on `Coordinate_Tablet` corrected from 147 to 847 (letter from DejaVu Serif, Bitstream Vera license, free to use).
+
+**Expedition v2** (21 models in `assets/remembrance/`, listed in `../tools/expedition.py`, and the two paintings `textures/Expedition_*`): given to this game by its owner on 2026-12-28. The pack names no author, no source and no license. **To be confirmed by the owner before players get it.** Changed here by `tools/expedition.py`: small meshes put together, dressed in the surfaces of the kit, the paintings 1024 x 1024 as WebP, numbers on the painting of the shard, a drawing on the three pieces of the tablet. Not used: its date palm, agave, wind, scripts and demo.
 
 **Sounds** (`remembrance/audio.gd`): calculated by a script of our own while the game starts, no recording. Only the water uses `sound/laps.wav`, see the table.
 

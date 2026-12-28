@@ -62,6 +62,12 @@ func test_the_house_of_the_archivist() -> void:
 			key + " uses known materials",
 			not costs.is_empty() and costs.keys().all(func(k: String) -> bool: return known.has(k) and costs[k] > 0)
 		)
+	for q: Array in [["wall_3", "Village"], ["wall_4", "Shard"]]:
+		var hangs: Array = part.shell.find_children("*", "MeshInstance3D", true, false).filter(
+			func(e: MeshInstance3D) -> bool:
+				return e.mesh and q[1] in e.mesh.get_meta("made", []) and e.global_position.distance_to(quest.place(q[0])) < 1.5
+		)
+		same("the painting of the %s hangs in the church" % q[1], hangs.size(), 1)
 	var h: Transform3D = part.house("house_a", part.spot("archivist_house"))
 	await stand(in_(h, 0.9, 9.0), h.basis.get_euler().y)
 	await go(in_(h, 0.9, 1.0), 0.25, 5.0)

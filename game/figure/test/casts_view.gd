@@ -5,6 +5,18 @@ const Figure := preload("res://figure/figure.gd")
 const Gestures := preload("res://figure/gestures.gd")
 const SIZE := Vector2i(330, 520)
 const FROM := {"front": Vector3(1.0, 1.35, 3.0), "side": Vector3(-3.1, 1.3, 0.5), "back": Vector3(1.6, 1.7, -2.6)}
+const OVER := """shader_type spatial;
+render_mode cull_disabled;
+#include "res://shaders/nearer.gdshaderinc"
+uniform vec4 color : source_color;
+void vertex() {
+	POSITION = nearer_by(0.04, MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX);
+}
+void fragment() {
+	ALBEDO = color.rgb;
+	ROUGHNESS = 0.7;
+}
+"""
 const TIMES := {
 	"tak": [0.0, 0.35, 0.7, 1.4, 2.3, 2.44, 2.5, 2.56, 2.66, 2.8, 3.0, 3.3, 4.2, 4.9],
 	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6],
@@ -73,6 +85,12 @@ func run() -> void:
 		s.albedo_color = colors.get(kind, Color(0.42, 0.40, 0.38))
 		s.roughness = 0.7
 		m.material_override = s
+		if kind == "stole":  # with its trick, as in the game
+			var over := ShaderMaterial.new()
+			over.shader = Shader.new()
+			over.shader.code = OVER
+			over.set_shader_parameter("color", s.albedo_color)
+			m.material_override = over
 	var w := WorldEnvironment.new()
 	w.environment = Environment.new()
 	w.environment.background_mode = Environment.BG_COLOR

@@ -14,7 +14,11 @@ const MOVES := {"Idle": [0.00, 1], "Walk": [1.17, 1], "Jog": [4.20, 1], "Run": [
 const DULL := {"coat": 0.30, "cuffs": 0.50, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "hands": 0.9, "boots": 0.85}
 # Values for the shader that are not the same for all
 const MORE := {
-	"stole": {"crisp": 0.7}, "hat": {"bright": 1.4}, "coat": {"fluff": 0.05}, "wrap": {"fluff": 0.05}, "trousers": {"fluff": 0.05}
+	"stole": {"crisp": 0.7, "nearer": 0.04},
+	"hat": {"bright": 1.4},
+	"coat": {"fluff": 0.05},
+	"wrap": {"fluff": 0.05},
+	"trousers": {"fluff": 0.05}
 }
 const SOFT := 0.3  # seconds from one movement to the next
 const FOREARM := ["LowerArm", "LowerArmTwist", "Hand"]

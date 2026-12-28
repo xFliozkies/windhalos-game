@@ -1076,6 +1076,9 @@ func films() -> void:
 			var side := way.duplicate()
 			side[0] = PI - 1.65
 			side[1] = PI - 1.35
+			if name_ == "gar":  # its fire would stand between them and a friend ahead: from behind the shoulder
+				way[0] = 0.95
+				way[1] = 0.6
 			var lasts: float = THROWS[name_]
 			await _goes_round(cam, p, side if n != name_ else way, 1.2, 0.0)
 			d.act_partner(name_.replace("_", " "))
@@ -1135,9 +1138,18 @@ func _ritual_film(cam: Camera3D, n: String) -> void:  # a friend who is only mad
 		cam.look_at_from_position(from, at + Vector3.UP * 1.0)
 		cam.make_current()
 		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
+		_bare()
 		await main.get_tree().process_frame
 	print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
 	main.friends.drop(2)
+
+
+func _bare() -> void:  # no name over the head, no writing
+	for f: Dictionary in main.friends.all.values():
+		f.label.layers = 0
+		f.mic.layers = 0
+	for l: Node in main.find_children("*", "CanvasLayer", true, false):
+		l.visible = false
 
 
 func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: float) -> void:
@@ -1148,17 +1160,14 @@ func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: fl
 		var far: float = way[2] + 1.3 * kneels
 		put(p.at.x + sin(a) * (way[2] + 4.0), p.at.z + cos(a) * (way[2] + 4.0), rad_to_deg(a))  # the own body is not to stand in the picture
 		cam.fov = way[5]
-		cam.look_at_from_position(
-			p.at + Vector3(sin(a) * far, way[4] + 0.4 * kneels, cos(a) * far), p.at + Vector3.UP * (way[3] + 0.45 * kneels)
-		)
+		var eyes: Vector3 = p.at + Vector3(sin(a) * far, way[4] + 0.4 * kneels, cos(a) * far)
+		if way[3] > 0.9:  # whoever looks at somebody standing has their eyes over the grass, also where the land rises
+			eyes.y = maxf(eyes.y, main.ground_at(eyes.x, eyes.z) + 1.5)
+		cam.look_at_from_position(eyes, p.at + Vector3.UP * (way[3] + 0.45 * kneels))
 		cam.make_current()
 		if main.meadow:
 			main.meadow.camera = cam
-		for f: Dictionary in main.friends.all.values():  # no name over the head
-			f.label.layers = 0
-			f.mic.layers = 0
-		for l: Node in main.find_children("*", "CanvasLayer", true, false):
-			l.visible = false
+		_bare()
 		await main.get_tree().process_frame
 		t += main.get_process_delta_time()
 

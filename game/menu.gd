@@ -61,6 +61,7 @@ func _init(m: Node3D) -> void:
 		or m.args.has("life")
 		or m.args.has("hom")
 		or m.args.has("quest-tour")
+		or m.args.has("skills")
 	)
 	font.load_dynamic_font("res://assets/ui/Barlow-Medium.ttf")
 	thin.load_dynamic_font("res://assets/ui/Barlow-Regular.ttf")
@@ -554,11 +555,14 @@ func settings(p: Control) -> void:
 	y += 64
 	voices()
 	for q: Array in [
-		["Subtitles", "subtitles", "On", "Off"], ["Motion", "calm", "Reduced", "Full"], ["Letters", "large", "Large", "Normal"]
+		["Subtitles", "subtitles", "On", "Off"],
+		["Motion", "calm", "Reduced", "Full"],
+		["Flashes", "dim", "Reduced", "Full"],
+		["Letters", "large", "Large", "Normal"]
 	]:
 		either(p, y, q[0], q[1], q[2], q[3])
 		y += 50
-	put(p, "Back", y + 10, back)
+	put(p, "Back", y + 4, back)
 	rate = label("", 19, Vector2(300, y + 22), Color(INK, 0.62), thin)
 	p.add_child(rate)
 

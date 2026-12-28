@@ -15,6 +15,8 @@ signal told(v: Array)  # the host has decided it
 signal rolled(who: int, rows: PackedByteArray)  # things that move. who: 0 when the host says it
 signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
 signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
+signal skill_asked(who: int, v: Array)  # the host: somebody wants to use a skill, or answers a blow (skills/judge.gd)
+signal skill_told(v: Array)  # the host has decided what happens
 signal emptied  # somebody has taken the light of the God Shard in this world
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
@@ -25,7 +27,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 121
+const PROTOCOL := 122
 enum {
 	HELLO = 1,
 	WELCOME,
@@ -47,7 +49,9 @@ enum {
 	QUEST_STATE,
 	ASK,
 	THINGS,
-	ROLL
+	ROLL,
+	SKILL_ASK,
+	SKILL
 }
 # metres; seconds between two messages about places; milliseconds of silence until somebody counts as gone; bytes a player
 const NEAR := 160.0
@@ -494,6 +498,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			ROLL:
 				if (b.size() - 1) % 24 == 0 and players[who].has("at") and often(who, "roll", 45):
 					rolled.emit(who, b.slice(1))
+			SKILL_ASK:
+				var v: Variant = read(b)
+				if a_skill(v, ASKS) and often(who, "skill", 60):
+					skill_asked.emit(who, v)
 			QUEST_ACT:
 				var v: Variant = read(b) if b.size() <= ACT_MOST and often(who, "quest", 10) else null
 				if v is Array and v.size() == 2 and v[0] is String and v[1] is Dictionary:
@@ -573,6 +581,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b)
 			if state == "visiting" and v is Array and v.size() > 1 and v[0] is int:
 				told.emit(v)
+		SKILL:
+			var v: Variant = read(b)
+			if state == "visiting" and a_skill(v, SAYS):
+				skill_told.emit(v)
 		ROLL:
 			if state == "visiting" and (b.size() - 1) % 24 == 0:
 				rolled.emit(0, b.slice(1))
@@ -814,6 +826,54 @@ func tells(v: Array, to := 0) -> void:  # the host has decided. to: only this on
 			send(k, b)
 	if to == 0:
 		told.emit(v)
+
+
+# ---- the skills of the Desert Sorcerer (skills/judge.gd). What stands in a message, by its first number: there it is written what each means
+const ASKS := [
+	[TYPE_PACKED_INT32_ARRAY],
+	[TYPE_INT, TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3],
+	[TYPE_VECTOR3, TYPE_VECTOR3],
+	[TYPE_VECTOR3, TYPE_VECTOR3],
+	[],
+	[TYPE_INT, TYPE_FLOAT],
+	[TYPE_FLOAT]
+]
+const SAYS := [
+	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT, TYPE_BOOL, TYPE_BOOL, TYPE_FLOAT],
+	[TYPE_INT, TYPE_INT, TYPE_STRING, TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_FLOAT],
+	[TYPE_INT, TYPE_INT, TYPE_STRING, TYPE_VECTOR3],
+	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_BOOL, TYPE_FLOAT],
+	[TYPE_INT, TYPE_INT],
+	[TYPE_INT, TYPE_INT, TYPE_VECTOR3],
+	[TYPE_INT, TYPE_STRING],
+	[TYPE_INT, TYPE_FLOAT]
+]
+
+
+static func a_skill(v: Variant, all: Array) -> bool:
+	if not (v is Array and v.size() > 0 and v[0] is int and v[0] >= 0 and v[0] < all.size() and v.size() == all[v[0]].size() + 1):
+		return false
+	for i in all[v[0]].size():
+		var x: Variant = v[i + 1]
+		if typeof(x) != all[v[0]][i] or x is float and not is_finite(x) or x is Vector3 and not x.is_finite():
+			return false
+		if x is PackedInt32Array and x.size() > 8:
+			return false
+	return true
+
+
+func skill_ask(v: Array) -> void:  # a guest to the host
+	if state == "visiting":
+		send(way_out(), bytes(SKILL_ASK, v))
+
+
+func skill_tell(v: Array, to := 0) -> void:  # the host to its guests. to: only this one
+	if state != "hosting":
+		return
+	var b := bytes(SKILL, v)
+	for k: String in links:
+		if links[k] > 0 and (to == 0 or links[k] == to):
+			send(k, b)
 
 
 func roll(rows: PackedByteArray, to := 0) -> void:  # nobody misses one of these: the next one comes soon

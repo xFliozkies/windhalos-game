@@ -527,6 +527,17 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 		dev.say("The partner is hit, %.1f m from the middle, health %d" % [off.length(), ceili(partner.life)])
 
 
+func takes(harm: float, push: Vector3, by: int) -> float:  # a skill of the desert has struck it (skills/skills.gd). -> health it cost
+	if partner.is_empty():
+		return 0.0
+	var before: float = partner.life
+	_partner_hurt(harm, by)
+	if push != Vector3.ZERO and partner.life > 0.0:
+		partner.speed = push
+	dev.say("The partner is hit, health %d" % ceili(partner.life))
+	return before - partner.life
+
+
 func _partner_hurt(much: float, by: int) -> void:
 	if partner.life > 0.0 and by != PARTNER and main.net.fights or by == PARTNER:
 		partner.life = maxf(partner.life - much, 0.0)

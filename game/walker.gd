@@ -62,7 +62,7 @@ func setup(m: Node3D, at: Vector3) -> void:
 		l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 0.95))
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		layer.add_child(l)
-	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      E  use      F  store, hold: the void      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
+	note.text = "W A S D  walk      Mouse  look      Shift  run      Space  jump      E  use      F  store, hold: the void      1 2 3 4 R  skills      K  choose them      J  journal      Enter  chat      V  microphone      Tab  players      Esc  menu"
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 42)
 	rate.position = Vector2(24, 18)
 	rate.visible = false
@@ -118,7 +118,7 @@ func raw(a: Key) -> float:  # also while riding
 
 
 func _physics_process(dt: float) -> void:
-	if rides:
+	if rides or main.skills and main.skills.carries(dt):  # under the sand (skills/skills.gd)
 		return
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space
@@ -143,8 +143,10 @@ func _physics_process(dt: float) -> void:
 		way = Vector2.ZERO
 	var under: float = main.ground_at(position.x, position.z)
 	var deep: float = minf(main.depth_at(position.x, position.z), 1.5) if position.y < main.pond_at(position.z).level else 0.0
-	var fast := (RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0))
-	var want := way * fast
+	var fast: float = (
+		(RUN if key(KEY_SHIFT) > 0.0 else WALK) * (1.0 - 0.45 * minf(deep, 1.0)) * (main.skills.pace() if main.skills else 1.0)
+	)
+	var want: Vector2 = way * fast
 	var now := Vector2(velocity.x, velocity.z).move_toward(
 		want, (28.0 if way != Vector2.ZERO else 34.0) * dt * (0.0 if thrown > 0.0 else (1.0 if is_on_floor() else 0.25))
 	)
@@ -315,7 +317,7 @@ func _process(dt: float) -> void:
 	if rides:
 		rides.see(self, dt)
 	if main.words:  # the blow of lightning that a player has called. The body feels it, the mark of a word does not wander far
-		var by: Vector3 = main.words.shakes()
+		var by: Vector3 = main.words.shakes() + (main.skills.shakes() if main.skills else Vector3.ZERO)
 		cam.position += cam.basis * by * 0.35
 		cam.rotation += Vector3(by.y, by.x, by.z) * 0.10
 	if main.life:
@@ -332,6 +334,8 @@ func _process(dt: float) -> void:
 		main.ritual.tick(dt)
 	if main.words:
 		main.words.tick(dt)
+	if main.skills:
+		main.skills.tick(dt)
 	if main.hom:
 		main.hom.tick(dt)
 	if main.craft:

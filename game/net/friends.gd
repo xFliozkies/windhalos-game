@@ -196,7 +196,7 @@ func _process(dt: float) -> void:
 		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
 		var l: Label3D = f.label
 		var s: Sprite3D = f.mic
-		var near: bool = d < 130.0 and f.life > 0.0
+		var near: bool = d < 130.0 and f.life > 0.0 and not (main.skills and main.skills.show_.hidden(id))
 		l.visible = near
 		s.visible = near
 		if not near:
@@ -235,6 +235,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		if arm:
 			b.gesture(b.global_transform, f.tool.y > 0.0, dt)
 			return
+	if main.skills and not busy and f.word == 0.0 and main.skills.show_.arms(id, f, dt):
+		return
 	if main.words and not busy and (f.word > 0.0 or f.casts):
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)

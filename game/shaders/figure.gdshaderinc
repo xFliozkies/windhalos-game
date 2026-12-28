@@ -13,6 +13,7 @@ uniform float crisp = 0.0;  // the picture one step finer than usual at a distan
 instance uniform vec4 held_at = vec4(0.0);  // light between the hands (ritual.gd): its place in the world, w: how strong. No real light
 instance uniform float stony = 0.0;  // 0 to 1: the hands have turned to gray stone (words/wake.gd). It creeps up from the fingertips
 instance uniform float burning = 0.0;  // the cracks in them glow (words/ward.gd)
+instance uniform float sanded = 0.0;  // 0 to 1: the black cloth has turned to sand, from the feet up (skills/form.gd)
 instance uniform vec3 held_color : source_color = vec3(1.0);
 #ifdef OWN
 instance uniform float bare = 0.0;  // 1: the forearms are not drawn, the hands before the eyes take their place. Their shadow stays
@@ -65,6 +66,12 @@ void fragment() {
         ALBEDO = mix(ALBEDO, vec3(0.185, 0.176, 0.172) * clamp(worn, 0.5, 1.4) * (0.85 + 0.3 * grain.y) * (1.0 - 0.75 * seam), there);
         ROUGHNESS = mix(ROUGHNESS, 0.92, there);
         NORMAL = normalize(NORMAL + (TANGENT * (grain.y - 0.5) + BINORMAL * (grain.x - 0.5)) * 0.12 * there);
+    }
+    if (sanded > 0.0) {
+        float grain = textureLod(noise, UV * 2.1, 0.0).r, there = smoothstep(0.0, 0.2, sanded * 1.2 - grain);
+        float worn = dot(ALBEDO, vec3(0.3, 0.5, 0.2)) / max(dot(textureLod(base, UV, 5.0).rgb * bright, vec3(0.3, 0.5, 0.2)), 0.004);
+        ALBEDO = mix(ALBEDO, vec3(0.46, 0.335, 0.20) * clamp(worn, 0.55, 1.5) * (0.8 + 0.4 * grain), there);
+        ROUGHNESS = mix(ROUGHNESS, 0.95, there);
     }
     vec3 lit_ink = vec3(0.0);
     if (inked > 0.5 && mark.z > 0.0 && all(greaterThan(mark.xy, vec2(0.0))) && all(lessThan(mark.xy, vec2(1.0)))) {

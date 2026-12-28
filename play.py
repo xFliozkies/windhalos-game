@@ -893,6 +893,7 @@ def main() -> None:
         or "--rite" in args
         or "--hom" in args
         or "--devtest" in args
+        or "--skills" in args
     ):
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, [*scene, "--fullscreen"], game)

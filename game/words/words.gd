@@ -220,6 +220,8 @@ func turn(by: int) -> void:  # the wheel
 	var r: Node3D = main.ritual
 	if r.t > Gestures.SEALS and r.t != Gestures.STANDS or r.s > 0.0 or not may():
 		return
+	if main.skills and main.skills.holds_hands():  # a skill of the desert needs them (skills/skills.gd)
+		return
 	if wake.heavy():
 		wake.refuses()
 		return

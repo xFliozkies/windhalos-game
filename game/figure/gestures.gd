@@ -171,6 +171,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_cast(x)
 	elif name_ == "void":
 		_void(x)
+	elif name_ == "skill":
+		_skill(x)
 	elif works.has(name_):
 		work(x, name_)
 	else:
@@ -253,6 +255,160 @@ func _cast(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
 		h.open = 0.4 * blow
+
+
+# The skills of the Desert Sorcerer (skills/show.gd). x: SPAN times the number of the skill, plus the seconds since the hands began, from RELEASED on since it was let go.
+# They are put together out of the poses there are, no hand crosses the other. No clips of their own yet: these are stand-ins.
+# Each moment: [second, pose, push of the left hand, push of the right one (outward, up, toward the eyes), how far the fingers open, below 0: they grip]
+const SPAN := 20.0
+const RELEASED := 10.0
+const SKILLS := {
+	1:
+	[
+		[],
+		[
+			[0.0, "push", Vector3(0, 0.04, 0), Vector3(0.05, 0.08, 0.02), 0.2],
+			[0.3, "shout", Vector3(0.20, 0.03, 0.03), Vector3(0.20, 0.03, 0.03), 0.6]
+		]
+	],
+	2: [[], [[0.0, "heart", Vector3.ZERO, Vector3.ZERO, 0.0], [0.25, "swept", Vector3(0, -0.02, 0), Vector3(0.06, 0, 0), 0.4]]],
+	3:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0, 0.04, 0), Vector3(0, -0.04, 0), 0.1],
+			[0.22, "press", Vector3(0, -0.04, 0.03), Vector3(0, 0.04, -0.03), 0.1],
+			[0.44, "press", Vector3(0, 0.04, 0), Vector3(0, -0.04, 0), 0.1],
+			[0.6, "shout", Vector3.ZERO, Vector3.ZERO, 0.5]
+		]
+	],
+	4:
+	[
+		[
+			[0.0, "grasp", Vector3(0.01, -0.10, 0), Vector3(0, -0.12, 0), 0.3],
+			[0.4, "grasp", Vector3(0.02, -0.04, 0), Vector3(0.02, 0.05, 0.03), -0.7]
+		],
+		[[0.0, "push", Vector3.ZERO, Vector3(0, 0.02, 0), 0.6], [0.35, "grasp", Vector3(0, -0.03, 0), Vector3(0, -0.03, 0), 0.2]]
+	],
+	5:
+	[
+		[[0.0, "shout", Vector3(0.03, -0.14, 0.04), Vector3(0.03, -0.14, 0.04), 0.2]],
+		[[0.0, "grasp", Vector3(0.03, 0.10, 0), Vector3(0.03, 0.10, 0), 0.9], [0.4, "grasp", Vector3.ZERO, Vector3.ZERO, 0.3]]
+	],
+	6: [[], [[0.0, "fan", Vector3.ZERO, Vector3(0, 0.03, 0), 0.6], [0.3, "swept", Vector3.ZERO, Vector3(0.03, 0.02, -0.02), 0.5]]],
+	7:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.03, -0.10, 0.04), Vector3(0.03, -0.10, 0.04), 0.4],
+			[0.35, "grasp", Vector3(0.05, -0.12, 0), Vector3(0.05, -0.12, 0), 0.3],
+			[0.6, "grasp", Vector3(0, -0.10, 0.02), Vector3(0, -0.10, 0.02), -0.8]
+		]
+	],
+	8: [[], [[0.0, "press", Vector3.ZERO, Vector3.ZERO, -0.7], [0.35, "heart", Vector3(0.01, 0, 0), Vector3(0.01, 0, 0), -0.5]]],
+	9:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.0, -0.16, 0.05), Vector3(0.0, -0.16, 0.05), -0.2],
+			[0.8, "grasp", Vector3(0.12, 0.08, 0), Vector3(0.12, 0.08, 0), 0.7]
+		]
+	],
+	10: [[], [[0.0, "lash", Vector3.ZERO, Vector3(0, 0.12, 0.12), 0.0], [0.16, "lash", Vector3(0, -0.02, 0), Vector3(0, -0.11, 0), 0.1]]],
+	11:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0, 0, 0.03), Vector3(0, 0, -0.03), 0.1],
+			[0.14, "press", Vector3(0, 0, -0.03), Vector3(0, 0, 0.03), 0.1],
+			[0.28, "press", Vector3(0, 0, 0.03), Vector3(0, 0, -0.03), 0.1],
+			[0.42, "shout", Vector3(0.02, -0.12, 0.02), Vector3(0.02, -0.12, 0.02), 0.6]
+		]
+	],
+	12: [[], [[0.0, "bury", Vector3.ZERO, Vector3(0, 0.03, 0.10), -0.4], [0.16, "lash", Vector3.ZERO, Vector3(0, 0.02, -0.02), 0.1]]],
+	13:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.04, 0.10, 0.06), Vector3(0.04, 0.10, 0.06), 0.4],
+			[0.4, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.0],
+			[0.55, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.7],
+			[0.7, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.0],
+			[0.85, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.7]
+		]
+	],
+	14:
+	[
+		[],
+		[
+			[0.0, "grasp", Vector3(0.05, 0.12, 0), Vector3(0.05, 0.12, 0), -0.6],
+			[0.5, "shout", Vector3(0.02, -0.15, 0.04), Vector3(0.02, -0.15, 0.04), 0.4],
+			[1.0, "grasp", Vector3(0.06, 0.12, -0.02), Vector3(0.06, 0.12, -0.02), 0.5]
+		]
+	],
+	15:
+	[
+		[
+			[0.0, "swept", Vector3.ZERO, Vector3(-0.04, 0.12, 0.06), 0.4],
+			[1.0, "shout", Vector3(0.05, 0.12, 0.04), Vector3(0.05, 0.12, 0.04), 0.2],
+			[2.0, "push", Vector3(0, 0.02, 0), Vector3(0, 0.06, 0.02), 0.3]
+		],
+		[[0.0, "push", Vector3(0, -0.03, 0), Vector3(0, 0.01, -0.01), 0.4]]
+	],
+	16:
+	[
+		[
+			[0.0, "heart", Vector3(0.02, 0.02, 0), Vector3(0.02, 0.02, 0), -0.4],
+			[0.45, "shout", Vector3(0.02, 0.02, 0.05), Vector3(0.02, 0.02, 0.05), 0.4]
+		],
+		[[0.0, "shout", Vector3(0.24, 0.03, 0.06), Vector3(0.24, 0.03, 0.06), 0.7]]
+	],
+	17:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0.03, -0.05, 0), Vector3(0.03, -0.05, 0), 0.5],
+			[0.25, "press", Vector3(0, -0.05, 0), Vector3(0, -0.05, 0), -0.4]
+		]
+	]
+}
+const HOLDS := {
+	1: 1.0,
+	2: 0.7,
+	3: 1.0,
+	4: 0.6,
+	5: 0.7,
+	6: 0.9,
+	7: 1.0,
+	8: 1.0,
+	9: 1.4,
+	10: 0.6,
+	11: 0.9,
+	12: 0.6,
+	13: 1.0,
+	14: 1.5,
+	15: 6.0,
+	16: 0.8,
+	17: 0.6
+}  # seconds the hands stay after it was let go
+
+
+func _skill(x: float) -> void:
+	var id := floori(x / SPAN)
+	var t := x - id * SPAN
+	var all: Array = SKILLS[id][1 if t >= RELEASED or SKILLS[id][0].is_empty() else 0]
+	t -= RELEASED if t >= RELEASED else 0.0
+	var i := 0
+	while i < all.size() - 1 and t >= all[i + 1][0]:
+		i += 1
+	var a: Array = all[i]
+	var k := smoothstep(0.0, 0.18, t - a[0])
+	var before: Array = all[maxi(i - 1, 0)]
+	pose(a[1])
+	_strain = 0.35 + 0.35 * smoothstep(0.5, 2.0, t)
+	for s in 2:
+		both[s].push = (before[2 + s] as Vector3).lerp(a[2 + s], k)
+		both[s].open = lerpf(before[4], a[4], k)
 
 
 # The void (hom/hom.gd): the right palm toward the thing, the word on its back before the eyes. x: how far the void stands open before them, then the hand keeps to the side

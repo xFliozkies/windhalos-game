@@ -29,6 +29,7 @@ const Figure := preload("figure/figure.gd")
 const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
+const Skills := preload("skills/skills.gd")
 const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
 const Craft := preload("craft/craft.gd")
@@ -146,6 +147,7 @@ var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
 var words: Words
+var skills: Skills
 var life: Life  # health
 var hom: Hom
 var craft: Craft
@@ -168,6 +170,7 @@ func _init() -> void:
 		or args.has("devtest")
 		or args.has("life")
 		or args.has("hom")
+		or args.has("skills")
 	)
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -671,7 +674,7 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom") or args.has("skills"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if args.get("town", "1") != "0":  # --town 0: the land without its town, to compare
@@ -773,6 +776,8 @@ func _ready() -> void:
 		await breathe()
 		hom = Hom.new(self)
 		add_child(hom)
+		skills = Skills.new(self)
+		add_child(skills)
 		await breathe()
 		quest()
 		var b := Time.get_ticks_msec()
@@ -801,6 +806,9 @@ func _ready() -> void:
 			get_meta("test").run(self)
 		elif args.has("hom"):
 			set_meta("test", load("res://hom/share_test.gd" if args.has("as") else "res://hom/test.gd").new())
+			get_meta("test").run(self)
+		elif args.has("skills"):
+			set_meta("test", load("res://skills/play_test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
@@ -934,6 +942,8 @@ func stand(id: int) -> void:  # at the starting place, guests round the host. Al
 
 
 func play(id := 1) -> void:
+	if skills:
+		skills.forget()
 	stand(id)
 	if id == 1:
 		time = 0.0
@@ -1002,6 +1012,7 @@ func warm() -> void:
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	await words.warm()
+	await skills.warm()
 	await life.warm()
 	await hom.warm()
 	await craft.warm()

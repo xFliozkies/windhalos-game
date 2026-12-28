@@ -47,6 +47,26 @@ VILLAGES = dict(
     oasis=dict(x=-146.0, z=236.0, r=39.0, level=7.4),  # the large one, a short way from the water
     well=dict(x=322.0, z=-64.0, r=26.0, level=9.0),  # the small one, far out behind the arch
 )
+
+
+def settlements(seed=1):
+    """Keep satellite villages inside the detailed terrain and outside the pilgrimage."""
+    rng = np.random.default_rng(seed)
+    occupied = [VILLAGES["well"], VILLAGES["oasis"], POND, ARCH, GATE]
+    result = {}
+    for i, size in enumerate(("small", "large", "medium")):
+        for _ in range(512):
+            x, z = map(int, rng.integers(-910, 911, 2))
+            if any((x - p["x"]) ** 2 + (z - p["z"]) ** 2 < 1000**2 for p in occupied):
+                continue
+            v = dict(x=x, z=z, level=9.0, r=42.0 if size == "large" else 27.0, layout=size, angle=int(rng.integers(360)))
+            result[f"outpost_{i}"] = v
+            occupied.append(v)
+            break
+    return result
+
+
+VILLAGES.update(settlements())
 # The ways people walk between them, only a little trodden
 WAYS = [
     spline([(4, 322), (3, 306), (-4, 286), (-20, 262), (-34, 236), (-38, 214), (-44, 201)], 1.0),

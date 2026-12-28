@@ -63,7 +63,15 @@ SITES = dict(
 def stands():  # every piece: kind, village, and x, z, turn (degrees)
     out = []
     for name, v in P.VILLAGES.items():
-        for kind, a, far, turn in SITES[name]:
+        if "layout" in v:
+            layout = v["layout"]
+            sites = SITES["oasis" if layout == "large" else "well"]
+            if layout == "small":
+                sites = sites[:3] + sites[-1:]
+        else:
+            sites = SITES[name]
+        for kind, a, far, turn in sites:
+            a += v.get("angle", 0)
             a = np.radians(a)
             x, z = v["x"] + np.cos(a) * far, v["z"] + np.sin(a) * far
             out.append((kind, name, dict(x=float(x), z=float(z), turn=float(np.degrees(np.arctan2(v["x"] - x, v["z"] - z)) + turn))))

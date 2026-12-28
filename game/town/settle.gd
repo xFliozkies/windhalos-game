@@ -1,6 +1,7 @@
 extends RefCounted
 # Puts the town into the world: the houses of town/towns.json (made by tools/town/layout.py), the ground worn bare round them, and the paths between them.
 const Town := preload("town.gd")
+const Spots := preload("res://spots.gd")
 const LIST := "res://town/towns.json"
 const GAP := 1.0  # metres that must stay free between two houses, with everything that belongs to them
 
@@ -44,7 +45,7 @@ static func finish(main: Node3D, bare: Image, paths: Array) -> void:
 			tread(main, bare, p.line, p.half)
 		bare.generate_mipmaps()
 		main.sheets[0].fine_grows.update(bare)
-		main.maps[main.LAND + "fine_grows"] = bare
+		main.maps[main.LAND + "fine_grows"] = Spots.of(bare)
 
 
 static func place_for(main: Node3D, all: Town, q: Array) -> Transform3D:  # the floor lies a little over the highest ground below the house

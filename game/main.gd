@@ -5,6 +5,8 @@ const LAND := "res://data/highland/"
 const ISLAND := "res://data/red/"
 const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
 const Pictures := preload("pictures.gd")
+const Spots := preload("spots.gd")
+const Firm := preload("firm.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -370,10 +372,21 @@ var maps := {}
 func value(n: String, x: float, z: float) -> Color:
 	var from := ISLAND if z < LINE else SANDS if z > BORDER else LAND
 	if not maps.has(from + n):
-		maps[from + n] = Image.load_from_file(ProjectSettings.globalize_path(from + n + ".png"))
+		maps[from + n] = Spots.read(from + n + ".png")
 	var g := grid(z)
-	var i: Image = maps[from + n]
-	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
+	var i: Spots = maps[from + n]
+	return i.at(clampi(roundi((x - g.x) / g.s), 0, i.wide - 1), clampi(roundi((z - g.z) / g.s), 0, i.high - 1))
+
+
+func read_maps() -> void:  # behind the loading picture, each on another core: later the first step into a land would stand still for them
+	var names := []
+	for from: String in [LAND, ISLAND, SANDS]:
+		for n: String in ["fine_grows", "fine_more"]:
+			if not maps.has(from + n):
+				names.append(from + n)
+	var got: Array = await asides(names.map(func(n: String) -> Callable: return Spots.read.bind(n + ".png")))
+	for i in names.size():
+		maps[names[i]] = got[i]
 
 
 # metres of water
@@ -537,14 +550,18 @@ func begin_loading() -> void:
 	Engine.max_fps = 60  # while only the other cores work, the card must not race
 	PhysicsServer3D.set_active(false)  # nothing moves yet; it would sort the whole land anew at every picture
 	get_viewport().disable_3d = true
-	get_tree().node_added.connect(added.append)
+	get_tree().node_added.connect(came)
 	for f: String in [LAND + "ground.res", ISLAND + "ground.res", ISLAND + "isle.res", LAND + "range.res", SANDS + "ground.res"]:
 		ResourceLoader.load_threaded_request(f)
 
 
+func came(n: Node) -> void:  # a function of its own: "added.append" would not be found again once the list has changed, and would go on collecting forever
+	added.append(n)
+
+
 func end_loading() -> void:
 	loading = false
-	get_tree().node_added.disconnect(added.append)
+	get_tree().node_added.disconnect(came)
 	added.clear()
 	for n in held:
 		if is_instance_valid(n):
@@ -738,6 +755,7 @@ func _ready() -> void:
 	await breathe()
 	if town:
 		town.finish()
+		town.kit.put_away()
 	weigh("dune")
 	await breathe()
 	dune = Dune.new(self)
@@ -760,6 +778,7 @@ func _ready() -> void:
 		await breathe()
 		quality(args.get("quality", menu.level()))
 		await step("solids")
+		await read_maps()
 		await things.solids()
 		weigh("solids done")
 		await step("walker")
@@ -810,6 +829,9 @@ func _ready() -> void:
 		end_loading()
 		await warm()
 		weigh("ready")
+		if args.has("memory"):
+			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
+			load("res://dev/holds.gd").new().tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):
@@ -1081,6 +1103,9 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
+var firm := []  # what one cannot walk through of it (firm.gd)
+
+
 func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), and the range outside (land/red/range.py)
 	await stone(ISLAND + "isle.res", inner)
 	await stone(LAND + "range.res", ranges)
@@ -1089,6 +1114,13 @@ func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), an
 func stone(file: String, into: Node3D) -> void:
 	var r: Resource = await bring(file)
 	var names: Array = r.get_meta("names")
+	if not picturing:
+		var works := []
+		for i in names.size():
+			var faces: PackedVector3Array = r.get_meta("solid")[i]
+			if not names[i].begins_with("root") and not faces.is_empty():
+				works.append(Firm.pack.bind(faces, r.get_meta("pieces")[i].get_aabb(), into.position))
+		firm.append_array(await asides(works))
 	for i in names.size():
 		await breathe()
 		var e := MeshInstance3D.new()
@@ -1101,8 +1133,6 @@ func stone(file: String, into: Node3D) -> void:
 			var c := e.mesh.get_aabb().get_center() + into.position
 			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
-		elif not picturing:
-			e.set_meta("solid", r.get_meta("solid")[i])
 		into.add_child(e)
 
 

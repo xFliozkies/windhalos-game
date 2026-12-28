@@ -128,9 +128,9 @@ func land() -> void:  # the same solid things as in the game: land, rock walls, 
 			)
 		)
 	)
-	for b: Node in t.get_children():
+	for b: Node in t.get_children() + t.firm.get_children():
 		if b is StaticBody3D:
-			t.remove_child(b)
+			b.get_parent().remove_child(b)
 			root.add_child(b)
 
 

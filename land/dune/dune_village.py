@@ -70,6 +70,11 @@ def stands():  # every piece: kind, village, and x, z, turn (degrees)
                 sites = sites[:3] + sites[-1:]
         else:
             sites = SITES[name]
+        if name == "well":
+            # Leave the southwest road and both approaches to the church open.
+            outer = ("house_a", "house_d", "house_b", "house_d", "house_a", "house_b", "house_d", "house_d", "house_a", "house_d", "house_b")
+            angles = (-52, -27, -3, 20, 45, 70, 95, 153, 177, 201, 226)
+            sites = sites + [(kind, angle, 32 + i % 3, (i % 5 - 2) * 4) for i, (kind, angle) in enumerate(zip(outer, angles, strict=True))]
         for kind, a, far, turn in sites:
             a += v.get("angle", 0)
             a = np.radians(a)

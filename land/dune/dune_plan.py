@@ -46,7 +46,7 @@ QUIET = [(0, 300), (-60, 210), (-146, 236), (92, 150), (190, 40), (322, -64)]
 # Villages: middle, turn, height of the ground there; the houses stand in dune_village.py
 VILLAGES = dict(
     oasis=dict(x=-846.0, z=236.0, r=39.0, level=7.4),  # Veyrath, west of the oasis
-    well=dict(x=322.0, z=-64.0, r=26.0, level=9.0),  # the small one, far out behind the arch
+    well=dict(x=322.0, z=-64.0, r=45.0, level=9.0),  # Azhara, with the church on the north side
 )
 
 

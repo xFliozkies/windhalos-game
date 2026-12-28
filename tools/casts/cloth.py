@@ -23,6 +23,7 @@ COMES = 36  # rows of the step into the stance
 CLOTH = {
     w: dict(arms=False, holds=1.28) for w in ("ren", "rin_rag", "tak_mor", "rag_mulu")
 }  # what motion/src/cloth.py must know besides: the hands go through the coat's room, and the body drops
+CLOTH["tak_mor"]["holds"] = 1.12  # so quick a squat throws the end of the stole over the arm
 
 
 def body(word):
@@ -101,7 +102,8 @@ def out(words):
         winds = np.stack([read(WINDS + x * (FULL - WINDS)) for x in c])
         e = c[:, None, None]
         winds = mixed(winds, goes[0], np.clip(e * 3 - 2, 0, 1), above)
-        u = np.clip((np.arange(many) / (many - 1) - 0.6) * 2.5, 0, 1)[:, None, None]
+        back = min(0.4, 0.88 * RATE / (many - 1))  # only at the end, also of a long word, or the legs come through
+        u = np.clip((np.arange(many) / (many - 1) - 1 + back) / back, 0, 1)[:, None, None]
         goes = mixed(goes, still, u, above)
         comes = np.stack([read(BEGINS + 1 / 60 + i / RATE) for i in range(COMES)])
         u = np.clip((np.arange(COMES) / (COMES - 1) - 0.6) * 2.5, 0, 1)[:, None, None]

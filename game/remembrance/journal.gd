@@ -79,6 +79,9 @@ var side := 0
 var frame: CenterContainer
 var last := "-"
 var viewing := false
+var history: Array[int] = []
+var undoing := false
+var previous: Array = []
 
 
 func puzzle(n: int, reference := false) -> void:
@@ -88,6 +91,9 @@ func puzzle(n: int, reference := false) -> void:
 	page.hide()
 	side = n
 	viewing = reference
+	history.clear()
+	previous.clear()
+	undoing = false
 	frame = main.menu.full(CenterContainer.new())
 	add_child(frame)
 	var panel := PanelContainer.new()
@@ -102,14 +108,29 @@ func puzzle(n: int, reference := false) -> void:
 		board.setup(n, [], true)
 	else:
 		board.moved.connect(push_tile)
-		column.add_child(button(tr("RESET_STONES"), push_tile.bind(-1), 21))
+		var actions := HBoxContainer.new()
+		actions.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.add_child(actions)
+		actions.add_child(button(tr("UNDO_TILE"), undo_tile, 21))
+		actions.add_child(button(tr("RESET_STONES"), push_tile.bind(-1), 21))
 	column.add_child(button(tr("DO_CLOSE"), close, 21))
 	refresh_board()
 	if not reference and board:
 		board.grab_focus()
 
 
+func undo_tile() -> void:
+	if history.is_empty():
+		return
+	undoing = true
+	push_tile(history.back())
+
+
 func push_tile(index: int) -> void:
+	if index == -1:
+		history.clear()
+		previous.clear()
+		undoing = false
 	quest.do("slide", {"side": side, "before": last, "index": index, "reset": index == -1})
 	if board:
 		board.grab_focus()
@@ -124,6 +145,21 @@ func refresh_board() -> void:
 		return
 	last = encoded
 	var cells := Slides.initial(side) if encoded == "" else Slides.unpack(encoded, side)
+	if not previous.is_empty():
+		var gap := previous.find(0)
+		var test := previous.duplicate()
+		if Slides.shift(test, side, cells.find(0)) and test == cells:
+			if undoing and not history.is_empty() and history.back() == cells.find(0):
+				history.pop_back()
+			else:
+				history.append(gap)
+				if history.size() > 128:
+					history.pop_front()
+			quest.play("sand", null, false)
+		else:
+			history.clear()
+	undoing = false
+	previous = cells.duplicate()
 	board.setup(side, cells, false)
 	if cells == Slides.solved(side):
 		var water := side == 3

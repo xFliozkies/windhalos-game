@@ -278,6 +278,12 @@ func test_moon_star_sun() -> void:
 	ok("the image opens", quest.journal.visible)
 	var path := []
 	quest.State.Slides.scramble(3, 18, path)
+	var before_slide: Array = quest.journal.previous.duplicate()
+	quest.journal.push_tile(path[0])
+	await frames(3)
+	quest.journal.undo_tile()
+	await frames(3)
+	same("undo restores the picture", quest.journal.previous, before_slide)
 	for index in path:
 		quest.journal.push_tile(index)
 		await frames(3)

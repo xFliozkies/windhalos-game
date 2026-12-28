@@ -326,6 +326,7 @@ func party_at_the_chamber(names: Array) -> Array[Player]:  # they read the table
 	host.quest.store.state._touch(run)
 	await act(host, "show_clue", {"clue": "coord_147w_032n"})  # with some news the state goes out
 	ok("all are at the chamber", await until(func() -> bool: return out.all(func(p: Player) -> bool: return p.stage() == "echo")))
+	await pause(1.05)  # Seven church interactions precede this artificial jump. Respect the guest action window.
 	return out
 
 

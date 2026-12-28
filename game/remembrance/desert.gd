@@ -1126,6 +1126,9 @@ func event(e: Dictionary) -> void:
 			if e.who == main.net.me:
 				quest.play("right", null, false)
 				quest.voice("VOICE_ARCHIVIST", ["ARCHIVIST_1", "ARCHIVIST_2", "ARCHIVIST_3"])
+		"fragment_found":
+			if e.who == main.net.me:
+				quest.say("REMEMBER_" + str(e.fragment).to_upper())
 		"fragment_placed":
 			quest.play("sand", quest.place("elder_table"), false)
 		"tablet_whole":

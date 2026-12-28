@@ -12,6 +12,14 @@ The quest of the desert. This page is the contract between its parts; change it 
 
 **847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The three books and four levers are in the church at (326, -96). The map in the archivist's house says where the stone stands and how long a step is.
 
+## The church and the journey west
+
+Books, levers and sketches belong to each reader before a party forms at the tablet. Press E at each volume on the west shelves. Use the left and right arrows to turn the pages of the third volume. Inspect each mural to keep a copy in the journal. The stone stays accessible after leaving a run.
+
+The two sliding boards belong to the party. Each move includes the board the player saw. A stale move cannot change a newer position. Closing the panel preserves the board. Undo follows the last moves seen while the panel was open. Reset restores the original shuffle. The gap in the unfinished picture can move to any square. In the completed count the empty square is last.
+
+The village and oasis are 818 metres apart. The marker heights follow the built terrain. When changing their route, check the heights in the rebuilt land and walk all six sections before saving a checkpoint.
+
 ## Rules
 - **One authority.** All progress is decided in one state machine without nodes, so that it runs in a test without a picture. Alone the player's own game holds it; together the host does. Guests send only what they want to do; the host checks membership, stage, distance and action. Doing a thing twice changes nothing.
 - **A party is a run.** Each run has its own state. Several runs can go on in one world and do not touch each other. What a run has opened, cleared or lit shows only to its members: visuals and collision follow the state of the own run.
@@ -29,6 +37,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 |---|---|
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
 | `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the arch with the seal and its stair. Its top lists them and explains how one gets below a land that has no hole |
+| `test_slider.gd` | Mouse and keyboard controls, painting both references, movement and reduced motion. |
 | `slider.gd`, `slides.gd` | The lost city and the sacred count. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
 | `people.gd` | the echoes one meets: two children with a hoop, and who goes ahead over the dunes. **Stand-ins:** the game's own figure in the look of a memory |
@@ -58,11 +67,11 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 ## Stages 1 to 5
 | Stage | One does | Wrong | Again |
 |---|---|---|---|
-| `idle` | opens the archivist's door, looks at the map, reads the tablet | | every page, as often as one likes; the voice in the journal |
+| `idle` | at the church north of the archivist, read three books, pull four separate levers in any order and take the tablet. The map stays in the house | | every page, as often as one likes; the voice in the journal |
 | `tablet`, `veyrath` | follows the children, finds three pieces (bed, chest, shelf), sets them together on the table of the elder | the piece slides back | the children come again while a piece is hidden; the page on the table |
 | `dunes` | E at a marker calls a gust: steps come out of the sand, the true echo leaves them, a false one leaves none and fades | the false way ends in nothing | at every marker |
-| `oasis` | looks into the water and presses E: moon, star, sun | | E, or the journal |
-| `oasis`, `seal` | takes a mirror in the hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
+| `oasis` | look into the water and press E. Restore the 3 by 3 mural to see the three signs | | E, or the journal |
+| `oasis`, `seal` | restore the 4 by 4 count at the first mirror or dial. Then take a mirror in hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
 | `hall` | the seal slides aside, one goes down | | the scene never comes twice |
 
 - **Shared by the run:** pieces, clues, mirrors, dial, seal. **Each for themselves:** whether door and chest stand open, which piece one holds, how much of the trail is bare.

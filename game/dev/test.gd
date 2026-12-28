@@ -56,7 +56,7 @@ func looks(d: CanvasLayer) -> void:
 		d.run("go " + l[1])
 		d.run("hour %f" % l[2])
 		await wait(1.0)
-		for t: Array in [["", 0], ["go ", 4], ["give ", 1], ["time", 0]]:
+		for t: Array in [["", 0], ["tp ", 4], ["give ", 1], ["time", 0]]:
 			if l[0] != "day" and t[0] != "":
 				continue
 			d.show_palette(t[0])
@@ -103,7 +103,7 @@ func palette(d: CanvasLayer) -> void:
 	await wait(0.2)
 	ok("F1 closes it", not d.is_open() and not main.menu.typing)
 	for t: Array in [
-		["teleport", "go"],
+		["teleport", "tp"],
 		["time", "hour"],
 		["noclip", "fly"],
 		["perfor", "fps"],
@@ -116,7 +116,10 @@ func palette(d: CanvasLayer) -> void:
 		["dragon kn", "dragon knows me"],
 		["hour 21", "hour 21"],
 		["give tak m", "give tak mor"],
-		["go villa", "go red_village"]
+		["go villa", "tp red_village"],
+		["tp villa", "tp red_village"],
+		["kick", "kick"],
+		["give hammer", "give hammer stone"]
 	]:
 		var o: Array = d.offers(t[0])
 		ok("%s finds %s" % [t[0], o[0].line if o else "nothing"], not o.is_empty() and o[0].line == t[1])
@@ -142,7 +145,7 @@ func palette(d: CanvasLayer) -> void:
 	hand(p.list, p.rects[0].get_center())
 	await wait(0.3)
 	d.run("go pond")
-	ok("a click on places shows their pictures", p.cards and p.inside == "go")
+	ok("a click on places shows their pictures", p.cards and p.inside == "tp")
 	hand(p.list, p.rects[d.Parts.PLACES.keys().find("start")].get_center())
 	await wait(0.3)
 	ok(
@@ -306,7 +309,21 @@ func commands(d: CanvasLayer) -> void:
 	d.run("speed 1")
 	ok("a sound: " + d.run("play words/omen.wav"), d.parts.speaker.playing)
 	ok("store: " + d.run("store hammer stone"), main.hom.inside.get("hammer_stone", 0) == 1)
-	ok("an unknown thing says so: " + d.run("store hammmer"), main.hom.inside.size() == 1)
+	ok("an unknown thing says so: " + d.run("store hammmer"), main.hom.inside.size() == 1 and d.wrong)
+	ok("five of it: " + d.run("give me hammer_stone 5"), main.hom.inside.get("hammer_stone", 0) == 6)
+	d.run("give god shard")
+	ok("a God Shard: %d" % main.ritual.holds, main.ritual.holds == 1 and d.parts.skills().all(main.words.known_to_them))
+	main.ritual.holds = 0
+	d.allowed = false
+	await tap(KEY_F1)
+	await types(d, "/")
+	ok("as players have it, neither F1 nor / opens anything", not d.is_open())
+	d.allowed = true
+	d.run("tp 12 -8")
+	ok("tp x z", Vector2(w.position.x - 12.0, w.position.z + 8.0).length() < 0.3)
+	ok("tp nowhere: " + d.run("tp xqzzy"), d.wrong)
+	ok("nobody to kick: " + d.run("kick Ilo"), d.wrong)
+	ok("a comma in a sentence parts nothing", d.apart("kick Ilo, rude, very").size() == 1 and d.apart("go pond, hour 21").size() == 2)
 	main.hom.inside.clear()
 	d.close()
 	d.run("go -3:4.5")
@@ -371,7 +388,7 @@ func slash(d: CanvasLayer) -> void:  # "/" with real keys: skills without a God 
 	await key(KEY_TAB)
 	ok(
 		"Tab writes it, and now the skills stand there: %d" % d.palette.items.size(),
-		d.palette.line.text == "give " and d.palette.items.size() == d.parts.skills().size() + 1
+		d.palette.line.text == "give " and d.palette.items.size() == d.parts.skills().size() + main.hom.Goods.list.size() + 3
 	)
 	await shot("slash-1")
 	await types(d, "tak m")

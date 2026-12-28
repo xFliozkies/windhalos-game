@@ -5,6 +5,7 @@ extends Node
 signal told(snap: Dictionary)  # how the own run stands now, see snapshot() in state.gd
 signal event(e: Dictionary)  # something has happened in the own run: {what, who: number of the player, ...}
 signal answered(action: String, code: String)  # to do(), see ACCEPTED in state.gd
+signal admitted(id: int, token: String)  # host: a guest has said who they are in this world (dev/others.gd: is it somebody who was banned?)
 const State := preload("state.gd")
 const Store := preload("store.gd")
 const BEAT := 0.1  # seconds between two looks at who stands where
@@ -144,6 +145,7 @@ func _acted(id: int, action: String, args: Dictionary) -> void:
 func _admit(id: int, args: Dictionary) -> void:
 	tokens[id] = args.token
 	_decide(id, args.token, "hello", {"rewarded": args.get("rewarded")})
+	admitted.emit(id, args.token)
 
 
 func _left(id: int) -> void:

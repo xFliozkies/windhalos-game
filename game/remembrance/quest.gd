@@ -236,6 +236,7 @@ func _ready() -> void:
 			stage = ""
 		else:
 			bridge.store.state = fresh
+	bridge.sky = sun
 	bridge.told.connect(_told)
 	bridge.event.connect(_event)
 	bridge.answered.connect(_answered)
@@ -288,7 +289,7 @@ static func beginning(token: String, to: String) -> RefCounted:
 		return null
 	var state: RefCounted = rules.new()
 	var act := func(action: String, args: Dictionary, where: String) -> void:
-		state.apply(token, action, args, {token: {"id": 1, "at": rules.place(where)}})
+		state.apply(token, action, args, {token: {"id": 1, "at": rules.place(where)}}, rules.noon())
 	var echoes := func() -> void:
 		for p: String in q.plates:
 			act.call("step_plate", {"plate": p, "occupied": true}, "plate_" + p)
@@ -312,14 +313,13 @@ static func beginning(token: String, to: String) -> RefCounted:
 				act.call("request_gust", {"marker": i}, rules.cairn(i))
 				act.call("reach_cairn", {"cairn": i + 1}, rules.cairn(i + 1))
 			act.call("inspect_oasis", {}, "oasis"),
-		"court":
-		func() -> void:
-			state.run_of(token).canyon_seen = true
-			state._rise(state.run_of(token), "court"),
+		"court": func() -> void: act.call("inspect_canyon", {}, "reading_stone"),
 		"seal":
 		func() -> void:
 			for o: String in q.obelisks.order:
-				act.call("adjust_obelisk", {"which": o, "yaw": q.obelisks[o].yaw, "pitch": q.obelisks[o].pitch}, "obelisk_" + o),
+				var turned: Vector2 = rules.aim(o, rules.noon().to)
+				act.call("adjust_obelisk", {"which": o, "yaw": turned.x, "pitch": turned.y}, "obelisk_" + o)
+				state.tick(q.light.steady, {token: {"id": 1, "at": rules.place("court")}}, rules.noon()),
 		"hall":
 		func() -> void:
 			for side: int in [3, 4]:
@@ -344,6 +344,10 @@ static func beginning(token: String, to: String) -> RefCounted:
 			break
 		steps[s].call()
 	return state
+
+
+func sun() -> Dictionary:  # of the desert, wherever one is: the real way of the day, neither the moon that lights the night nor the afternoon that is painted over the kingdom
+	return {"hour": main.day.hour(), "to": main.day.way(main.day.angle)} if main.day else {}
 
 
 # ---- for the parts
@@ -381,8 +385,6 @@ func task() -> String:  # what is to be done now, in one line: from how the run 
 		"dunes":
 			var cairn := int(snap.get("cairn", 0))
 			return tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS_%d" % cairn if cairn < int(State.quest.markers) else "EXPEDITION_FOLIO_TASK_WATER")
-		"court":  # until the canyon has its own puzzle, one does the same as before
-			return tr("GOAL_OASIS")
 	return tr("GOAL_" + stage_.to_upper())
 
 
@@ -477,13 +479,15 @@ func start() -> Vector3:  # where a run begins that was put at a stage by --ques
 		(
 			"archivist_door"
 			if i < 2
-			else "elder_table" if i < 3 else "marker_0" if i < 4 else "obelisk_moon" if i < 6 else "sun_dial" if i < 7 else "stair_top"
+			else "elder_table" if i < 3 else "marker_0" if i < 4 else "reading_stone" if i < 5 else "sun_dial" if i < 7 else "stair_top"
 		)
 	)
 	if i < 2:
 		p += Vector3(0, 0, 3.4).rotated(Vector3.UP, deg_to_rad(State.quest.places.archivist_door.turn))
+	elif i == 4:
+		p.z -= 3.0
 	elif i < 7:
-		p.z += 2.5
+		p.z -= 2.5
 	else:
 		p.z += 2.3
 	return p
@@ -539,7 +543,7 @@ func warm() -> void:
 		[place("elder_table") + Vector3(0, 0, 3), 0.0],
 		[place("marker_0") + Vector3(8, 0, 6), 0.9],
 		[place("oasis") + Vector3(0, 0, 13), 0.0],
-		[place("sun_dial") + Vector3(-3, 0, 6), -0.9],
+		[place("court") + Vector3(3, 0, -9), PI],
 		[place("stair_top") + Vector3(0, 2, 1), 0.0],
 		[place("vestibule"), 0.0],
 		[place("vestibule"), PI],

@@ -9,7 +9,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 | Six wind markers | `ROUTES["guide"]`, from Veyrath to the bank | -843, 317 to -548, 584 |
 | Oasis of Memories | `POND`, in a hollow behind two crests | -512, 518 |
 | Canyon: two shoulders of rock, a split rock with a dead branch | `CANYON`; its puzzle comes later | -698, 672 |
-| Solar court: three obelisks, sundial, round shield | `COURT` | -826, 746 |
+| Solar court: three mirrors, three cups, sundial | `COURT` | -826, 746 |
 | Door of two hands, stair | `DOOR` | -884, 866 |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
@@ -39,7 +39,9 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | File | Does |
 |---|---|
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
-| `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the court and the stair under the door. Its top lists them and explains how one gets below a land that has no hole |
+| `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis and the stair under the door. Its top lists them and explains how one gets below a land that has no hole |
+| `court.gd` | the carved stone in the canyon and the court: mirrors, cups, dial, paving, the line to the door, and the beam. It decides nothing: rays and light come from the functions under "the court" in `state.gd` |
+| `test_court.gd` | canyon and court, played under a sun the test sets: wrong hour, wrong order, aimed at night and caught at noon, the real scene against the rule, what it costs, all of it on foot |
 | `door.gd` | the door of two hands: gatehouse, leaves, both puzzles, the view that goes to them, the dust. Its top says how. Shader: `../shaders/remembrance_door.gdshader` |
 | `test_door.gd` | the door, played: nothing hovers, mouse and keys, back and anew, two at one leaf, it opens, on foot down the stair |
 | `slides.gd` | the rules of the two sliding puzzles, without anything one sees: how they lie in the beginning, which stone may move, how a board is written down |
@@ -57,10 +59,10 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `threads.gd` | work on threads beside the game, and how to wait for its end. **Never load the file of a shader on a thread, and never wait for one in any other way:** its top says why the game would stand still for good |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
 | `book.gd` | the Ancient Book in the hands: the open book and the gloves on the camera, its words drawn once on two sheets. Models in `MODELS`, the letters in `FACE`. The measure of the stone is only drawn as cuts, never as a number |
-| `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. `Sanctuary_Door`, mirror, receiver, sundial, guide, cairn, arch, banner and compass are not in the world yet |
+| `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. `Sanctuary_Door`, cairn, banner and compass are not in the world yet |
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
-| `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |
+| `test_desert.gd` | stages 1 to 5 without the court, played with real keys: right, wrong, again, saved and loaded in between |
 | `test_guide.gd` | the way over the dunes on real feet, in five parts: walking all of it, running ahead, standing still, walking away and back, closing the game in each leg. In every picture the feet against the sand one sees, stones, slope, and the place the host has it |
 | `test_halls.gd` | stages 6 to 8, played the same way, and walks across each room in many directions |
 | `test_gift.gd` | stage 9: played, skipped, little motion, no sound, saved before, in and after it, with the shard already owned, two of one run, the oasis |
@@ -71,7 +73,7 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `tour_gift.gd` | its pictures and its cost: `--quest-tour DIR --part gift --gift poses,scene,flow,rooms,cost` |
 
 
-Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of mirrors and dial), `remembrance_guide` (the cloth of the guide: it follows its legs, its hem falls into sand), `remembrance_gust` (the low sand round it). `remembrance_water` (the shallow water below; it reckons what it mirrors), `remembrance_mirage` (the one reflection, and the sign for whoever cannot see it), `remembrance_sand` (a false light that falls), `remembrance_guardian` (stone and bronze of the guardian, in the light of the room), `remembrance_kingdom` (leaves, dunes, falling water and mist of the city). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
+Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of the mirrors), `remembrance_guide` (the cloth of the guide: it follows its legs, its hem falls into sand), `remembrance_gust` (the low sand round it). `remembrance_water` (the shallow water below; it reckons what it mirrors), `remembrance_mirage` (the one reflection, and the sign for whoever cannot see it), `remembrance_sand` (a false light that falls), `remembrance_guardian` (stone and bronze of the guardian, in the light of the room), `remembrance_kingdom` (leaves, dunes, falling water and mist of the city). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
 
 ## Stages 1 to 5
 | Stage | One does | Wrong | Again |
@@ -80,15 +82,16 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 | `tablet`, `veyrath` | follows the children, finds three pieces (bed, chest, shelf), sets them together on the table of the elder | the piece slides back | the children come again while a piece is hidden; the page on the table |
 | `dunes` | E at a marker calls the wind: the guide comes out of the sand and goes ahead to the next one; it leaves prints and waits for whoever follows. A false one leaves none and fades | the false way ends in nothing. Whoever loses the guide calls it again at the last marker | at every marker |
 | `oasis` | look into the water and press E: the three signs | | E, or the journal |
-| `oasis`, `court` | take a mirror in hand (A D W S, E lets go) until its light meets the shield. The dial only turns its own light | the mirror stays as it is | until each stands right |
+| `oasis` | go back to the split rock and read the stone with the three signs | the other stone is bare | E, or the journal |
+| `court` | take a mirror in hand (A D W S, E lets go) and throw the light of the sun into the cup with its sign: moon, star, sun, while the shadow on the dial lies between the two cuts | by night no light; at another hour the light lies in the cup and the cup stays cold; the mirror keeps its angle | until each holds; what holds stays |
 | `seal` | E at a leaf of the door: the view goes there. Mouse, arrows or A D W S push a stone, Z takes back, R begins anew, E or Esc steps back. First the left, then the right | dead stone, or the stone stays | the pictures hang in the church, and in the journal of whoever looked |
 | `hall` | dust falls, the leaves turn inwards, one goes down | | the scene never comes twice |
 
 - **The guide:** each run has its own. The host moves it along `way.json` at walking pace, slower uphill, a little faster with somebody at its heels; it stops when nobody is within 12 m behind it, goes on at 7 m, and is gone when nobody was within 80 m for half a minute. Members hear four small numbers twice a second (`guide` in a quest message, `read_step()`), and go on by themselves between them. `cairn`, 0 to 6, is the last marker the run was led to: only this is saved. It rises by `reach_cairn`, one at a time, for a member who stands within 5 m of the next one while the guide is on that leg. Without the sixth the water shows nothing. An old journey that had begun the picture or seen the oasis has all six.
 - **Its prints** are 48 steps drawn into the look of the sand (`tread()` in `../dune.gd`), at the same places where its feet stood; heights and what one walks on never change.
-- **Shared by the run:** pieces, clues, mirrors, dial, both boards, door. **Each for themselves:** whether door and chest stand open, which piece one holds.
-- **A mirror or dial in the hand** (`hold()` in `quest.gd`) moves only for oneself. Its angle goes out when one lets go; the others see it glide there.
-- **The beam of the dial is not the sun.** Its direction stands in `quest.json`; `day.gd` is never touched.
+- **Shared by the run:** pieces, clues, mirrors, both boards, door. **Each for themselves:** whether door and chest stand open, which piece one holds.
+- **A mirror in the hand** (`hold()` in `quest.gd`) moves only for oneself. Its angle goes out when one lets go, or when its light has just come to rest in its cup; the others see it glide there.
+- **The light of the court is the sun.** The host hands `apply()` and `tick()` the hour and the way to the sun over its desert (`sun()` in `net_bridge.gd`, from `day.way()`, never the light in the scene, which is the moon by night). No sun handed over means no light. A guest says only which mirror stands how. The ray goes from the pivot as R = I - 2 (I.N) N against cups and stones (`cup`, `solids` in `quest.json`); it must lie in the cup for `light.steady` seconds within `light.window`. A mirror that stands right catches by itself when its hour comes, whoever is elsewhere. `day.gd` is never touched. **Whoever moves a stone of the court changes `solids` with it**; `test_court.gd` compares both.
 - **Showing a clue** is the action `show_clue`: only the own run hears of it, each player once in three seconds.
 - **Little motion** (`quest.calm()`): no flying sand, no gliding camera, nobody runs; prints, echoes and the open stair come by a fade.
 - **A candle in a house of Veyrath** takes the place of the small fire furthest away while one is inside, because the shaders know only twelve (`guest` in `../dune.gd`).
@@ -107,7 +110,7 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **The answer of the trial** is one mesh, `mirage`. Its place comes only from `reflect_mask`, which the rules send only to who stands in the room. The water shader mirrors walls, columns and candles and nothing else, on every setting the same. After a change there: `--quest-tour DIR --part mirage` on high and low; it sets the true one beneath each of the seven and compares the pictures.
 - **The kingdom has a sky, the rooms have none.** `golden_at()` in main.gd says where; day.gd then draws the one afternoon `REMEMBERED` and does not touch the clock. The sky is switched, no map is handed over: that would hold a picture for 50 ms.
 - **Whoever cannot see it** switches on a sign in the journal, only in this stage (`sign` in `menu.kept`): a star of light with a dark edge on the water, and a ringing from there with its line of text.
-- **What is saved** has version 2 since the Ancient Book. `state.gd` still reads version 1 by its old rules and turns it into what it has earned (`_from_one`, `_earned`); nothing earned is lost, and the file is written anew. `relocate` marks a journey from before oasis, court and stair moved: the first time one stands in the desert, the game sets whoever stands in an old place or not on free dry sand on the last place earned (`settle()` in `desert.gd`), and the action `settle` takes the mark off. `court`, `cairn` and `canyon_seen` are there for the steps that follow: so far nobody reaches `court` but through an old file, and it is played like `oasis`.
+- **What is saved** has version 2 since the Ancient Book. `state.gd` still reads version 1 by its old rules and turns it into what it has earned (`_from_one`, `_earned`); nothing earned is lost, and the file is written anew. `relocate` marks a journey from before oasis, court and stair moved: the first time one stands in the desert, the game sets whoever stands in an old place or not on free dry sand on the last place earned (`settle()` in `desert.gd`), and the action `settle` takes the mark off. A file from the time of the turning dial that had seen the oasis has the canyon too; mirrors that held then still hold, and `time_1730` stays as a note.
 - **Echoes** belong to who left them, stand where they were left, and go when their owner leaves the room or the world. They are not saved; how far the order was right is.
 - **The scene of the guardian belongs to each player alone** (`gift.gd`). The rules give the shard to all of the run when the first one takes it; who still watches sees the scene to its end and hears of it then.
 - **The restored rooms** are one number, `glow`, from 0 to 1: it glides while one is below and stands at its end after loading. The walls lose their stains only two rooms away from the own feet.

@@ -157,8 +157,12 @@ func where() -> String:
 			return "homes" if "hidden" in quest.snap.fragments.values() else "table"
 		"dunes":
 			return "footsteps" if quest.snap.get("cairn", 0) < int(quest.State.quest.markers) else "water"
-		"oasis", "court", "seal":
+		"oasis":
+			return "cleft"
+		"court":
 			return "light"
+		"seal":
+			return "stone"
 	return "below"
 
 
@@ -473,12 +477,16 @@ class Drawing:  # beside the words. What would be an answer is drawn only when t
 			"cleft":
 				line([Vector2(-230, 120), Vector2(-120, -110), Vector2(-40, -70), Vector2(-14, 120)])
 				line([Vector2(14, 120), Vector2(34, -84), Vector2(130, -120), Vector2(230, 120)])
-			"light":
-				line([Vector2(-180, 110), Vector2(180, 110)])
-				line([Vector2(0, 110), Vector2(0, -40)], 8.0)
-				bow(Vector2(0, 110), 170.0)
-				if knows("order_moon_star_sun"):
+				if quest.snap.get("canyon_seen", false):
 					signs(150.0, 0.45)
+			"light":
+				line([Vector2(-180, 70), Vector2(180, 70)])
+				line([Vector2(0, 70), Vector2(0, -110)], 8.0)
+				line([Vector2(0, 70), Vector2(8, 108)], 8.0)  # its short shadow
+				for s: float in [-1.0, 1.0]:
+					line([Vector2(s * 40, 78), Vector2(s * 78, 122)])
+				if knows("order_moon_star_sun"):
+					signs(170.0, 0.45)
 			"stone":
 				bow(Vector2(0, -20), 130.0)
 				line([Vector2(-130, -20), Vector2(-130, 140), Vector2(130, 140), Vector2(130, -20)])

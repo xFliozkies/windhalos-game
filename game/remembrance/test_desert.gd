@@ -1,16 +1,13 @@
 extends "res://remembrance/test_base.gd"
-# Remembrance in the desert, stages 1 to 5, played with real keys and real physics. Between far places one is set down; each test says where.
+# Remembrance in the desert, stages 1 to 5 without the court (test_court.gd), played with real keys and real physics. Between far places one is set down; each test says where.
 # uv run play.py remembrance
 # needs the land
-# parts: azhara veyrath dunes oasis arch mirrors dial moved way
+# parts: azhara veyrath dunes oasis moved way
 const PLAYED := {
 	"azhara": ["the_house_of_the_archivist", "it_stays_open_after_a_new_start"],
 	"veyrath": ["the_children", "three_pieces_in_three_houses", "the_table_of_the_elder", "a_new_journey_begins_from_the_beginning"],
 	"dunes": ["what_the_sand_does_not_tell_too_early", "from_marker_to_marker", "with_little_motion"],
 	"oasis": ["the_water_is_silent_too_early", "moon_star_sun", "again_out_of_the_journal"],
-	"arch": ["round_every_stone", "a_mirror_turns_in_the_hand"],
-	"mirrors": ["in_their_order", "somebody_else_turns_one"],
-	"dial": ["the_dial"],
 	"moved": ["an_old_journey_is_set_on_safe_sand", "the_paintings_are_lit"],
 	"way": ["on_foot_from_veyrath_to_the_door"]
 }
@@ -321,162 +318,8 @@ func test_again_out_of_the_journal() -> void:
 	ok("E closes it", not quest.hud.card.visible)
 
 
-# ---- the court. Set down beside each stone
-func test_round_every_stone() -> void:
-	await open_("arch.json", "oasis")
-	for n: String in ["obelisk_moon", "obelisk_star", "obelisk_sun", "sun_dial"]:
-		var c: Vector3 = quest.place(n) - main.DESERT
-		var faults := []
-		for i in 9:
-			var a := i * TAU / 8.0
-			var p := at(c.x + cos(a) * 1.7, c.z + sin(a) * 1.7)
-			if i == 0:
-				await stand(p)
-			elif not await go(p, 0.3, 4.0):
-				faults.append(i)
-		same("once round %s" % n, faults, [])
-	await stand(by_seal(0.0, 6.15))
-	var round_door := true
-	for q: Vector2 in [Vector2(3.4, 5.0), Vector2(3.0, -2.6), Vector2(-3.0, -2.6), Vector2(-3.4, 5.0), Vector2(0.0, 6.15)]:
-		round_door = round_door and await go(by_seal(q.x, q.y), 0.3, 9.0)
-	ok("once round the shut door", round_door)
-
-
-func before(w: String) -> void:
-	var to: Vector3 = quest.place("receivers") - quest.place("obelisk_" + w)
-	to.y = 0.0
-	var p: Vector3 = quest.place("obelisk_" + w) - main.DESERT + to.normalized().rotated(Vector3.UP, 0.9) * 1.8
-	await stand(at(p.x, p.z))
-	await look_at_(quest.place("obelisk_" + w) + Vector3.UP * 1.4)
-
-
-func turn_until(off: Callable, right: Key, left: Key, near: float) -> void:  # holds the key until what is missing has become small
-	Engine.time_scale = 1.0  # as in the game, or one picture would turn it past its place
-	Engine.physics_ticks_per_second = 120
-	var end := Time.get_ticks_msec() + 40000
-	while absf(off.call()) > near and Time.get_ticks_msec() < end:
-		var k := right if off.call() > 0.0 else left
-		press(k, true)
-		while signf(off.call()) == (1.0 if k == right else -1.0) and absf(off.call()) > near and Time.get_ticks_msec() < end:
-			await process_frame
-		press(k, false)
-	Engine.time_scale = FASTER
-	Engine.physics_ticks_per_second = 120 * FASTER
-
-
-func turn_(w: String, yaw: float, pitch: float) -> void:  # with the keys, until it stands there
-	var o: Dictionary = part.mirrors[w]
-	await turn_until(func() -> float: return wrapf(yaw - o.yaw, -180.0, 180.0), KEY_D, KEY_A, 2.5)
-	await turn_until(func() -> float: return pitch - o.pitch, KEY_W, KEY_S, 2.5)
-
-
-func test_a_mirror_turns_in_the_hand() -> void:
-	await before("moon")
-	same("one may take hold of it", quest.offered.get("text"), "DO_TURN")
-	var stood := walker.position
-	await tap(KEY_E)
-	ok("the keys stand beside it", tr("KEYS_MIRROR") in texts(quest.hud))
-	press(KEY_D, true)
-	await frames(30)
-	press(KEY_D, false)
-	ok("it turns", absf(wrapf(part.mirrors.moon.yaw - 60.0, -180.0, 180.0)) > 3.0)
-	ok("the feet stand still", walker.position.distance_to(stood) < 0.05)
-	same("the rules hear nothing of it yet", quest.snap.obelisks.moon.yaw, 60.0)
-	await tap(KEY_E)
-	ok(
-		"until one lets go",
-		await until(
-			func() -> bool: return absf(quest.snap.obelisks.moon.yaw - part.mirrors.moon.yaw) < 0.2 and quest.snap.obelisks.moon.yaw != 60.0
-		)
-	)
-	ok("the light passes by", await until(func() -> bool: return said("SAY_NOT_ALIGNED")))
-	ok("and it stays as it is", not quest.snap.obelisks.moon.latched)
-	ok("one can walk again", await go(ground(quest.place("obelisk_moon") + Vector3(2.5, 0, -2.5)), 0.4, 4.0))
-	await before("moon")
-	await tap(KEY_E)
-	main.menu.open = true
-	walker.held = true
-	await frames(3)
-	ok("the menu takes it out of the hand", quest.hands.is_empty() and not walker.rooted)
-	main.menu.open = false
-	walker.held = false
-
-
-func test_in_their_order() -> void:
-	await open_("arch.json", "oasis")
-	var q: Dictionary = quest.State.quest.obelisks
-	await before("star")
-	await tap(KEY_E)
-	await turn_("star", q.star.yaw, q.star.pitch)
-	await tap(KEY_E)
-	ok("the star first: another sign comes before", await until(func() -> bool: return said("SAY_WRONG_ORDER")))
-	ok("it is not taken", not quest.snap.obelisks.star.latched)
-	for w: String in q.order:
-		await before(w)
-		await tap(KEY_E)
-		await turn_(w, q[w].yaw, q[w].pitch)
-		await tap(KEY_E)
-		ok("%s holds" % w, await until(func() -> bool: return quest.snap.obelisks[w].latched))
-		await frames(8)
-		ok(
-			"%s: its light goes to the round shield" % w,
-			part.mirrors[w].beam.visible and ends(part.mirrors[w].beam).distance_to(shield()) < 0.7
-		)
-		await before(w)
-		same("and nobody can turn it any more", quest.offered.get("text"), null)
-		if w == "moon":
-			await open_("arch.json")
-			same("saved and loaded in between", [quest.snap.obelisks.moon.latched, quest.snap.obelisks.star.latched], [true, false])
-	same("the door is awake", quest.snap.stage, "seal")
-
-
-func shield() -> Vector3:  # the middle of the round shield all lights go to
-	return quest.place("receivers") + Vector3.UP * part.CUP
-
-
 func ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
-
-
-func ends(m: MeshInstance3D) -> Vector3:
-	var e: Vector4 = m.material_override.get_shader_parameter("end")
-	return Vector3(e.x, e.y, e.z)
-
-
-func test_somebody_else_turns_one() -> void:
-	await open_("other.json", "oasis")
-	await stand(ground(quest.place("court") + Vector3(-3, 0, -5)))
-	quest.bridge.store.state.runs.values()[0].obelisks.star.yaw = 90.0
-	quest.bridge.was = ""
-	await until(func() -> bool: return quest.snap.obelisks.star.yaw == 90.0)
-	var o: Dictionary = part.mirrors.star
-	ok("one sees it glide, not jump", o.yaw > 91.0 and o.yaw < 200.1)
-	ok("to where it stands now", await until(func() -> bool: return absf(o.yaw - 90.0) < 0.5))
-
-
-# ---- the dial
-func set_dial(to: float) -> void:
-	await stand(ground(quest.place("sun_dial") + Vector3(-1.3, 0, 1.3)))
-	await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
-	await tap(KEY_E)
-	await turn_until(func() -> float: return wrapf(to - part.dial, -720.0, 720.0), KEY_D, KEY_A, 3.0)
-	await tap(KEY_E)
-
-
-func test_the_dial() -> void:
-	await open_("dial.json", "seal")
-	same(
-		"loaded with three mirrors that stand right",
-		quest.snap.obelisks.values().map(func(o: Dictionary) -> bool: return o.latched),
-		[true, true, true]
-	)
-	await set_dial(1020.0)
-	ok("the dial stays so", await until(func() -> bool: return quest.snap.dial_minutes == 1020))
-	await frames(10)
-	ok("one sees the beam beside the shield", part.ray.beam.visible and ends(part.ray.beam).distance_to(shield()) > 1.0)
-	await set_dial(1050.0)
-	ok("at 17:30 it reaches it", await until(func() -> bool: return ends(part.ray.beam).distance_to(shield()) < 0.7))
-	same("but opens nothing", [quest.snap.seal_open, part.open], [false, false])
 
 
 # ---- a journey from before 2026-12-28, when oasis, court and stair lay elsewhere

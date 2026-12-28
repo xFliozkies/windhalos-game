@@ -1,4 +1,4 @@
-shader_type spatial;  // light of the memory: a beam between two points (mode 0), and the bright place where it meets the ground (mode 1). remembrance/desert.gd moves them; nothing of the real sun changes
+shader_type spatial;  // light of the memory: a beam between two points (mode 0), the bright place where it meets the ground (mode 1), or a wall that looks along "faces" (mode 2). remembrance/court.gd moves them; nothing of the real sun changes
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, skip_vertex_transform;
 #include "dune.gdshaderinc"
 uniform vec4 begin;                 // x, y, z; w: half its width there
@@ -6,7 +6,7 @@ uniform vec4 end;
 uniform vec4 color : source_color = vec4(1.0, 0.74, 0.36, 1.0);
 uniform float strong = 0.0;
 uniform float mode = 0.0;
-uniform float fades = 0.0;  // 1: its end lies in the dark of the open stair
+uniform vec3 faces = vec3(0.0, 1.0, 0.0);
 varying vec3 world;
 varying vec2 q;
 void vertex() {
@@ -16,6 +16,9 @@ void vertex() {
         vec3 on = mix(begin.xyz, end.xyz, VERTEX.y), way = normalize(end.xyz - begin.xyz);
         vec3 side = normalize(cross(way, eye - on) + 1e-5);
         world = on + side * VERTEX.x * mix(begin.w, end.w, VERTEX.y);
+    } else if (mode > 1.5) {
+        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), faces));
+        world = end.xyz + (side * VERTEX.x + cross(faces, side) * VERTEX.y) * end.w * 1.6 + faces * 0.02;
     } else {
         vec2 p = end.xz + VERTEX.xy * end.w * 1.6;
         world = vec3(p.x, max(textureLod(fine_height, on(fine_map, p), 0.0).r, 0.0) + 0.05, p.y);
@@ -29,7 +32,7 @@ void fragment() {
         float x = 1.0 - q.x * q.x, long_ = distance(begin.xyz, end.xyz), at = q.y * long_;
         float dust = texture(noise, vec2(at / 16.0 - wind.w * 0.03, q.x * 0.16 + wind.w * 0.013)).r * 0.6 + texture(noise, vec2(at / 6.0 - wind.w * 0.05, q.x * 0.3)).g * 0.4;
         a = x * x * (0.55 + 0.60 * dust) * smoothstep(0.0, 0.04, q.y) * smoothstep(1.5, 7.0, d);
-        a *= mix(1.0, mix(0.72, 0.0, fades), smoothstep(0.85, 1.0, q.y));
+        a *= mix(1.0, 0.72, smoothstep(0.85, 1.0, q.y));
     } else {
         float r = length(q) * 1.6;
         a = (1.0 - smoothstep(0.55, 1.05, r)) * 0.42 + 0.20 * exp(-r * r * 2.2) * (1.0 - smoothstep(1.2, 1.6, r));

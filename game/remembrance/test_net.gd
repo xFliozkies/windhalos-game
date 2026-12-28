@@ -170,9 +170,28 @@ func story() -> void:
 		await act(a, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
 	await behind_the_guide(party, other)
 	same("the water speaks without a board", await act(b, "inspect_oasis", {}, "oasis"), "ok")
-	await act(a, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon")
-	await act(b, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star")
-	await act(c, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
+	same("one reads the stone in the canyon", await act(c, "inspect_canyon", {}, "reading_stone"), "ok")
+	var now := {"sun": {}}  # over the desert of the host; what a guest believes counts nowhere
+	host.quest.sky = func() -> Dictionary: return now.sun
+	for p: Player in [a, b, c]:
+		p.quest.sky = func() -> Dictionary: return State.noon()
+	await go(host, "stair_foot")  # who holds the world is elsewhere
+	var turned := {}
+	for w: String in State.quest.obelisks.order:
+		var q: Vector2 = State.aim(w, State.noon().to)
+		turned[w] = {"which": w, "yaw": snappedf(q.x, 0.01), "pitch": snappedf(q.y, 0.01)}
+	var lie: Dictionary = turned.moon.merged({"hour": 12.0, "sun": State.noon().to, "latched": true})
+	same("a guest says at night that it is noon", await act(a, "adjust_obelisk", lie, "obelisk_moon"), "too_dark")
+	await pause(0.8)
+	ok("and nothing holds", party.all(func(p: Player) -> bool: return not p.quest.snap.obelisks.moon.latched))
+	now.sun = State.noon()
+	ok(
+		"at noon it holds, and nobody touches it",
+		await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.quest.snap.obelisks.moon.latched))
+	)
+	await act(b, "adjust_obelisk", turned.star, "obelisk_star")
+	await until(func() -> bool: return c.quest.snap.obelisks.star.latched)
+	await act(c, "adjust_obelisk", turned.sun, "obelisk_sun")
 	await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "seal"))
 	for side in [3, 4]:
 		var path := []
@@ -201,7 +220,7 @@ func story() -> void:
 				)
 	await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "hall"))
 	same("everybody sees the open door", party.map(func(p: Player) -> bool: return p.quest.snap.seal_open), [true, true, true, true])
-	same("the clue of one is the clue of all", c.quest.snap.mine.clues, ["coord_147w_032n", "time_1730", "order_moon_star_sun"])
+	same("the clue of one is the clue of all", c.quest.snap.mine.clues, ["coord_147w_032n", "noon_riddle", "order_moon_star_sun"])
 	var order := ["spring", "kingdom", "fracture", "burial"]
 	for i in 4:
 		await act(c, "swap_murals", {"mural": order[i], "slot": i}, "mural_%d" % i)

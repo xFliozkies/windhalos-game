@@ -4,10 +4,11 @@ extends RefCounted
 # here: who is in the world now, {token: {id: number in the session, at: place in the world}}; "at" is missing while nobody knows it.
 #
 # What one can do, and with what. Doing it again changes nothing ("again"). A wrong answer is no refusal: it only says what was wrong.
-# hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}: the guide goes ahead from this cairn   reach_cairn {cairn}, 1 to 6   inspect_oasis
-# adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   slide {side, before, index, reset}: a stone in the leaf of the door with 3 x 3 or 4 x 4; before: how the player saw the board, an old one is refused   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
+# hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}: the guide goes ahead from this cairn   reach_cairn {cairn}, 1 to 6   inspect_oasis   inspect_canyon
+# adjust_obelisk {which, yaw, pitch}, degrees: only turns a mirror; what its light does then is seen by tick()   slide {side, before, index, reset}: a stone in the leaf of the door with 3 x 3 or 4 x 4; before: how the player saw the board, an old one is refused   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
 # settle: an old journey stands on safe sand   visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
+# sun: the last argument of apply() and tick(), what the host's own desert sees now: {hour: 0 to 24, to: the way to the sun}. Without it there is no light. Nothing a player sends can stand for it.
 const VERSION := 2  # of what is saved. 1 is still read, see _from_one(); store.gd asks from_dict() for nothing else
 const MOST_RUNS := 64
 const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away and in no run makes room
@@ -28,10 +29,18 @@ const PATIENCE := 30.0
 const PARTS := 6.0  # so long it still points on after somebody has come to the cairn
 const TOLD := 0.5  # between two messages while it walks
 # from which stage of the run on a clue may be shown to the others: whoever knows it from an earlier journey does not give it away
-const KNOWN := {"coord_147w_032n": "tablet", "time_1730": "dunes", "order_moon_star_sun": "oasis", "kingdom_remembered": "kingdom"}
+const KNOWN := {
+	"coord_147w_032n": "tablet",
+	"time_1730": "dunes",
+	"noon_riddle": "dunes",
+	"order_moon_star_sun": "oasis",
+	"kingdom_remembered": "kingdom"
+}
 const SLOTS: Array[String] = ["left", "center", "right"]
 # accepted; everything else is a refusal
-const ACCEPTED: Array[String] = ["ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "wrong_plate", "false_shard"]
+const ACCEPTED: Array[String] = [
+	"ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "too_dark", "wrong_hour", "wrong_plate", "false_shard"
+]
 # from which stage on a member of a run may do it
 const FROM := {
 	"show_clue": "tablet",
@@ -40,8 +49,8 @@ const FROM := {
 	"request_gust": "dunes",
 	"reach_cairn": "dunes",
 	"inspect_oasis": "dunes",
-	"adjust_obelisk": "oasis",
-	"set_sundial": "oasis",
+	"inspect_canyon": "oasis",
+	"adjust_obelisk": "court",
 	"slide": "seal",
 	"enter_sanctuary": "hall",
 	"swap_murals": "hall",
@@ -64,7 +73,6 @@ const SHOWN: Array[String] = [
 	"oasis_seen",
 	"canyon_seen",
 	"obelisks",
-	"dial_minutes",
 	"seal_open",
 	"murals",
 	"hall_open",
@@ -74,6 +82,8 @@ const SHOWN: Array[String] = [
 	"cinematic_done",
 ]
 static var quest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://remembrance/quest.json"))
+static var stones := []  # of the court, as meets() wants them
+static var cups := {}  # which -> [its middle, the way it looks]
 static var false_ways := _false_ways()  # for each cairn the way of the false one, radians from +x to +z; null: none is free
 static var way := _way()  # for each cairn the way to the next, the last leads to the water: places in the world, about a metre from one to the next
 var guides := {}  # id of a run: who goes ahead, see _lead(). Not saved: after loading one calls again
@@ -83,6 +93,7 @@ var players := {}  # token: see _nobody()
 var dirty := false  # something has changed that must be saved
 var member_of := {}  # token: id of the run
 var hold := {}  # id of a run: seconds all four plates are held
+var lit := {}  # id of a run: seconds the light of its next mirror has stayed in the cup
 var shown := {}  # token: seconds until this one may show a clue again. It counts on when they go, so that coming back does not help
 var in_trial := {}  # token: stands in the room of the seven shards
 var news := {}
@@ -305,7 +316,6 @@ static func _blank() -> Dictionary:
 		"oasis_seen": false,
 		"canyon_seen": false,
 		"obelisks": o,
-		"dial_minutes": int(quest.dial.start),
 		"seal_open": false,
 		"murals": quest.murals.duplicate(),
 		"hall_open": false,
@@ -367,18 +377,18 @@ func _learn(run: Dictionary, clue: String) -> void:
 
 
 # ---- what one can do
-func apply(token: String, action: String, args: Dictionary, here: Dictionary) -> Dictionary:  # {ok, code, changed, news: {id of a run: [events]}}
+func apply(token: String, action: String, args: Dictionary, here: Dictionary, sun := {}) -> Dictionary:  # {ok, code, changed, news: {id of a run: [events]}}
 	news = {}
 	steps = {}
 	var was := dirty
 	dirty = false
-	var code := _do(token, action, args, here)
+	var code := _do(token, action, args, here, sun)
 	var changed := dirty
 	dirty = dirty or was
 	return {"ok": code in ACCEPTED, "code": code, "changed": changed, "news": news}
 
 
-func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> String:
+func _do(token: String, action: String, args: Dictionary, here: Dictionary, sun: Dictionary) -> String:
 	var run := run_of(token)
 	if action == "disconnect":
 		if not run.is_empty():
@@ -475,9 +485,9 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 		"inspect_oasis":
 			return _oasis(run, token, here)
 		"adjust_obelisk":
-			return _turn(run, token, args, here)
-		"set_sundial":
-			return _dial(run, token, args, here)
+			return _turn(run, token, args, here, sun)
+		"inspect_canyon":
+			return _canyon(run, token, here)
 		"enter_sanctuary":
 			return "ok" if _near(token, here, action, ["stair_foot"]) else "too_far"
 		"swap_murals":
@@ -550,6 +560,7 @@ func _leave(run: Dictionary, token: String, here: Dictionary) -> String:
 	if run.members.is_empty():
 		runs.erase(run.id)
 		hold.erase(run.id)
+		lit.erase(run.id)
 		guides.erase(run.id)
 	return "ok"
 
@@ -603,7 +614,7 @@ func _place(run: Dictionary, token: String, args: Dictionary, here: Dictionary) 
 	_event(run, "fragment_placed", token, here, {"fragment": f})
 	if run.fragments.values().all(func(s: String) -> bool: return s == "placed"):
 		_rise(run, "dunes")
-		_learn(run, "time_1730")
+		_learn(run, "noon_riddle")
 		_event(run, "tablet_whole", token, here)
 	return "ok"
 
@@ -666,6 +677,17 @@ func _oasis(run: Dictionary, token: String, here: Dictionary) -> String:
 	_rise(run, "oasis")
 	_learn(run, "order_moon_star_sun")
 	_event(run, "oasis_seen", token, here)
+	return "ok"
+
+
+func _canyon(run: Dictionary, token: String, here: Dictionary) -> String:
+	if not _near(token, here, "inspect_canyon", ["reading_stone"]):
+		return "too_far"
+	if run.canyon_seen:
+		return "again"
+	run.canyon_seen = true
+	_rise(run, "court")
+	_event(run, "canyon_seen", token, here)
 	return "ok"
 
 
@@ -754,9 +776,129 @@ func _go_ahead(run: Dictionary, dt: float, here: Dictionary) -> void:
 		steps[run.id] = _step_of(g)
 
 
-func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
-	var order: Array = quest.obelisks.order
-	var w := _word(args, "which", order)
+# ---- the court: mirrors, cups and the sun. court.gd draws with the same functions, so that what one sees and what counts are one ray
+static func noon() -> Dictionary:
+	var n: Array = quest.light.noon
+	return {"hour": 12.0, "to": Vector3(n[0], n[1], n[2])}
+
+
+static func pivot(which: String) -> Vector3:  # the point a mirror turns round; its light goes out from here
+	return place("obelisk_" + which) + Vector3.UP * quest.obelisks.pivot
+
+
+static func faces(which: String) -> Vector3:  # the way a cup looks
+	return Vector3.BACK.rotated(Vector3.UP, deg_to_rad(quest.places["cup_" + which].turn))
+
+
+static func cup(which: String) -> Vector3:  # its middle
+	return place("cup_" + which) + Vector3.UP * quest.cup.high + faces(which) * quest.cup.ahead
+
+
+static func normal(yaw: float, pitch: float) -> Vector3:  # of a mirror; pitch: up from level
+	return Basis.from_euler(Vector3(-deg_to_rad(pitch), deg_to_rad(yaw), 0.0)) * Vector3.BACK
+
+
+static func thrown(n: Vector3, to_sun: Vector3) -> Vector3:  # where a mirror sends the sun: R = I - 2 (I.N) N, and I = -S
+	return (n * 2.0 * n.dot(to_sun) - to_sun).normalized()
+
+
+static func aim(which: String, to_sun: Vector3) -> Vector2:  # yaw and pitch that send the sun into its cup. For tests and pictures, no player hears it
+	var n := (to_sun + (cup(which) - pivot(which)).normalized()).normalized()
+	return Vector2(fposmod(rad_to_deg(atan2(n.x, n.z)), 360.0), rad_to_deg(asin(n.y)))
+
+
+# What a ray meets first among the stones of the court: {far: metres, INF for nothing, cup: whose, or ""}. but: the thing it starts from
+static func meets(from: Vector3, way_: Vector3, but := "") -> Dictionary:
+	if stones.is_empty():
+		_lay_stones()
+	var far := INF
+	var into := ""
+	for w: String in cups:
+		var to: Vector3 = cups[w][1]
+		var against := way_.dot(to)
+		if against > -0.001:  # it comes from behind, or along the face
+			continue
+		var middle: Vector3 = cups[w][0]
+		var t := (middle - from).dot(to) / against
+		if t > 0.0 and t < far and (from + way_ * t).distance_to(middle) <= quest.cup.radius:
+			far = t
+			into = w
+	var flat := Vector2(way_.x, way_.z)
+	var long_ := flat.length()
+	var start := Vector2(from.x, from.z)
+	for q: Array in stones:
+		var aside: Vector2 = q[1] - start
+		if absf(flat.cross(aside)) > q[2] * long_ + 0.001 or aside.dot(flat) < -q[2]:  # it passes this one by: so do most
+			continue
+		if q[0] == but or into != "" and q[0] == "cup_" + into:
+			continue
+		var t := _pillar(Vector3(-aside.x, from.y - q[3], -aside.y), way_, q[4])
+		if t < far:
+			far = t
+			into = ""
+	return {"far": far, "cup": into}
+
+
+static func _lay_stones() -> void:  # once out of quest.json: a ray is asked for in every picture
+	var o := place("court")
+	for w: String in quest.obelisks.order:
+		cups[w] = [cup(w), faces(w)]
+	for q: Dictionary in quest.solids:
+		stones.append([q.of, Vector2(q.at[0] + quest.spaces.desert[0], q.at[1] + quest.spaces.desert[2]), float(q.wide), o.y, q])
+
+
+static func _pillar(from: Vector3, way_: Vector3, q: Dictionary) -> float:  # an upright round one with a flat top and bottom; from: seen from its foot
+	var a := way_.x * way_.x + way_.z * way_.z
+	var b := from.x * way_.x + from.z * way_.z
+	var c: float = from.x * from.x + from.z * from.z - q.wide * q.wide
+	var enter := 0.0
+	var leave := INF
+	if a > 1e-9:
+		var d := b * b - a * c
+		if d < 0.0:
+			return INF
+		enter = maxf((-b - sqrt(d)) / a, 0.0)
+		leave = (-b + sqrt(d)) / a
+	elif c > 0.0:
+		return INF
+	if absf(way_.y) > 1e-9:
+		var low: float = (q.from - from.y) / way_.y
+		var high: float = (q.to - from.y) / way_.y
+		enter = maxf(enter, minf(low, high))
+		leave = minf(leave, maxf(low, high))
+	elif from.y < q.from or from.y > q.to:
+		return INF
+	return enter if enter <= leave else INF
+
+
+static func is_sun(sun: Dictionary) -> bool:
+	return sun.get("to") is Vector3 and sun.to.is_finite() and sun.to.y > 0.0 and sun.get("hour") is float
+
+
+static func in_window(sun: Dictionary) -> bool:
+	return is_sun(sun) and sun.hour >= quest.light.window[0] and sun.hour < quest.light.window[1]
+
+
+static func light(which: String, yaw: float, pitch: float, sun: Dictionary) -> String:  # what the light of a mirror does now: "ok" is in its cup, at the right hour
+	if not is_sun(sun):
+		return "too_dark"
+	var n := normal(yaw, pitch)
+	if n.dot(sun.to) <= 0.0 or meets(pivot(which), sun.to, "obelisk_" + which).far != INF:
+		return "too_dark"
+	if meets(pivot(which), thrown(n, sun.to), "obelisk_" + which).cup != which:
+		return "not_aligned"
+	return "ok" if in_window(sun) else "wrong_hour"
+
+
+static func _next(run: Dictionary) -> String:  # the mirror whose turn it is, "" when all are caught
+	for w: String in quest.obelisks.order:
+		if not run.obelisks[w].latched:
+			return w
+	return ""
+
+
+func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary, sun: Dictionary) -> String:
+	var w := _word(args, "which", quest.obelisks.order)
 	var yaw := _degrees(args, "yaw")
 	var pitch := _degrees(args, "pitch")
 	if w == "" or is_nan(yaw) or is_nan(pitch) or absf(pitch) > quest.obelisks.pitch_most:
@@ -766,41 +908,37 @@ func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 	var o: Dictionary = run.obelisks[w]
 	if o.latched:
 		return "again"
-	yaw = fposmod(yaw, 360.0)
+	yaw = snappedf(fposmod(yaw, 360.0), 0.01)
+	pitch = snappedf(pitch, 0.01)
 	if o.yaw != yaw or o.pitch != pitch:
 		o.yaw = yaw
 		o.pitch = pitch
+		if w == _next(run):
+			lit.erase(run.id)
 		_touch(run)
-	var aim: Dictionary = quest.obelisks[w]
-	if absf(wrapf(yaw - aim.yaw, -180.0, 180.0)) > quest.obelisks.yaw_tolerance or absf(pitch - aim.pitch) > quest.obelisks.pitch_tolerance:
-		return "not_aligned"
-	if order.slice(0, order.find(w)).any(func(b: String) -> bool: return not run.obelisks[b].latched):
-		return "wrong_order"
-	run.obelisks[w] = {"yaw": float(aim.yaw), "pitch": float(aim.pitch), "latched": true}
+	var code := light(w, yaw, pitch, sun)
+	return "wrong_order" if code == "ok" and w != _next(run) else code
+
+
+func _shine(run: Dictionary, dt: float, here: Dictionary, sun: Dictionary) -> void:  # wherever its members are: a mirror needs nobody beside it
+	var w := _next(run) if run.stage == "court" else ""
+	if w == "" or not in_window(sun) or light(w, run.obelisks[w].yaw, run.obelisks[w].pitch, sun) != "ok":
+		lit.erase(run.id)
+		return
+	lit[run.id] = lit.get(run.id, 0.0) + dt
+	if lit[run.id] < quest.light.steady - 0.001:
+		return
+	lit.erase(run.id)
+	run.obelisks[w].latched = true
 	_touch(run)
-	_event(run, "obelisk", token, here, {"which": w})
+	_event(run, "obelisk", "", here, {"which": w})
 	if _all_latched(run):
 		_rise(run, "seal")
-		_open_door(run, token, here)  # whoever finished both boards before there was a door
-	return "ok"
+		_open_door(run, "", here)  # whoever finished both boards before there was a door
 
 
 static func _all_latched(run: Dictionary) -> bool:
 	return run.obelisks.values().all(func(o: Dictionary) -> bool: return o.latched)
-
-
-func _dial(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
-	var m := _whole(args, "minutes", 1440)
-	if m < 0:
-		return "bad_args"
-	if not _near(token, here, "set_sundial", ["sun_dial"]):
-		return "too_far"
-	if run.seal_open:
-		return "again"
-	if run.dial_minutes != m:
-		run.dial_minutes = m
-		_touch(run)
-	return "ok"  # it only turns the light of its hour: the door asks for its two pictures
 
 
 func _swap(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
@@ -904,7 +1042,7 @@ func _reset(run: Dictionary, token: String, here: Dictionary) -> String:
 	return "ok"
 
 
-func tick(dt: float, here: Dictionary) -> Dictionary:  # news, like apply()
+func tick(dt: float, here: Dictionary, sun := {}) -> Dictionary:  # news, like apply()
 	news = {}
 	steps = {}
 	for t: String in shown.keys():
@@ -932,6 +1070,7 @@ func tick(dt: float, here: Dictionary) -> Dictionary:  # news, like apply()
 			_tell(run)
 	for id: String in awake:
 		_hold(awake[id], dt, here)
+		_shine(awake[id], dt, here, sun)
 	for id: String in guides.keys():
 		if awake.has(id):
 			_go_ahead(awake[id], dt, here)
@@ -1104,6 +1243,11 @@ static func _read(d: Variant, a_run: Dictionary, a_player: Dictionary) -> RefCou
 			if s.member_of.has(t):
 				return null
 			s.member_of[t] = id
+		# from before the sun counted: whoever had seen the water has the canyon behind them. Such a run still knows the minutes of a dial
+		if run.has("canyon_seen") and run.oasis_seen and d.runs[id].has("dial_minutes"):
+			run.canyon_seen = true
+			if run.stage == "oasis":
+				run.stage = "court"
 		if run.has("cairn"):  # one of version 1 has more to come, see _earned()
 			_opens(run)
 		s.runs[id] = run
@@ -1150,7 +1294,8 @@ static func _earned(run: Dictionary) -> void:
 	elif before.call("hall") and (run.stage == "seal" or _all_latched(run)):
 		run.stage = "seal"
 		for w: String in quest.obelisks.order:
-			run.obelisks[w] = {"yaw": float(quest.obelisks[w].yaw), "pitch": float(quest.obelisks[w].pitch), "latched": true}
+			var to := aim(w, noon().to)
+			run.obelisks[w] = {"yaw": snappedf(to.x, 0.01), "pitch": snappedf(to.y, 0.01), "latched": true}
 		_opens(run)
 	elif before.call("seal") and (run.stage == "oasis" or run.oasis_seen):
 		run.stage = "court"
@@ -1173,8 +1318,6 @@ static func _in_order(run: Dictionary) -> bool:
 		and run.get("cairn", 0) <= int(quest.markers)
 		and run.echo_step >= 0
 		and run.echo_step <= quest.plates.size()
-		and run.dial_minutes >= 0
-		and run.dial_minutes < 1440
 		and run.fragments.values().all(func(f: String) -> bool: return f in ["hidden", "found", "placed"])
 	)
 

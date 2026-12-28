@@ -12,6 +12,7 @@ const BEAT := 0.1  # seconds between two looks at who stands where
 const SAVE := 1.0  # seconds until a change is written, longer after each time it could not be
 const ANSWER := 10.0  # seconds a host may take to answer
 var net: Node
+var sky := Callable()  # -> what the desert of this world sees of the sun now, see "sun" in state.gd. quest.gd sets it; tests may set another. Only of the own clock, never out of a message
 var store: Store
 var snap := {}
 var tokens := {}  # host only. number of a guest: token
@@ -69,6 +70,10 @@ func was_asked(action: String) -> bool:  # each only once
 	return false
 
 
+func sun() -> Dictionary:
+	return sky.call() if sky.is_valid() else {}
+
+
 func here() -> Dictionary:
 	var out := {}
 	if net.pose.is_valid():
@@ -83,7 +88,7 @@ func here() -> Dictionary:
 
 func _decide(id: int, token: String, action: String, args: Dictionary) -> void:
 	var now := here()
-	var r := store.state.apply(token, action, args, now)
+	var r := store.state.apply(token, action, args, now, sun())
 	_spread(r.news, now, id, [action, r.code])
 	_guide(now)
 
@@ -201,7 +206,7 @@ func _process(dt: float) -> void:
 	if beat < BEAT:
 		return
 	var now := here()
-	_spread(store.state.tick(beat, now), now)
+	_spread(store.state.tick(beat, now, sun()), now)
 	_guide(now)
 	beat = 0.0
 

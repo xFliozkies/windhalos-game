@@ -10,6 +10,7 @@ var fails := 0
 var q: State
 var here := {}  # who is in the world, and where
 var heard := []  # all events
+var sky := {}  # the sun as the host sees it, see at_hour(); {}: nobody knows it, and then there is no light
 
 const LEAF := {3: "leaf_village", 4: "leaf_shard"}  # each board is one leaf of the door
 const KEY := {3: "picture", 4: "inscription"}
@@ -49,7 +50,8 @@ func test_no_board_away_from_the_door() -> void:
 	for place: String in ["oasis", "sun_dial", "leaf_village"]:
 		same("before the mirrors no stone moves: " + place, act(A, "slide", push, place), "too_early")
 	same("the water needs no board", act(A, "inspect_oasis", {}, "oasis"), "ok")
-	same("nor does a mirror", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "ok")
+	same("nor does the split rock", act(A, "inspect_canyon", {}, "reading_stone"), "ok")
+	same("nor does a mirror", act(A, "adjust_obelisk", aim("moon"), "obelisk_moon"), "too_dark")
 	ok("no board goes over the net yet", not see(A).has("picture") and not see(A).has("inscription"))
 
 	fresh([A])
@@ -71,7 +73,7 @@ func test_first_the_village_then_the_shard() -> void:
 	same("now the right one lives", act(A, "slide", early, "leaf_shard"), "ok")
 	same("and begins anew", act(A, "slide", {"side": 4, "before": see(A).inscription, "index": -1, "reset": true}), "ok")
 	same("as it was", see(A).inscription, State.Slides.pack(State.Slides.initial(4)))
-	same("the dial no longer opens the door", [act(A, "set_sundial", {"minutes": 1050}, "sun_dial"), see(A).stage], ["ok", "seal"])
+	same("nobody turns a dial any more", [act(A, "set_sundial", {"minutes": 1050}, "sun_dial"), see(A).stage], ["bad_action", "seal"])
 	solve(A, 4)
 	same("both pictures do", [see(A).stage, see(A).seal_open, count("seal_opened")], ["hall", true, 1])
 	ok("then no board goes over the net", not see(A).has("picture") and not see(A).has("inscription"))
@@ -98,16 +100,14 @@ func test_whoever_solved_a_board_before_there_was_a_door() -> void:  # old saves
 		var d: Dictionary = JSON.parse_string(JSON.stringify(q.to_dict()))
 		d.runs[q.member_of[A]].merge(change, true)
 		q = State.from_dict(d)
-	to_water(A)
+	to_court(A)
 	load_.call({"picture": village})
-	act(A, "inspect_oasis", {}, "oasis")
 	turn_mirrors(A)
 	same("the village is still whole at the door", [see(A).stage, see(A).picture], ["seal", village])
 	same("only the shard is left", act(A, "slide", {"side": 4, "before": "", "index": path_of(4)[0]}, "leaf_shard"), "ok")
 
 	fresh([A])
-	to_water(A)
-	act(A, "inspect_oasis", {}, "oasis")
+	to_court(A)
 	load_.call({"picture": village, "inscription": shard})
 	turn_mirrors(A)
 	same("both whole: the last mirror opens the door", [see(A).stage, see(A).seal_open, count("seal_opened")], ["hall", true, 1])
@@ -168,6 +168,7 @@ func fresh(who: Array) -> void:
 	q = State.new()
 	here = {}
 	heard = []
+	sky = {}
 	for t: String in who:
 		come(t)
 
@@ -191,7 +192,7 @@ func act(t: String, action: String, args := {}, place := "") -> String:
 		act(t, "take_book", {}, "lectern")
 	if place != "":
 		at(t, place)
-	var r := q.apply(t, action, args, here)
+	var r := q.apply(t, action, args, here, sky)
 	for id: String in r.news:
 		heard.append_array(r.news[id])
 	return r.code
@@ -199,7 +200,7 @@ func act(t: String, action: String, args := {}, place := "") -> String:
 
 func wait(seconds: float) -> void:
 	for i in roundi(seconds * 10.0):
-		var news := q.tick(0.1, here)
+		var news := q.tick(0.1, here, sky)
 		for id: String in news:
 			heard.append_array(news[id])
 
@@ -237,16 +238,54 @@ func to_water(t: String) -> void:  # from cairn to cairn behind the guide
 		act(t, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank")
 
 
-func to_seal(t: String) -> void:
+func to_court(t: String) -> void:
 	to_water(t)
 	act(t, "inspect_oasis", {}, "oasis")
+	act(t, "inspect_canyon", {}, "reading_stone")
+
+
+func to_seal(t: String) -> void:
+	to_court(t)
 	turn_mirrors(t)
 
 
+# The sky as the game draws it: 15 degrees an hour, over the east, 78.7 degrees high at noon and then in the south (land/ground.py, SUN)
+func at_hour(h: float) -> Dictionary:
+	var a := deg_to_rad((h - 6.0) * 15.0)
+	return {"hour": h, "to": Vector3(cos(a), sin(a) * 0.980581, sin(a) * 0.196116)}
+
+
+# Where the middle of a mirror and of its cup are, from the measures of the models: a plinth of 8 cm, the axis 1.66 m over the foot, the cup 1.53 m, its face 11.8 cm before the axis
+func pivot(which: String) -> Vector3:
+	return State.place("obelisk_" + which) + Vector3(0, 1.74, 0)
+
+
+func cup(which: String) -> Vector3:
+	var turn := deg_to_rad(State.quest.places["cup_" + which].turn)
+	return State.place("cup_" + which) + Vector3(sin(turn) * 0.118, 1.61, cos(turn) * 0.118)
+
+
+func aim(which: String, hour := 12.0, to := Vector3.INF) -> Dictionary:  # half way between the sun and where the light shall go
+	var way := ((cup(which) if to == Vector3.INF else to) - pivot(which)).normalized()
+	var n: Vector3 = (at_hour(hour).to + way).normalized()
+	return {"which": which, "yaw": rad_to_deg(atan2(n.x, n.z)), "pitch": rad_to_deg(asin(n.y))}
+
+
+func turn(which: String, hour := 12.0, to := Vector3.INF) -> String:
+	return act(A, "adjust_obelisk", aim(which, hour, to), "obelisk_" + which)
+
+
+func caught(t := A) -> Array:
+	return ["moon", "star", "sun"].filter(func(w: String) -> bool: return see(t).obelisks[w].latched)
+
+
 func turn_mirrors(t: String) -> void:
-	act(t, "adjust_obelisk", {"which": "moon", "yaw": 247.7, "pitch": 9.2}, "obelisk_moon")
-	act(t, "adjust_obelisk", {"which": "star", "yaw": 229.7, "pitch": 15.8}, "obelisk_star")
-	act(t, "adjust_obelisk", {"which": "sun", "yaw": 351.4, "pitch": 8.9}, "obelisk_sun")
+	var before := sky
+	sky = at_hour(12.0)
+	for w: String in ["moon", "star", "sun"]:
+		act(t, "adjust_obelisk", aim(w), "obelisk_" + w)
+		wait(0.5)
+	sky = before
 
 
 func to_hall(t: String) -> void:
@@ -293,16 +332,20 @@ func test_alone_from_the_first_to_the_last_stage() -> void:
 	same("Veyrath is reached", see(A).stage, "veyrath")
 	for f: String in ["left", "center", "right"]:
 		same("the piece %s fits" % f, act(A, "place_fragment", {"fragment": f, "slot": f}, "elder_table"), "ok")
-	same("the tablet is whole", [see(A).stage, see(A).mine.clues[-1]], ["dunes", "time_1730"])
+	same("the tablet is whole", [see(A).stage, see(A).mine.clues[-1]], ["dunes", "noon_riddle"])
 	same("nobody goes ahead from a later stone", act(A, "request_gust", {"marker": 5}, "marker_5"), "too_early")
 	for i in 6:
 		same("the guide is called at stone %d" % i, act(A, "request_gust", {"marker": i}, "marker_%d" % i), "ok")
 		same("and followed to the next", act(A, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank"), "ok")
 	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
 	same("the order is known", [see(A).stage, see(A).mine.clues[-1]], ["oasis", "order_moon_star_sun"])
-	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "ok")
-	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -131.0, "pitch": 16}, "obelisk_star"), "ok")
-	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 351.0, "pitch": 9}, "obelisk_sun"), "ok")
+	same("the split rock shows the way on", act(A, "inspect_canyon", {}, "reading_stone"), "ok")
+	same("into the court", [see(A).stage, see(A).canyon_seen], ["court", true])
+	sky = at_hour(12.0)
+	for w: String in ["moon", "star", "sun"]:
+		same("noon in the mirror of the " + w, turn(w), "ok")
+		wait(0.5)
+	sky = {}
 	same("the door waits for its pictures", [see(A).stage, see(A).seal_open], ["seal", false])
 	solve(A, 3)
 	solve(A, 4)
@@ -343,13 +386,19 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 	fresh([A])
 	to_water(A)
 	act(A, "inspect_oasis", {}, "oasis")
+	act(A, "inspect_canyon", {}, "reading_stone")
+	sky = at_hour(12.0)
 	same("a mirror turned past", act(A, "adjust_obelisk", {"which": "moon", "yaw": 300, "pitch": 4}, "obelisk_moon"), "not_aligned")
 	same("it stays where it was turned to", see(A).obelisks.moon, {"yaw": 300.0, "pitch": 4.0, "latched": false})
-	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "wrong_order")
-	same("the moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon"), "ok")
-	same("now the star", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "ok")
+	same("the star before the moon", turn("star"), "wrong_order")
+	wait(1.0)
+	same("which wakes nothing", caught(), [])
+	same("the moon", turn("moon"), "ok")
+	wait(0.5)
+	same("now the star, which waited where it was", caught(), ["moon"])
+	wait(0.5)
+	same("follows by itself", caught(), ["moon", "star"])
 	same("a finished mirror does not turn", act(A, "adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 0}, "obelisk_moon"), "again")
-	same("the dial goes to any hour", [act(A, "set_sundial", {"minutes": 600}, "sun_dial"), see(A).dial_minutes], ["ok", 600])
 
 	fresh([A])
 	to_hall(A)
@@ -590,8 +639,8 @@ func test_refused() -> void:
 		"request_gust",
 		"reach_cairn",
 		"inspect_oasis",
+		"inspect_canyon",
 		"adjust_obelisk",
-		"set_sundial",
 		"slide",
 		"enter_sanctuary",
 		"swap_murals",
@@ -609,8 +658,8 @@ func test_refused() -> void:
 		"request_gust": {"marker": 0},
 		"reach_cairn": {"cairn": 6},
 		"inspect_oasis": {},
+		"inspect_canyon": {},
 		"adjust_obelisk": {"which": "moon", "yaw": 0, "pitch": 0},
-		"set_sundial": {"minutes": 1050},
 		"enter_sanctuary": {},
 		"exit_sanctuary": {},
 		"return_present": {},
@@ -634,9 +683,6 @@ func test_refused() -> void:
 		["adjust_obelisk", {"which": "moon", "yaw": INF, "pitch": 0}],
 		["adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 80}],
 		["adjust_obelisk", {"which": [], "yaw": 0, "pitch": 0}],
-		["set_sundial", {"minutes": 1440}],
-		["set_sundial", {"minutes": -1}],
-		["set_sundial", {"minutes": 1050.0}],
 		["swap_murals", {"mural": "spring", "slot": 4}],
 		["swap_murals", {"mural": null, "slot": 0}],
 		["step_plate", {"plate": "moon", "occupied": 1}],
@@ -653,6 +699,187 @@ func test_refused() -> void:
 
 func act_as(t: String, action: String, args: Dictionary) -> String:
 	return q.apply(t, action, args, here).code
+
+
+# ---- the court and the sun
+func test_only_the_sun_of_the_right_hour_wakes_a_cup() -> void:
+	to_court(A)
+	for h: float in [10.0 + 59.0 / 60.0, 13.0, 8.0, 15.0]:
+		sky = at_hour(h)
+		same("aimed without a fault at %.2f, and cold" % h, turn("moon", h), "wrong_hour")
+		wait(3.0)
+		same("nothing at %.2f" % h, caught(), [])
+	for h: float in [0.0, 21.0, 4.0]:
+		sky = at_hour(h)
+		same("night at %d" % h, turn("moon", h), "too_dark")
+		wait(3.0)
+		same("nothing at %d" % h, caught(), [])
+	sky = {}
+	same("nobody knows the sun", turn("moon"), "too_dark")
+	sky = at_hour(12.0)
+	same("the same aim at noon", turn("moon"), "ok")
+	wait(0.3)
+	same("not at once", [caught(), count("obelisk")], [[], 0])
+	wait(0.2)
+	same("but when it has stayed", [caught(), count("obelisk")], [["moon"], 1])
+	sky = at_hour(23.0)
+	wait(1.0)
+	same("a catch stays, also at night", caught(), ["moon"])
+
+
+func test_the_window_from_edge_to_edge() -> void:
+	for h: float in [11.0, 12.99]:
+		fresh([A])
+		to_court(A)
+		sky = at_hour(h)
+		for w: String in ["moon", "star", "sun"]:
+			same("%s at %.2f" % [w, h], turn(w, h), "ok")
+			wait(0.5)
+		same("all three at %.2f wake the door" % h, [caught().size(), see(A).stage], [3, "seal"])
+
+
+func test_a_guest_cannot_bring_the_sun() -> void:
+	come(B)
+	to_court(A)
+	q.run_of(A).members.append(B)
+	q.member_of[B] = q.run_of(A).id
+	sky = at_hour(23.0)
+	var lie := aim("moon")
+	lie.merge({"hour": 12.0, "minutes": 720, "to": at_hour(12.0).to, "sun": at_hour(12.0), "aligned": true, "latched": true})
+	same("the host's night counts", act(B, "adjust_obelisk", lie, "obelisk_moon"), "too_dark")
+	wait(2.0)
+	same("so nothing wakes", caught(), [])
+	same("and nothing of it is kept", see(A).obelisks.moon.keys(), ["yaw", "pitch", "latched"])
+
+
+func test_the_light_really_has_to_arrive() -> void:
+	to_court(A)
+	sky = at_hour(12.0)
+	var side := Vector3(1, 0, 0)
+	same("just inside the rim", turn("moon", 12.0, cup("moon") + Vector3.UP * 0.42), "ok")
+	same("just beside it, below", turn("moon", 12.0, cup("moon") - Vector3.UP * 0.47), "not_aligned")
+	same("just beside it, at the side", turn("moon", 12.0, cup("moon") + side * 0.50), "not_aligned")
+	same("in the cup of another", turn("moon", 12.0, cup("star")), "not_aligned")
+	var back := aim("moon")
+	same("the back of a mirror", act(A, "adjust_obelisk", {"which": "moon", "yaw": back.yaw + 180.0, "pitch": -back.pitch}), "too_dark")
+	wait(2.0)
+	same("none of that wakes it", caught(), [])
+	var stones: Array = State.quest.solids
+	State.quest.solids = stones + [{"of": "test", "at": [-830.1, 746.7], "wide": 0.3, "from": 0, "to": 2.5}]
+	State.stones = []
+	same("a stone stands between", turn("moon"), "not_aligned")
+	wait(1.0)
+	State.quest.solids = stones + [{"of": "test", "at": [-831.0, 742.5], "wide": 3.0, "from": 4.0, "to": 4.3}]
+	State.stones = []
+	same("a roof over the mirror", turn("moon"), "too_dark")
+	wait(1.0)
+	State.quest.solids = stones
+	State.stones = []
+	same("and wakes nothing either", caught(), [])
+
+
+func test_it_must_stay() -> void:
+	to_court(A)
+	sky = at_hour(12.0)
+	for i in 6:
+		turn("moon", 12.0, cup("moon") + Vector3(0, 0.02 * (i % 2), 0))
+		wait(0.3)
+	same("turned again before it had stayed", caught(), [])
+	wait(0.2)
+	same("then left alone", caught(), ["moon"])
+	turn("star")
+	wait(0.3)
+	sky = at_hour(14.0)
+	wait(0.2)
+	sky = at_hour(12.0)
+	wait(0.3)
+	same("a cloud of an hour in between", caught(), ["moon"])
+	wait(0.2)
+	same("counts from the beginning", caught(), ["moon", "star"])
+
+
+func test_aimed_at_night_it_catches_while_one_is_elsewhere() -> void:
+	to_court(A)
+	sky = at_hour(22.0)
+	for w: String in ["moon", "star", "sun"]:
+		turn(w, 11.5)
+	at(A, "vestibule")
+	for h: float in [2.0, 7.0, 10.9]:
+		sky = at_hour(h)
+		wait(0.5)
+	same("still nothing in the morning", caught(), [])
+	sky = at_hour(11.5)
+	wait(1.6)
+	same("then the sun comes by", [caught().size(), see(A).stage], [3, "seal"])
+
+
+func test_the_sun_goes_on_past_a_mirror() -> void:  # one real second is 0.115 degrees of its way
+	to_court(A)
+	turn("moon", 12.0)
+	var from := 0.0
+	var to := 0.0
+	for i in 1200:
+		sky = at_hour(11.0 + i / 600.0)
+		var lit := turn("moon", 12.0) == "ok"
+		if lit and from == 0.0:
+			from = sky.hour
+		if lit:
+			to = sky.hour
+	var minutes := (to - from) * 60.0
+	ok("it lies in the cup for %.0f minutes of the day" % minutes, minutes > 15.0 and minutes < 40.0)
+	ok("and around the hour it was aimed for", from < 12.0 and to > 12.0)
+
+
+func test_half_done_and_loaded_again() -> void:
+	to_court(A)
+	sky = at_hour(12.0)
+	turn("moon")
+	wait(0.5)
+	turn("star")
+	wait(0.3)
+	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	wait(0.3)
+	same("what was caught is caught, what had begun begins anew", caught(), ["moon"])
+	wait(0.2)
+	same("and the angle was kept", caught(), ["moon", "star"])
+
+
+func test_the_split_rock() -> void:
+	to_water(A)
+	same("not before the water", act(A, "inspect_canyon", {}, "reading_stone"), "too_early")
+	act(A, "inspect_oasis", {}, "oasis")
+	same("no mirror before the rock", act(A, "adjust_obelisk", aim("moon"), "obelisk_moon"), "too_early")
+	same("the bare stone says nothing", act(A, "inspect_canyon", {}, "bare_stone"), "too_far")
+	same("the other does", act(A, "inspect_canyon", {}, "reading_stone"), "ok")
+	same("one hears of it", [see(A).stage, count("canyon_seen")], ["court", 1])
+	fresh([A])
+	to_water(A)
+	act(A, "inspect_oasis", {}, "oasis")
+	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	same("saved before the rock, one still has to find it", [see(A).stage, see(A).canyon_seen], ["oasis", false])
+	act(A, "inspect_canyon", {}, "reading_stone")
+	same("once", [act(A, "inspect_canyon", {}, "reading_stone"), count("canyon_seen")], ["again", 1])
+
+
+func test_what_was_saved_before_the_sun_counted() -> void:  # version 2, before 2026-12-28: with a dial, and with mirrors for other angles
+	to_court(A)
+	var load_ := func(change: Dictionary) -> void:
+		var d: Dictionary = JSON.parse_string(JSON.stringify(q.to_dict()))
+		d.runs[q.member_of[A]].merge(change, true)
+		q = State.from_dict(d)
+	var angles := {"moon": {"yaw": 247.7, "pitch": 9.2, "latched": true}, "star": {"yaw": 229.0, "pitch": 15.0, "latched": false}}
+	load_.call({"stage": "oasis", "canyon_seen": false, "dial_minutes": 1050, "obelisks": angles})
+	same("the oasis was seen: so is the canyon", [see(A).stage, see(A).canyon_seen], ["court", true])
+	same("a caught mirror stays caught", caught(), ["moon"])
+	ok("the old hour is forgotten", not q.run_of(A).has("dial_minutes"))
+	sky = at_hour(12.0)
+	turn("star")
+	wait(0.5)
+	turn("sun")
+	wait(0.5)
+	same("the others are aimed anew", see(A).stage, "seal")
+	load_.call({"dial_minutes": 1050})
+	same("the door stays where it was", see(A).stage, "seal")
 
 
 # ---- the one who goes ahead over the dunes
@@ -1070,12 +1297,23 @@ func test_every_word_is_there() -> void:
 		need.append("CLUE_" + c.to_upper())
 	for s: String in State.quest.stages:
 		need.append("STAGE_" + s.to_upper())
-	for c: String in ["wrong_fragment", "not_aligned", "wrong_order", "wrong_plate", "false_shard", "not_found", "no_more_echoes"]:
+	for c: String in [
+		"wrong_fragment",
+		"not_aligned",
+		"wrong_order",
+		"too_dark",
+		"wrong_hour",
+		"wrong_plate",
+		"false_shard",
+		"not_found",
+		"no_more_echoes"
+	]:
 		need.append("SAY_" + c.to_upper())
 	same("in English", need.filter(func(k: String) -> bool: return str(words.en.get(k, "")) == ""), [])
 	var all := "\n".join(words.en.values())
-	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "847 W / 032 N", "17:30"]:
+	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "847 W / 032 N"]:
 		ok(t, all.contains(t))
+	ok("nothing says an hour in numbers any more", not all.contains(":30") and not all.contains("17"))
 	same("every stage has a hint", State.quest.stages.filter(func(s: String) -> bool: return not State.quest.hints.has(s)), [])
 
 
@@ -1188,16 +1426,7 @@ func test_what_an_old_journey_has_earned() -> void:
 	come(A)
 	same("the canyon is credited", see(A).canyon_seen, true)
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
-	same(
-		"nobody is stuck in the court",
-		act(
-			A,
-			"adjust_obelisk",
-			{"which": "moon", "yaw": State.quest.obelisks.moon.yaw, "pitch": State.quest.obelisks.moon.pitch},
-			"obelisk_moon"
-		),
-		"ok"
-	)
+	same("nobody is stuck in the court", [turn("moon"), see(A).stage], ["too_dark", "court"])
 	q = old("dunes").state
 	come(A)
 	same("a begun board has the last cairn", see(A).cairn, 6)

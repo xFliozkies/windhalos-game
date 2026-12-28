@@ -35,7 +35,7 @@ class Body:
 		pass
 
 
-# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,arch,opening,seal,cost] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
+# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,canyon,court,court_dial,court_beams,court_cost,tablets,opening,seal,cost] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
 # desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. seal: closed, open, down the stair, the vestibule and back.
 # Every line begins with "tour:"; one that says FAULT is one.
 class Tour:
@@ -512,6 +512,9 @@ class Tour:
 
 	func oasis() -> void:
 		await begin("dunes")
+		quest.bridge.store.state.run_of(quest.bridge.store.token).cairn = 6  # or the water shows nothing
+		quest.bridge.was = ""
+		await wait(0.6)
 		var at: Vector3 = quest.place("oasis")
 		await stand(at + Vector3(-19.5, 0, 2.5), 0.0)
 		await look_at_(at + Vector3(-9.0, 0.0, 1.0))
@@ -538,48 +541,157 @@ class Tour:
 		await shot("d5-card")
 		quest.hud.card.visible = false
 
-	func arch() -> void:
+	# --part canyon: the carved stone and the bare one. court: the court from 1, 2, 5 and 15 m on four sides at noon, in the morning, at dusk and at night. court_dial: the dial at both cuts, a cup. court_beams:
+	# a beam that misses, one that catches, all three caught. The hours are set here, whatever --sun says
+	func canyon() -> void:
 		await begin("oasis")
-		var part: Node3D = quest.parts[0]
-		await stand(quest.place("court") + Vector3(-14, 0, -2), 0.0)
-		await look_at_(quest.place("receivers") + Vector3.UP * 0.8)
-		await shot("e1-far")
-		for w: String in ["moon", "star", "sun"]:
-			var o: Vector3 = quest.place("obelisk_" + w)
-			var to: Vector3 = quest.place("receivers") - o
-			to.y = 0.0
-			await stand(o + to.normalized().rotated(Vector3.UP, 0.8) * 2.2, 0.0)
-			await look_at_(o + Vector3.UP * 1.5)
-			await shot("e2-%s" % w)
-			await tap(KEY_E)
-			var aim: Dictionary = quest.State.quest.obelisks[w]
-			part.mirrors[w].yaw = fposmod(aim.yaw - 22.0, 360.0)
-			part.mirrors[w].pitch = aim.pitch - 5.0
+		hour(15.0)
+		var at: Vector3 = quest.place("reading_stone")
+		var bare: Vector3 = quest.place("bare_stone")
+		for q: Array in [
+			["15m", Vector3(13, 0, -7)], ["5m", Vector3(1.5, 0, -4.8)], ["2m", Vector3(0.4, 0, -2.0)], ["1m", Vector3(0, 0, -1.2)]
+		]:
+			await stand(at + q[1], 0.0)
+			await look_at_(at + Vector3.UP * 1.0)
+			await shot("k-stone-" + q[0])
+		await stand(bare + Vector3(1.0, 0, -4.0), 0.0)
+		await look_at_(bare + Vector3.UP * 1.0)
+		await shot("k-bare-4m")
+		await stand(at + Vector3(0.2, 0, -1.8), 0.0)
+		await look_at_(at + Vector3.UP * 1.1)
+		await tap(KEY_E)
+		await wait(0.6)
+		await shot("k-page")
+		tell("read: %s" % fine(quest.snap.stage == "court"))
+		await tap(KEY_E)
+
+	func hour(h: float) -> void:
+		main.day.fixed = fposmod((h - 6.0) * 15.0, 360.0)
+
+	func court() -> void:
+		await begin("court")
+		var o: Vector3 = quest.place("court")
+		for h: Array in [["noon", 12.0], ["morning", 7.6], ["dusk", 17.2], ["night", 23.0]]:
+			hour(h[1])
+			await wait(0.5)
+			for q: Array in [["n", Vector3(0, 0, -1)], ["e", Vector3(1, 0, 0)], ["s", Vector3(0, 0, 1)], ["w", Vector3(-1, 0, 0)]]:
+				for d: float in [15.0, 5.0, 2.0, 1.0]:
+					var to: Vector3 = o if d > 10.0 else quest.place("obelisk_moon")
+					await stand(to + q[1] * d + (Vector3(0.6, 0, 0.4) if d > 10.0 else Vector3.ZERO), 0.0)
+					await look_at_(to + Vector3.UP * (1.0 if d > 3.0 else 1.5))
+					await shot("c-%s-%s-%02dm" % [h[0], q[0], d])
+
+	func court_dial() -> void:
+		await begin("court")
+		hour(12.0)
+		for q: Array in [["5m", Vector3(1.6, 0, -4.7)], ["2m", Vector3(0.3, 0, -2.0)], ["1m", Vector3(0.1, 0, -1.2)]]:
+			await stand(quest.place("cup_star") + q[1], 0.0)
+			await look_at_(quest.place("cup_star") + Vector3.UP * 1.2)
+			await shot("c-cup-" + q[0])
+		for h: Array in [["before", 9.5], ["opens", 11.0], ["noon", 12.0], ["shuts", 13.0], ["after", 15.0]]:
+			hour(h[1])
+			await stand(quest.place("sun_dial") + Vector3(0.35, 0, -1.35), 0.0)
+			await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
 			await wait(0.3)
-			await shot("e3-%s-held" % w)
-			await act(KEY_W, 0.2)
-			await act(KEY_D, 0.5)
-			await wait(0.2)
-			tell("%s yaw %.1f pitch %.1f" % [w, part.mirrors[w].yaw, part.mirrors[w].pitch])
-			part.mirrors[w].yaw = float(aim.yaw)
-			part.mirrors[w].pitch = float(aim.pitch)
-			await tap(KEY_E)
-			await wait(0.4)
-			tell("%s latched %s" % [w, fine(quest.snap.obelisks[w].latched)])
-			await stand(quest.place("receivers") + Vector3(-9, 0, -1), 0.0)
-			await look_at_(quest.place("receivers") + Vector3(0, 1.2, 0))
-			await shot("e4-%s-beam" % w)
-		await stand(quest.place("sun_dial") + Vector3(-1.2, 0, 1.5), 0.0)
-		await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
-		await shot("e5-dial")
-		await tap(KEY_E)
-		part.dial = 1000.0
+			await shot("d-dial-" + h[0])
+
+	func court_beams() -> void:
+		await begin("court")
+		var o: Vector3 = quest.place("court")
+		hour(12.0)
+		await aimed("moon", Vector3(0.9, 0.5, 0), "miss")
+		hour(10.0)
+		await aimed("moon", Vector3.ZERO, "cold")
+		hour(12.0)
+		for w: String in ["moon", "star", "sun"]:
+			await aimed(w, Vector3.ZERO, "catch")
+			tell("%s caught: %s" % [w, fine(quest.snap.obelisks[w].latched)])
+			if w == "moon":
+				await stand(quest.place("cup_moon") + Vector3(1.2, 0, -2.4), 0.0)
+				await look_at_(quest.place("cup_moon") + Vector3.UP * 1.3)
+				await shot("e-caught-moon")
+		await stand(o + Vector3(1.5, 0, -11.0), 0.0)
+		await look_at_(o + Vector3(0, 0.8, 4.0))
+		await shot("e-all")
+		await stand(o + Vector3(3.4, 0, 5.2), 0.0)
+		await look_at_(o + Vector3(-1.6, 0.0, 9.0))
+		await shot("e-line")
+		hour(23.0)
+		await wait(0.5)
+		await shot("e-line-night")
+		tell("stage %s: %s" % [quest.snap.stage, fine(quest.snap.stage == "seal")])
+
+	func court_cost() -> void:  # what mirrors, beams and dial need of a picture, in the game itself: T held, one mirror in the hand
+		await begin("court")
+		await stand(quest.place("court") + Vector3(4.5, 0, 0), 0.0)
+		await look_at_(quest.place("cup_moon") + Vector3.UP)
+		var c: Node3D = quest.parts[0].court
+		var took := []
+		for i in 600:
+			hour(11.0 + i / 400.0)
+			c.mirrors.moon.held = 0.0
+			c.mirrors.moon.yaw += 0.2
+			var from := Time.get_ticks_usec()
+			c.tick(1.0 / 144.0)
+			quest.State.light("moon", c.mirrors.moon.yaw, c.mirrors.moon.pitch, quest.bridge.sun())
+			took.append(Time.get_ticks_usec() - from)
+			await main.get_tree().process_frame
+		c.mirrors.moon.erase("held")
+		took.sort()
+		tell(
+			(
+				"court: %.3f ms in the middle, 95 of 100 under %.3f, less than 0.3: %s"
+				% [took[300] / 1000.0, took[570] / 1000.0, fine(took[570] < 300)]
+			)
+		)
+
+	func tablets() -> void:  # the three pieces apart, before they are set together, and the whole
+		await begin("veyrath")
+		var kit: Node = quest.kit
+		var at: Vector3 = main.DESERT + quest.parts[0].spot("marker_0") + Vector3(4, 1.2, 4)
+		await stand(at + Vector3(0, -1.2, 1.35), 0.0)
+		hour(9.0)
+		var all := {"Fragment_Left": Vector3(-0.62, 0.0, 0), "Fragment_Center": Vector3(0, 0.0, 0), "Fragment_Right": Vector3(0.62, 0.0, 0)}
+		var nodes := []
+		for n: String in all:
+			var m: Node3D = kit.make(n)
+			main.add_child(m)
+			m.global_position = at + all[n]
+			nodes.append(m)
+		await look_at_(at)
+		await wait(0.4)
+		await shot("t-apart")
+		for i in 3:
+			nodes[i].global_position = at  # each has its middle where the whole has it
+		await stand(at + Vector3(0, -1.2, 0.95), 0.0)
+		await look_at_(at)
+		await shot("t-whole")
+		for m: Node3D in nodes:
+			m.queue_free()
+
+	func aimed(w: String, off: Vector3, n: String) -> void:  # with E and the rules, but the angles are given
+		await wait(0.3)  # until the hour has come
+		var rules: GDScript = quest.State
+		var sun: Vector3 = quest.bridge.sun().to
+		var from: Vector3 = rules.pivot(w)
+		var turned: Vector3 = (sun + (rules.cup(w) + off - from).normalized()).normalized()
+		await stand(from + (from - rules.cup(w)).normalized() * Vector3(1, 0, 1) * 1.9 + Vector3(0.9, -1.74, 0), 0.0)
+		await look_at_(from - Vector3.UP * 0.3)
 		await wait(0.3)
-		await shot("e5-dial-held")
 		await tap(KEY_E)
-		await look_at_(quest.place("receivers") + Vector3(0, 1.0, 0))
-		await shot("e6-near-the-hour")
-		tell("stage %s" % quest.snap.stage)
+		var o: Dictionary = quest.parts[0].court.mirrors[w]
+		tell("held: %s" % fine(o.has("held")))
+		o.yaw = fposmod(rad_to_deg(atan2(turned.x, turned.z)), 360.0)
+		o.pitch = rad_to_deg(asin(turned.y))
+		await wait(0.15)
+		await look_at_(rules.cup(w) - Vector3.UP * 0.2)
+		await shot("e-%s-%s-held" % [n, w])
+		await tap(KEY_E)
+		await wait(0.9)
+		await shot("e-%s-%s" % [n, w])
+		await stand(from.lerp(rules.cup(w), 0.5) + Vector3(-5.0, -1.7, 0), 0.0)
+		await look_at_(from.lerp(rules.cup(w), 0.5))
+		await shot("e-%s-%s-side" % [n, w])
 
 	# --part gate: the door from 1, 2, 5 and 15 m, from the front, the side and behind. With --sun 90, 165 and 270
 	func gate() -> void:
@@ -1687,7 +1799,7 @@ func test_whoever_leaves_the_run_down_there_stands_outside() -> void:
 	var p := walker.position
 	same("back in the desert", main.space_at(p), 2)
 	ok("at the door, on the sand", absf(p.x - quest.place("solar_seal").x) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
-	ok("the clues stay", "time_1730" in quest.snap.mine.clues)
+	ok("the clues stay", "noon_riddle" in quest.snap.mine.clues)
 
 
 func test_whoever_stands_in_the_box_when_it_closes_stands_outside() -> void:

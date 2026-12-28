@@ -4,7 +4,7 @@ extends "res://remembrance/quest.gd".Part
 #   Veyrath: the broken arch, two children (people.gd), three pieces of a tablet in three houses, the table where they become whole.
 #   The dunes: six markers. Whoever calls the wind there is led to the next one (guide.gd).
 #   The oasis: what the water shows (vision.gd).
-#   The court: three mirrors on obelisks and a dial, a round shield that takes their light, a beam of the hour. It lies behind the crests in the west.
+#   The canyon and the court: a carved stone at the split rock, and behind the crests in the west three mirrors that need the real sun (court.gd).
 #   The door: a gatehouse with two leaves of stone (door.gd) over the head of a stair, one crest further.
 # How everything stands follows from snapshot() in state.gd: follow() builds it, also after loading. Scenes and sounds only come from event().
 # Only here, for each player alone: whether the door and the chest are open, which piece one has in the hand.
@@ -36,13 +36,10 @@ const HOME := {"left": "house_b", "center": "house_c", "right": "house_d"}  # wh
 const DOORS := {"house_b": Vector3(-1.2, 0, 3.2), "house_c": Vector3(-2.6, 0, 4.6), "house_d": Vector3(-0.5, 0, 2.4)}  # in the frame of the house (land/dune/dune_village.py)
 const SHELF := [0.56, 1.0, 1.44]  # the boards of Archive_Shelves
 const SWING := 1.45  # radians, an open door
-const GLIDES := 5.0  # how fast a mirror follows that somebody else has turned
 const SCENE := 7.0  # seconds
 static var FILM := Transform3D(Basis(), at_ + main_desert() + Vector3(0.35, 1.72, 7.3)).looking_at(
 	at_ + main_desert() + Vector3(0.0, 1.32, 3.9)
 )  # from there one sees both leaves, and between them the stair
-const CUP := 1.5  # the middle of the round shield, over the sand
-const COURT := 80.0  # so near its mirrors move
 var open := false
 var stair := Node3D.new()
 var snap := {}
@@ -50,6 +47,7 @@ var back := {}  # the stone at the oasis: node, shapes
 var run := ""  # its number
 var kit: Node
 var door: Node3D  # the gatehouse over the stair, with its two puzzles
+var court: Node3D  # mirrors, cups and dial, and the stones of the canyon
 var parts := {}  # name -> what moves: door, leaf, chest, pieces
 var unlocked := false  # the archivist's door
 var lid := false  # of the chest
@@ -57,9 +55,6 @@ var piece := ""  # the one in the hand, at the table
 var rests := {}  # piece -> where it lies: hidden, found, placed; from the middle of the desert
 var gusts := {}  # marker -> seconds since it began
 var cloths := []  # what the wind moves: node, marker
-var mirrors := {}  # which -> {turns, mirror, yaw, pitch, beam, spot}
-var dial := 720.0
-var ray := {}  # the beam of the hour
 var soon := -1.0  # seconds since the door may open: first one sees the picture become whole
 var scene := -1.0  # seconds of the opening of the door; under 0: none
 var rest := 0.0  # until children may come again
@@ -87,9 +82,11 @@ func _init() -> void:
 func _ready() -> void:
 	position = main.DESERT
 	door = preload("res://remembrance/door.gd").new(self)
+	court = preload("res://remembrance/court.gd").new(self)
 	stair.visible = false
 	add_child(stair)
 	add_child(door)
+	add_child(court)
 
 
 func plan() -> void:
@@ -98,7 +95,8 @@ func plan() -> void:
 	azhara()
 	veyrath()
 	dunes()
-	court()
+	for s: float in [-1.0, 1.0]:  # light for the way down
+		jobs.append(func() -> void: of_stair("Pierced_Lantern", at_ + Vector3(s * 0.78, -2.17, -0.49), 40.0 * s))
 	for k in STEPS - 1:  # the last one is the threshold of the door, and always there
 		jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, FLOOR + rise() * (k + 1), FOOT + TREAD * k + 1.0)))
 	for s: float in [-1.0, 1.0]:  # the walls: pieces of a house, let into the ground
@@ -112,6 +110,8 @@ func plan() -> void:
 	jobs.append(slope)
 	jobs.append_array(door.jobs())
 	offers.append_array(door.offers())
+	jobs.append_array(court.jobs())
+	offers.append_array(court.offers())
 	jobs.append(water_shows)
 	jobs.append_array(quest.people.jobs())
 	jobs.append_array(quest.guide.jobs())
@@ -711,193 +711,6 @@ func look_in() -> void:
 		quest.do("inspect_oasis")
 
 
-# ---- the court
-func court() -> void:
-	for w: String in quest.State.quest.obelisks.order:
-		jobs.append(obelisk.bind(w))
-	jobs.append(
-		func() -> void:
-			parts.dial = put("Sun_Dial", spot("sun_dial") + Vector3(0, -0.03, 0))
-			ray = beam(Color(1.0, 0.72, 0.34))
-			put("Solar_Receiver", spot("receivers") + Vector3(0, -0.05, 0), rad_to_deg(turned("receivers")))
-	)
-	offer(spot("sun_dial") + Vector3.UP * 0.95, "DO_DIAL", 2.6, hold_dial, func() -> bool: return not snap.get("seal_open", false))
-	for s: float in [-1.0, 1.0]:  # light for the way down
-		jobs.append(func() -> void: of_stair("Pierced_Lantern", at_ + Vector3(s * 0.78, -2.17, -0.49), 40.0 * s))
-
-
-func obelisk(w: String) -> void:
-	var at := spot("obelisk_" + w) + Vector3(0, -0.04, 0)
-	var m := put("Obelisk_" + w.capitalize(), at)
-	if m == null:
-		return
-	var turns := Node3D.new()  # collar and mirror go round the stone together
-	m.add_child(turns)
-	for n: String in ["Collar", "Mirror"]:
-		m.get_node(n).reparent(turns, false)
-	turns.get_node("Mirror").position.z += 0.14  # so that it also passes the corners of the stone when it leans
-	var o: Dictionary = quest.State.quest.obelisks[w]
-	var b := beam(Color(1.0, 0.80, 0.46))
-	mirrors[w] = {
-		"turns": turns,
-		"mirror": turns.get_node("Mirror"),
-		"yaw": float(o.start[0]),
-		"pitch": float(o.start[1]),
-		"of": m,
-		"beam": b.beam,
-		"spot": b.spot,
-		"was": []
-	}
-	offer(at + Vector3.UP * 1.45, "DO_TURN", 3.0, hold_mirror.bind(w), func() -> bool: return not latched(w), {"thick": 1.0})
-
-
-func latched(w: String) -> bool:
-	return snap.get("obelisks", {}).get(w, {}).get("latched", false)
-
-
-func hold_mirror(w: String) -> void:
-	if not stage_in(["oasis", "court", "seal"]):
-		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
-		return
-	var o: Dictionary = mirrors[w]
-	o.held = true
-	quest.play("mirror", quest.place("obelisk_" + w))
-	var move := func(way: Vector2, dt: float) -> void:
-		o.yaw = fposmod(o.yaw + way.x * dt * 42.0, 360.0)
-		o.pitch = clampf(o.pitch + way.y * dt * 16.0, -45.0, 45.0)
-	var done := func() -> void:
-		o.held = false
-		quest.do("adjust_obelisk", {"which": w, "yaw": snappedf(o.yaw, 0.1), "pitch": snappedf(o.pitch, 0.1)})
-	quest.hold(main.walker.position, 2.0, func() -> String: return "%s        %s" % [tr("DO_LET_GO"), tr("KEYS_MIRROR")], move, done)
-
-
-func hold_dial() -> void:
-	if not stage_in(["oasis", "court", "seal"]):
-		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
-		return
-	parts.dialing = true
-	quest.play("mirror", quest.place("sun_dial"))
-	var words := func() -> String:
-		var m := hour()
-		return "%s        %s        %02d:%02d" % [tr("DO_LET_GO"), tr("KEYS_DIAL"), m / 60, m % 60]
-	var done := func() -> void:
-		parts.erase("dialing")
-		dial = hour()
-		quest.do("set_sundial", {"minutes": hour()})
-	quest.hold(
-		main.walker.position, 2.0, words, func(way: Vector2, dt: float) -> void: dial = fposmod(dial + way.x * dt * 75.0, 1440.0), done
-	)
-
-
-func hour() -> int:  # the dial knows steps of ten minutes
-	return posmod(roundi(dial / 10.0) * 10, 1440)
-
-
-func beam(color: Color) -> Dictionary:
-	var out := {}
-	for n: String in ["beam", "spot"]:
-		var q := PlaneMesh.new()
-		q.orientation = PlaneMesh.FACE_Z
-		q.size = Vector2(2, 1) if n == "beam" else Vector2(2, 2)
-		q.center_offset = Vector3(0, 0.5, 0) if n == "beam" else Vector3.ZERO
-		q.subdivide_depth = 11
-		q.subdivide_width = 0 if n == "beam" else 5
-		var m := MeshInstance3D.new()
-		m.mesh = q
-		m.material_override = ShaderMaterial.new()
-		m.material_override.shader = load("res://shaders/remembrance_beam.gdshader")
-		m.material_override.set_shader_parameter("mode", 0.0 if n == "beam" else 1.0)
-		m.material_override.set_shader_parameter("color", color)
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.custom_aabb = AABB(spot("court") + Vector3(-65, -15, -65), Vector3(130, 60, 130))
-		m.visible = false
-		add_child(m)
-		out[n] = m
-	return out
-
-
-func shine(b: Dictionary, a: Vector3, z: Vector3, wide: Vector2, strong: float, on_ground: bool) -> void:  # from the middle of the desert
-	b.beam.visible = strong > 0.004
-	b.spot.visible = b.beam.visible and on_ground
-	if not b.beam.visible:
-		return
-	for m: MeshInstance3D in [b.beam, b.spot]:
-		var s: ShaderMaterial = m.material_override
-		s.set_shader_parameter("begin", Vector4(a.x + main.DESERT.x, a.y, a.z + main.DESERT.z, wide.x))
-		s.set_shader_parameter("end", Vector4(z.x + main.DESERT.x, z.y, z.z + main.DESERT.z, wide.y))
-		s.set_shader_parameter("strong", strong)
-		s.set_shader_parameter("fades", 1.0 if open else 0.0)
-
-
-func lands(a: Vector3, way: Vector3, far: float) -> Array:  # where a ray ends: place, whether that is the sand. The shield in the court stops it before
-	var cup := spot("receivers") + Vector3.UP * CUP
-	var to := (cup - a).dot(way)
-	if to > 0.0 and to < far and (a + way * to).distance_to(cup) < 0.6:
-		return [a + way * to, false]
-	var t := 1.0
-	while t < far:
-		var p := a + way * t
-		if p.y < sand(p.x, p.z) + 0.1:
-			return [p, true]
-		t += 0.4
-	return [a + way * far, false]
-
-
-func to_sun() -> Vector3:  # of the dial, not the sun of the sky
-	var s: Array = quest.State.quest.beam.to_sun
-	return Vector3(s[0], s[1], s[2]).normalized()
-
-
-func mirrors_(dt: float) -> void:
-	for w: String in mirrors:
-		var o: Dictionary = mirrors[w]
-		var is_: Dictionary = snap.get("obelisks", {}).get(w, {})
-		if not o.get("held", false) and not is_.is_empty():
-			var k := 1.0 if quest.calm() else 1.0 - exp(-dt * GLIDES)
-			o.yaw = fposmod(o.yaw + wrapf(is_.yaw - o.yaw, -180.0, 180.0) * k, 360.0)
-			o.pitch = lerpf(o.pitch, is_.pitch, k)
-		var lit := (
-			0.0
-			if not stage_in(["oasis", "court", "seal", "hall", "echo", "trial", "guardian", "kingdom"])
-			else (0.30 if open else 0.7) if latched(w) else 0.3
-		)
-		var now := [snappedf(o.yaw, 0.02), snappedf(o.pitch, 0.02), lit]
-		if now == o.was:
-			continue
-		o.was = now
-		o.turns.rotation.y = deg_to_rad(o.yaw)
-		o.mirror.rotation.x = -deg_to_rad(o.pitch)
-		var a: Vector3 = o.of.transform * (o.turns.transform * o.mirror.position)
-		var n := Basis.from_euler(Vector3(-deg_to_rad(o.pitch), deg_to_rad(o.yaw), 0)) * Vector3.BACK
-		var s := to_sun()
-		var way := (n * 2.0 * n.dot(s) - s).normalized()
-		var hit := lands(a, way, 34.0)
-		shine(o, a, hit[0], Vector2(0.16, 0.34), lit * smoothstep(0.05, 0.3, n.dot(s)), hit[1] and not open)
-
-
-func shadow(dt: float) -> void:  # the dial, and the light of its hour over the crest
-	if parts.get("dial") == null:
-		return
-	if not parts.get("dialing", false) and snap.has("dial_minutes"):
-		var k := 1.0 if quest.calm() else 1.0 - exp(-dt * GLIDES)
-		dial = fposmod(dial + wrapf(snap.dial_minutes - dial, -720.0, 720.0) * k, 1440.0)
-	parts.dial.get_node("Dial").rotation.y = -dial / 1440.0 * TAU
-	var aim: float = quest.State.quest.dial.minutes
-	var off := wrapf(dial - aim, -720.0, 720.0)
-	var strong := (1.0 - smoothstep(50.0, 95.0, absf(off))) * (0.75 if not open else 0.35)
-	if stage_in(["idle", "tablet", "veyrath", "dunes"]):
-		strong = 0.0
-	var now := [snappedf(off, 0.05), strong, open]
-	if now == ray.get("was"):
-		return
-	ray.was = now
-	var gate := spot(quest.State.quest.beam.through)
-	var way := (-to_sun()).rotated(Vector3.UP, deg_to_rad(-off * 0.22))
-	way = (way + Vector3.DOWN * off * -0.0011).normalized()
-	var hit := lands(gate, way, 60.0)
-	shine(ray, gate - way * 9.0, hit[0], Vector2(0.6, 0.55), strong, hit[1] and not open)
-
-
 # ---- the door over the stair
 func way_in(now: bool) -> void:  # the stair, and the sand over it. The gatehouse hides both until its leaves move
 	stair.visible = now
@@ -995,7 +808,7 @@ func anchor() -> Vector3:  # the last place this journey has earned
 		"oasis", "court":
 			return spot("bank")
 		"seal":
-			return spot("sun_dial") + Vector3(0, 0, 2.5)
+			return spot("sun_dial") + Vector3(0, 0, -2.5)
 	return spot("stair_top") + Vector3(0, 0, 2.3)
 
 
@@ -1026,6 +839,7 @@ func follow(s: Dictionary) -> void:
 	unlocked = unlocked or snap.get("stage", "idle") != "idle"
 	lid = lid or lies("center") != "hidden"
 	door.follow(s)
+	court.follow(s)
 	if scene >= 0.0 and snap.get("seal_open", false) and not quest.warming:
 		return  # the scene ends in this
 	var now: bool = snap.get("seal_open", false)
@@ -1044,9 +858,7 @@ func follow(s: Dictionary) -> void:
 	for f: String in HOME:
 		if parts.get(f):
 			kit.tell(parts[f], &"woken", Color(1.0, 0.75, 0.35, 0.5 if is_whole() else 0.0))
-			kit.without(parts[f], "Ink", not is_whole())  # the hour can be read when all three are together, not before
-	for w: String in mirrors:
-		kit.tell(mirrors[w].of, &"woken", Color(1.0, 0.78, 0.42, 0.7 if latched(w) else 0.0))
+			kit.without(parts[f], "Ink", not is_whole())  # the drawing can be read when all three are together, not before
 	keeps()
 
 
@@ -1098,10 +910,11 @@ func keeps() -> void:  # what one can call up again in the journal, also after l
 	if "coord_147w_032n" in clues:
 		quest.keep("KEPT_MAP", func() -> void: quest.recall("MAP_TITLE", "", "MAP_NOTE", quest.vision.map))
 		quest.keep("VOICE_ARCHIVIST", quest.voice.bind("VOICE_ARCHIVIST", ["ARCHIVIST_1", "ARCHIVIST_2", "ARCHIVIST_3"]))
-	if "time_1730" in clues:
+	if "noon_riddle" in clues or "time_1730" in clues:  # the second: from before the sun counted
 		quest.keep("KEPT_SKETCH", func() -> void: quest.recall("TIME_TITLE", "TIME_INSCRIPTION", "TIME_NOTE", quest.vision.sketch))
 	if "order_moon_star_sun" in clues:
 		quest.keep("KEPT_VISION", func() -> void: quest.recall("VISION_TITLE", "", "VISION_NOTE", quest.vision.card))
+	court.keeps()
 
 
 func event(e: Dictionary) -> void:
@@ -1130,8 +943,8 @@ func event(e: Dictionary) -> void:
 		"oasis_seen":
 			if quest.State.to_shore(main.walker.position) < 20.0:
 				quest.vision.begin()
-		"obelisk":
-			quest.play("right", quest.place("obelisk_" + e.which) if mirrors.has(e.get("which")) else null, false)
+		"obelisk", "canyon_seen":
+			court.event(e)
 		"seal_opened":
 			quest.play("seal", quest.place("solar_seal"))
 
@@ -1147,27 +960,25 @@ func answer(action: String, code: String) -> void:
 			quest.play("wrong", quest.place("elder_table"), false)
 	elif action == "slide":
 		door.answer(action, code)
-	elif action == "adjust_obelisk" and code == "wrong_order":
-		quest.play("wrong", null, false)
+	elif action == "adjust_obelisk":
+		court.answer(action, code)
 
 
 func warm(on: bool) -> void:  # everything that is hidden most of the time
 	if on:
 		quest.vision.begin()
 		quest.vision.t = 6.0
-		for w: String in mirrors:
-			shine(mirrors[w], mirrors[w].of.position + Vector3.UP * 2.0, spot("receivers"), Vector2(0.3, 0.4), 0.5, true)
 		quest.people.play(ways.left)
 		quest.people.s = 6.0
 		gust(0)
 		quest.guide.warm(true)
 		door.warm(true)
+		court.warm(true)
 	else:
 		leave()
-		for w: String in mirrors:
-			mirrors[w].was = []
 		quest.guide.warm(false)
 		door.warm(false)
+		court.warm(false)
 		quest.kept.clear()
 
 
@@ -1231,9 +1042,7 @@ func tick(dt: float) -> void:
 			rang = true
 			quest.play("bell_wind", main.DESERT + Vector3(-816.0, 10.0, 236.2))
 	blow(dt)
-	if is_near(spot("court"), COURT):
-		mirrors_(dt)
-		shadow(dt)
+	court.tick(dt)
 	door.tick(dt)
 	if soon >= 0.0:
 		soon += dt

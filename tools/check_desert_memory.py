@@ -27,8 +27,8 @@ WIDE = 1.2  # so far from the middle of the way nothing stands
 OUTPOSTS = dict(outpost_0=(-754, -860, "small", 311), outpost_1=(863, 852, "large", 61), outpost_2=(886, -891, "medium", 63))
 TALL = dict(palm_a=9.6, palm_b=7.6, palm_c=11.2, acacia=5.2)  # to the top of the crown
 TOPS = dict(
-    court=(12.0, 3.4), door=(5.0, 6.0)
-)  # half as wide as what stands there, and how high over the ground. The door is 3.7 m high and reaches 2.4 m to each side (game/remembrance/door.gd)
+    court=(12.0, 3.9), door=(5.0, 6.0)
+)  # half as wide as what stands there, and how high over the ground. The arch of the court is 3.7 m high (game/remembrance/quest.json). The door is 3.7 m high and reaches 2.4 m to each side (game/remembrance/door.gd)
 faults = []
 
 
@@ -103,7 +103,7 @@ def anchors():
     off = [near(n, *p) for n, p in zip(markers, P.ROUTES["guide"], strict=True)]
     tell(max(off) < 0.01, "markers and bank lie on the way of the guide")
     wrong = {}
-    skip = ("oasis", "stair_foot", "court_light")
+    skip = ("oasis", "stair_foot")
     for n, v in q.items():
         if v["in"] != "desert" or n in skip or n.startswith(("wall_", "library", "lectern", "tablet", "church")):
             continue

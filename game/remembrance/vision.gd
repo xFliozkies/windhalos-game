@@ -255,6 +255,10 @@ func sketch() -> Control:
 	return Sketch.new()
 
 
+func carving() -> Control:
+	return Sketch.new(true)
+
+
 static func moon(at: Vector2, r: float) -> PackedVector2Array:  # a circle without another one, from tip to tip and back
 	const LEAN := 0.13
 	var other := at + Vector2.from_angle(LEAN) * r * 0.46
@@ -403,34 +407,37 @@ class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 			draw_line(east + Vector2.from_angle(i * TAU / 8.0) * 9.0, east + Vector2.from_angle(i * TAU / 8.0) * 14.0, INK, 2.0)
 
 
-class Sketch:  # scratched by a child: a low sun looks through the great arch
+class Sketch:  # scratched by a child: a high sun, a staff, and the little that is left of its shadow between two cuts. carved: the same on the stone at the split rock, under the three signs
 	extends Control
 	const LINE := Color(0.95, 0.83, 0.58, 0.92)
+	var carved := false
 
-	func _init() -> void:
+	func _init(on_the_rock := false) -> void:
+		carved = on_the_rock
 		custom_minimum_size = Vector2(520, 230)
 
 	func scratch(points: Array, wide := 3.0) -> void:  # twice and not quite straight, as a nail scratches
 		for k in 2:
 			var line := PackedVector2Array()
 			for i in points.size():
-				line.append(points[i] + Vector2(sin(i * 3.7 + k * 2.0), cos(i * 2.3 + k * 4.0)) * 1.5)
+				line.append(points[i] + Vector2(sin(i * 3.7 + k * 2.0), cos(i * 2.3 + k * 4.0)) * (0.6 if carved else 1.5))
 			draw_polyline(line, Color(LINE, 0.92 - k * 0.45), wide - k, true)
 
-	func bow(c: Vector2, rx: float, ry: float) -> Array:
-		return range(19).map(func(i: int) -> Vector2: return c + Vector2(-cos(i / 18.0 * PI) * rx, -sin(i / 18.0 * PI) * ry))
-
 	func _draw() -> void:
-		var foot := Vector2(260, 180)
-		scratch(bow(foot, 178.0, 142.0))
-		scratch(bow(foot + Vector2(12, 0), 104.0, 82.0))
-		scratch([Vector2(82, 180), Vector2(168, 181)])
-		scratch([Vector2(376, 180), Vector2(438, 181)])
-		var sun := Vector2(276, 158)
-		scratch(range(21).map(func(i: int) -> Vector2: return sun + Vector2.from_angle(i / 20.0 * TAU) * 19.0))
-		for i in 8:
-			var d := Vector2.from_angle(i * TAU / 8.0)
-			scratch([sun + d * 26.0, sun + d * (44.0 if i % 2 == 0 else 38.0)], 2.6)
-		scratch([Vector2(10, 196), Vector2(96, 186), Vector2(214, 198), Vector2(330, 188), Vector2(510, 200)])
-		for i in 3:  # its light on the ground before the arch
-			scratch([sun + Vector2(-14 + i * 14, 34), Vector2(212 + i * 62, 224)], 2.0)
+		var foot := Vector2(260, 176)
+		if carved:
+			draw_colored_polygon(Vision.moon(Vector2(150, 42), 27.0), LINE)
+			draw_colored_polygon(Vision.star(Vector2(260, 42), 29.0, 5, 0.42), LINE)
+			draw_colored_polygon(Vision.star(Vector2(370, 42), 31.0, 8, 0.52), LINE)
+			scratch([Vector2(110, 176), Vector2(260, 176), Vector2(380, 176), Vector2(510, 176)])
+		else:
+			var sun := Vector2(266, 26)
+			scratch(range(21).map(func(i: int) -> Vector2: return sun + Vector2.from_angle(i / 20.0 * TAU) * 13.0))
+			for i in 8:
+				var d := Vector2.from_angle(i * TAU / 8.0)
+				scratch([sun + d * 18.0, sun + d * (30.0 if i % 2 == 0 else 25.0)], 2.6)
+			scratch([Vector2(60, 178), Vector2(150, 174), Vector2(260, 177), Vector2(370, 173), Vector2(460, 178)])
+		scratch([foot, foot + Vector2(1, -46), foot + Vector2(0, -92 if carved else -98)], 5.0)
+		scratch([foot, foot + Vector2(3, 14), foot + Vector2(5, 26)], 5.0)
+		for s: float in [-1.0, 1.0]:
+			scratch([foot + Vector2(s * 34, 4), foot + Vector2(s * 50, 24), foot + Vector2(s * 66, 46)], 3.4)

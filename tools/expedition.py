@@ -301,21 +301,26 @@ def inside(p, ring) -> bool:
 
 
 def drawing() -> list[dict]:
-    """What the three pieces show together: the great arch, a low sun in it with its light on the sand, and its hour."""
+    """What the three pieces show together: the great arch, a high sun in it, and a staff whose short shadow lies between two cuts. No number: it is a riddle."""
     lines = []
 
     def bow(x, y, rx, ry, start, end, many):
         return [(x + rx * math.cos(a), y + ry * math.sin(a)) for a in np.linspace(math.radians(start), math.radians(end), many)]
 
+    def stroke(x0, y0, x1, y1):
+        return [(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t) for t in np.linspace(0, 1, 24)]
+
     lines.append(bow(0, -0.20, 0.215, 0.475, 0, 180, 90))
     lines.append(bow(0, -0.20, 0.172, 0.400, 0, 180, 80))
-    lines.append(bow(0, 0.098, 0.034, 0.034, 0, 360, 40))
+    lines.append(bow(0, 0.118, 0.028, 0.028, 0, 360, 40))
     for i in range(8):
         a = math.radians(i * 45)
-        lines.append([(math.cos(a) * r, 0.098 + math.sin(a) * r) for r in np.linspace(0.046, 0.072 if i % 2 else 0.082, 5)])
-    lines.append([(x, -0.206 + 0.006 * math.sin(x * 40)) for x in np.linspace(-0.255, 0.255, 80)])
-    for k in (-1, 0, 1):  # its light
-        lines.append([(k * (0.045 + 0.045 * t), -0.105 - 0.085 * t) for t in np.linspace(0, 1, 10)])
+        lines.append([(math.cos(a) * r, 0.118 + math.sin(a) * r) for r in np.linspace(0.038, 0.056 if i % 2 else 0.064, 5)])
+    lines.append([(x, -0.150 + 0.004 * math.sin(x * 40)) for x in np.linspace(-0.255, 0.255, 80)])
+    for k in (-1, 1):  # the staff is as thick as two strokes, and so is its shadow
+        lines.append(stroke(k * 0.0035, -0.150, k * 0.0025, 0.030))
+        lines.append(stroke(k * 0.0035, -0.150, 0.006 + k * 0.0045, -0.192))
+        lines.append(stroke(k * 0.040, -0.160, k * 0.092, -0.236))  # a cut on either side
     out = []
     for line in lines:
         p = np.array(line)
@@ -326,8 +331,6 @@ def drawing() -> list[dict]:
             out.append(
                 raised([np.array([p[i] - side[i], p[i + 1] - side[i + 1], p[i + 1] + side[i + 1], p[i] + side[i]])], FACE, FACE + 0.003)
             )
-    for letter in letters("17:30", (-0.128, -0.068, 0.128, 0.004)):
-        out.append(raised(letter, FACE, FACE + 0.003))
     return out
 
 

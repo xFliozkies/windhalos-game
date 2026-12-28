@@ -350,7 +350,8 @@ func test_from_the_mirrors_down_the_stair() -> void:
 	await open_("opens.json", "seal")
 	await stand(ground(quest.place("sun_dial") + Vector3(-1.3, 0, 1.3)))
 	var way := true
-	for p: Vector2 in DOOR_WAY:
+	# through the broken arch
+	for p: Vector2 in [Vector2(-833, 744.7)] + DOOR_WAY:
 		way = way and await go(at(p.x, p.y), 1.0, 30.0)
 	ok("on foot from the mirrors to the door", way and await go(by_seal(-0.65, 5.9), 0.4))
 	for n: int in [3, 4]:

@@ -4,6 +4,7 @@ extends Node
 # A guest never says where it stands: the session knows that. It greets, hears which world this is, and says once its token for this world: no host learns the one of another.
 signal told(snap: Dictionary)  # how the own run stands now, see snapshot() in state.gd
 signal event(e: Dictionary)  # something has happened in the own run: {what, who: number of the player, ...}
+signal guided(step: PackedInt32Array)  # who goes ahead of the own run: see _step_of() in state.gd; empty: nobody
 signal answered(action: String, code: String)  # to do(), see ACCEPTED in state.gd
 const State := preload("state.gd")
 const Store := preload("store.gd")
@@ -84,6 +85,7 @@ func _decide(id: int, token: String, action: String, args: Dictionary) -> void:
 	var now := here()
 	var r := store.state.apply(token, action, args, now)
 	_spread(r.news, now, id, [action, r.code])
+	_guide(now)
 
 
 func _spread(news: Dictionary, now: Dictionary, asked := 0, answer := []) -> void:  # to the members of the runs, and to the one who has asked
@@ -106,6 +108,18 @@ func _spread(news: Dictionary, now: Dictionary, asked := 0, answer := []) -> voi
 			net.quest_tell(id, m)
 
 
+func _guide(now: Dictionary) -> void:  # some thirty bytes, only to the members of its run
+	for t: String in now if not store.state.steps.is_empty() else {}:
+		var run: String = store.state.member_of.get(t, "")
+		if not store.state.steps.has(run):
+			continue
+		var m := {"guide": store.state.steps[run]}
+		if t == store.token:
+			_hear(m)
+		else:
+			net.quest_tell(now[t].id, m)
+
+
 func _hear(m: Dictionary) -> void:
 	if net.state == "visiting" and not named and Store.is_token(m.get("world")):  # only once, or a host could ask for the tokens of all worlds it knows
 		named = true
@@ -121,6 +135,8 @@ func _hear(m: Dictionary) -> void:
 		for e: Variant in m.events:
 			if e is Dictionary and e.get("what") is String and e.get("who") is int:
 				event.emit(e)
+	if m.get("guide") is PackedInt32Array and not snap.get("id", "").is_empty():
+		guided.emit(State.read_step(m.guide))
 	var a: Variant = m.get("answer")
 	if a is Array and a.size() == 2 and a[0] is String and a[1] is String and (net.state != "visiting" or was_asked(a[0])):
 		answered.emit(a[0], a[1])
@@ -186,6 +202,7 @@ func _process(dt: float) -> void:
 		return
 	var now := here()
 	_spread(store.state.tick(beat, now), now)
+	_guide(now)
 	beat = 0.0
 
 

@@ -35,7 +35,7 @@ class Body:
 		pass
 
 
-# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,oasis,arch,opening,seal,cost] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
+# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,arch,opening,seal,cost] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
 # desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. seal: closed, open, down the stair, the vestibule and back.
 # Every line begins with "tour:"; one that says FAULT is one.
 class Tour:
@@ -394,27 +394,121 @@ class Tour:
 		var part: Node3D = quest.parts[0]
 		return part.house(part.HOME[f], part.spot("fragment_" + f)).affine_inverse() * part.rests[f].hidden.origin
 
-	func dunes() -> void:
+	func dunes() -> void:  # the markers, and the one who goes ahead from each side, in all it does. The rest: test_guide.gd
 		await begin("dunes")
+		var g: Node3D = quest.guide
 		for i: int in [0, 3, 5]:
 			var a: Vector3 = quest.place("marker_%d" % i)
-			var b: Vector3 = main.DESERT + quest.parts[0].goal(i)
-			var way := (b - a).normalized()
+			var way: Vector3 = quest.State.on_way(i, 0.0).direction_to(quest.State.on_way(i, 9.0))
 			await stand(a - way * 8.0 + way.cross(Vector3.UP) * 2.0, 0.0)
 			await look_at_(a + Vector3.UP * 0.9)
-			await shot("c1-marker%d-far" % i)
-			await stand(a - way * 2.3 + way.cross(Vector3.UP) * 0.5, 0.0)
-			await look_at_(a + Vector3.UP * 0.95)
-			await shot("c2-marker%d" % i)
-			await tap(KEY_E)
-			walker.tilt = deg_to_rad(-9.0)
-			walker.turn = atan2(-way.x, -way.z)
-			for k in 4:
-				await wait(0.9)
-				await shot("c3-gust%d-%d" % [i, k])
-			await stand(a + way * 4.0, rad_to_deg(atan2(-way.x, -way.z)), -38.0)
-			await shot("c4-prints%d" % i)
+			await shot("c1-marker%d" % i)
+		await called(0)
+		await wait(0.7)
+		await shot("d0-forms")
+		await wait(1.2)
+		await shot("d0-there")
+		await follow_(7.5, 4.0)
+		await sides("d1-walks")
+		for k in 8:  # one step after the other, seen from the side
+			quest.process_mode = Node.PROCESS_MODE_INHERIT
+			await beside_(3.0, 90.0)
+			for n in 200:
+				if g.true_.s >= 26.0 + k * g.STEP * 0.25:
+					break
+				await main.get_tree().process_frame
+			quest.process_mode = Node.PROCESS_MODE_DISABLED
+			await beside_(3.0, 90.0)
+			await shot("d2-step%d" % k)
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
 		quest.parts[0].leave()
+
+	func guide_waits() -> void:
+		await begin("dunes")
+		var g: Node3D = quest.guide
+		await called(0)
+		await follow_(34.0, 3.0)
+		quest.process_mode = Node.PROCESS_MODE_DISABLED
+		await beside_(4.0, 180.0, -50.0)
+		await shot("d3-prints")
+		await beside_(9.0, 180.0, -14.0)
+		await shot("d3-prints-far")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+		var stays: Vector3 = quest.State.on_way(0, maxf(g.true_.s - 9.0, 0.0))
+		await stand(stays, 0.0)
+		await until_(func() -> bool: return g.idle > 3.0, 12.0)
+		await sides("d4-waits")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+		await stand(stays, 0.0)
+		await until_(func() -> bool: return g.true_.arm > 0.98, 12.0)
+		await sides("d5-points")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+		await until_(func() -> bool: return absf(g.true_.look.x) > 1.2 and g.true_.walks > 0.9, 14.0, 4.0)
+		await sides("d6-looks-back")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+		quest.parts[0].leave()
+
+	func guide_hill() -> void:  # up the steepest piece of its way, and the end of a leg
+		await begin("dunes")
+		var best := [0, 10, 0.0]
+		for i in 6:
+			for m in range(6, int(quest.State.long(i)) - 6):
+				var up: float = quest.State.on_way(i, m + 1.0).y - quest.State.on_way(i, m - 1.0).y
+				if up > best[2]:
+					best = [i, m, up]
+		quest.bridge.store.state.run_of(quest.bridge.store.token).cairn = best[0]
+		await called(best[0])
+		quest.bridge.store.state.guides[quest.snap.id].s = best[1] - 5.0
+		await wait(0.6)
+		await follow_(best[1], 3.0)
+		tell("uphill: leg %d at %d m, %.1f degrees, %.2f m/s" % [best[0], best[1], rad_to_deg(atan(best[2] / 2.0)), quest.guide.true_.v])
+		await sides("d7-uphill")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+		await until_(func() -> bool: return quest.guide.state & 2 and quest.guide.true_.arm > 0.95, 40.0, 3.0)
+		await sides("d8-at-the-stone")
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+
+	func called(i: int) -> void:
+		await stand(quest.State.on_way(i, 0.0) - (quest.State.on_way(i, 3.0) - quest.State.on_way(i, 0.0)), 0.0)
+		await look_at_(quest.State.on_way(i, 0.5) + Vector3.UP)
+		quest.do("request_gust", {"marker": i})
+
+	func follow_(to: float, behind: float) -> void:  # until it has come so far
+		await until_(func() -> bool: return quest.guide.true_.s >= to, 60.0, behind)
+
+	func until_(good: Callable, seconds: float, behind := 0.0) -> void:
+		var end := Time.get_ticks_msec() + seconds * 1000.0
+		while not good.call() and Time.get_ticks_msec() < end:
+			if behind > 0.0:
+				var p: Vector3 = quest.State.on_way(quest.guide.leg, maxf(quest.guide.true_.s - behind, 0.0))
+				walker.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.03, p.z)
+				walker.velocity = Vector3.ZERO
+				walker.reset_physics_interpolation()
+			await main.get_tree().process_frame
+
+	func beside_(far: float, angle: float, tilt := 999.0) -> void:  # so far from it; 0 is before its face
+		var g: Node3D = quest.guide
+		var p: Vector3 = main.DESERT + g.true_.at(g.true_.s)
+		var a: float = g.true_.face + deg_to_rad(angle)
+		var from := p + Vector3(sin(a), 0, cos(a)) * far
+		walker.position = Vector3(from.x, main.ground_at(from.x, from.z) + 0.03, from.z)
+		walker.velocity = Vector3.ZERO
+		walker.step_y = walker.position.y
+		walker.reset_physics_interpolation()
+		await wait(0.12)
+		var d: Vector3 = p + Vector3.UP * (1.0 if far > 1.5 else 1.5) - walker.cam.global_position
+		walker.turn = atan2(-d.x, -d.z)
+		walker.tilt = atan2(d.y, Vector2(d.x, d.z).length())
+		await wait(0.12)
+		if tilt < 900.0:
+			walker.tilt = deg_to_rad(tilt)
+			await wait(0.2)
+
+	func sides(n: String) -> void:
+		quest.process_mode = Node.PROCESS_MODE_DISABLED
+		for q: Array in [[1.4, 0], [2, 40], [2, 135], [5, 0], [5, 90], [5, 180], [5, 270], [15, 60]]:
+			await beside_(q[0], q[1])
+			await shot("%s-%dm-%03d" % [n, roundi(q[0]), q[1]])
 
 	func oasis() -> void:
 		await begin("dunes")
@@ -559,8 +653,22 @@ class Tour:
 		await begin("dunes")
 		var a: Vector3 = quest.place("marker_0")
 		await stand(a + Vector3(-2.5, 0, 0.5), -90.0, -12.0)
-		quest.parts[0].gust(0)
-		await measure("the dunes, a gust", port)
+		quest.do("request_gust", {"marker": 0})
+		await wait(4.0)
+		await measure("the dunes, the guide and its prints", port)
+		var took := []
+		for i in 240:
+			var t := Time.get_ticks_usec()
+			quest.guide.tick(1.0 / 144.0)
+			took.append(Time.get_ticks_usec() - t)
+			await main.get_tree().process_frame
+		took.sort()
+		tell(
+			(
+				"the guide needs %.3f ms of the main thread in the middle, %.3f at most; less than 0.3: %s"
+				% [took[120] / 1000.0, took[-1] / 1000.0, fine(took[120] < 300)]
+			)
+		)
 		await begin("oasis")
 		await stand(quest.place("oasis") + Vector3(3.0, 0, 13.0), 0.0, -8.0)
 		quest.vision.begin()

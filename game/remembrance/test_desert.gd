@@ -237,52 +237,35 @@ func test_what_the_sand_does_not_tell_too_early() -> void:
 	await stand(quest.place("marker_0") + Vector3(-2.0, 0.1, 0))
 	await use("one may ask", quest.place("marker_0") + Vector3.UP * 0.95, "DO_GUST")
 	ok("but it does not answer yet", await until(func() -> bool: return said("SAY_TOO_EARLY")))
-	same("nothing is uncovered", Array(part.trail).all(func(p: Vector4) -> bool: return p.w == 0.0), true)
+	ok("and nobody comes", not quest.guide.there and quest.guide.marks.is_empty())
 
 
 func test_from_marker_to_marker() -> void:
 	await open_("dunes.json", "dunes")
-	for i in 6:
-		var a: Vector3 = quest.place("marker_%d" % i)
-		var b: Vector3 = main.DESERT + part.goal(i)
-		var on := (b - a).normalized()
-		var before := a - on * 1.9 + on.cross(Vector3.UP) * 0.9
-		if i == 0:
-			await stand(at(before.x - main.DESERT.x, before.z - main.DESERT.z))
-		else:
-			ok("on foot to marker %d" % i, await go(before, 0.4, 55.0))
-		await use("it calls the wind", a + Vector3.UP * 0.95, "DO_GUST")
-		ok("one reads of it", await until(func() -> bool: return said("SOUND_GUST")))
-		ok("steps come out of the sand", await until(func() -> bool: return part.trail[i].w > 1.0))
-		var from_here := func(w: Dictionary) -> bool: return w.s > 0.0 and w.from.distance_to(part.spot("marker_%d" % i)) < 2.5
-		ok("somebody goes ahead, and somebody else elsewhere", quest.people.walkers.all(from_here))
-		if i == 1:
-			await until(func() -> bool: return not quest.people.walkers[1].busy)
-			ok("the false one is gone first", quest.people.walkers[0].busy or quest.people.walkers[0].s > 7.5)
-			var was: float = part.gusts.get(1, 99.0)
-			await tap(KEY_E)
-			ok("as often as one likes", await until(func() -> bool: return part.gusts.get(1, 99.0) < was))
-		if i == 3:
-			await open_("dunes.json")
-			same("saved and loaded in between", quest.snap.stage, "dunes")
-	ok("the trail ends at the water", quest.State.to_shore(main.DESERT + part.goal(5)) < 4.0)
-	ok("there one arrives", await go(main.DESERT + part.goal(5), 1.2, 55.0))
+	await stand(quest.State.on_way(0, 0.0) + Vector3(0, 0.1, -1.0))
+	await use("it calls the wind", quest.place("marker_0") + Vector3.UP * 0.95, "DO_GUST")
+	ok("one reads of it", await until(func() -> bool: return said("SOUND_GUST")))
+	ok(
+		"somebody goes ahead, and somebody else elsewhere",
+		await until(func() -> bool: return quest.guide.true_.s > 1.0 and quest.guide.false_.s > 1.0)
+	)
+	ok("steps stay behind in the sand", await until(func() -> bool: return quest.guide.marks.size() > 2))
+	ok("the false one is gone soon", await until(func() -> bool: return quest.guide.false_.seen <= 0.0))
+	await stand(quest.place("marker_1") + Vector3(1.6, 0.1, -1.6))
+	ok("at the next marker the run has come further", await until(func() -> bool: return quest.snap.cairn == 1))
+	ok("one is told what to do there", said("SAY_STONE"))
+	same("and so does the book", quest.task(), tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS_1"))
+	await open_("dunes.json")
+	same("saved and loaded in between", [quest.snap.stage, quest.snap.cairn], ["dunes", 1])
 
 
 func test_with_little_motion() -> void:
 	main.menu.kept.calm = true
-	part.bare()
-	quest.people.away()
-	await stand(quest.place("marker_2") + Vector3(-2.0, 0.1, 0.6))
-	await use("the same without the storm", quest.place("marker_2") + Vector3.UP * 0.95, "DO_GUST")
-	ok(
-		"the whole piece of the trail grows out of the sand",
-		await until(func() -> bool: return part.trail[2].z > 0.5 and part.trail[2].z < 1.0 and part.trail[2].w > 9.0)
-	)
-	ok("no sand flies", not part.parts.gust.visible)
-	var p: Vector3 = quest.people.walkers[0].body.position
-	await frames(20)
-	ok("nobody runs", quest.people.walkers[0].body.position.is_equal_approx(p))
+	quest.guide.away()
+	await stand(quest.State.on_way(1, 0.0) + Vector3(0.4, 0.1, -0.8))
+	await use("the same without the storm", quest.place("marker_1") + Vector3.UP * 0.95, "DO_GUST")
+	ok("somebody comes slowly", await until(func() -> bool: return quest.guide.true_.seen > 0.05 and quest.guide.true_.seen < 0.9))
+	ok("no sand flies", not quest.guide.puff.visible)
 	main.menu.kept.calm = false
 
 
@@ -297,6 +280,11 @@ func test_the_water_is_silent_too_early() -> void:
 func test_moon_star_sun() -> void:
 	await open_("oasis.json", "dunes")
 	await stand(ground(quest.place("oasis") + Vector3(-19.5, 0, 2.5)))
+	await use("whoever comes without the guide", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")
+	ok("sees only water", said("SAY_WATER_ALONE") and not quest.journal.visible)
+	quest.bridge.store.state.run_of(quest.bridge.store.token).cairn = 6  # the way there is walked in test_guide.gd
+	quest.bridge.was = ""
+	await until(func() -> bool: return quest.snap.cairn == 6)
 	await look_at_(quest.place("oasis") + Vector3(-30, 6, 0))
 	same("nothing in the sky", quest.offered, {})
 	await use("one looks into the water", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")

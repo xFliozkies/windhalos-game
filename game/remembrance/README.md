@@ -43,7 +43,8 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `test_slider.gd` | Mouse and keyboard controls, painting both references, movement and reduced motion. |
 | `slider.gd`, `slides.gd` | The village (3 x 3) and the shard (4 x 4, each stone with its number as Egypt wrote it): the same two paintings that hang in the church. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
-| `people.gd` | the echoes one meets: two children with a hoop, and who goes ahead over the dunes. **Stand-ins:** the game's own figure in the look of a memory |
+| `people.gd` | the echoes one meets: two children with a hoop. **Stand-ins:** the game's own figure in the look of a memory |
+| `guide.gd` | the Shadow Guide, who goes ahead over the dunes: its body, its steps and prints, turning, looking back, waiting, pointing; and the false one beside it. Where it is and whether it waits, the host decides (`state.gd`, `_go_ahead()`) |
 | `sanctuary.gd` | the part below: the vestibule, and class `Room`, what all rooms below share: walls, columns, doors, candles, water, who is sent outside |
 | `hall.gd` | stage 6, the Hall of Memories: four paintings in the wrong order. **Stand-ins:** the statues are the game's own figure in the limestone of the kit; what a real one would take stands in `quest.json`, `script_made` |
 | `echo.gd` | stage 7, the Echo Chamber: plates, echoes, balcony, bowl |
@@ -59,6 +60,7 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
 | `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |
+| `test_guide.gd` | the way over the dunes on real feet, in five parts: walking all of it, running ahead, standing still, walking away and back, closing the game in each leg. In every picture the feet against the sand one sees, stones, slope, and the place the host has it |
 | `test_halls.gd` | stages 6 to 8, played the same way, and walks across each room in many directions |
 | `test_gift.gd` | stage 9: played, skipped, little motion, no sound, saved before, in and after it, with the shard already owned, two of one run, the oasis |
 | `test_kingdom.gd` | stage 10 by keys: the whole way, out and in again, 22 ways across, against each edge, through the water |
@@ -68,19 +70,21 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `tour_gift.gd` | its pictures and its cost: `--quest-tour DIR --part gift --gift poses,scene,flow,rooms,cost` |
 
 
-Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of mirrors and dial), `remembrance_gust` (the sand of a called gust). `remembrance_water` (the shallow water below; it reckons what it mirrors), `remembrance_mirage` (the one reflection, and the sign for whoever cannot see it), `remembrance_sand` (a false light that falls), `remembrance_guardian` (stone and bronze of the guardian, in the light of the room), `remembrance_kingdom` (leaves, dunes, falling water and mist of the city). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
+Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `remembrance_vision` (the city in the water), `remembrance_beam` (light of mirrors and dial), `remembrance_guide` (the cloth of the guide: it follows its legs, its hem falls into sand), `remembrance_gust` (the low sand round it). `remembrance_water` (the shallow water below; it reckons what it mirrors), `remembrance_mirage` (the one reflection, and the sign for whoever cannot see it), `remembrance_sand` (a false light that falls), `remembrance_guardian` (stone and bronze of the guardian, in the light of the room), `remembrance_kingdom` (leaves, dunes, falling water and mist of the city). The footprints are computed in the sand itself: `barefoot()` in `dune.gdshaderinc`, only on the pieces of ground they cross (`trail()` in `../dune.gd`).
 
 ## Stages 1 to 5
 | Stage | One does | Wrong | Again |
 |---|---|---|---|
 | `idle` | at the church north of the archivist, take the Ancient Book from the lectern, then read the tablet at the altar. The map stays in the house | without the book the tablet says nothing | every page, as often as one likes; the voice in the journal |
 | `tablet`, `veyrath` | follows the children, finds three pieces (bed, chest, shelf), sets them together on the table of the elder | the piece slides back | the children come again while a piece is hidden; the page on the table |
-| `dunes` | E at a marker calls a gust: steps come out of the sand, the true echo leaves them, a false one leaves none and fades | the false way ends in nothing | at every marker |
+| `dunes` | E at a marker calls the wind: the guide comes out of the sand and goes ahead to the next one; it leaves prints and waits for whoever follows. A false one leaves none and fades | the false way ends in nothing. Whoever loses the guide calls it again at the last marker | at every marker |
 | `oasis` | look into the water and press E. Restore the 3 by 3 mural to see the three signs | | E, or the journal |
 | `oasis`, `court`, `seal` | restore the 4 by 4 count at the first mirror or dial. Then take a mirror in hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
 | `hall` | the seal slides aside, one goes down | | the scene never comes twice |
 
-- **Shared by the run:** pieces, clues, mirrors, dial, seal. **Each for themselves:** whether door and chest stand open, which piece one holds, how much of the trail is bare.
+- **The guide:** each run has its own. The host moves it along `way.json` at walking pace, slower uphill, a little faster with somebody at its heels; it stops when nobody is within 12 m behind it, goes on at 7 m, and is gone when nobody was within 80 m for half a minute. Members hear four small numbers twice a second (`guide` in a quest message, `read_step()`), and go on by themselves between them. `cairn`, 0 to 6, is the last marker the run was led to: only this is saved. It rises by `reach_cairn`, one at a time, for a member who stands within 5 m of the next one while the guide is on that leg. Without the sixth the water shows nothing. An old journey that had begun the picture or seen the oasis has all six.
+- **Its prints** are 48 steps drawn into the look of the sand (`tread()` in `../dune.gd`), at the same places where its feet stood; heights and what one walks on never change.
+- **Shared by the run:** pieces, clues, mirrors, dial, seal. **Each for themselves:** whether door and chest stand open, which piece one holds.
 - **A mirror or dial in the hand** (`hold()` in `quest.gd`) moves only for oneself. Its angle goes out when one lets go; the others see it glide there.
 - **The beam of the dial is not the sun.** Its direction stands in `quest.json`; `day.gd` is never touched.
 - **Showing a clue** is the action `show_clue`: only the own run hears of it, each player once in three seconds.

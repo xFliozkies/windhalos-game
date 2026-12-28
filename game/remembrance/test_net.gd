@@ -28,6 +28,7 @@ class Player:
 	var answers := []
 	var times := []
 	var chat := []
+	var step := PackedInt32Array()  # where the guide is, as this one has heard it
 
 	func _init(n: String, file: String) -> void:
 		net = Ear.new()
@@ -39,6 +40,7 @@ class Player:
 		add_child(net)
 		quest = Bridge.new(net, file)
 		quest.event.connect(func(e: Dictionary) -> void: events.append(e))
+		quest.guided.connect(func(s: PackedInt32Array) -> void: step = s)
 		quest.answered.connect(func(action: String, code: String) -> void: answers.append([action, code]))
 		add_child(quest)
 
@@ -166,6 +168,7 @@ func story() -> void:
 		await act(pieces[f], "take_fragment", {"fragment": f}, "fragment_" + f)
 	for f: String in pieces:
 		await act(a, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
+	await behind_the_guide(party, other)
 	for side in [3, 4]:
 		var path := []
 		State.Slides.scramble(side, 18 if side == 3 else 36, path)
@@ -301,6 +304,27 @@ func story() -> void:
 		"the end of the world leaves the host's own run",
 		await until(func() -> bool: return Array(host.quest.snap.members) == [1]) and host.stage() == "kingdom"
 	)
+
+
+func behind_the_guide(party: Array[Player], other: Player) -> void:
+	for p in party:
+		await go(p, "marker_0")
+	same("a guest calls the guide", await act(party[1], "request_gust", {"marker": 0}), "ok")
+	for k in 20:  # Ana follows, the others stay
+		await pause(0.25)
+		if party[1].step.size() == 4:
+			party[1].at = State.on_way(0, maxf(party[1].step[1] / 100.0 - 3.0, 0.0))
+	var there: Dictionary = host.quest.store.state.guides.values()[0]
+	var off := party.map(
+		func(p: Player) -> float: return absf(p.step[1] / 100.0 + p.step[2] / 100.0 * 0.25 - there.s) if p.step.size() == 4 else 99.0
+	)
+	ok("all four see it at the same place, %.2f m apart at most, after %.1f m" % [off.max(), there.s], off.max() < 1.0 and there.s > 5.0)
+	same("the other run sees none", other.step.size(), 0)
+	for i in 6:
+		if i:
+			await act(party[i % 4], "request_gust", {"marker": i}, State.cairn(i))
+		same("stone %d counts for all" % (i + 1), await act(party[i % 4], "reach_cairn", {"cairn": i + 1}, State.cairn(i + 1)), "ok")
+	ok("everybody knows", await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.quest.snap.cairn == 6)))
 
 
 func everybody_away() -> void:

@@ -10,6 +10,7 @@ const RIGHT := {
 	"take_fragment": {"fragment": "left"},
 	"place_fragment": {"fragment": "left", "slot": "left"},
 	"request_gust": {"marker": 0},
+	"reach_cairn": {"cairn": 1},
 	"adjust_obelisk": {"which": "moon", "yaw": 10.0, "pitch": 1.0},
 	"set_sundial": {"minutes": 1050},
 	"swap_murals": {"mural": "spring", "slot": 1},

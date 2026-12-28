@@ -1,12 +1,10 @@
 extends Node3D
-# The echoes one meets in the desert: two children with a hoop, who still play in Veyrath, and the one who goes ahead over the dunes.
-# STAND-INS: all of them are the game's own figure (figure/figure.gd) in the look of a memory (shaders/kit_glass.gdshader), the children smaller and without the hat. There are no models of villagers yet.
+# The echoes one meets in the desert: two children with a hoop, who still play in Veyrath. The one who goes ahead over the dunes is guide.gd.
+# STAND-INS: they are the game's own figure (figure/figure.gd) in the look of a memory (shaders/kit_glass.gdshader), the children smaller and without the hat. There are no models of villagers yet.
 # They only come and go softly, never towards the player, and nobody can bump into them.
 #     play([a, b, c])    the children run along these places and are gone at the end
-#     lead(a, b, true)    somebody walks from a to b; gone(metres) says how far. false: the wrong one, who fades after a few steps
 const SMALL := 0.60  # a child against a grown figure
 const RUNS := 2.9  # metres a second
-const WALKS := 2.4
 const HOOP := 0.34  # its radius
 const SHY := 4.5  # nearer than that they fade
 var quest: Node3D
@@ -14,7 +12,6 @@ var main: Node3D
 var looks := {}  # kind of cloth -> material
 var children: Array[Node3D] = []
 var hoop: Node3D
-var walkers := []  # two: {body, from, to, s, true_, seen, busy}
 var path: Curve3D
 var s := 0.0  # how far the children are
 var seen := 0.0
@@ -31,20 +28,6 @@ func jobs() -> Array[Callable]:  # each a small piece of work
 	var out: Array[Callable] = []
 	for i in 2:
 		out.append(func() -> void: children.append(body(SMALL * (1.0 - 0.1 * i), true)))
-		out.append(
-			func() -> void:
-				walkers.append(
-					{
-						"body": body(0.95, false),
-						"from": Vector3.ZERO,
-						"to": Vector3.ZERO,
-						"s": 0.0,
-						"seen": 0.0,
-						"busy": false,
-						"true_": i == 0
-					}
-				)
-		)
 	out.append(
 		func() -> void:
 			hoop = quest.kit.make("Memory_Hoop", "memory")
@@ -146,49 +129,9 @@ func run(dt: float) -> void:
 		turn = 0.0
 
 
-# ---- the one who goes ahead
-func lead(from: Vector3, to: Vector3, true_: bool) -> void:
-	if walkers.size() < 2:
-		return
-	var w: Dictionary = walkers[0 if true_ else 1]
-	w.from = from
-	w.to = to
-	w.s = 0.0
-	w.seen = 0.0
-	w.busy = true
-
-
-func gone() -> float:  # metres the true one has made; over a kilometre: nobody walks
-	return walkers[0].s if walkers.size() > 0 and walkers[0].busy else 1e4
-
-
-func go(w: Dictionary, dt: float) -> void:
-	var long: float = w.from.distance_to(w.to)
-	var on: Vector3 = (w.to - w.from).normalized()
-	var calm: bool = quest.calm()
-	w.s += WALKS * dt
-	var end := long if w.true_ else 7.5
-	var at: float = minf(w.s, long)
-	if calm:  # stands at the end of its way, and is gone again
-		at = end - 1.0
-	w.seen = smoothstep(0.0, 1.4, w.s) * (1.0 - smoothstep(end - 3.0, end, w.s)) * (1.0 if w.true_ else 0.75)
-	var b: Node3D = w.body
-	b.position = ground(w.from + on * at)
-	b.rotation.y = atan2(on.x, on.z)
-	if b.has_method("move"):
-		b.move(Vector3.ZERO if calm else Vector3(0, 0, WALKS / b.scale.x), false, dt)
-	show_(b, w.seen)
-	if w.s >= end:
-		w.busy = false
-		show_(b, 0.0)
-
-
 func tick(dt: float) -> void:
 	if path:
 		run(dt)
-	for w: Dictionary in walkers:
-		if w.busy:
-			go(w, dt)
 
 
 func away() -> void:
@@ -197,6 +140,3 @@ func away() -> void:
 		show_(b, 0.0)
 	if hoop:
 		show_(hoop, 0.0)
-	for w: Dictionary in walkers:
-		w.busy = false
-		show_(w.body, 0.0)

@@ -13,7 +13,7 @@ var heard := []  # all events
 
 
 func test_saved_boards() -> void:
-	to_dunes(A)
+	to_water(A)
 	for side in [3, 4]:
 		var path := []
 		var key := "picture" if side == 3 else "inscription"
@@ -141,8 +141,15 @@ func to_dunes(t: String) -> void:
 		act(t, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
 
 
-func to_hall(t: String) -> void:
+func to_water(t: String) -> void:  # from cairn to cairn behind the guide
 	to_dunes(t)
+	for i in 6:
+		act(t, "request_gust", {"marker": i}, "marker_%d" % i)
+		act(t, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank")
+
+
+func to_hall(t: String) -> void:
+	to_water(t)
 	q.run_of(t).picture = State.Slides.pack(State.Slides.solved(3))
 	act(t, "inspect_oasis", {}, "oasis")
 	q.run_of(t).inscription = State.Slides.pack(State.Slides.solved(4))
@@ -191,7 +198,10 @@ func test_alone_from_the_first_to_the_last_stage() -> void:
 	for f: String in ["left", "center", "right"]:
 		same("the piece %s fits" % f, act(A, "place_fragment", {"fragment": f, "slot": f}, "elder_table"), "ok")
 	same("the tablet is whole", [see(A).stage, see(A).mine.clues[-1]], ["dunes", "time_1730"])
-	same("a gust can be asked for", act(A, "request_gust", {"marker": 5}, "marker_5"), "ok")
+	same("nobody goes ahead from a later stone", act(A, "request_gust", {"marker": 5}, "marker_5"), "too_early")
+	for i in 6:
+		same("the guide is called at stone %d" % i, act(A, "request_gust", {"marker": i}, "marker_%d" % i), "ok")
+		same("and followed to the next", act(A, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank"), "ok")
 	same("the picture is required", act(A, "inspect_oasis", {}, "oasis"), "too_early")
 	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
@@ -238,7 +248,7 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 	same("and then it fits", act(A, "place_fragment", {"fragment": "left", "slot": "left"}), "ok")
 
 	fresh([A])
-	to_dunes(A)
+	to_water(A)
 	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	act(A, "inspect_oasis", {}, "oasis")
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
@@ -254,7 +264,7 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 	same("a hand is not exact: 17:27 is enough", [act(A, "set_sundial", {"minutes": 1047}), see(A).dial_minutes], ["ok", 1050])
 
 	fresh([A])
-	to_dunes(A)
+	to_water(A)
 	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	act(A, "inspect_oasis", {}, "oasis")
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
@@ -496,7 +506,9 @@ func test_refused() -> void:
 	here[A].erase("at")
 	same("nobody knows where", act(A, "examine_tablet"), "too_far")
 	to_veyrath(A)
-	for a: String in ["request_gust", "inspect_oasis", "adjust_obelisk", "set_sundial", "enter_sanctuary", "swap_murals", "step_plate"]:
+	for a: String in [
+		"request_gust", "reach_cairn", "inspect_oasis", "adjust_obelisk", "set_sundial", "enter_sanctuary", "swap_murals", "step_plate"
+	]:
 		same("too early: " + a, act(A, a), "too_early")
 	for a: String in ["leave_echo", "dismiss_echo", "clear_echoes", "reset_echo", "inspect_shard", "finish_guardian", "visit_kingdom"]:
 		same("too early: " + a, act(A, a, {}, "kingdom_gate"), "too_early")
@@ -507,6 +519,7 @@ func test_refused() -> void:
 	var far := {
 		"place_fragment": {"fragment": "left", "slot": "left"},
 		"request_gust": {"marker": 0},
+		"reach_cairn": {"cairn": 6},
 		"inspect_oasis": {},
 		"adjust_obelisk": {"which": "moon", "yaw": 0, "pitch": 0},
 		"set_sundial": {"minutes": 1050},
@@ -526,6 +539,9 @@ func test_refused() -> void:
 		["place_fragment", {"fragment": "left"}],
 		["request_gust", {"marker": 6}],
 		["request_gust", {"marker": "0"}],
+		["reach_cairn", {"cairn": 7}],
+		["reach_cairn", {"cairn": 0}],
+		["reach_cairn", {"cairn": 1.0}],
 		["adjust_obelisk", {"which": "moon", "yaw": NAN, "pitch": 0}],
 		["adjust_obelisk", {"which": "moon", "yaw": INF, "pitch": 0}],
 		["adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 80}],
@@ -549,6 +565,121 @@ func test_refused() -> void:
 
 func act_as(t: String, action: String, args: Dictionary) -> String:
 	return q.apply(t, action, args, here).code
+
+
+# ---- the one who goes ahead over the dunes
+func guide(t := A) -> Dictionary:
+	return q.guides.get(q.member_of.get(t, ""), {})
+
+
+func beside(t: String, metres: float) -> void:  # so far behind the guide, on its own way
+	var g := guide()
+	here[t].at = State.on_way(g.leg, maxf(g.s - metres, 0.0))
+
+
+func test_the_guide_waits_for_whoever_follows() -> void:
+	to_dunes(A)
+	here[A].at = State.place("marker_0")
+	act(A, "request_gust", {"marker": 0})
+	same("it stands where it was called", [guide().leg, guide().s], [0, 0.0])
+	for i in 80:
+		beside(A, 5.0)
+		wait(0.1)
+	var s: float = guide().s
+	ok("in eight seconds with somebody behind it, it has made %.1f m" % s, s > 14.0 and s < 32.0)
+	here[A].at = State.on_way(0, 2.0)
+	wait(6.0)
+	s = guide().s
+	ok("nobody within twelve metres: it waits", guide().waits)
+	wait(5.0)
+	same("and does not move", guide().s, s)
+	beside(A, 10.0)
+	wait(1.0)
+	ok("ten metres are not near enough to go on", guide().waits)
+	beside(A, 6.0)
+	wait(1.0)
+	ok("six are", not guide().waits and guide().s > s)
+	same("asked again while it walks, nothing changes", [act(A, "request_gust", {"marker": 0}, "marker_0"), guide().s > s], ["again", true])
+	wait(12.0)
+	ok("whoever turned back finds it waiting", guide().waits)
+	same("and calls it again at the last stone", [act(A, "request_gust", {"marker": 0}, "marker_0"), guide().s], ["ok", 0.0])
+	here[A].at = State.place("azhara")
+	wait(40.0)
+	same("whoever goes home for good is not waited for", guide(), {})
+
+
+func test_only_the_next_stone_on_the_way_counts() -> void:
+	to_dunes(A)
+	same("not before the guide was called", act(A, "reach_cairn", {"cairn": 1}, "marker_1"), "too_early")
+	act(A, "request_gust", {"marker": 0}, "marker_0")
+	same("not from afar", act(A, "reach_cairn", {"cairn": 1}, "marker_0"), "too_far")
+	same("not a later one", act(A, "reach_cairn", {"cairn": 2}, "marker_2"), "too_early")
+	same("the next", [act(A, "reach_cairn", {"cairn": 1}, "marker_1"), see(A).cairn], ["ok", 1])
+	same("once", [act(A, "reach_cairn", {"cairn": 1}), see(A).cairn, count("cairn")], ["again", 1, 1])
+	same("the water needs the last one", act(A, "inspect_oasis", {}, "oasis"), "too_early")
+	same("and so does its board", act(A, "slide", {"side": 3, "before": "", "index": 0}, "oasis"), "too_early")
+	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	same("after loading the stone is kept, the guide is not", [see(A).cairn, guide()], [1, {}])
+	same("and one goes on from there", act(A, "request_gust", {"marker": 1}, "marker_1"), "ok")
+	same("an earlier way may be gone again", [act(A, "request_gust", {"marker": 0}, "marker_0"), guide().leg, see(A).cairn], ["ok", 0, 1])
+
+
+func test_two_runs_have_two_guides() -> void:
+	come(B)
+	to_dunes(A)
+	at(A, "azhara")
+	to_dunes(B)
+	act(A, "request_gust", {"marker": 0}, "marker_0")
+	at(B, "azhara")
+	wait(1.0)
+	same("the other run sees none", guide(B), {})
+	act(B, "request_gust", {"marker": 0}, "marker_0")
+	at(B, "azhara")
+	var told := 0
+	var most := 0
+	for i in 100:
+		beside(A, 4.0)
+		q.tick(0.1, here)
+		told += q.steps.size()
+		for m: PackedInt32Array in q.steps.values():
+			most = maxi(most, var_to_bytes({"guide": m}).size())
+	ok("one walks, the other waits", guide(A).s > 15.0 and guide(B).waits and guide(B).s < 1.0)
+	ok("few and small messages: %d in ten seconds for both, %d bytes" % [told, most], told <= 44 and most < 80)
+	gone(B)
+	wait(0.2)
+	same("with nobody there it is gone", guide(B), {})
+
+
+func test_the_guide_gets_to_every_stone() -> void:
+	to_dunes(A)
+	for leg in 6:
+		at(A, "marker_%d" % leg)
+		act(A, "request_gust", {"marker": leg})
+		var most := 0.0
+		var was: float = guide().s
+		for i in 1200:
+			if guide().s >= State.long(leg):
+				break
+			beside(A, 3.0)
+			wait(0.1)
+			most = maxf(most, (guide().s - was) * 10.0)
+			was = guide().s
+		ok("leg %d: at its end, never faster than %.1f m/s" % [leg, most], guide().s >= State.long(leg) and most < 4.2)
+		wait(3.0)
+		ok("there it waits", not guide().is_empty())
+		same("until somebody has come", act(A, "reach_cairn", {"cairn": leg + 1}, "marker_%d" % (leg + 1) if leg < 5 else "bank"), "ok")
+		wait(9.0)
+		same("then it is gone", guide(), {})
+
+
+func test_a_board_begun_before_there_was_a_guide() -> void:
+	to_dunes(A)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(q.to_dict()))
+	d.runs[q.member_of[A]].picture = "412536708"
+	same("has the last stone", State.from_dict(d).run_of(A).cairn, 6)
+	d.runs[q.member_of[A]].picture = ""
+	d.runs[q.member_of[A]].oasis_seen = true
+	same("so has whoever saw the water", State.from_dict(d).run_of(A).cairn, 6)
 
 
 func test_a_snapshot_fits_into_one_message() -> void:
@@ -692,7 +823,7 @@ func test_a_damaged_file_is_put_aside() -> void:
 		"of another kind": "[1, 2]",
 		"from a later game": good.replace('"v":2', '"v":3'),
 		"with half a version": good.replace('"v":2', '"v":1.5'),
-		"with a cairn too many": good.replace('"cairn":0', '"cairn":7'),
+		"with a cairn too many": good.replace('"cairn":6', '"cairn":7'),
 		"without a true shard": good.replace("true_pedestal", "nothing"),
 		"with a stage nobody knows": good.replace('"stage":"hall"', '"stage":"moon"'),
 		"without a token": good.replace('"token":"%s"' % A, '"token":"me"'),

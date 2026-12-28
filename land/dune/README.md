@@ -24,6 +24,7 @@ Only this folder has been changed? Then `uv run play.py land` builds the desert 
 | `dune_rocks.py` | two arches, slabs, boulders, small stones |
 | `dune_flora.py` | date palms, acacia, a dead branch, scrub, herbs, grasses, reeds, barrel cactus, prickly pear, each in three levels |
 | `dune_village.py` | the houses in three levels, what stands around them, the cloths, the lamps |
+| `dune_way.py` | the way of the Shadow Guide from marker to marker to the water, `way.json`: sought when all else stands (A* over the final heights in cells of 2 m, at most 22 degrees, 1.2 m from stones, trunks and houses, within 25 m of `ROUTES["guide"]`), then rounded only where one can still walk. It only reads: no height, stone or plant is changed for it. `SOFT` keeps it from running straight over level sand. If there is no way it says between which places: move a marker |
 | `dune_textures.py` | nothing: it has once turned the owner's pictures into the WebP files in `game/assets/dune/` |
 
 ## Keep

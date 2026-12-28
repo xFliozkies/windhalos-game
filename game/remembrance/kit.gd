@@ -14,6 +14,7 @@ const MORE := [  # of the rest of the quest: only kept, so that nobody has to wa
 	preload("res://shaders/remembrance_vision.gdshader"),
 	preload("res://shaders/remembrance_beam.gdshader"),
 	preload("res://shaders/remembrance_gust.gdshader"),
+	preload("res://shaders/remembrance_guide.gdshader"),
 	preload("res://shaders/remembrance_water.gdshader"),
 	preload("res://shaders/remembrance_sand.gdshader"),
 	preload("res://shaders/remembrance_mirage.gdshader"),

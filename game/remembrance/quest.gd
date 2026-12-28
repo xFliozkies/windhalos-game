@@ -26,7 +26,7 @@ extends Node3D
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
 const PARTS := ["desert", "sanctuary", "hall", "echo", "trial", "gift", "kingdom"]
-const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "book", "vision", "people", "guardian", "threads"] + PARTS
+const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "book", "vision", "people", "guide", "guardian", "threads"] + PARTS
 const TEXTS := ["strings.json", "strings_kingdom.json"]
 const BUDGET := 1000
 const LOADING := 8000
@@ -46,6 +46,7 @@ var journal: CanvasLayer
 var book: Node3D  # the Ancient Book in the hands
 var vision: Node3D  # what the water shows, and the drawings on the pages
 var people: Node3D  # the echoes one meets
+var guide: Node3D  # the one who goes ahead over the dunes
 var parts: Array[Node] = []
 var snap := {}
 var offered := {}  # what E would use now
@@ -261,9 +262,13 @@ func _ready() -> void:
 	vision = load(DIR + "vision.gd").new(self)
 	people = load(DIR + "people.gd").new(self)
 	people.position = main.DESERT
+	guide = load(DIR + "guide.gd").new(self)
+	guide.position = main.DESERT
+	bridge.guided.connect(guide.hear)
 	vision.position = main.DESERT
 	add_child(vision)
 	add_child(people)
+	add_child(guide)
 
 
 func _exit_tree() -> void:
@@ -303,6 +308,9 @@ static func beginning(token: String, to: String) -> RefCounted:
 				act.call("place_fragment", {"fragment": f, "slot": f}, "elder_table"),
 		"oasis":
 		func() -> void:
+			for i in int(q.markers):
+				act.call("request_gust", {"marker": i}, rules.cairn(i))
+				act.call("reach_cairn", {"cairn": i + 1}, rules.cairn(i + 1))
 			state.run_of(token).picture = rules.Slides.pack(rules.Slides.solved(3))
 			act.call("inspect_oasis", {}, "oasis")
 			state.run_of(token).inscription = rules.Slides.pack(rules.Slides.solved(4)),
@@ -366,7 +374,8 @@ func task() -> String:  # what is to be done now, in one line: from how the run 
 			var hidden: int = left.call(["hidden"])
 			return tr("EXPEDITION_FOLIO_TASK_HOMES") % hidden if hidden else tr("EXPEDITION_FOLIO_TASK_TABLE") % left.call(["found"])
 		"dunes":
-			return tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS" if snap.get("picture", "") == "" else "EXPEDITION_FOLIO_TASK_WATER")
+			var cairn := int(snap.get("cairn", 0))
+			return tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS_%d" % cairn if cairn < int(State.quest.markers) else "EXPEDITION_FOLIO_TASK_WATER")
 		"court":  # until the canyon has its own puzzle, one does the same as before
 			return tr("GOAL_OASIS")
 	return tr("GOAL_" + stage_.to_upper())

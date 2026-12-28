@@ -101,6 +101,20 @@ float over_ground(vec3 world) {
 #ifdef GROUND  // the sand itself. dune.gd makes this shader: a head of three lines, and this include
 // Impressions in the sand itself, so they follow slopes and cannot hover or z-fight.
 uniform vec4 prints[16];  // centre, yaw, signed time from dune.gd
+float sole_(vec2 delta, float yaw, float foot, float grain, float pixel) {  // one boot: how deep, its raised edge below 0
+    vec2 right = vec2(cos(yaw), -sin(yaw));
+    vec2 q = vec2(dot(delta, right) * sign(foot), dot(delta, vec2(right.y, -right.x)));
+    float arch = smoothstep(0.0, 0.05, -q.x) * (1.0 - smoothstep(0.0, 0.065, abs(q.y + 0.028)));
+    vec2 sole = abs(q - vec2(-0.004, 0.054));
+    float toe = length(max(sole - vec2(0.009, 0.018), vec2(0.0)) / vec2(0.050, 0.079)) + arch * 0.52;
+    float heel = length(max(abs(q - vec2(0.004, -0.094)) - vec2(0.014, 0.015), vec2(0.0)) / vec2(0.035, 0.039));
+    float edge = min(toe, heel) + grain * 0.13;
+    float ridge = 1.0 - smoothstep(0.02, 0.24, abs(edge - 1.05));
+    float tread = abs(fract((q.y - abs(q.x) * 0.42) * 46.0) - 0.5);
+    float groove = (1.0 - smoothstep(0.08, 0.22, tread)) * (1.0 - smoothstep(0.003, 0.010, pixel));
+    float hollow = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - groove * 0.56);
+    return hollow - (0.19 + grain * 0.15) * ridge;
+}
 float boot(vec2 p, float grain, float pixel) {
     float relief = 0.0;
     for (int i = 0; i < 16; i++) {
@@ -110,45 +124,26 @@ float boot(vec2 p, float grain, float pixel) {
         if (dot(delta, delta) > 0.0324) continue;
         float age = (wind.w + 1.0 - abs(mark.w)) * (0.7 + 0.45 * wind.z);
         if (age > 26.0) continue;
-        vec2 right = vec2(cos(mark.z), -sin(mark.z));
-        vec2 q = vec2(dot(delta, right) * sign(mark.w), dot(delta, vec2(right.y, -right.x)));
-        float arch = smoothstep(0.0, 0.05, -q.x) * (1.0 - smoothstep(0.0, 0.065, abs(q.y + 0.028)));
-        vec2 sole = abs(q - vec2(-0.004, 0.054));
-        float toe = length(max(sole - vec2(0.009, 0.018), vec2(0.0)) / vec2(0.050, 0.079)) + arch * 0.52;
-        float heel = length(max(abs(q - vec2(0.004, -0.094)) - vec2(0.014, 0.015), vec2(0.0)) / vec2(0.035, 0.039));
-        float edge = min(toe, heel) + grain * 0.13;
-        float ridge = 1.0 - smoothstep(0.02, 0.24, abs(edge - 1.05));
-        float tread = abs(fract((q.y - abs(q.x) * 0.42) * 46.0) - 0.5);
-        float groove = (1.0 - smoothstep(0.08, 0.22, tread)) * (1.0 - smoothstep(0.003, 0.010, pixel));
-        float hollow = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - groove * 0.56);
-        float depth = (hollow - (0.19 + grain * 0.15) * ridge) * (1.0 - smoothstep(3.0, 26.0, age + grain * 4.0));
+        float depth = sole_(delta, mark.z, mark.w, grain, pixel) * (1.0 - smoothstep(3.0, 26.0, age + grain * 4.0));
         if (abs(depth) > abs(relief)) relief = depth;
     }
     return relief;
 }
 
-#ifdef TRAIL  // naked feet, one before the other along a line (dune.gd, trail()): computed, so no picture and no number of them
-uniform vec4 trail[7];  // x, z, how strong, how many metres from here to the next are bare
-float barefoot(vec2 p) {
+#ifdef TRAIL  // the steps of the one who goes ahead (dune.gd, tread())
+uniform vec4 treads[48];  // x, z, yaw, foot times how deep
+uniform vec4 around[6];   // eight of them each: middle, radius
+float trodden(vec2 p, float grain, float pixel) {
     float relief = 0.0;
     for (int i = 0; i < 6; i++) {
-        vec2 go = trail[i + 1].xy - trail[i].xy, q = p - trail[i].xy;
-        float long_ = max(length(go), 0.01);
-        go /= long_;
-        vec2 at = vec2(dot(q, vec2(-go.y, go.x)), dot(q, go));
-        if (trail[i].z <= 0.0 || at.y < 0.0 || at.y > trail[i].w || abs(at.x) > 0.9)
-            continue;
-        at.x -= 0.42 * sin(at.y * 0.55) * sin(3.1416 * at.y / long_);  // nobody walks like a ruler
-        float step_ = floor(at.y / 0.62), side = mod(step_, 2.0) * 2.0 - 1.0;
-        vec2 f = vec2((at.x - side * 0.085) * side, at.y - (step_ + 0.5) * 0.62);  // x: outwards
-        f.x -= f.y * 0.10;
-        float ball = length((f - vec2(0.0, 0.055)) / vec2(0.052, 0.058)), heel = length((f - vec2(0.004, -0.095)) / vec2(0.036, 0.044));
-        float edge = length((f - vec2(0.022, -0.020)) / vec2(0.026, 0.085));  // the outer side; the arch leaves nothing
-        float foot = min(min(ball, heel), edge);
-        for (float k = 0.0; k < 5.0; k++)  // the great toe is the inner one
-            foot = min(foot, length(f - vec2(-0.036 + k * 0.0195, 0.128 - k * k * 0.0022)) / (0.0165 - k * 0.0018));
-        float hollow = 1.0 - smoothstep(0.70, 1.08, foot), ridge = smoothstep(1.02, 1.16, foot) * (1.0 - smoothstep(1.16, 1.65, foot));
-        relief = max(abs(relief), 0.0) > hollow ? relief : (hollow - 0.30 * ridge) * trail[i].z;
+        vec2 far = p - around[i].xy;
+        if (around[i].z <= 0.0 || dot(far, far) > around[i].z * around[i].z) continue;
+        for (int k = i * 8; k < i * 8 + 8; k++) {
+            vec2 delta = (p - treads[k].xy) / 1.12;  // a little larger than those of a player
+            if (treads[k].w == 0.0 || dot(delta, delta) > 0.0324) continue;
+            float depth = sole_(delta, treads[k].z, treads[k].w, grain, pixel) * abs(treads[k].w);
+            if (abs(depth) > abs(relief)) relief = depth;
+        }
     }
     return relief;
 }
@@ -286,7 +281,7 @@ void fragment() {
     }
 #ifdef TRAIL
     if (d < 26.0) {
-        float steps = barefoot(p) * (1.0 - smoothstep(0.03, 0.09, pixel)) * (1.0 - smoothstep(16.0, 26.0, d));
+        float steps = trodden(p, 0.5, pixel) * (1.0 - smoothstep(0.03, 0.09, pixel)) * (1.0 - smoothstep(16.0, 26.0, d));
         dent = abs(steps) > abs(dent) ? steps * 1.25 : dent;
     }
 #endif

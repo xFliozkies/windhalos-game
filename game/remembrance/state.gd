@@ -4,7 +4,7 @@ extends RefCounted
 # here: who is in the world now, {token: {id: number in the session, at: place in the world}}; "at" is missing while nobody knows it.
 #
 # What one can do, and with what. Doing it again changes nothing ("again"). A wrong answer is no refusal: it only says what was wrong.
-# hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}   inspect_oasis
+# hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}: the guide goes ahead from this cairn   reach_cairn {cairn}, 1 to 6   inspect_oasis
 # adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
 # settle: an old journey stands on safe sand   visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
@@ -14,6 +14,19 @@ const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away a
 const Slides := preload("res://remembrance/slides.gd")
 const MOST_NAMED := 32  # so many players of a run are named in a snapshot, or it would not fit into one message (session.gd, QUEST_MOST)
 const CLUE_REST := 3.0
+# The one who goes ahead over the dunes, one for each run. Metres and seconds
+const WAY := "res://data/dune/way.json"
+const PACE := 2.7  # metres a second on level sand; a walking player makes 4.2
+const STOPS := 2.5  # metres a second each second
+const PRESSED := 1.22  # so much faster with somebody at its heels
+const UPHILL := 1.6  # so much of its pace a slope takes
+const STARTS := 2.0  # until it sets off
+const WAITS := 12.0  # nobody nearer behind it: it stops
+const ON := 7.0  # and goes on when somebody is as near as this
+const AWAY := 80.0  # nobody as near as this for so long: it is gone
+const PATIENCE := 30.0
+const PARTS := 6.0  # so long it still points on after somebody has come to the cairn
+const TOLD := 0.5  # between two messages while it walks
 # from which stage of the run on a clue may be shown to the others: whoever knows it from an earlier journey does not give it away
 const KNOWN := {"coord_147w_032n": "tablet", "time_1730": "dunes", "order_moon_star_sun": "oasis", "kingdom_remembered": "kingdom"}
 const SLOTS: Array[String] = ["left", "center", "right"]
@@ -25,6 +38,7 @@ const FROM := {
 	"take_fragment": "tablet",
 	"place_fragment": "tablet",
 	"request_gust": "dunes",
+	"reach_cairn": "dunes",
 	"slide": "dunes",
 	"inspect_oasis": "dunes",
 	"adjust_obelisk": "oasis",
@@ -60,6 +74,10 @@ const SHOWN: Array[String] = [
 	"cinematic_done",
 ]
 static var quest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://remembrance/quest.json"))
+static var false_ways := _false_ways()  # for each cairn the way of the false one, radians from +x to +z; null: none is free
+static var way := _way()  # for each cairn the way to the next, the last leads to the water: places in the world, about a metre from one to the next
+var guides := {}  # id of a run: who goes ahead, see _lead(). Not saved: after loading one calls again
+var steps := {}  # id of a run: what its members must hear of the guide after this apply() or tick(), see _step_of()
 var runs := {}  # id: run, the oldest first
 var players := {}  # token: see _nobody()
 var dirty := false  # something has changed that must be saved
@@ -80,6 +98,49 @@ static func place(name: String) -> Vector3:  # in the world
 	var p: Dictionary = quest.places[name]
 	var o: Array = quest.spaces[p.in]
 	return Vector3(o[0] + p.at[0], o[1] + p.at[1], o[2] + p.at[2])
+
+
+static func _built() -> Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string(WAY)) if FileAccess.file_exists(WAY) else null
+
+
+static func _false_ways() -> Array:
+	var read: Variant = _built()
+	return read["false"] if read is Dictionary else []
+
+
+static func _way() -> Array[PackedVector3Array]:  # out of land/dune/dune_way.py; without the land straight from cairn to cairn
+	var o: Array = quest.spaces.desert
+	var from := Vector3(o[0], o[1], o[2])
+	var out: Array[PackedVector3Array] = []
+	var read: Variant = _built()
+	for i in int(quest.markers):
+		var leg := PackedVector3Array()
+		if read is Dictionary:
+			for p: Array in read.legs[i]:
+				leg.append(from + Vector3(p[0], p[1], p[2]))
+		else:
+			var a := place("marker_%d" % i)
+			var b := place(cairn(i + 1))
+			var many := roundi(a.distance_to(b))
+			for k in many + 1:
+				leg.append(a.lerp(b, float(k) / many))
+		out.append(leg)
+	return out
+
+
+static func cairn(i: int) -> String:  # the place of quest.json
+	return "marker_%d" % i if i < int(quest.markers) else "bank"
+
+
+static func long(leg: int) -> float:  # metres, as one counts them on a map
+	return float(way[leg].size() - 1)
+
+
+static func on_way(leg: int, s: float) -> Vector3:
+	var p := way[leg]
+	var i := clampi(floori(s), 0, p.size() - 2)
+	return p[i].lerp(p[i + 1], clampf(s - i, 0.0, 1.0))
 
 
 static func in_room(at: Vector3, room: String) -> bool:
@@ -190,6 +251,9 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 					if not k in ["id", "members", "plates"]:
 						runs[id][k] = run[k]
 				_touch(runs[id])
+			elif run.cairn > runs[id].cairn:
+				runs[id].cairn = run.cairn
+				_touch(runs[id])
 		elif runs.size() < MOST_RUNS and not run.members.any(func(t: String) -> bool: return member_of.has(t)):
 			runs[id] = run
 			for t: String in run.members:
@@ -292,6 +356,7 @@ func _learn(run: Dictionary, clue: String) -> void:
 # ---- what one can do
 func apply(token: String, action: String, args: Dictionary, here: Dictionary) -> Dictionary:  # {ok, code, changed, news: {id of a run: [events]}}
 	news = {}
+	steps = {}
 	var was := dirty
 	dirty = false
 	var code := _do(token, action, args, here)
@@ -387,8 +452,11 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 				return "bad_args"
 			if not _near(token, here, action, ["marker_%d" % m]):
 				return "too_far"
-			_event(run, "gust", token, here, {"marker": m})
-			return "ok"
+			if m > run.cairn:
+				return "too_early"
+			return _lead(run, m, token, here)
+		"reach_cairn":
+			return _reach(run, token, args, here)
 		"slide":
 			return _slide(run, token, args, here)
 		"inspect_oasis":
@@ -469,6 +537,7 @@ func _leave(run: Dictionary, token: String, here: Dictionary) -> String:
 	if run.members.is_empty():
 		runs.erase(run.id)
 		hold.erase(run.id)
+		guides.erase(run.id)
 	return "ok"
 
 
@@ -535,6 +604,8 @@ func _slide(run: Dictionary, token: String, args: Dictionary, here: Dictionary) 
 		var at: Variant = here[token].get("at")
 		if not (at is Vector3 and to_shore(at) <= quest.reach.inspect_oasis):
 			return "too_far"
+		if run.cairn < int(quest.markers):
+			return "too_early"
 	else:
 		if not run.oasis_seen:
 			return "too_early"
@@ -560,13 +631,98 @@ func _oasis(run: Dictionary, token: String, here: Dictionary) -> String:
 		return "too_far"
 	if run.oasis_seen:
 		return "again"
-	if run.picture != Slides.pack(Slides.solved(3)):
+	if run.cairn < int(quest.markers) or run.picture != Slides.pack(Slides.solved(3)):
 		return "too_early"
 	run.oasis_seen = true
 	_rise(run, "oasis")
 	_learn(run, "order_moon_star_sun")
 	_event(run, "oasis_seen", token, here)
 	return "ok"
+
+
+# ---- the one who goes ahead
+func _lead(run: Dictionary, leg: int, token: String, here: Dictionary) -> String:
+	var g: Dictionary = guides.get(run.id, {})
+	if not g.is_empty() and g.leg == leg and not g.waits:  # somebody of the run is walking behind it
+		return "again"
+	# s: metres it has made on its leg; v: how fast; lone: seconds nobody was near; rest: seconds since it had nothing more to do here; told: seconds since its members have heard of it
+	guides[run.id] = {"leg": leg, "s": 0.0, "v": 0.0, "waits": false, "starts": STARTS, "lone": 0.0, "rest": 0.0, "told": 0.0}
+	steps[run.id] = _step_of(guides[run.id])
+	_event(run, "gust", token, here, {"marker": leg})
+	return "ok"
+
+
+func _reach(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
+	var c := _whole(args, "cairn", int(quest.markers) + 1)
+	if c < 1:
+		return "bad_args"
+	if not _near(token, here, "reach_cairn", [cairn(c)]):
+		return "too_far"
+	if c <= run.cairn:
+		return "again"
+	if c != run.cairn + 1 or guides.get(run.id, {}).get("leg", -1) != run.cairn:
+		return "too_early"
+	run.cairn = c
+	_touch(run)
+	_event(run, "cairn", token, here, {"cairn": c})
+	return "ok"
+
+
+static func _step_of(g: Dictionary) -> PackedInt32Array:  # leg, centimetres, centimetres a second, 1: it waits, 2: it is at the end of its leg
+	var arrived: bool = g.s >= long(g.leg)
+	return PackedInt32Array([g.leg, roundi(g.s * 100.0), roundi(g.v * 100.0), (1 if g.waits else 0) + (2 if arrived else 0)])
+
+
+static func read_step(v: Variant) -> PackedInt32Array:  # one from the net; empty: there is no guide, or this says nothing
+	if (
+		v is PackedInt32Array
+		and v.size() == 4
+		and v[0] >= 0
+		and v[0] < way.size()
+		and v[1] >= 0
+		and v[1] <= long(v[0]) * 100.0
+		and v[2] >= 0
+		and v[2] <= 1000
+	):
+		return v
+	return PackedInt32Array()
+
+
+func _go_ahead(run: Dictionary, dt: float, here: Dictionary) -> void:
+	var g: Dictionary = guides[run.id]
+	var at := on_way(g.leg, g.s)
+	var end := way[g.leg][-1]
+	var near := INF
+	var ahead := false  # whoever is nearer to the end than the guide is not behind it
+	for t: String in run.members:
+		var p: Variant = here[t].get("at") if here.has(t) else null
+		if p is Vector3 and p.is_finite():
+			var d := Vector2(p.x - at.x, p.z - at.z).length()
+			if d < near:
+				near = d
+				ahead = Vector2(p.x - end.x, p.z - end.z).length() < Vector2(at.x - end.x, at.z - end.z).length()
+	ahead = ahead and near < AWAY * 2.5  # whoever has run on to the next stone sees it come
+	g.lone = g.lone + dt if near > AWAY and not ahead else 0.0
+	var arrived: bool = g.s >= long(g.leg)
+	if arrived and run.cairn > g.leg and near <= WAITS:
+		g.rest += dt
+	if g.lone > PATIENCE or g.rest > PARTS:
+		guides.erase(run.id)
+		steps[run.id] = PackedInt32Array()
+		return
+	var waited: bool = g.waits
+	g.starts = maxf(g.starts - dt, 0.0)
+	g.waits = arrived or not ahead and near > (ON if waited else WAITS)
+	var to := 0.0
+	if not g.waits and g.starts <= 0.0:
+		var up := on_way(g.leg, g.s + 1.0).y - on_way(g.leg, g.s - 1.0).y
+		to = PACE * (1.0 - UPHILL * clampf(up * 0.5, 0.0, 0.25)) * remap(clampf(near, 3.0, 7.0), 3.0, 7.0, PRESSED, 1.0)
+	g.v = 0.0 if arrived else move_toward(g.v, to, dt * STOPS)
+	g.s = minf(g.s + g.v * dt, long(g.leg))
+	g.told += dt
+	if g.told > (TOLD if g.v > 0.0 else 2.0) - 0.01 or g.waits != waited:
+		g.told = 0.0
+		steps[run.id] = _step_of(g)
 
 
 func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
@@ -735,6 +891,7 @@ func _reset(run: Dictionary, token: String, here: Dictionary) -> String:
 
 func tick(dt: float, here: Dictionary) -> Dictionary:  # news, like apply()
 	news = {}
+	steps = {}
 	for t: String in shown.keys():
 		shown[t] -= dt
 		if shown[t] <= 0.0:
@@ -760,6 +917,11 @@ func tick(dt: float, here: Dictionary) -> Dictionary:  # news, like apply()
 			_tell(run)
 	for id: String in awake:
 		_hold(awake[id], dt, here)
+	for id: String in guides.keys():
+		if awake.has(id):
+			_go_ahead(awake[id], dt, here)
+		else:
+			guides.erase(id)
 	return news
 
 
@@ -918,6 +1080,8 @@ static func _read(d: Variant, a_run: Dictionary, a_player: Dictionary) -> RefCou
 			return null
 		for p: String in run.plates:
 			run.plates[p] = {"live": [], "echo": ""}
+		if run.has("cairn") and (run.oasis_seen or run.picture != ""):  # from before there was a guide
+			run.cairn = int(quest.markers)
 		for t: String in run.members:
 			if s.member_of.has(t):
 				return null

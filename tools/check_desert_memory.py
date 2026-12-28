@@ -200,6 +200,62 @@ def ways():
         tell(not on, f"nothing stands on the way {n} {on[:5] or ''}")
 
 
+def guided():
+    """The way the guide really takes (dune_way.py). Everything is measured here anew, against all that was built."""
+    file = DATA / "way.json"
+    tell(file.exists(), "there is a way for the guide")
+    if not file.exists():
+        return
+    way = json.loads(file.read_text())
+    legs = [np.array(leg) for leg in way["legs"]]
+    tell(len(legs) == QUEST["markers"], "one leg from each marker")
+    q = QUEST["places"]
+    stops = [q[f"marker_{i}"]["at"][::2] for i in range(QUEST["markers"])] + [q["bank"]["at"][::2]]
+    off = [max(math.dist(leg[0, ::2], a), math.dist(leg[-1, ::2], b)) for leg, a, b in zip(legs, stops, stops[1:])]
+    tell(max(off) < 5.5, f"each begins and ends beside its marker ({max(off):.1f} m)")
+    gaps = max(math.dist(a[-1], b[0]) for a, b in zip(legs, legs[1:]))
+    tell(gaps < 0.01, "and where one ends the next begins")
+    p = np.concatenate([leg[:-1] for leg in legs] + [legs[-1][-1:]])
+    x, y, z = p.T
+    tell(np.abs(y - ground(x, z)).max() < 0.02, "it lies on the ground")
+    step = np.hypot(np.diff(x), np.diff(z))
+    tell(0.9 < step.min() and step.max() < 1.1, f"in steps of a metre ({step.min():.2f} to {step.max():.2f}), {step.sum():.0f} m in all")
+    grade = np.degrees(np.arctan(np.abs(np.diff(y)) / step))
+    tell(grade.max() <= STEEP, f"{grade.max():.1f} degrees at most")
+    long = 0.0
+    for i in range(len(p)):  # the longest chord from which nothing in between strays half a metre
+        d = p[i + 1 : i + 90, ::2] - p[i, ::2]
+        for k in range(1, len(d)):
+            if np.abs(d[:k, 0] * d[k, 1] - d[:k, 1] * d[k, 0]).max() > 0.5 * np.hypot(*d[k]):
+                break
+            long = max(long, float(np.hypot(*d[k])))
+    tell(long < 40, f"nowhere straight for more than {long:.0f} m")
+    turn = np.unwrap(np.arctan2(np.diff(z), np.diff(x)))
+    tell(np.abs(np.diff(turn)).max() < 0.6, f"no corner sharper than {np.degrees(np.abs(np.diff(turn)).max()):.0f} degrees in a metre")
+    line_ = np.array(line(P.ROUTES["guide"], 1.0))
+    far = max(np.hypot(*(line_ - (a, b)).T).min() for a, b in zip(x, z))
+    tell(far < 26, f"never further than {far:.0f} m from the plan")
+    dense = np.stack([np.interp(np.arange(0, len(p) - 1, 0.25), np.arange(len(p)), v) for v in (x, z)], 1)
+    near = []
+    size = dict(shoulder=(9.6, 4.6), split=(3.6, 2.1), slab_a=(2, 1.2), slab_b=(1.6, 1.1), slab_c=(2.3, 1.1))
+    for kind, a, _, b, turned, _, s in ROCKS:
+        u, v = P.turned(dense[:, 0], dense[:, 1], dict(x=a, z=b, turn=turned))
+        half = size.get(kind, (1.3, 1.3))
+        if (np.hypot(np.maximum(np.abs(u) - half[0] * s, 0), np.maximum(np.abs(v) - half[1] * s, 0)) < WIDE - 0.05).any():
+            near.append(kind)
+    near += [t[0] for t in trunks() if np.hypot(dense[:, 0] - t[1], dense[:, 1] - t[3]).min() < WIDE]
+    tell(not near, f"nothing it would step through {near[:5] or ''}")
+    trees = [t for t in trunks() if t[0] in TALL and math.dist(t[1::2][:2], (P.POND["x"], P.POND["z"])) < 45]
+    top = max(t[2] + TALL[t[0]] * t[4] for t in trees)
+    wide = max(math.dist((t[1], t[3]), (P.POND["x"], P.POND["z"])) for t in trees) + 3
+    bend = min(range(len(p)), key=lambda i: math.dist(p[i, ::2], P.GAPS["oasis"]))
+    m = hidden(p[: bend - 12 : 3, ::2], (P.POND["x"], P.POND["z"]), wide, top)
+    tell(m.min() >= MARGIN, f"and it does not give the oasis away before the bend: {m.min():.1f} m of sand over the line")
+    cell = np.floor(p[:, ::2]).astype(int) + 1024  # what one sees are triangles, what one reckons with is bent between four points
+    c = [HEIGHT[cell[:, 1] + j, cell[:, 0] + i] for i, j in ((0, 0), (1, 0), (0, 1), (1, 1))]
+    tell(np.abs(c[0] + c[3] - c[1] - c[2]).max() / 4 < 0.02, "the sand one sees and the sand one reckons with are the same to 2 cm")
+
+
 def groove():
     """Until 2026-12-28 a flat strip ran from Azhara's side straight to Veyrath. How much deeper lies a line than what is 30 m beside it, on the mean of its whole length?"""
     x = np.arange(-790, -125, 2.0)
@@ -230,7 +286,7 @@ def rest():
     tell(y.min() > P.POND["level"] - 0.5, f"and no hollow ({y.min():.1f} to {y.max():.1f} m)")
 
 
-for part in (anchors, sights, ways, groove, rest):
+for part in (anchors, sights, ways, guided, groove, rest):
     print(part.__name__)
     part()
 print("%d faults." % len(faults) if faults else "No faults.")

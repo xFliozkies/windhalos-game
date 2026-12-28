@@ -96,6 +96,7 @@
 		"take_fragment": 4,
 		"place_fragment": 4,
 		"request_gust": 6,
+		"reach_cairn": 5,
 		"inspect_oasis": 8,
 		"adjust_obelisk": 5,
 		"set_sundial": 5,

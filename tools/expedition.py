@@ -8,6 +8,7 @@ What happens to it:
 - Its materials become surfaces of the kit (MADE), so that they share pictures, shader and lamps. UV are laid anew, as many metres to a picture as in the kit.
 - What lies (book, gloves, compass) lies flat: up is y, the upper edge is north, -z. Everything else stands with its front to +z.
 - Only the two paintings are pictures of their own, 1024 x 1024. The shard is cut into 4 x 4: each piece but the last carries its number, as Egypt wrote it.
+- Of the guide only clasp, pins and its measure are the pack's. Hood, cape, mantle, sleeves, hands and boots are laid anew with round folds (robe()): the pack has them with flat faces.
 - The three pieces of the tablet get one drawing together, in the surface Ink, that the game shows when all three are whole.
 It also corrects Coordinate_Tablet.gltf of the kit, where 147 W stood instead of 847 W."""
 
@@ -97,7 +98,7 @@ PARTS = {
         "ShadowGuide",
         None,
         {
-            "Hood": (lambda n, c: n.startswith("Hood") or n in ("part", "part.001", "part.002"), (0, 1.34, 0)),
+            "Hood": (lambda n, c: n.startswith("Hood"), (0, 1.34, 0)),
             "SleeveL": (lambda n, c: n == "SleeveL", (-0.17, 1.24, 0)),
             "SleeveR": (lambda n, c: n == "SleeveR", (0.17, 1.24, 0)),
             "BootL": (lambda n, c: n == "BootL", (-0.146, 0.19, 0)),
@@ -368,6 +369,125 @@ def tablet(name: str, all_: list[dict]) -> list[dict]:
     return all_ + [d for d in drawing() if inside(d["at"][:, :2].mean(0), ring)]
 
 
+# ---- the guide
+def skin(name: str, made: str, at: np.ndarray) -> dict:
+    """A net of points, rows by columns, closed round its columns: smooth normals that look outwards, UV in metres."""
+    ahead, down = np.roll(at, -1, 1) - np.roll(at, 1, 1), np.gradient(at, axis=0)
+    to = np.cross(down, ahead)
+    to /= np.maximum(np.linalg.norm(to, axis=2, keepdims=True), 1e-9)
+    if (to * (at - at.mean(1, keepdims=True))).sum() < 0:
+        to = -to
+    rows, wide = at.shape[:2]
+    at, to = (np.concatenate([a, a[:, :1]], 1) for a in (at, to))
+    u = np.linspace(0, 1, wide + 1) * np.linalg.norm(np.diff(at, axis=1), axis=2).sum(1).max()
+    v = np.r_[0, np.cumsum(np.linalg.norm(np.diff(at, axis=0), axis=2).mean(1))]
+    uv = np.stack(np.meshgrid(u, v), -1) * SURFACES[made][3]
+    i = np.arange((rows - 1) * (wide + 1)).reshape(rows - 1, wide + 1)[:, :-1].ravel()
+    faces = np.concatenate([np.stack([i, i + 1, i + wide + 1], 1), np.stack([i + 1, i + wide + 2, i + wide + 1], 1)])
+    at, to, uv = at.reshape(-1, 3), to.reshape(-1, 3), uv.reshape(-1, 2)
+    a = at[faces]
+    wrong = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * to[faces].mean(1)).sum(1) < 0
+    faces[wrong] = faces[wrong][:, ::-1]
+    return {"name": name, "made": made, "at": at, "to": to, "uv": uv, "faces": faces}
+
+
+def along(rows: int, table: list) -> np.ndarray:
+    """Values between those of a table, evenly from its first row to its last, without corners."""
+    q = np.array(table, float)
+    t = np.linspace(0, len(q) - 1, rows)
+    i = np.clip(t.astype(int), 0, len(q) - 2)
+    f = (t - i)[:, None]
+    m = np.gradient(q, axis=0)
+    return (2 * f**3 - 3 * f**2 + 1) * q[i] + (f**3 - 2 * f**2 + f) * m[i] + (3 * f**2 - 2 * f**3) * q[i + 1] + (f**3 - f**2) * m[i + 1]
+
+
+def ball(name: str, made: str, at, half, tip=(0, 0, 0), wide=10, rows=7) -> dict:
+    """An egg. tip: which way its long axis (y) leans."""
+    a, b = np.linspace(0, 2 * np.pi, wide, endpoint=False), np.linspace(0.02, np.pi - 0.02, rows)[:, None]
+    p = np.stack([np.sin(b) * np.cos(a) * half[0], np.cos(b) * half[1] + 0 * a, np.sin(b) * np.sin(a) * half[2]], -1)
+    y = np.array([0, 1, 0]) + np.array(tip, float)
+    y /= np.linalg.norm(y)
+    x = np.cross(y, [0, 0, 1.0])
+    x /= np.linalg.norm(x)
+    return skin(name, made, p @ np.stack([x, y, np.cross(x, y)]) + np.array(at))
+
+
+def robe(pack: list[dict]) -> list[dict]:
+    out = [p for p in pack if p["name"] in ("Part.002", "Part.003", "detail")]
+    for p in out:  # pins and clasp lie on the new cape
+        p["at"] = p["at"] * [0.8, 1, 0.60] + [0, 0.02, 0.058]
+    round_ = lambda n: np.linspace(0, 2 * np.pi, n, endpoint=False)  # noqa: E731  0 is the left side, a quarter on the front
+    # the mantle: height, half as wide, half as deep, how deep its folds are
+    a = round_(52)
+    y, x, z, deep = along(20, [(1.46, 0.09, 0.085, 0), (1.39, 0.205, 0.125, 0.004), (1.18, 0.232, 0.160, 0.012), (0.90, 0.255, 0.20, 0.026), (0.60, 0.295, 0.255, 0.040), (0.30, 0.345, 0.315, 0.052), (0.02, 0.385, 0.365, 0.060)]).T[:, :, None]  # fmt: skip
+    k = (1.44 - y) / 1.42
+    fold = (
+        0.55 * np.sin(9 * a + 1.3 * np.sin(2 * a + 0.7) + 0.9 * k)
+        + 0.30 * np.sin(14 * a + 2.1 + 1.7 * np.sin(a) - 1.4 * k)
+        + 0.15 * np.sin(5 * a + 4.0)
+    )
+    fold = np.sign(fold) * np.abs(fold) ** np.where(fold < 0, 0.75, 1.15)  # narrow valleys, round backs
+    out.append(skin("Mantle", "Night", np.stack([np.cos(a) * (x + deep * fold), y + 0 * a, np.sin(a) * (z + deep * fold)], -1)))
+    # the cape over the shoulders, longer before and behind
+    a = round_(44)
+    y, x, z, deep = along(8, [(1.50, 0.080, 0.080, 0), (1.455, 0.165, 0.110, 0.002), (1.38, 0.250, 0.158, 0.006), (1.26, 0.284, 0.205, 0.012), (1.15, 0.302, 0.240, 0.018)]).T[:, :, None]  # fmt: skip
+    k = (1.49 - y) / 0.32
+    fold = 0.6 * np.sin(7 * a + 0.6 * np.sin(3 * a)) + 0.4 * np.sin(11 * a + 1.9)
+    out.append(
+        skin(
+            "Cape", "Indigo", np.stack([np.cos(a) * (x + deep * fold), y - 0.07 * k**2 * np.sin(a) ** 4, np.sin(a) * (z + deep * fold)], -1)
+        )
+    )
+    # the hood: rings from the inside of its edge over that to the back. z, middle height, half wide, half high
+    a = round_(36)
+    z, m, x, h = along(17, [(0.09, 1.640, 0.074, 0.108), (0.150, 1.640, 0.090, 0.134), (0.166, 1.640, 0.101, 0.150), (0.11, 1.640, 0.118, 0.170), (0.03, 1.628, 0.132, 0.186), (-0.05, 1.600, 0.138, 0.190), (-0.125, 1.555, 0.122, 0.165), (-0.185, 1.490, 0.076, 0.105), (-0.215, 1.430, 0.004, 0.006)]).T[:, :, None]  # fmt: skip
+    top = np.maximum(np.sin(a), 0)
+    k = np.linspace(0, 1, 17)[:, None]
+    fall = 0.010 * np.sin(6 * a + 7 * k) * np.sin(np.pi * k)
+    lean = 0.028 * top**2 * np.exp(-(((k - 0.22) / 0.2) ** 2))  # its upper edge reaches forward and keeps the face dark
+    at = np.stack(
+        [
+            np.cos(a) * (x + fall) * (1 - 0.16 * top**3),
+            m + np.sin(a) * (h + fall) + 0.012 * top**6 * np.sin(np.pi * k),
+            z + lean - 0.02 * np.minimum(np.sin(a), 0) ** 2,
+        ],
+        -1,
+    )
+    out.append(skin("Hood", "Night", at))
+    out.append(ball("Hood.dark", "Jet", (0, 1.625, 0.01), (0.100, 0.148, 0.088), wide=14, rows=8))  # there is no face, only dark
+    for side, n in ((-1, "L"), (1, "R")):
+        a = round_(18)
+        q = along(10, [(0.150, 1.36, 0.00, 0.050, 0.060), (0.215, 1.26, 0.00, 0.072, 0.082), (0.262, 1.10, 0.012, 0.074, 0.088), (0.300, 0.94, 0.045, 0.074, 0.092), (0.322, 0.80, 0.080, 0.076, 0.098)])  # fmt: skip
+        k = np.linspace(0, 1, 10)[:, None]
+        fold = 0.012 * k * np.sin(5 * a + 1.0) + 0.006 * np.sin(3 * a + 9 * k)
+        at = np.stack(
+            [
+                side * (q[:, :1] + np.cos(a) * (q[:, 3:4] + fold)),
+                q[:, 1:2] + 0.03 * k * np.cos(a) - 0.05 * k**3 * np.maximum(-np.sin(a), 0),
+                q[:, 2:3] + np.sin(a) * (q[:, 4:5] + fold),
+            ],
+            -1,
+        )
+        out.append(skin(f"Sleeve{n}", "Night", at))
+        for middle, half, tip in (
+            ((0.322, 0.765, 0.088), (0.030, 0.085, 0.040), (0.1, -1, 0.25)),
+            ((0.329, 0.675, 0.114), (0.0125, 0.066, 0.0125), (0.06, -1, 0.22)),
+            ((0.325, 0.700, 0.086), (0.022, 0.044, 0.028), (0.05, -1, -0.1)),
+            ((0.304, 0.735, 0.112), (0.0125, 0.046, 0.0135), (-0.3, -1, 0.5)),
+        ):  # a hand: palm, the finger that points, those that are bent, thumb
+            out.append(ball(f"Sleeve{n}", "Jet", np.array(middle) * [side, 1, 1], half, np.array(tip) * [side, 1, 1], 8, 6))
+        # the boot, from heel to toe, and its shaft
+        a = round_(12)
+        q = along(9, [(-0.118, 0.045, 0.004, 0.004), (-0.105, 0.052, 0.040, 0.050), (-0.05, 0.062, 0.046, 0.060), (0.05, 0.050, 0.050, 0.048), (0.14, 0.038, 0.048, 0.037), (0.205, 0.028, 0.034, 0.026), (0.232, 0.022, 0.004, 0.004)])  # fmt: skip
+        high = q[:, 1:2] + np.sin(a) * q[:, 3:4]
+        out.append(skin(f"Boot{n}", "Jet", np.stack([side * 0.146 + np.cos(a) * q[:, 2:3], np.maximum(high, 0.0), q[:, :1] + 0 * a], -1)))
+        q = along(6, [(0.05, 0.045, 0.058), (0.11, 0.045, 0.056), (0.17, 0.046, 0.056), (0.23, 0.050, 0.058)])
+        out.append(
+            skin(f"Boot{n}", "Jet", np.stack([side * 0.146 + np.cos(a) * q[:, 1:2], q[:, :1] + 0 * a, -0.045 + np.sin(a) * q[:, 2:3]], -1))
+        )
+    return out
+
+
 # ---- writing
 def write(name: str, parts: dict, order: list[str]) -> tuple[int, int]:
     raw, views, accessors, meshes, nodes, used = b"", [], [], [], [], []
@@ -446,6 +566,8 @@ def convert(pack: Path, name: str) -> None:
         all_ = tablet(name, all_)
     if name == "Ancient_Book_Open":  # its two flat pages: the game lays its own there, with what is written on them
         all_ = [p for p in all_ if not p["name"].endswith("Page")]
+    if name == "Shadow_Guide":
+        all_ = robe(all_)
     low = min(p["at"][:, 1].min() for p in all_)
     if name in ("Ancient_Book_Closed", "Travellers_Compass"):  # they lie on something
         for p in all_:
@@ -458,8 +580,9 @@ def convert(pack: Path, name: str) -> None:
             p = finer(finer(finer(p)))
         if name in ("Ancient_Book_Closed", "Travellers_Compass") and part != "Body":
             point = np.array(point) - [0, low, 0]
-        made = {**MADE, **other}[p["made"]] if p["made"] != "Ink" else "Ink"
-        parts.setdefault(part, (np.array(point, float), {}))[1].setdefault(made, []).append(laid(p, made))
+        new = p["made"] in SURFACES  # made here, and its UV with it
+        made = p["made"] if new else {**MADE, **other}[p["made"]]
+        parts.setdefault(part, (np.array(point, float), {}))[1].setdefault(made, []).append(p if new and made != "Ink" else laid(p, made))
     for n in wanted:
         if n not in parts:
             fail(f"{name}: nothing in the pack belongs to {n}")

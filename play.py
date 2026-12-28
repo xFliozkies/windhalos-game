@@ -300,6 +300,7 @@ STEPS = {
     "dune/dune_rocks": ("dune/dune_ground",),
     "dune/dune_flora": ("dune/dune_rocks",),
     "dune/dune_village": ("dune/dune_ground",),
+    "dune/dune_way": ("dune/dune_flora", "dune/dune_village"),
     "engine dune": ("dune/dune_mesh", "dune/dune_rocks", "dune/dune_flora", "dune/dune_village"),
 }
 

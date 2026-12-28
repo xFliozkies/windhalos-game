@@ -2,12 +2,12 @@ extends "res://remembrance/quest.gd".Part
 # What Remembrance has in the desert, in the order one meets it:
 #   Azhara: the survey stone, the archivist's door, map, letter and tablet.
 #   Veyrath: the broken arch, two children (people.gd), three pieces of a tablet in three houses, the table where they become whole.
-#   The dunes: six markers. A gust uncovers a trail (dune.gd, trail()), somebody goes ahead on it, and somebody false beside it.
+#   The dunes: six markers. Whoever calls the wind there is led to the next one (guide.gd).
 #   The oasis: what the water shows (vision.gd).
 #   The court: three mirrors on obelisks and a dial, a round shield that takes their light, a beam of the hour. It lies behind the crests in the west.
 #   The door: the seal and the stair under it, one crest further.
 # How everything stands follows from snapshot() in state.gd: follow() builds it, also after loading. Scenes and sounds only come from event().
-# Only here, for each player alone: whether the door and the chest are open, which piece one has in the hand, how much of the trail is bare.
+# Only here, for each player alone: whether the door and the chest are open, which piece one has in the hand.
 # THE STAIR. The land is one for everybody and has no hole. While the seal is open for the own run, and only then,
 #   - the sand leaves out one small rectangle (PIT; dune.gd, pit()),
 #   - inside the walled box the walker does not feel the land (below(), asked by walker.gd), only what stands on the layer ROCK: walls, steps, floor,
@@ -53,7 +53,6 @@ var unlocked := false  # the archivist's door
 var lid := false  # of the chest
 var piece := ""  # the one in the hand, at the table
 var rests := {}  # piece -> where it lies: hidden, found, placed; from the middle of the desert
-var trail := PackedVector4Array()  # x, z in the world, how strong, how many metres from there on are bare
 var gusts := {}  # marker -> seconds since it began
 var cloths := []  # what the wind moves: node, marker
 var mirrors := {}  # which -> {turns, mirror, yaw, pitch, beam, spot}
@@ -105,6 +104,7 @@ func plan() -> void:
 	jobs.append(slope)
 	jobs.append(water_shows)
 	jobs.append_array(quest.people.jobs())
+	jobs.append_array(quest.guide.jobs())
 	jobs.append(way_back)
 	jobs.append(quest.book.build)
 	jobs.append(func() -> void: follow(quest.snap))
@@ -589,7 +589,6 @@ func dunes() -> void:
 	for i in many:
 		var at := spot("marker_%d" % i)
 		var to := goal(i)
-		trail.append(Vector4(at.x + main.DESERT.x, at.z + main.DESERT.z, 0.0, 0.0))
 		# one looks at them coming from the one before, and none stands straight any more
 		var frame := Transform3D(
 			Basis(Vector3.UP, atan2(at.x - to.x, at.z - to.z)) * Basis.from_euler(Vector3(0.10 * sin(i * 2.1), 0, 0.13 * cos(i * 1.7))),
@@ -607,35 +606,7 @@ func dunes() -> void:
 			)
 			jobs.append(func() -> void: cloths.append([set_("Chimes", stands, Vector3.ZERO, 0.0, true, 1.0, 140.0), i]))
 		offer(at + Vector3.UP * 0.95, "DO_GUST", 3.2, func() -> void: quest.do("request_gust", {"marker": i}))
-	var last := goal(many - 1)
-	trail.append(Vector4(last.x + main.DESERT.x, last.z + main.DESERT.z, 0.0, 0.0))
-	jobs.append(
-		func() -> void:
-			var one := PlaneMesh.new()
-			one.size = Vector2(1, 2)
-			one.subdivide_width = 27
-			one.subdivide_depth = 7
-			one.center_offset = Vector3(0.5, 0, 0)
-			var m := MultiMeshInstance3D.new()  # three sheets over each other; the shader lays them over the ground
-			m.multimesh = MultiMesh.new()
-			m.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			m.multimesh.mesh = one
-			m.multimesh.instance_count = 3
-			m.material_override = ShaderMaterial.new()
-			m.material_override.shader = load("res://shaders/remembrance_gust.gdshader")
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			m.custom_aabb = reach_of_trail()
-			m.visible = false
-			add_child(m)
-			parts.gust = m
-	)
-
-
-func reach_of_trail() -> AABB:
-	var out := AABB(spot("bank"), Vector3.ZERO)
-	for i in int(quest.State.quest.markers):
-		out = out.expand(spot("marker_%d" % i))
-	return out.grow(20.0)
+		offers[-1].thick = 0.8  # seen from its narrow side it is deeper than most things
 
 
 func goal(i: int) -> Vector3:  # where the trail goes from a marker: to the next one, from the last to the bank
@@ -646,42 +617,16 @@ func goal(i: int) -> Vector3:  # where the trail goes from a marker: to the next
 
 func gust(marker: int) -> void:
 	gusts[marker] = 0.0
-	var a := spot("marker_%d" % marker)
-	var b := goal(marker)
-	var way := (b - a).normalized()
-	if is_near(a, 70.0):
+	if is_near(spot("marker_%d" % marker), 70.0):
 		quest.play("gust", quest.place("marker_%d" % marker))
-	quest.people.lead(a + way * 1.2 + way.cross(Vector3.UP) * 0.9, b, true)
-	var aside := way.rotated(Vector3.UP, 1.1 if marker % 2 == 0 else -1.0)
-	quest.people.lead(a + aside * 1.4, a + aside * 14.0, false)
+	quest.guide.call_(marker)
 
 
-func blow(dt: float) -> void:
-	var newest := -1
+func blow(dt: float) -> void:  # what hangs at the markers
 	for i: int in gusts.keys():
 		gusts[i] += dt
-		var t: float = gusts[i]
-		var long := Vector2(trail[i + 1].x - trail[i].x, trail[i + 1].y - trail[i].y).length()
-		if quest.calm():
-			trail[i].z = maxf(trail[i].z, smoothstep(0.3, 2.5, t))
-			trail[i].w = long
-		else:
-			trail[i].z = 1.0
-			trail[i].w = clampf(maxf(trail[i].w, t * quest.people.WALKS - 0.2), 0.0, long)
-		if t > quest.State.quest.seconds.gust + long / quest.people.WALKS:
+		if gusts[i] > quest.State.quest.seconds.gust + 2.0:
 			gusts.erase(i)
-		elif newest < 0 or t < gusts[newest]:
-			newest = i
-	if not gusts.is_empty():
-		main.dune.trail(trail)
-	var sheet: GeometryInstance3D = parts.get("gust")
-	if sheet:
-		sheet.visible = newest >= 0 and not quest.calm() and gusts[newest] < 7.0
-		if sheet.visible:
-			var m: ShaderMaterial = sheet.material_override
-			m.set_shader_parameter("lane", Vector4(trail[newest].x, trail[newest].y, trail[newest + 1].x, trail[newest + 1].y))
-			m.set_shader_parameter("run", gusts[newest] * 4.2)
-			m.set_shader_parameter("strong", 1.0 - smoothstep(5.0, 7.0, gusts[newest]))
 	for q: Array in cloths:
 		if q[0] == null:
 			continue
@@ -752,6 +697,9 @@ func needs_board(n: int) -> bool:
 
 
 func look_in() -> void:
+	if stage_in(["dunes"]) and snap.get("cairn", 0) < int(quest.State.quest.markers):
+		quest.say("SAY_WATER_ALONE")
+		return
 	if stage_in(["dunes"]) and needs_board(3):
 		quest.journal.puzzle(3)
 		return
@@ -1104,7 +1052,7 @@ func follow(s: Dictionary) -> void:
 		run = snap.get("id", "")
 		lid = false
 		piece = ""
-		bare()
+		quest.guide.away()
 	unlocked = unlocked or snap.get("stage", "idle") != "idle"
 	lid = lid or lies("center") != "hidden"
 	if scene >= 0.0 and snap.get("seal_open", false) and not quest.warming:
@@ -1197,8 +1145,11 @@ func event(e: Dictionary) -> void:
 				whole_page()
 		"gust":
 			var m: Variant = e.get("marker")
-			if m is int and m >= 0 and m + 1 < trail.size():
+			if m is int and m >= 0 and m < int(quest.State.quest.markers):
 				gust(m)
+		"cairn":
+			quest.play("right", null, false)
+			quest.say("SAY_BANK" if e.get("cairn") == int(quest.State.quest.markers) else "SAY_STONE")
 		"oasis_seen":
 			if quest.State.to_shore(main.walker.position) < 20.0:
 				quest.vision.begin()
@@ -1237,31 +1188,20 @@ func warm(on: bool) -> void:  # everything that is hidden most of the time
 		quest.people.play(ways.left)
 		quest.people.s = 6.0
 		gust(0)
-		gusts[0] = 2.0
-		if trail.size():
-			trail[0].z = 1.0
-			trail[0].w = 6.0
-			main.dune.trail(trail)
+		quest.guide.warm(true)
 	else:
 		leave()
 		for w: String in mirrors:
 			mirrors[w].was = []
-		bare()
+		quest.guide.warm(false)
 		quest.kept.clear()
-
-
-func bare() -> void:  # the sand covers the trail again
-	gusts.clear()
-	for i in trail.size():
-		trail[i].z = 0.0
-		trail[i].w = 0.0
-	main.dune.trail(trail)
 
 
 func leave() -> void:
 	gusts.clear()
 	blow(0.0)
 	quest.people.away()
+	quest.guide.away()
 	quest.vision.end()
 	rest = 0.0
 	if scene >= 0.0:
@@ -1297,6 +1237,7 @@ func tick(dt: float) -> void:
 		dark = 1.0 - smoothstep(0.08, 1.2, p.z - main.DESERT.z - DOOR + STEP) if below(p) else 0.0
 	quest.vision.tick(dt)
 	quest.people.tick(dt)
+	quest.guide.tick(dt)
 	var k := 1.0 if quest.calm() else 1.0 - exp(-dt * 3.5)
 	if parts.get("leaf"):
 		swing(k)

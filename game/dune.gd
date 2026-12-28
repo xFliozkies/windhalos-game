@@ -111,15 +111,26 @@ func pit(r: Rect2, open: bool) -> void:
 	wears(mats.ground_open, r, open)
 
 
-# Footprints of somebody one does not see (remembrance/desert.gd): x, z in the world, how strong, and how many metres from this point to the next are bare. Also this only on the pieces of ground they cross
-func trail(points: PackedVector4Array) -> void:
-	if not mats.has("ground_trail") or points.is_empty():
+# Footprints of the one who goes ahead (remembrance/guide.gd), the newest last: x, z in the world, turn, and the foot (1 right, -1 left) times how deep. Pressed into the look of the sand only on the pieces of ground they cross;
+# its shape and what one feels under the feet stay as they are
+func tread(marks: PackedVector4Array) -> void:
+	if not mats.has("ground_trail"):
 		return
-	mats.ground_trail.set_shader_parameter("trail", points)
-	var r := Rect2(points[0].x, points[0].y, 0, 0)
-	for p in points:
-		r = r.expand(Vector2(p.x, p.y))
-	wears(mats.ground_trail, r.grow(1.0), Array(points).any(func(p: Vector4) -> bool: return p.z > 0.0))
+	var all := marks.duplicate()
+	all.resize(48)
+	var around := PackedVector4Array()  # eight at a time, so that most of the sand is done with six looks
+	var r := Rect2()
+	for i in 6:
+		var b := Rect2()
+		for k in range(i * 8, mini(i * 8 + 8, marks.size())):
+			var p := Vector2(all[k].x, all[k].y)
+			b = Rect2(p, Vector2.ZERO) if k == i * 8 else b.expand(p)
+		around.append(Vector4(b.get_center().x, b.get_center().y, b.size.length() * 0.5 + 0.2 if i * 8 < marks.size() else -1.0, 0.0))
+		if i * 8 < marks.size():
+			r = b if i == 0 else r.merge(b)
+	mats.ground_trail.set_shader_parameter("treads", all)
+	mats.ground_trail.set_shader_parameter("around", around)
+	wears(mats.ground_trail, r.grow(1.0), not marks.is_empty())
 
 
 func wears(with: ShaderMaterial, r: Rect2, on: bool) -> void:

@@ -156,7 +156,7 @@ func where() -> String:
 		"veyrath":
 			return "homes" if "hidden" in quest.snap.fragments.values() else "table"
 		"dunes":
-			return "footsteps" if quest.snap.get("picture", "") == "" else "water"
+			return "footsteps" if quest.snap.get("cairn", 0) < int(quest.State.quest.markers) else "water"
 		"oasis", "court", "seal":
 			return "light"
 	return "below"

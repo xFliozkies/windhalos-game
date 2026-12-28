@@ -2,7 +2,7 @@ extends RefCounted
 # Times in seconds, lengths in metres. Unspecified balance values are playtest defaults.
 const LEVIATHAN := 14
 const RESONANCE := 17
-const LOCKS := [0.0, 3.0, 6.0, 9.0]
+const LOCKS := [0.0, 3.0, 6.0, 9.0, 12.0]
 const WARNING := 2.0
 const DIVE := 2.0 / 1.5
 const SLOTS := 5  # four normal skills, then one ultimate
@@ -21,13 +21,31 @@ const FALLS := 1.5  # seconds a warning stands before spikes or a rock
 const WIDER := 1.5  # Sand Spikes under Dominion
 const SPLASH := 3.0  # metres round a boulder under Dominion
 const BRANCH := {"from": 10.0, "to": 24.0, "turn": 0.5}  # Fissure under Dominion: metres along it, radians to each side
-const SUN := {"summons": 2.0, "root": true}
+const SUN := {"summons": 0.5, "high": 5.0}  # seconds until the place on the ground is told; metres the caster floats
+const THROWS := 8.0  # metres a second: so fast Dust Devil throws people up
+const EMPTY := [8.0, 24.0]  # Leviathan with nobody there: so far from the middle it comes up
+const SPEAKS := {"normal": [0.5, 0.2], "ultimate": [0.7, 0.6]}  # the ritual before a skill: seconds for each word of Kirren, and for the end of it
 const TRAIL := {"lasts": 3.0, "every": 0.5, "lance": 3.0, "glass": 2.0, "wide": 1.0}  # what a lance or the sun leaves behind; damage each time
 # name, invocation, gesture, description, cooldown, windup, duration, reach, radius, speed, damage, targeting, effect, status
 const ROWS := [
 	["Sandstorm", "rin hal", "spread_palms", "Obscure enemy vision.", 18, 0, 6, 0, 10, 0, 0, "self", "dust", "obscured"],
 	["Shifting Sands", "tur mi hal", "slip_wrist", "Leave a decoy and move faster.", 14, 0, 2, 0, 0, 0, 0, "self", "grains", "sand_form"],
-	["Dust Devil", "nim halo los", "spin_palms", "Launch a moving whirlwind.", 12, 0, 4, 32, 2, 8, 4, "direction", "tornado", "displace"],
+	[
+		"Dust Devil",
+		"nim halo los",
+		"spin_palms",
+		"A whirlwind that runs on and throws people up.",
+		12,
+		0,
+		4,
+		32,
+		2,
+		8,
+		4,
+		"direction",
+		"tornado",
+		"displace"
+	],
 	["Boulder Hurl", "ves gor", "lift_fist", "Charge and throw a boulder.", 8, 0, 2, 40, 1, 24, 20, "charged", "boulder", ""],
 	["Sand Spikes", "ves kire", "snap_up", "Warn, then erupt once.", 10, 1.5, 0, 30, 3, 0, 18, "ground", "sand-spikes", ""],
 	["Stone Barrage", "wor gore", "fan_fingers", "Fire five stones in sequence.", 10, 0, 3.8, 40, 0.3, 30, 6, "direction", "shard-a", ""],
@@ -72,15 +90,15 @@ const ROWS := [
 		"Call of the Leviathan",
 		"rin moro rag",
 		"horns_arc",
-		"Warn and erupt four times.",
+		"A desert round you. Five times it leaps out of the sand at one of your enemies in there.",
 		120,
 		0,
-		11 + DIVE,
-		42,
+		14 + DIVE,
+		26,
 		6.5,
 		0,
 		25,
-		"enemy",
+		"self",
 		"leviathan-breach",
 		"knock_up"
 	],
@@ -88,9 +106,9 @@ const ROWS := [
 		"Judgment of the Sun",
 		"wor veno sil",
 		"frame_sun",
-		"Summon, mark and guide a beam.",
+		"Rise into the air and guide a beam of the sun.",
 		100,
-		3.5,
+		2.0,
 		6,
 		42,
 		2,
@@ -104,7 +122,7 @@ const ROWS := [
 		"Dominion of the Sands",
 		"tol moro hale",
 		"cross_spread",
-		"Enhance normal skills.",
+		"Become sand: stronger normal skills, and sand wherever you step.",
 		110,
 		1,
 		12,
@@ -165,6 +183,20 @@ static func definition(id: int) -> Dictionary:
 		"interval": 0.5 if id in [3, 11, 15] else 0.0,
 		"locks": LOCKS.duplicate() if id == LEVIATHAN else [],
 	}
+
+
+static func words(id: int) -> PackedStringArray:
+	return ROWS[id - 1][1].split(" ")
+
+
+static func word(id: int) -> float:  # seconds for each word of the ritual
+	return SPEAKS.normal[0] if normal(id) or id == RESONANCE else SPEAKS.ultimate[0]
+
+
+static func rite(id: int) -> float:  # seconds the ritual takes before the skill does anything
+	if id == RESONANCE:
+		return 0.0
+	return words(id).size() * word(id) + (SPEAKS.normal[1] if normal(id) else SPEAKS.ultimate[1])
 
 
 static func normal(id: int) -> bool:

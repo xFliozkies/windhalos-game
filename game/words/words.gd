@@ -32,7 +32,8 @@ const LIST := {
 	"ren": ["ren, speak!  Throws back everybody round you", 1],
 	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
 	"tak mor": ["tak mor, break the land!", 1],
-	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1]
+	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1],
+	"malo kir": ["malo kir, shard of memory.  1 2 3 4 R: the skills of the desert, K: choose them", 1]  # no word that is thrown (skills/skills.gd)
 }  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once

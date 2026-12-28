@@ -1,22 +1,24 @@
 extends Node
-# The skills of the Desert Sorcerer, as the player has them. 1 2 3 4 choose a normal skill, R the ultimate, K opens the list to put others in their places (hud.gd).
+# The skills of the Desert Sorcerer, as the player has them. They answer only while the mouse wheel stands on the God Shard of Memory (SHARD, a place in LIST of words/words.gd). 1 2 3 4 choose a normal skill, R the ultimate, K opens the list to put others in their places (hud.gd).
 # A skill that needs a goal shows it on the ground first: left button or the same key once more: cast, right button: leave it. Boulder Hurl charges as long as the left button is held.
+# Then the hands perform its ritual, one seal for each word of Kirren, and only at the end of it something happens. The eyes lead the goal until then; the right button, a blow or the menu break it off, and it costs nothing.
 # Who may cast what, and whom it hits, the host decides (judge.gd). Here are the keys, the words to and from the host, and what a blow does to the player of this computer.
 # What one sees and hears: show.gd. What is still missing: ../../docs/desert-sorcerer/
 const Judge := preload("judge.gd")
 const Catalog := preload("catalog.gd")
 const Show := preload("show.gd")
 const Hud := preload("hud.gd")
+const SHARD := "malo kir"
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R]
 const MARK := -7  # the marks of a goal belong to no cast
 const PATIENCE := 0.7  # seconds a skill waits for the hands to be free
 const WHY := {
 	"not chosen": "This skill is in none of your places",
 	"unknown": "Absorb a God Shard first",
+	"not held": "Turn the wheel to the God Shard of Memory",
 	"busy": "Your hands are not free",
 	"cooldown": "Not ready yet",
 	"dominion": "No other ultimate during Dominion",
-	"nobody": "No enemy in reach",
 	"too far": "Too far",
 	"blocked": "Something is in the way",
 	"no ground": "There is no ground"
@@ -40,6 +42,8 @@ const UP_BEFORE := 1.3
 var visits := false
 var dug := {}  # Burrowing Strike: {from, to, t, long}
 var under := 0.0
+var soars := {}  # Judgment of the Sun: {from: height of the ground they left, t, ends: "", "sinks" or "falls", pictures: since it ended}
+var tells := false  # what the host knows about the shard in this hand
 var given := false  # without a God Shard: tests
 var free := {}  # skills without cooldown: only the tests
 
@@ -89,7 +93,9 @@ func forget() -> void:  # another world, or this one begins anew
 	stacks = 0
 	shell = 0.0
 	dug = {}
+	soars = {}
 	request = 0
+	tells = false
 	_tell_loadout()
 
 
@@ -142,13 +148,13 @@ func hears(v: Array) -> void:
 	match v[0]:
 		Judge.CAST:
 			if me:
-				if v[4]:
+				if v[4] == Judge.ACTIVE:
 					cools[v[3]] = [now + v[11] - v[7], maxf(v[11], 0.01)]
 					charging = 0.0
 				asked = 0.0
-				if v[3] == 8 and v[4]:
+				if v[3] == 8 and v[4] == Judge.ACTIVE:
 					shell = Catalog.ARMOR.bears
-				if v[3] == 9 and v[4]:
+				if v[3] == 9 and v[4] == Judge.ACTIVE:
 					_dives(v[6])
 				hud.casts(v[3])
 		Judge.END:
@@ -158,6 +164,9 @@ func hears(v: Array) -> void:
 					shell = 0.0
 				if c.id == 4 and not c.begun:
 					charging = 0.0
+					aiming = 0
+				if c.id == 15 and soars:
+					soars.ends = "sinks" if v[3] == "expired" else "falls"
 		Judge.HIT:
 			_struck(v)
 		Judge.STACKS:
@@ -201,8 +210,12 @@ func enemies(who: int, near: Vector3) -> Array:  # everybody a blow at this plac
 
 func knows(who: int) -> bool:  # like the words, they belong to whoever has absorbed a God Shard
 	if who == main.net.me:
-		return given or main.ritual.holds > 0
+		return given or main.words.known_to_them(SHARD)
 	return main.friends.all.has(who) and main.friends.all[who].rows and main.friends.all[who].rows[-1][4].z > 0.0
+
+
+func holding() -> bool:  # the God Shard of Memory is in their hand
+	return main.words.chosen == SHARD and knows(main.net.me) and not main.life.dead()
 
 
 func same(who: int, p: Vector3) -> bool:
@@ -303,9 +316,9 @@ func _dives(to: Vector3) -> void:
 	dug = {"from": from, "to": to, "t": 0.0, "long": maxf(Judge.Execution._far(from, to) / Catalog.definition(9).speed, 0.05)}
 
 
-func carries(dt: float) -> bool:  # under the sand the feet do not walk
+func carries(dt: float) -> bool:  # under the sand and in the air the feet do not walk
 	if dug.is_empty():
-		return false
+		return _soars(dt)
 	var w: CharacterBody3D = main.walker
 	dug.t += dt
 	var k := minf(dug.t / dug.long, 1.0)
@@ -314,6 +327,36 @@ func carries(dt: float) -> bool:  # under the sand the feet do not walk
 	if k >= 1.0:
 		dug = {}
 	return true
+
+
+func _soars(dt: float) -> bool:  # Judgment of the Sun: they rise off the ground, really, so that what strikes there misses them
+	var w: CharacterBody3D = main.walker
+	var c := casting()
+	if soars.is_empty():
+		if c.get("id", 0) != 15 or c.stage == Judge.RITE:
+			return false
+		soars = {"from": w.position.y, "t": 0.0, "ends": "", "pictures": 0}
+	soars.t += dt
+	if soars.ends == "" and c.is_empty():
+		soars.ends = "falls"
+	if soars.ends == "":
+		var high: float = (
+			soars.from + Catalog.SUN.high * smoothstep(0.0, 1.3, soars.t) + 0.10 * sin(soars.t * 1.9) * smoothstep(1.3, 2.3, soars.t)
+		)
+		w.velocity = Vector3.ZERO
+		w.move_and_collide(Vector3.UP * clampf(high - w.position.y, -4.0 * dt, 8.0 * dt))  # a ceiling stops them
+		return true
+	soars.pictures += 1
+	if soars.ends == "sinks":
+		w.velocity = Vector3.ZERO
+		if w.move_and_collide(Vector3.DOWN * 3.2 * dt) == null and soars.pictures < 600:
+			return true
+		soars = {}
+		return false
+	w.velocity.y = maxf(w.velocity.y, -9.0)  # slower than a fall that hurts (life/life.gd)
+	if soars.pictures > 3 and w.is_on_floor():
+		soars = {}
+	return false
 
 
 func shakes() -> Vector3:
@@ -337,7 +380,7 @@ func _free_hands() -> bool:
 	return (
 		not main.life.dead()
 		and main.words.may()
-		and main.words.chosen == "pan"
+		and main.words.chosen == SHARD
 		and main.words.state() == 0.0
 		and not main.words.wake.heavy()
 		and main.words.stun <= 0.0
@@ -361,6 +404,8 @@ func pick(id: int) -> void:  # its key
 	leave()
 	if not knows(main.net.me):
 		say(WHY.unknown)
+	elif not holding():
+		say(WHY["not held"])
 	elif left(id) > 0.0:
 		say(WHY.cooldown)
 	elif d.category == "ultimate" and show_.has(main.net.me, 16):
@@ -368,9 +413,8 @@ func pick(id: int) -> void:  # its key
 	elif not casting().is_empty() or show_.has(main.net.me, 2) or not dug.is_empty() or main.words.stun > 0.0:
 		say(WHY.busy)
 	else:
-		main.words.away()
 		aiming = id
-		waits = PATIENCE if d.targeting in ["self", "enemy"] else 0.0
+		waits = PATIENCE if d.targeting == "self" else 0.0
 
 
 func left(id: int) -> float:  # seconds until it is ready
@@ -426,11 +470,6 @@ func _spot(d: Dictionary) -> Array:  # where it would go now. -> goal, why not
 			if d.id == 9 and not tunnel(w.position, p):
 				return [p, "blocked"]
 			return [p, ""]
-		"enemy":
-			var all := enemies(main.net.me, w.position).filter(
-				func(id: int) -> bool: return Judge.Execution._far(feet(id), w.position) <= d.range
-			)
-			return [eye - w.cam.global_basis.z * 12.0, "" if all else "nobody"]
 	return [w.position, ""]
 
 
@@ -446,7 +485,14 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif e.physical_keycode == KEY_K:
 			leave()
-			hud.open()
+			if holding():
+				hud.open()
+			else:
+				say(WHY["not held"] if knows(main.net.me) else WHY.unknown)
+			get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and aiming == 0 and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+		if casting().get("stage", Judge.ACTIVE) == Judge.RITE:  # broken off
+			ask([Judge.STOP])
 			get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and aiming > 0 and (main.menu.testing or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -471,12 +517,15 @@ func _throws() -> void:
 # ---- every picture, after the walker, the body, the ritual and the words
 func tick(dt: float) -> void:
 	now += dt
+	if holding() != tells and main.net.state in ["alone", "hosting", "visiting"]:
+		tells = not tells
+		ask([Judge.HOLDS, tells])
 	if asked > 0.0:
 		asked += dt
 		if asked > 3.0:  # nobody answers
 			asked = 0.0
 			charging = 0.0
-	if aiming and (not _awake() or main.life.dead() or main.words.stun > 0.0 or main.words.chosen != "pan"):
+	if aiming and (not _awake() or main.life.dead() or main.words.stun > 0.0 or not holding()):
 		leave()
 	if waits > 0.0:
 		if _free_hands():
@@ -492,11 +541,11 @@ func tick(dt: float) -> void:
 			_throws()
 	var c := casting()
 	if not c.is_empty():
-		main.walker.rooted = main.walker.rooted or c.id == 15
+		main.walker.rooted = main.walker.rooted or c.id == 15 or Catalog.ultimate(c.id) and c.stage == Judge.RITE
 		if not _free_hands():
 			ask([Judge.STOP])
 	said -= dt
-	if said <= 0.0 and (c.get("id", 0) == 15 or show_.has(main.net.me, 6)):  # these follow the eyes
+	if said <= 0.0 and (c.get("id", 0) == 15 or c.get("stage", Judge.ACTIVE) == Judge.RITE or show_.has(main.net.me, 6)):  # these follow the eyes
 		said = 0.06
 		var spot := _spot(c.d if c else Catalog.definition(6))
 		if spot[1] == "":
@@ -509,11 +558,15 @@ func tick(dt: float) -> void:
 
 func _marks() -> void:  # the goal on the ground, and how far it can lie
 	var all := []
-	if aiming and not aiming in [14] and waits == 0.0:
-		var d := Catalog.definition(aiming)
+	var id := aiming if waits == 0.0 else 0
+	var c := casting()
+	if c and c.stage == Judge.RITE:  # until the ritual is over one can still choose
+		id = c.id
+	var d := Catalog.definition(id)
+	if id and d.targeting != "self":
 		var spot := _spot(d)
 		var wide: float = d.radius
-		if aiming == 5 and show_.has(main.net.me, 16):
+		if id == 5 and show_.has(main.net.me, 16):
 			wide *= Catalog.WIDER
 		var from: Vector3 = main.walker.position
 		if d.targeting in ["ground", "channel"]:
@@ -523,7 +576,7 @@ func _marks() -> void:  # the goal on the ground, and how far it can lie
 			var way: Vector3 = -main.walker.cam.global_basis.z
 			var eye: Vector3 = main.walker.cam.global_position
 			var hit: Variant = wall(eye, eye + way * d.range)
-			var far: float = eye.distance_to(hit) if hit != null and not aiming in [3, 10] else d.range
+			var far: float = eye.distance_to(hit) if hit != null and not id in [3, 10] else d.range
 			var flat := (way * Vector3(1, 0, 1)).normalized()
 			for i in range(1, 7):
 				all.append(["target", floor_(from + flat * far * i / 6.0), 0.22 if i < 6 else maxf(0.7, wide)])

@@ -87,8 +87,8 @@ func _process(dt: float) -> void:
 		or main.walker.rides != null
 		or is_open()
 		or main.hom.open > 0.0
-		or not skills.knows(main.net.me)
-	)
+		or not skills.holding()
+	)  # only with the God Shard of Memory
 	if main.dev and main.dev.parts.clear:
 		hides = true
 	var busy: bool = skills.aiming > 0 or stays > 0.0 or skills.stacks > 0 or skills.loadout.count(0) > 0
@@ -111,7 +111,7 @@ func _process(dt: float) -> void:
 	var on: bool = (stays > 0.0 or skills.aiming > 0) and not main.menu.open and not main.menu.at_home and not is_open()
 	line.modulate.a = move_toward(line.modulate.a, 1.0 if on else 0.0, dt * 6.0)
 	under.modulate.a = line.modulate.a
-	if is_open() and (main.menu.open or main.walker.held):
+	if is_open() and (main.menu.open or main.walker.held or not skills.holding()):
 		close()
 
 
@@ -272,7 +272,7 @@ func _explain(id: int) -> void:
 			)
 		)
 	else:
-		parts.append("Ready again after %d s" % d.cooldown)
+		parts.append("A ritual of %.1f s, ready again after %d s" % [Catalog.rite(id), d.cooldown])
 	if d.range > 0.0:
 		parts.append("Reaches %d m" % d.range)
 	if d.damage > 0.0:

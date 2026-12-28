@@ -2,8 +2,9 @@
 
 Nothing here has been tuned with real players. All numbers are in `catalog.gd`. Watch these first:
 
-- Leviathan strikes at 2, 5, 8 and 11 s for 25 each. Somebody who stands still for all four loses all health; a guest who moved for a moment lost 75.
+- Leviathan strikes at 2, 5, 8, 11 and 14 s for 25 each, every time at one enemy whom chance picks. With one enemy alone in the desert all five are for them: whoever stands still for four of them loses all health. With more people the harm spreads.
+- The rituals (0.5 s for each word, 0.7 s for an ultimate) make every skill slower than before. The cooldown begins only after them.
 - Sandstone Armor keeps off a quarter of each blow until it has borne 30 (after 120 harm).
 - Shifting Sands: 1.4 times as fast. Quicksand: 0.7 times.
-- Judgment of the Sun roots the caster; the beam moves slowly enough to run from.
+- Judgment of the Sun holds the caster 5 m up in the air, where they can be hit; the beam moves slowly enough to run from.
 - Whoever has no God Shard still dies of the first blow, armor or not. That rule is older than the skills.

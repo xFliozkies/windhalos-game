@@ -2,6 +2,7 @@ extends RefCounted
 # What two hands do: springs carry them from pose to pose (poses.json), and the series of seals is one movement worked out beforehand (seals.bin).
 # Skeleton, skin, poses and series come from tools/hands/: there every moment was tested on the real skin, so that no hand goes through the other or through itself.
 # Everything in the space of the eyes: metres, x right, y up, -z ahead. Nothing here draws. hands.gd shows it before the player's own eyes, arms.gd on the figure that others see.
+const Desert := preload("../skills/catalog.gd")
 const DIG := ["thumb", "index", "middle", "ring", "pinky"]
 const FIRST := [2, 5, 8, 12, 16]  # number of the first bone of each finger in hand_rig.json
 const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as far, so that the skin keeps its volume in a bend
@@ -257,11 +258,15 @@ func _cast(x: float) -> void:
 		h.open = 0.4 * blow
 
 
-# The skills of the Desert Sorcerer (skills/show.gd). x: SPAN times the number of the skill, plus the seconds since the hands began, from RELEASED on since it was let go.
+# The skills of the Desert Sorcerer (skills/show.gd). x: SPAN times the number of the skill, plus the seconds since the hands began, from RELEASED on since it was let go,
+# from RITES on since its ritual began: for every word of Kirren one seal, played by _rite().
 # They are put together out of the poses there are, no hand crosses the other. No clips of their own yet: these are stand-ins.
 # Each moment: [second, pose, push of the left hand, push of the right one (outward, up, toward the eyes), how far the fingers open, below 0: they grip]
-const SPAN := 20.0
+const SPAN := 30.0
 const RELEASED := 10.0
+const RITES := 20.0
+const BOOKS := ["mul", "rin_rag", "tak_mor", "rag_mulu"]  # the series that are long enough for three seals. They begin alike and part quickly
+const WHICH := [1, 0, 3, 2, 2, 0, 3, 3, 2, 2, 1, 0, 2, 1, 0, 3, 1]  # which of them skill 1, 2, 3 ... takes
 const SKILLS := {
 	1:
 	[
@@ -396,6 +401,9 @@ const HOLDS := {
 func _skill(x: float) -> void:
 	var id := floori(x / SPAN)
 	var t := x - id * SPAN
+	if t >= RITES:
+		_rite(id, t - RITES)
+		return
 	var all: Array = SKILLS[id][1 if t >= RELEASED or SKILLS[id][0].is_empty() else 0]
 	t -= RELEASED if t >= RELEASED else 0.0
 	var i := 0
@@ -409,6 +417,16 @@ func _skill(x: float) -> void:
 	for s in 2:
 		both[s].push = (before[2 + s] as Vector3).lerp(a[2 + s], k)
 		both[s].open = lerpf(before[4], a[4], k)
+
+
+# Only the beginning of a series, quicker or slower, never two of them mixed: so every moment is one that was tested, and no hand crosses the other
+func _rite(id: int, t: float) -> void:
+	var book: String = BOOKS[WHICH[id - 1]]
+	var closes: Array = SERIES if book == "mul" else CALL_SERIES
+	var each := Desert.word(id)
+	var k := mini(floori(t / each), Desert.words(id).size() - 1)
+	var u := clampf(t / each - k, 0.0, 1.0)
+	seal(lerpf(closes[k - 1] if k else 0.0, closes[k], u * u * (3.0 - 2.0 * u)), book)
 
 
 # The void (hom/hom.gd): the right palm toward the thing, the word on its back before the eyes. x: how far the void stands open before them, then the hand keeps to the side

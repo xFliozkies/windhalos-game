@@ -55,6 +55,7 @@ A word takes at most two endings: `kireo`, of the shards.
 | `ren` | speak | Speak! **The player shouts it, and the voice throws back everybody round them** (`game/words/voice.gd`) |
 | `rin rag` | wake wrath | Wake, Wrath! **The player calls a storm with it** (`game/words/wake.gd`): "rin" flies into the sky, "rag" stands in the clouds |
 | `tak mor` | break land | Break the land! **The player tears the ground open with it** (`game/words/rift.gd`): "tak" goes into the ground, "mor" runs along it |
+| `malo kir` | remember-of shard | The shard of memory. **The player turns the wheel to it, and as long as it is in their hand the desert answers** (`game/skills/`): every one of its skills is spoken in Kirren first, word after word |
 | `* taka. hale mal.` | (silence) break-done. wind-many remember | God broke. The winds remember. |
 | `gulo los rini` | dusk-of ring wake-to-come | The ring of dusk will wake. |
 | `ta lir halo ren` | you hear wind-of voice | You hear the voice of the wind. |

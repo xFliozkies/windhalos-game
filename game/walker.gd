@@ -118,7 +118,7 @@ func raw(a: Key) -> float:  # also while riding
 
 
 func _physics_process(dt: float) -> void:
-	if rides or main.skills and main.skills.carries(dt):  # under the sand (skills/skills.gd)
+	if rides or main.skills and main.skills.carries(dt):  # under the sand, or in the air below the sun (skills/skills.gd)
 		return
 	var there: Vector3 = main.through(position)
 	if there != position:  # into the other space

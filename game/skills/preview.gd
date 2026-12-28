@@ -2,6 +2,8 @@ extends SceneTree
 # GODOT --path game --script res://skills/preview.gd -- DIR
 # Without DIR the same resource and lifetime checks also run headless.
 const Effects := preload("effects.gd")
+const Assets := preload("assets.gd")
+const Solids := preload("solids.gd")
 const Quality := preload("../quality.gd")
 var fx := Effects.new()
 var failures := 0
@@ -28,12 +30,12 @@ func start() -> void:
 	root.add_child(fx)
 	var center := Vector3.ZERO
 	check(fx.project(1, "warning", center, 3, 2) != null, "unloaded warning")
-	check(fx.sprite(1, "dust", center, Vector2.ONE, 1) == null, "unloaded sprite")
+	check(fx.solid(1, "dust", center, Vector3.ONE, 1) == null, "unloaded dust")
 	fx.cancel(1)
 	await fx.loaded
 	var cache := fx.cache
 	check(cache.missing.is_empty(), str(cache.missing))
-	check(cache.models.size() == 8 and cache.surfaces.size() == 16, "manifest counts")
+	check(cache.models.size() == 8 and cache.surfaces.size() == Assets.LANDS.size(), "manifest counts")
 	check(cache.make("missing") == null, "missing model")
 	for key: String in cache.models:
 		var a := cache.make(key)
@@ -47,32 +49,40 @@ func start() -> void:
 		a.free()
 		b.free()
 	for key: String in cache.surfaces:
-		check(cache.surfaces[key].get_shader_parameter("picture") != null, "loaded " + key)
+		check(cache.surfaces[key][0] is Mesh and cache.surfaces[key][1] is ShaderMaterial, "made " + key)
+	for key: String in Assets.DECALS:
+		check(cache.surfaces[key][1].get_shader_parameter("picture") != null, "loaded " + key)
+	for key: String in Solids.THINGS.keys() + ["rim", "mound", "serpent"]:
+		var box: AABB = cache.things[key][0].get_aabb() if cache.things.has(key) else AABB()
+		check(minf(box.size.x, box.size.z) > 0.0, "a body and no picture: " + key)
 	var ring := fx.project(2, "warning", center, 6.5, 2)
 	check(ring.material_override.get_shader_parameter("heights") == map, "height texture")
 	check(is_equal_approx(ring.mesh.get_aabb().size.x * ring.scale.x, 13.0), "disk diameter")
-	fx.beam(3, center, 4, 1, 1)
-	check(fx.active.size() == 3 and absf(fx.active[1].node.basis.z.dot(fx.active[2].node.basis.z)) < 0.001, "crossed beam")
+	for i in 2:
+		fx.solid(3, "beam-%d" % (i + 1), center, Vector3(1, 4, 1), 1)
+	check(fx.active.size() == 3 and fx.active[1].node.mesh == fx.active[2].node.mesh, "tubes of the beam share a mesh")
 	fx.cancel(3)
 	check(fx.active.size() == 1 and fx.idle.size() == 2, "independent cancellation")
 	var last: MeshInstance3D = fx.idle.back()
-	var reused := fx.sprite(4, "dust", center, Vector2.ONE, 0.5)
-	check(reused == last and reused.get_instance_shader_parameter("face_camera"), "reused billboard")
+	var reused := fx.solid(4, "dust", center, Vector3.ONE, 0.5)
+	check(reused == last and reused.get_instance_shader_parameter("opacity") == 1.0, "used again, and young again")
+	fx._process(0.25)
+	check(is_equal_approx(reused.get_instance_shader_parameter("opacity"), 0.5), "it grows old")
 	fx._process(3)
 	check(fx.active.is_empty(), "expiry")
 	for i in 20:
 		for j in 32:
-			fx.sprite(i, "grains", center, Vector2.ONE, 1)
+			fx.solid(i, "grains", center, Vector3.ONE, 1)
 		fx.cancel(i)
 	check(fx.idle.size() == 32, "bounded reuse")
 	for i in Effects.LIMIT + 4:
-		fx.sprite(21, "dust", center, Vector2.ONE, 1)
+		fx.solid(21, "dust", center, Vector3.ONE, 1)
 	fx.cancel(21)
 	check(fx.idle.size() == Effects.LIMIT, "limit idle particles after burst")
-	for key in ["dust", "grains", "tornado", "flare", "eruption", "embers", "slash"]:
-		var puff := fx.sprite(22, key, center, Vector2.ONE, 1)
-		check(puff != null and puff.get_instance_shader_parameter("face_camera"), "billboard " + key)
-	for key in ["cracks", "crater", "quicksand", "shockwave", "solar-circle", "rune", "warning", "target"]:
+	for key: String in cache.things:
+		var one := fx.solid(22, key, center, Vector3.ONE, 1)
+		check(one != null and one.mesh == cache.things[key][0], "shared body " + key)
+	for key: String in Assets.LANDS:
 		var first := fx.project(22, key, center, 2, 1)
 		var second := fx.project(22, key, center, 3, 1)
 		check(
@@ -122,10 +132,12 @@ func pictures(dir: String) -> void:
 	fx.project(1, "cracks", Vector3(0, 0, 3.8), 1.6, 120)
 	fx.model(1, "boulder", Vector3(0, 1.8, 0), 120)
 	fx.model(1, "sand-spikes", Vector3(-3.4, -0.8, -3), 120)
-	fx.sprite(1, "tornado", Vector3(-5, 1.2, 0), Vector2(4, 5), 120)
-	fx.sprite(1, "dust", Vector3(-5, -0.7, 0), Vector2(4, 2), 120)
-	fx.beam(1, Vector3(5, 1.2, 0), 7, 1.5, 120)
-	fx.sprite(1, "flare", Vector3(5, 1.55, 0), Vector2(2, 2), 120)
+	for i in 3:
+		fx.solid(1, "funnel-%d" % (i + 1), Vector3(-5, -1.2, 0), Vector3(1.6, 5, 1.6), 120, Vector3.ZERO, false)
+		fx.solid(1, "beam-%d" % (i + 1), Vector3(5, 1.2, 0), Vector3(0.4 + 0.4 * i, 7, 0.4 + 0.4 * i), 120, Vector3.ZERO, false)
+	fx.solid(1, "dust", Vector3(-5, -0.7, 0), Vector3(4, 2, 4), 120)
+	fx.solid(1, "sun", Vector3(5, 7, 0), Vector3.ONE * 2.0, 120)
+	fx.solid(1, "crystal", Vector3(0, 0.8, 3.0), Vector3.ONE, 120)
 	for level: String in Quality.LEVELS:
 		var q: Dictionary = Quality.LEVELS[level]
 		root.msaa_3d = Viewport.MSAA_4X if q.smooth == 4 else Viewport.MSAA_2X

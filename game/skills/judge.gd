@@ -6,11 +6,13 @@ extends RefCounted
 signal told(v: Array, to: int)  # to 0: everybody
 const Catalog := preload("catalog.gd")
 const Execution := preload("execution.gd")
-# what a player asks: [LOADOUT, five numbers], [BEGIN, request, skill, eyes, goal], [RELEASE, eyes, goal], [AIM, eyes, goal], [STOP], [FELT, number of the blow, health it took], [SHELL, share of the armor that is left]
-enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL }
-# what is told: [CAST, who, token, skill, begun, from, goal, seconds since then, charge, dominion, empowered, cooldown], [BEAT, who, token, kind, index, from, to, seconds since then], [END, who, token, why, where],
-# [HIT, who, skill, victim, number, harm, from where, push, burns, stun], [STACKS, who, how many], [BEAM, who, token, where], [NO, request, why], [ARMOR, who, share]
-enum { CAST, BEAT, END, HIT, STACKS, BEAM, NO, ARMOR }
+# what a player asks: [LOADOUT, five numbers], [BEGIN, request, skill, eyes, goal], [RELEASE, eyes, goal], [AIM, eyes, goal], [STOP], [FELT, number of the blow, health it took], [SHELL, share of the armor that is left],
+# [HOLDS, whether the God Shard of Memory is in their hand]
+enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL, HOLDS }
+# what is told: [CAST, who, token, skill, stage, from, goal, seconds since then, charge, dominion, empowered, cooldown], [BEAT, who, token, kind, index, from, to, seconds since then], [END, who, token, why, where],
+# [HIT, who, skill, victim, number, harm, from where, push, burns, stun], [STACKS, who, how many], [BEAM, who, token, where], [NO, request, why], [ARMOR, who, share], [HOLDER, who, whether they hold the shard]
+enum { CAST, BEAT, END, HIT, STACKS, BEAM, NO, ARMOR, HOLDER }
+enum { RITE, CASTING, ACTIVE }  # the stages of a cast
 const EYE := 1.7
 const TALL := 1.85
 const WIDE := 0.38  # metres round its middle a body is hit, as in words.gd
@@ -21,12 +23,14 @@ var casters := {}  # player: Caster
 var blows := {}  # number: a blow that has not been answered yet
 var trails := []  # what burns on after its cast
 var number := 0
+var luck := RandomNumberGenerator.new()  # whom the Leviathan seeks
 
 
 class Caster:
 	var run := Execution.new()
 	var loadout := PackedInt32Array(Catalog.FIRST)
 	var stacks := 0
+	var holds := false  # the God Shard of Memory: without it no skill begins
 	var eyes := Vector3.ZERO  # where they aim, newest
 	var goal := Vector3.ZERO
 	var shots := []  # stones in the air
@@ -43,6 +47,7 @@ func of(who: int) -> Caster:
 		c.run.validate = func(_id: int, _point: Variant) -> bool: return world.feet(who) != null
 		c.run.resolve = func(_token: int, _target: int, _much: float) -> bool: return true
 		c.run.retarget = _lock.bind(who)
+		c.run.renew = _renew.bind(who)
 		c.run.changed.connect(_changed.bind(who))
 		c.run.effect.connect(_effect.bind(who))
 		casters[who] = c
@@ -75,6 +80,8 @@ func snapshot() -> Array:  # for somebody who comes in the middle of it
 	var out := []
 	for who: int in casters:
 		var c: Caster = casters[who]
+		if c.holds:
+			out.append([HOLDER, who, true])
 		for token: int in c.run.casts:
 			var k: Dictionary = c.run.casts[token]
 			if k.stage != "targeting":
@@ -123,6 +130,13 @@ func hears(who: int, v: Array) -> void:
 					told.emit([ARMOR, who, v[1]], 0)
 					if v[1] <= 0.0:
 						c.run.cancel(token, "broken")
+		HOLDS:
+			if v[1] == c.holds:
+				return
+			c.holds = v[1]
+			told.emit([HOLDER, who, v[1]], 0)
+			if not v[1] and c.run.hands and c.run.casts[c.run.hands].stage != "active":  # what runs goes on, a ritual does not
+				c.run.cancel(c.run.hands, "interrupted")
 
 
 func _stack(who: int) -> void:
@@ -147,6 +161,8 @@ func _begins(who: int, c: Caster, request: int, id: int, eyes: Vector3, goal: Ve
 		return "not chosen"
 	if not world.knows(who):
 		return "unknown"
+	if not c.holds:
+		return "not held"
 	var feet: Variant = world.feet(who)
 	if feet == null or not _aims(who, c, eyes, goal):
 		return "not here"
@@ -156,13 +172,9 @@ func _begins(who: int, c: Caster, request: int, id: int, eyes: Vector3, goal: Ve
 		return "cooldown"
 	if d.category == "ultimate" and c.run.status("dominion"):
 		return "dominion"
-	if d.targeting == "enemy" and _nearest(who, feet, goal, d.range) == null:
-		return "nobody"
-	if d.targeting in ["ground", "channel"]:
-		if Execution._far(feet, goal) > d.range + LAG or absf(goal.y - feet.y) > d.range + 10.0 or not world.same(who, goal):
-			return "too far"
-		if id == 9 and not world.tunnel(feet, goal):
-			return "blocked"
+	var why := _reaches(who, d, feet, goal)
+	if why != "":
+		return why
 	var line := _line(d, eyes, goal, feet)
 	var token := c.run.begin(id, request)
 	if token == 0:
@@ -172,6 +184,29 @@ func _begins(who: int, c: Caster, request: int, id: int, eyes: Vector3, goal: Ve
 		c.run.cancel(token)
 		return "blocked"
 	return ""
+
+
+func _reaches(who: int, d: Dictionary, feet: Vector3, goal: Vector3) -> String:  # can it go there? -> why not
+	if d.id == 14 and not world.same(who, feet):  # no room for it below a roof of stone
+		return "blocked"
+	if d.targeting in ["ground", "channel"]:
+		if Execution._far(feet, goal) > d.range + LAG or absf(goal.y - feet.y) > d.range + 10.0 or not world.same(who, goal):
+			return "too far"
+		if d.id == 9 and not world.tunnel(feet, goal):
+			return "blocked"
+	return ""
+
+
+func _renew(_token: int, who: int) -> Array:  # the ritual is over: where does it go now
+	var c := of(who)
+	var d: Dictionary = c.run.casts[c.run.hands].skill
+	var feet: Variant = world.feet(who)
+	var why := "not here" if feet == null else _reaches(who, d, feet, c.goal)
+	if why != "":
+		told.emit([NO, c.run.last_request, why], who)
+		return []
+	var eyes: Vector3 = feet + Vector3.UP * EYE
+	return _line(d, c.eyes if c.eyes.distance_to(eyes) <= LAG else eyes, c.goal, feet)
 
 
 func _line(d: Dictionary, eyes: Vector3, goal: Vector3, feet: Vector3) -> Array:  # where it begins and where it goes to, as the rules want it
@@ -218,14 +253,14 @@ func advance(dt: float) -> void:
 
 func _cast(who: int, token: int, k: Dictionary) -> Array:
 	var c := of(who)
-	var begun: bool = k.stage == "active"
-	var since: float = c.run.now - (k.active if begun else k.start)
+	var stage: int = {"ritual": RITE, "casting": CASTING, "active": ACTIVE}[k.stage]
+	var since: float = c.run.now - (k.active if stage == ACTIVE else k.start)
 	return [
 		CAST,
 		who,
 		token,
 		k.skill.id,
-		begun,
+		stage,
 		k.origin,
 		k.get("at", k.point),
 		since,
@@ -241,6 +276,9 @@ func _changed(token: int, stage: String, _at: float, who: int) -> void:
 	if stage == "targeting":
 		return
 	var k: Dictionary = c.run.casts.get(token, {})
+	if stage == "ritual":
+		told.emit(_cast(who, token, k), 0)
+		return
 	if stage == "casting":
 		if k.skill.charge_limit > 0.0 or k.skill.cast_time > 0.0:
 			told.emit(_cast(who, token, k), 0)
@@ -280,9 +318,10 @@ func _effect(token: int, kind: String, index: int, at: float, from: Vector3, to:
 	match d.id:
 		3:
 			told.emit([BEAT, who, token, "moves", index, k.at, k.at, late], 0)
+			var from_: Vector3 = k.at - k.origin.direction_to(k.point) * (d.radius + 1.0) + Vector3.UP  # from the side it ran from: a Guard catches nothing that stands right over it
 			for id: int in _on(who, k.at, d.radius):
 				var side: Vector3 = (world.feet(id) - k.at) * Vector3(1, 0, 1)
-				_hits(who, token, id, k.at, side.normalized().rotated(Vector3.UP, 1.3) * 2.5, true, 0.0)
+				_hits(who, token, id, from_, side.normalized().rotated(Vector3.UP, 1.3) * 2.5 + Vector3.UP * Catalog.THROWS, false, 0.0)
 		4:
 			_boulder(who, token, k, from, to)
 		5, 9:
@@ -363,27 +402,20 @@ func _out(at: Vector3, id: int) -> Vector3:
 	return off.normalized() if off.length() > 0.2 else Vector3.ZERO
 
 
-func _nearest(who: int, feet: Vector3, to: Vector3, far: float) -> Variant:  # an enemy in reach, the one nearest to this place
-	var best: Variant = null
-	for id: int in world.enemies(who, feet):
-		var p: Vector3 = world.feet(id)
-		if Execution._far(feet, p) <= far and (best == null or p.distance_squared_to(to) < best.distance_squared_to(to)):
-			best = p
-	return best
-
-
-func _lock(token: int, _slot: int, who: int) -> Variant:  # Leviathan: under whom it comes up next
-	var c := of(who)
-	var k: Dictionary = c.run.casts[token]
-	var feet: Variant = world.feet(who)
-	if feet == null:
-		return null
-	k.origin = feet
-	var p: Variant = _nearest(who, feet, k.get("last", c.goal), k.skill.range)
-	if p != null:
-		p = world.floor_(p)
-		k.last = p
-	return p
+func _lock(token: int, _slot: int, who: int) -> Variant:  # Leviathan: under whom it comes up next. Chance decides, and only about those who are in the area now
+	var k: Dictionary = of(who).run.casts[token]
+	var mid: Vector3 = k.point
+	var far: float = k.skill.range
+	var all: Array = world.enemies(who, mid).filter(
+		func(id: int) -> bool:
+			var p: Vector3 = world.feet(id)
+			return Execution._far(p, mid) <= far and absf(p.y - mid.y) <= far
+	)
+	if all:
+		return world.floor_(world.feet(all[luck.randi_range(0, all.size() - 1)]))
+	return world.floor_(
+		mid + Vector3.FORWARD.rotated(Vector3.UP, luck.randf() * TAU) * luck.randf_range(Catalog.EMPTY[0], Catalog.EMPTY[1])
+	)
 
 
 func _hits(who: int, token: int, victim: int, from: Vector3, push: Vector3, burns: bool, stun: float, window := "") -> bool:

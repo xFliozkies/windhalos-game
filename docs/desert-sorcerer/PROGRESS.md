@@ -1,8 +1,38 @@
 # Desert Sorcerer
 
-Phases 1 to 9 are built and tested on one Windows computer (2026-12-28). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+Phases 1 to 9 and the rework are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
 
-## Phases 3 to 9: what was tested
+## The rework: solid effects, rituals, the God Shard of Memory (2026-12-29)
+
+Every skill is now a ritual of Kirren first, works only while the God Shard of Memory is chosen on the mouse wheel, and is drawn with solid, lit shapes. The Leviathan, Judgment, Dominion and Dust Devil have new rules (SKILLS.md). `PROTOCOL` is 123.
+
+Windows, Godot 4.8, Vulkan, RTX 5060 Laptop, one game at a time.
+
+| Test | Result |
+|---|---|
+| rules / effects without the game | 373 and 98 checks, 0 faults |
+| real keys and mouse / every skill strikes / what they do to this player | 36, 23 and 20 checks, 0 faults |
+| friends, materials | All good. No faults. |
+| `check`, 189 walkers | 0 stopped without a reason, 0 through the land |
+| words (limits), rite (absorb), devtest | no faults |
+| pictures of all sixteen, by day; the Leviathan and Judgment also at night and on Low, Sandstorm also at night | looked at |
+
+| 1920 x 1080, High, vsync off | middle | 99 of 100 below | longest |
+|---|---|---|---|
+| nothing | 7.9 to 8.8 ms | 9.9 to 10.9 ms | 10.8 to 17.5 ms |
+| five skills at once, last three rounds | 10.6 to 10.7 ms | 13.9 to 14.7 ms | 18.0 ms |
+| five skills at once, three rounds before | 10.6 ms | 13.7 to 15.4 ms | 28.4 ms, one picture |
+| Judgment, two runs | 8.7 to 9.9 ms | 10.7 to 20.3 ms | 24 ms, for a third of a second in one run |
+| Dominion | 8.2 to 9.4 ms | 10.9 to 12.1 ms | 18.8 ms |
+| in the storm of another | 9.1 ms | 12.1 ms | 12.4 ms |
+
+A game reserves 8591 MB without the skills and 8716 MB with them. On the card it stayed at 4531 MB, and outside of its own store the number of nodes did not grow.
+
+**Not tested:** host and guest together (`--as host`, `--as guest`). One game reserves 8.7 GB also on Low in a small window, and the second did not fit into the 16 GB of this computer. So over a real line nobody has seen yet: the ritual of the other, the same five circles on both, the refusal without the shard, leaving in Dominion and coming late. The rules of all this and the form of each message are tested without a game. Also not: Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert.
+
+**Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. The license of the pack. A fitted Dominion figure. Sounds and hand movements of its own.
+
+## Phases 3 to 9: what was tested before the rework
 
 Windows, Godot 4.8, Vulkan, RTX 5060 Laptop.
 

@@ -15,6 +15,113 @@ static func packed(path: String) -> String:  # where the packed one lies
 	return FOLDER + path.trim_prefix("res://").replace("/", "~") + ".bin"
 
 
+# ---------- on the lowest setting ("less" in quality.gd) every large picture leaves out its finest size: a quarter of the memory. ----------
+# Not the maps of the lands (data/): they are numbers, and not the carved words. When the setting changes, each picture is read again on another core and takes the place of the old one.
+static var less := 0  # how many sizes are left out
+static var known: Array[Dictionary] = []  # who: the picture (weak), from: where it was read, less: what was left out
+static var queue: Array[Dictionary] = []
+static var task := -1
+static var got := {}
+
+
+static func remember(t: Texture, from: Variant) -> void:
+	if from is Array or (from as String).begins_with("res://assets/") and not "/kirren/" in from:
+		known.append({"who": weakref(t), "from": from, "less": less})
+
+
+static func fewer(n: int) -> void:  # quality.gd
+	if n == less:
+		return
+	less = n
+	known = known.filter(func(k: Dictionary) -> bool: return k.who.get_ref() != null)
+	queue = known.filter(func(k: Dictionary) -> bool: return k.less != less)
+
+
+static func tick() -> void:  # every frame: one picture, or one layer of many
+	if task < 0:
+		if queue.is_empty():
+			return
+		var k: Dictionary = queue[0]
+		if k.who.get_ref() == null or k.less == less and not k.has("card"):
+			queue.pop_front()
+			return
+		got = {}
+		task = WorkerThreadPool.add_task(fetch.bind(k, got))
+	elif WorkerThreadPool.is_task_completed(task):
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
+		change(queue[0], got)
+		got = {}
+
+
+static func fetch(k: Dictionary, into: Dictionary) -> void:  # any thread
+	if k.from is Array:
+		into.layer = layer(k.from[k.get("at", 0)])
+		return
+	into.less = less
+	var i := image(k.from)
+	if i == null:
+		i = Image.load_from_file(ProjectSettings.globalize_path(k.from))
+		i.generate_mipmaps()
+	into.image = i
+
+
+static func change(k: Dictionary, new: Dictionary) -> void:
+	var t: Texture = k.who.get_ref()
+	if t == null:
+		if k.has("card"):
+			RenderingServer.get_rendering_device().free_rid(k.card)
+		queue.pop_front()
+		return
+	if k.from is Array:  # layer by layer, and only the finished one is shown
+		var rd := RenderingServer.get_rendering_device()
+		if not k.has("card"):
+			k.at = 0
+			k.to = less
+			k.card = blank(Image.FORMAT_BPTC_RGBA, new.layer.wide >> k.to, new.layer.wide >> k.to, k.from.size())
+		rd.texture_update(k.card, k.at, cut(new.layer.data, Image.FORMAT_BPTC_RGBA, new.layer.wide, new.layer.wide, k.to))
+		k.at += 1
+		if k.at < k.from.size():
+			return
+		swap(t, k.card)
+		k.less = k.to
+		k.erase("card")
+		k.erase("at")
+	else:
+		var i: Image = new.image
+		if t is OnCard:
+			var kind := i.get_format()
+			var card := blank(kind, i.get_width() >> new.less, i.get_height() >> new.less, 1)
+			RenderingServer.get_rendering_device().texture_update(card, 0, cut(i.get_data(), kind, i.get_width(), i.get_height(), new.less))
+			swap(t, card)
+		else:
+			for n: int in new.less:
+				i.shrink_x2()
+			(t as ImageTexture).set_image(i)
+		k.less = new.less
+	if k.less == less:
+		queue.pop_front()
+
+
+static func swap(t: Texture, card: RID) -> void:
+	var old: RID = t.card
+	t.card = card
+	t.texture_rd_rid = card
+	RenderingServer.get_rendering_device().free_rid(old)
+
+
+static func layer(path: String) -> Dictionary:  # of the pictures of the town (tools/town/press.py), with all its sizes. Any thread
+	var b := FileAccess.get_file_as_bytes(path)
+	return {"wide": b.decode_u32(0), "data": b.slice(8).decompress(b.decode_u32(4), FileAccess.COMPRESSION_ZSTD)}
+
+
+static func cut(data: PackedByteArray, kind: Image.Format, wide: int, high: int, off: int) -> PackedByteArray:  # without its finest sizes
+	var from := 0
+	for n in off:
+		from += ceili((wide >> n) / 4.0) * ceili((high >> n) / 4.0) * (8 if kind == Image.FORMAT_DXT1 else 16)
+	return data.slice(from) if from else data
+
+
 static func read(path: String) -> Texture2D:
 	var i := image(path)
 	return send(i) if i else plain(path)
@@ -23,7 +130,13 @@ static func read(path: String) -> Texture2D:
 static func plain(path: String) -> Texture2D:
 	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
 	i.generate_mipmaps()
-	return ImageTexture.create_from_image(i)
+	if i.get_width() < 1024 or not path.begins_with("res://assets/") or "/kirren/" in path:
+		return ImageTexture.create_from_image(i)
+	for n in less:
+		i.shrink_x2()
+	var t := ImageTexture.create_from_image(i)
+	remember(t, path)
+	return t
 
 
 static func image(path: String) -> Image:  # the packed one, or null. Any thread may ask
@@ -31,9 +144,11 @@ static func image(path: String) -> Image:  # the packed one, or null. Any thread
 	if not FileAccess.file_exists(file) or "--unpacked" in OS.get_cmdline_user_args():  # --unpacked 1: to compare
 		return null
 	var b := FileAccess.get_file_as_bytes(file)
-	return Image.create_from_data(
+	var i := Image.create_from_data(
 		b.decode_u32(0), b.decode_u32(4), true, b.decode_u32(8), b.slice(16).decompress(b.decode_u32(12), FileAccess.COMPRESSION_ZSTD)
 	)
+	i.set_meta("from", path)
+	return i
 
 
 static func keep(path: String, i: Image) -> void:  # pack.gd
@@ -46,17 +161,37 @@ static func keep(path: String, i: Image) -> void:  # pack.gd
 
 static func send(i: Image) -> Texture2D:
 	if KINDS.has(i.get_format()) and i.has_mipmaps() and OS.get_thread_caller_id() == OS.get_main_thread_id():
-		var card := to_card(i.get_format(), i.get_width(), i.get_height(), 1, func(_layer: int) -> PackedByteArray: return i.get_data())
+		var card := to_card(
+			i.get_format(),
+			i.get_width(),
+			i.get_height(),
+			1,
+			func(_layer: int) -> PackedByteArray: return i.get_data(),
+			fits(i.get_meta("from", ""))
+		)
 		if card.is_valid():
 			var t := OnCard.new()
 			t.card = card
 			t.texture_rd_rid = card
+			remember(t, i.get_meta("from", ""))
 			return t
 	return ImageTexture.create_from_image(i)
 
 
+static func fits(path: String) -> int:  # how many sizes this one leaves out now
+	return less if path.begins_with("res://assets/") and not "/kirren/" in path else 0
+
+
 # read: number of a layer -> all its sizes as bytes. Only on the main thread. An empty RID: this card cannot take them, or there is none
-static func to_card(kind: Image.Format, wide: int, high: int, layers: int, read_: Callable) -> RID:
+static func to_card(kind: Image.Format, wide: int, high: int, layers: int, read_: Callable, off := 0) -> RID:
+	var card := blank(kind, wide >> off, high >> off, layers)
+	if card.is_valid():
+		for i in layers:
+			RenderingServer.get_rendering_device().texture_update(card, i, cut(read_.call(i), kind, wide, high, off))
+	return card
+
+
+static func blank(kind: Image.Format, wide: int, high: int, layers: int) -> RID:
 	var rd := RenderingServer.get_rendering_device()
 	var use := RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
 	if rd == null or not rd.texture_is_format_supported_for_usage(KINDS[kind][0], use):
@@ -71,10 +206,7 @@ static func to_card(kind: Image.Format, wide: int, high: int, layers: int, read_
 	f.usage_bits = use
 	for q: RenderingDevice.DataFormat in KINDS[kind]:
 		f.add_shareable_format(q)
-	var card := rd.texture_create(f, RDTextureView.new())
-	for i in layers:
-		rd.texture_update(card, i, read_.call(i))
-	return card
+	return rd.texture_create(f, RDTextureView.new())
 
 
 # ---------- pictures inside a model (.glb), each named by its material and by what it holds: base, orm, bumps ----------

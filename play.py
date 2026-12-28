@@ -256,9 +256,17 @@ def make(job: str) -> bool:
 
 
 MESHES = {  # what build.gd makes for the engine: from which files, which files
-    "highland": (("ground.bin", "range.bin"), ("ground.res", "range.res"), ()),
-    "red": (("ground.bin", "isle.bin"), ("ground.res", "isle.res", "buildings.res", "flora.res"), ("wrath", "flora")),
-    "dune": (("ground.bin", "rocks.bin", "houses.bin", "plants.bin"), ("ground.res", "rocks.res", "houses.res", "plants.res"), ()),
+    "highland": (("ground.bin", "range.bin"), ("ground.res", "ground_where.res", "range.res", "range_solid.res"), ()),
+    "red": (
+        ("ground.bin", "isle.bin"),
+        ("ground.res", "ground_where.res", "isle.res", "isle_solid.res", "buildings.res", "flora.res"),
+        ("wrath", "flora"),
+    ),
+    "dune": (
+        ("ground.bin", "rocks.bin", "houses.bin", "plants.bin"),
+        ("ground.res", "ground_where.res", "rocks.res", "houses.res", "plants.res"),
+        (),
+    ),
 }
 
 

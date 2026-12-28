@@ -84,9 +84,10 @@ func setup() -> void:
 		m.set_shader_parameter("wide_map", main.spread(far))
 	for n: String in ["rock", "building", "cloth", "water", "drift", "bird"]:
 		mats[n] = look(n)
-	var land: Resource = await main.bring(DATA + "ground.res")
-	for piece: Mesh in land.get_meta("pieces"):
+	boxes.assign(load(DATA + "ground_where.res").get_meta("boxes"))
+	for piece: Mesh in await main.pieces_of(2, DATA + "ground.res", "_where"):
 		grounds.append(node(piece, Transform3D(), mats.ground, false))
+	main.lands.add(2, DATA + "ground.res", grounds)
 	await main.breathe()
 	stones()
 	await main.breathe()
@@ -101,6 +102,7 @@ func setup() -> void:
 
 
 var grounds: Array[MeshInstance3D] = []
+var boxes: Array[AABB] = []  # how large they are; the pieces themselves are not always there (lands.gd)
 
 
 # Leaves out a rectangle of the sand (x, z in the world), for the stair under the solar seal. Only the piece of ground that lies there changes its material: everywhere else, and as long as it is closed, nothing is different and nothing costs more
@@ -123,8 +125,9 @@ func trail(points: PackedVector4Array) -> void:
 
 
 func wears(with: ShaderMaterial, r: Rect2, on: bool) -> void:
-	for e in grounds:
-		var b := e.mesh.get_aabb()
+	for i in grounds.size():
+		var e := grounds[i]
+		var b := boxes[i]
 		var lies := Rect2(b.position.x + main.DESERT.x, b.position.z + main.DESERT.z, b.size.x, b.size.z)
 		if on and lies.intersects(r):
 			e.material_override = with

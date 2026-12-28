@@ -7,6 +7,7 @@ const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
 const Pictures := preload("pictures.gd")
 const Spots := preload("spots.gd")
 const Firm := preload("firm.gd")
+const Lands := preload("lands.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -539,6 +540,14 @@ func bring(path: String) -> Resource:  # a large file
 	return ResourceLoader.load_threaded_get(path)
 
 
+func pieces_of(space_: int, file: String, small: String) -> Array:  # as many empty ones, if nobody is in that land yet: then lands.gd reads them later
+	if lands.at_start(space_):
+		return (await bring(file)).get_meta("pieces")
+	var none := []
+	none.resize(load(file.replace(".res", small + ".res")).get_meta("boxes").size())
+	return none
+
+
 func begin_loading() -> void:
 	loading = true
 	get_tree().auto_accept_quit = false  # leave() ends the game
@@ -551,8 +560,12 @@ func begin_loading() -> void:
 	PhysicsServer3D.set_active(false)  # nothing moves yet; it would sort the whole land anew at every picture
 	get_viewport().disable_3d = true
 	get_tree().node_added.connect(came)
-	for f: String in [LAND + "ground.res", ISLAND + "ground.res", ISLAND + "isle.res", LAND + "range.res", SANDS + "ground.res"]:
+	for f: String in [ISLAND + "isle_solid.res", LAND + "range_solid.res"]:
 		ResourceLoader.load_threaded_request(f)
+	for i in 3:
+		for f: String in [[LAND + "ground.res", LAND + "range.res"], [ISLAND + "ground.res", ISLAND + "isle.res"], [SANDS + "ground.res"]][i]:
+			if lands.at_start(i):
+				ResourceLoader.load_threaded_request(f)
 
 
 func came(n: Node) -> void:  # a function of its own: "added.append" would not be found again once the list has changed, and would go on collecting forever
@@ -618,6 +631,7 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 		begin_loading()
+	Pictures.less = Quality.LEVELS[args.get("quality", menu.level() if menu else "high")].get("less", 0)  # so nothing is read twice
 	var t := Time.get_ticks_msec()
 	var body := -1
 	if not picturing:  # beside everything else
@@ -701,13 +715,16 @@ func _ready() -> void:
 	add_child(sheet)
 	for i in 2:
 		await step("ground")
-		for piece: Mesh in (await bring([LAND, ISLAND][i] + "ground.res")).get_meta("pieces"):
+		var grounds := []
+		for piece: Mesh in await pieces_of(i, [LAND, ISLAND][i] + "ground.res", "_where"):
 			await breathe()
 			var e := MeshInstance3D.new()
 			e.mesh = piece
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
+			grounds.append(e)
+		lands.add(i, [LAND, ISLAND][i] + "ground.res", grounds)
 	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
@@ -828,10 +845,19 @@ func _ready() -> void:
 		await step("warm")
 		end_loading()
 		await warm()
+		lands.begin()
+		if args.has("memory"):
+			for i in 60:
+				await get_tree().process_frame
 		weigh("ready")
 		if args.has("memory"):
 			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
 			load("res://dev/holds.gd").new().tell(get_tree().root)
+			var card: RefCounted = load("res://dev/card.gd").new()
+			for d: Dictionary in sheets:
+				for n: String in d:
+					card.picture(d[n], "maps of the lands", n)
+			card.tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):
@@ -1103,6 +1129,7 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
+var lands := Lands.new(self)  # what of the lands lies on the graphics card
 var firm := []  # what one cannot walk through of it (firm.gd)
 
 
@@ -1112,28 +1139,34 @@ func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), an
 
 
 func stone(file: String, into: Node3D) -> void:
-	var r: Resource = await bring(file)
+	var r: Resource = await bring(file.replace(".res", "_solid.res"))
 	var names: Array = r.get_meta("names")
+	var boxes: Array = r.get_meta("boxes")
+	var pieces := await pieces_of(1 if into == inner else 0, file, "_solid")
 	if not picturing:
 		var works := []
+		var solid: Array = r.get_meta("solid")
 		for i in names.size():
-			var faces: PackedVector3Array = r.get_meta("solid")[i]
+			var faces: PackedVector3Array = solid[i]
 			if not names[i].begins_with("root") and not faces.is_empty():
-				works.append(Firm.pack.bind(faces, r.get_meta("pieces")[i].get_aabb(), into.position))
+				works.append(Firm.pack.bind(faces, boxes[i], into.position))
 		firm.append_array(await asides(works))
+	var rocks := []
 	for i in names.size():
 		await breathe()
 		var e := MeshInstance3D.new()
+		rocks.append(e)
 		e.name = "crag_" + names[i]
-		e.mesh = r.get_meta("pieces")[i]
+		e.mesh = pieces[i]
 		e.material_override = mats.crag
 		e.lod_bias = 0.33  # with more, most triangles of the red rock are smaller than a pixel: 0.4 ms for nothing one can see
 		if names[i].begins_with("root"):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var c := e.mesh.get_aabb().get_center() + into.position
+			var c: Vector3 = boxes[i].get_center() + into.position
 			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
 		into.add_child(e)
+	lands.add(1 if into == inner else 0, file, rocks)
 
 
 # ---- the four spaces: the land outside, the island in the clouds, the desert, and the sanctuary beneath its sand. They lie in one and the same world, far apart; one never sees or meets the other.
@@ -1277,6 +1310,7 @@ func enter_space(eye: Vector3, now := false) -> void:
 			RenderingServer.global_shader_parameter_set("fine_map", open_land() if golden else spread(sands.fine))
 		return
 	space = k
+	lands.now(k)
 	golden = bright
 	var i := k == 1
 	inside = i
@@ -1372,6 +1406,8 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 
 
 func _process(dt: float) -> void:
+	lands.tick()
+	Pictures.tick()
 	# T: time runs faster, to see the day go by
 	time += 0.0 if picturing else dt
 	if walker and day and walker.key(KEY_T) > 0.0 and (net == null or net.state != "visiting"):

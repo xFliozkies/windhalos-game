@@ -1144,12 +1144,18 @@ func _ritual_film(cam: Camera3D, n: String) -> void:  # a friend who is only mad
 	main.friends.drop(2)
 
 
+var _layers: Array[Node] = []
+
+
 func _bare() -> void:  # no name over the head, no writing
 	for f: Dictionary in main.friends.all.values():
 		f.label.layers = 0
 		f.mic.layers = 0
-	for l: Node in main.find_children("*", "CanvasLayer", true, false):
-		l.visible = false
+	if not _layers:  # looked for once: the world is large
+		_layers = main.find_children("*", "CanvasLayer", true, false)
+	for l: Node in _layers:
+		if is_instance_valid(l):
+			l.visible = false
 
 
 func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: float) -> void:

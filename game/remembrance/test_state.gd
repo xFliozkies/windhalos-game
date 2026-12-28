@@ -131,6 +131,10 @@ func true_slot(t: String) -> int:  # found the way a player finds it: by what is
 
 
 func test_alone_from_the_first_to_the_last_stage() -> void:
+	same("no remote books", act(A, "read_volume", {"volume": "1"}, "oasis"), "too_far")
+	for book in ["3", "2", "1", "2"]:
+		same("read a volume", act(A, "read_volume", {"volume": book}, "archivist_house"), "ok")
+	same("one copy per volume", see(A).mine.books, ["3", "2", "1"])
 	same("the tablet can be read", act(A, "examine_tablet", {}, "tablet"), "ok")
 	same("then the way is known", [see(A).stage, see(A).mine.clues], ["tablet", ["coord_147w_032n"]])
 	for f: String in ["left", "center", "right"]:

@@ -78,6 +78,7 @@
 	},
 	"echo_rooms": ["echo"],
 	"reach": {
+		"read_volume": 6,
 		"examine_tablet": 4,
 		"join_run": 6,
 		"take_fragment": 4,

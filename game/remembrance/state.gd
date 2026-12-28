@@ -137,12 +137,15 @@ func can_echo(token: String, here: Dictionary) -> bool:  # Memory Echo: lent at 
 
 func _me(token: String) -> Dictionary:
 	if not players.has(token):
-		players[token] = {"shards": [], "clues": [], "finished": []}
+		players[token] = {"books": [], "shards": [], "clues": [], "finished": []}
 	return players[token]
 
 
 func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host says about us. Nothing we have is ever taken away
 	var me := _me(token)
+	for volume: Variant in mine.get("books", []):
+		if volume in ["1", "2", "3"]:
+			_put(me.books, volume)
 	for c: String in mine.clues:
 		if c in quest.clues:
 			_put(me.clues, c)
@@ -286,6 +289,16 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 						break
 			if args.get("rewarded") is bool and args.rewarded:
 				_put(_me(token).shards, quest.shard)
+			if not run.is_empty():
+				_tell(run)
+			return "ok"
+		"read_volume":
+			var volume := _word(args, "volume", ["1", "2", "3"])
+			if volume.is_empty():
+				return "invalid"
+			if not _near(token, here, action, ["archivist_house"]):
+				return "too_far"
+			_put(_me(token).books, volume)
 			if not run.is_empty():
 				_tell(run)
 			return "ok"
@@ -718,7 +731,7 @@ func _gift(run: Dictionary, token: String, here: Dictionary) -> String:
 # ---- what one player may see
 func snapshot(token: String, here: Dictionary) -> Dictionary:
 	var run := run_of(token)
-	var me: Dictionary = players.get(token, {"shards": [], "clues": [], "finished": []})
+	var me: Dictionary = players.get(token, {"books": [], "shards": [], "clues": [], "finished": []})
 	var out := {}
 	if run.is_empty():
 		out = {"id": "", "stage": quest.stages[0]}
@@ -732,7 +745,7 @@ func snapshot(token: String, here: Dictionary) -> Dictionary:
 			out.plates[p] = {"live": _ids(run.plates[p].live, here).slice(0, 4), "echo": here[echo].id if here.has(echo) else 0}
 		if _sees_trial(run, token, here):
 			out.reflect_mask = 1 << int(run.true_pedestal)
-	out.mine = {"clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
+	out.mine = {"books": me.books, "clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
 	return out.duplicate(true)
 
 
@@ -746,7 +759,7 @@ static func read_snapshot(v: Variant) -> Dictionary:  # one from the net: only w
 	if not v is Dictionary:
 		return {}
 	var none: bool = v.get("id") is String and v.id == ""
-	var like := {"id": "", "stage": "", "mine": {"clues": [], "rewarded": false, "finished": false}}
+	var like := {"id": "", "stage": "", "mine": {"books": [], "clues": [], "rewarded": false, "finished": false}}
 	if not none:
 		var blank := _blank()
 		for k: String in SHOWN:
@@ -787,7 +800,7 @@ static func from_dict(d: Variant) -> RefCounted:  # null: this was never written
 			s.member_of[t] = id
 		s.runs[id] = run
 	for t: Variant in d.players:
-		var p: Variant = _like({"shards": [], "clues": [], "finished": []}, d.players[t])
+		var p: Variant = _like({"books": [], "shards": [], "clues": [], "finished": []}, d.players[t])
 		if p == null or not t is String:
 			return null
 		s.players[t] = p

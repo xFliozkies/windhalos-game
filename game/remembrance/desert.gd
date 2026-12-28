@@ -218,7 +218,10 @@ func azhara() -> void:
 	later("Floor_Cushion", h, Vector3(-2.3, 0.0, 1.5), 15.0)
 	later("Teal_Amphora", h, Vector3(2.9, 0.0, -2.1), 40.0)
 	main.dune.more([d * Vector3(0.72, TABLET + 0.42, -0.2), h * Vector3(-2.2, 1.3, 0.2)], h.origin)
-	books(h, Vector3(-1.6, 0.0, -2.25), 0.0, 5)
+	for i in 3:
+		var pos := Vector3(-2.12 + i * 0.52, SHELF[1], -2.23)
+		later("Bound_Folio", h, pos, i * 9.0, false, 0.45)
+		offer(h * pos, "VOLUME_" + str(i + 1), 1.9, open_volume.bind(str(i + 1), false))
 	books(h, Vector3(-3.05, 0.0, -0.9), 90.0, 3)
 	offer(h * Vector3(0.9, 1.15, 2.9), "DO_OPEN", 2.6, unlock, func() -> bool: return not unlocked)
 	offer(spot("tablet") + Vector3.UP * (TABLET + 0.26), "DO_READ", 2.4, examine)
@@ -895,8 +898,19 @@ func follow(s: Dictionary) -> void:
 	keeps()
 
 
+func open_volume(volume: String, recall: bool) -> void:
+	if recall:
+		quest.journal.close()
+		quest.hud.card.visible = false
+	else:
+		quest.do("read_volume", {"volume": volume})
+	quest.hud.volume(volume)
+
+
 func keeps() -> void:  # what one can call up again in the journal, also after loading
 	var clues: Array = snap.get("mine", {}).get("clues", [])
+	for volume: String in snap.get("mine", {}).get("books", []):
+		quest.keep("VOLUME_" + volume, open_volume.bind(volume, true))
 	if "coord_147w_032n" in clues:
 		quest.keep("KEPT_MAP", func() -> void: quest.recall("MAP_TITLE", "", "MAP_NOTE", quest.vision.map))
 		quest.keep("VOICE_ARCHIVIST", quest.voice.bind("VOICE_ARCHIVIST", ["ARCHIVIST_1", "ARCHIVIST_2", "ARCHIVIST_3"]))

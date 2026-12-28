@@ -100,12 +100,47 @@ func say(t: String, c: Color = main.menu.INK, font: Font = main.menu.font) -> vo
 		o.queue_free()
 
 
+var leaves := PackedStringArray()
+var leaf := 0
+var cover := ""
+
+
+func volume(id: String) -> void:
+	if card.visible:
+		card.visible = false
+		return
+	cover = tr("VOLUME_" + id)
+	var paragraphs := tr("PAGES_" + id).split("\n\n")
+	leaves.clear()
+	for i in range(0, paragraphs.size(), 2):
+		leaves.append("\n\n".join(paragraphs.slice(i, mini(i + 2, paragraphs.size()))))
+	show_leaf(0)
+
+
+func show_leaf(index: int) -> void:
+	leaf = index
+	var pages := leaves.duplicate()
+	card.visible = false
+	var counter := "    [<]  %d / %d  [>]" % [leaf + 1, pages.size()] if pages.size() > 1 else ""
+	read(cover + counter, "", pages[leaf], main.walker.position)
+	leaves = pages
+
+
+func _input(event: InputEvent) -> void:
+	if not card.visible or leaves.size() < 2 or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode in [KEY_LEFT, KEY_RIGHT]:
+		show_leaf(wrapi(leaf + (1 if event.keycode == KEY_RIGHT else -1), 0, leaves.size()))
+		get_viewport().set_input_as_handled()
+
+
 func read(title: String, big: String, note: String, at: Vector3, picture: Control = null) -> void:
 	if card.visible:
 		card.visible = false
 		if picture:
 			picture.free()
 		return
+	leaves.clear()
 	for c: Node in column.get_children():
 		column.remove_child(c)
 		c.queue_free()

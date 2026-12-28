@@ -7,7 +7,7 @@ const NEAR := 300.0  # metres from the player to the edge of a piece: from here 
 const LEAVE := 420.0  # and from here on it is put away again
 const AT_ONCE := 40.0  # whoever is suddenly so close to a piece (a command, a fall) waits for it
 const FIELD := 256  # metres: one piece of ground
-const TURNS := 12  # each piece is looked at every so many steps
+const TURNS := 40  # each piece is looked at every so many steps, three times a second
 
 
 class Piece:
@@ -87,7 +87,7 @@ var pieces: Array[Piece] = []
 var room: RID  # an empty space: a question asked in it makes the engine build the shape, and that may happen on any core
 var asks: PhysicsDirectSpaceState3D
 var turn := 0
-var busy := 0  # pieces on their way
+var going: Array[Piece] = []  # pieces on their way
 var last := ""  # and for which
 var waited := 0  # how often the game stood still for a piece (dev/ground.gd)
 var was := Vector3.INF
@@ -170,6 +170,13 @@ func _physics_process(_dt: float) -> void:
 	if main.walker == null:
 		return
 	var here: Vector3 = main.walker.position
+	var jumped := here.distance_to(was) > 15.0
+	was = here
+	turn = (turn + 1) % TURNS
+	if turn == 0:
+		look_for_things()
+	if turn % 2 and not jumped:
+		return
 	var eyes: Array[Vector3] = [here, main.walker.cam.global_position]
 	# and where the crack or an arch would lead them; for that nobody waits
 	if main.within(here):
@@ -179,13 +186,10 @@ func _physics_process(_dt: float) -> void:
 		for i in 2:
 			if here.distance_to(gate(i)) < NEAR:
 				eyes.append(gate(1 - i))
-	var jumped := here.distance_to(was) > 15.0
-	was = here
-	turn = (turn + 1) % TURNS
-	if turn == 0:
-		look_for_things()
+	for p: Piece in going.duplicate():
+		further(p)
 	var now: Array[Piece] = []
-	for i in range(0 if jumped else turn, pieces.size(), 1 if jumped else TURNS):
+	for i in range(0 if jumped else turn / 2, pieces.size(), 1 if jumped else TURNS / 2):
 		var p := pieces[i]
 		var far := INF
 		for e in eyes:
@@ -199,7 +203,7 @@ func _physics_process(_dt: float) -> void:
 				away(p)
 		elif close:
 			now.append(p)
-		elif p.step > 0 or far < NEAR and busy < (8 if far < 120.0 else 3):
+		elif p.step == 0 and far < NEAR and going.size() < (8 if far < 120.0 else 3):
 			further(p)
 	if now:
 		at_once(now)
@@ -226,7 +230,7 @@ func further(p: Piece) -> void:
 	if p.step == 0:
 		p.step = 1
 		p.task = WorkerThreadPool.add_task(p.fetch)
-		busy += 1
+		going.append(p)
 	elif WorkerThreadPool.is_task_completed(p.task):
 		WorkerThreadPool.wait_for_task_completion(p.task)
 		p.task = -1
@@ -235,7 +239,7 @@ func further(p: Piece) -> void:
 			p.step = 2
 			p.task = WorkerThreadPool.add_task(build.bind(p.shape))
 		else:
-			busy -= 1
+			going.erase(p)
 			stand(p)
 
 
@@ -255,7 +259,9 @@ func at_once(all_: Array[Piece]) -> void:  # all of them side by side
 	waited += all_.size()
 	last = ""
 	for p in all_:
-		last += "%s at %s, step %d, %d on their way; " % ["rock" if p is Rock else "ground", p.box.get_center().round(), p.step, busy]
+		last += (
+			"%s at %s, step %d, %d on their way; " % ["rock" if p is Rock else "ground", p.box.get_center().round(), p.step, going.size()]
+		)
 	for p in all_:
 		if p.step == 0:
 			further(p)

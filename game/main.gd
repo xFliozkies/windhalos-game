@@ -550,14 +550,18 @@ func begin_loading() -> void:
 	Engine.max_fps = 60  # while only the other cores work, the card must not race
 	PhysicsServer3D.set_active(false)  # nothing moves yet; it would sort the whole land anew at every picture
 	get_viewport().disable_3d = true
-	get_tree().node_added.connect(added.append)
+	get_tree().node_added.connect(came)
 	for f: String in [LAND + "ground.res", ISLAND + "ground.res", ISLAND + "isle.res", LAND + "range.res", SANDS + "ground.res"]:
 		ResourceLoader.load_threaded_request(f)
 
 
+func came(n: Node) -> void:  # a function of its own: "added.append" would not be found again once the list has changed, and would go on collecting forever
+	added.append(n)
+
+
 func end_loading() -> void:
 	loading = false
-	get_tree().node_added.disconnect(added.append)
+	get_tree().node_added.disconnect(came)
 	added.clear()
 	for n in held:
 		if is_instance_valid(n):

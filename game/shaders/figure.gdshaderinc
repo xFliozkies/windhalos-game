@@ -2,6 +2,7 @@
 // figure.gdshader: the others. figure_own.gdshader: the player's own body. figure_hands.gdshader: the player's hands before their own eyes.
 #include "air.gdshaderinc"
 #include "place.gdshaderinc"
+#include "nearer.gdshaderinc"
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm : filter_linear_mipmap_anisotropic;  // shade in the folds, roughness, nothing
@@ -26,6 +27,7 @@ uniform float near_part = 0.55;  // drawn at this part of the distance: they nev
 uniform sampler2D ink_map : filter_linear_mipmap_anisotropic, repeat_disable;  // hom, the word on the back of the right hand (kirren/build.py): how far inside a stroke
 uniform float inked = 0.0;
 instance uniform float spoken = 0.0;  // 1: it glows
+uniform float nearer = 0.0;  // metres: cloth over other cloth
 varying vec3 mark;
 varying vec3 world;
 varying float seen;
@@ -36,6 +38,9 @@ void vertex() {
     seen = sunlit(LAND_LOD(sun, on(fine_map, world.xz), 0.0).ra);
 #ifdef OWN
     hides = PROJECTION_MATRIX[3][3] > 0.5 ? 0.0 : bare * max(forearm, COLOR.r);  // the picture of the sun has no perspective
+#endif
+#ifndef HANDS
+    POSITION = nearer_by(nearer, MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX);
 #endif
 #ifdef HANDS
     float f = 1.0 / tan(radians(fov) * 0.5), aspect = PROJECTION_MATRIX[1][1] / PROJECTION_MATRIX[0][0];

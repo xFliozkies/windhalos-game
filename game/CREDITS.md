@@ -135,7 +135,7 @@ Movements of works and climbing, taken over by scripts of our own (`../tools/cra
 
 | What | From | License |
 |---|---|---|
-| how hips and back work in the blow with the axe and in climbing (`../tools/craft/bodies.npz`) | made for this game with Kimodo-SOMA-RP-v1.2 by NVIDIA, https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2 | NVIDIA Open Model License: free for sale too, NVIDIA claims no ownership of what it generates. The model is not in this repository |
+| how hips and back work in the blow with the axe and in climbing (`../tools/craft/bodies.npz`), and how the whole body throws a word (`figure/casts.json`) | made for this game with Kimodo-SOMA-RP-v1.2 by NVIDIA, https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2 | NVIDIA Open Model License: free for sale too, NVIDIA claims no ownership of what it generates. The model is not in this repository |
 | the timing and the small life of the fingers (`../tools/craft/fingers.npz`) | Handcraft by Kevin Ngo, https://github.com/kevintngo/handcraft | MIT, below |
 
 > MIT License

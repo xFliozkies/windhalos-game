@@ -103,10 +103,10 @@ const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (
 	"dune_arch": [58, 186, 1.7, -36, 5],
 	"dune_crest": [-176, -30, 1.7, 80, 2],
 	"dune_high": [-330, 60, 55, -60, -10],
-	"dune_village": [-108, 235, 1.7, 88, 2],
-	"dune_square": [-139, 228, 1.7, 40, 3],
-	"dune_house": [-147, 224.5, 1.7, 20, 2],
-	"dune_roofs": [-104, 268, 16, 58, -14],
+	"dune_village": [-808, 235, 1.7, 88, 2],
+	"dune_square": [-839, 228, 1.7, 40, 3],
+	"dune_house": [-847, 224.5, 1.7, 20, 2],
+	"dune_roofs": [-804, 268, 16, 58, -14],
 	"dune_well": [296, -52, 1.7, -66, 1],
 	"dune_wellside": [317, -61, 1.7, -30, 2]
 }

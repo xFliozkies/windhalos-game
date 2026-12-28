@@ -20,7 +20,9 @@ BEGINS, WINDS, FULL, GOES = 0.5, 2.0, 3.8, 4.4  # seconds, as in record.gd
 ROWS = 25  # from empty to full
 RATE = 30
 COMES = 36  # rows of the step into the stance
-CLOTH = {"ren": dict(arms=False, holds=1.28)}  # what motion/src/cloth.py must know besides: the palms strike the ground, and the body drops
+CLOTH = {
+    w: dict(arms=False, holds=1.28) for w in ("ren", "rin_rag", "tak_mor", "rag_mulu")
+}  # what motion/src/cloth.py must know besides: the hands go through the coat's room, and the body drops
 
 
 def body(word):

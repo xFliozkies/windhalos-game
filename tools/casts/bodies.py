@@ -28,7 +28,9 @@ COLUMNS = [
     "right foot 5",
     "left and right hand ahead 2",
     "both hands up, how far they are on the ground 2",
+    "each hand outward",
 ]
+# then: a second take that goes on after the first, faded in from second to second (comes)
 # name: take, times of the charge [(charged, picture)], times after letting go [(second, picture)], and how much of the take is used
 WORDS = {
     "tak": dict(
@@ -98,6 +100,92 @@ WORDS = {
         grounds=[(0, 0), (0.08, 0), (0.15, 0.55), (0.21, 1), (0.66, 1), (0.95, 0)],
         turns=0.30,
     ),
+    "rin_rag": dict(  # into the sky, the clouds hauled down, and up once more: the moments of _call() in figure/gestures.gd
+        take="cast_ra",
+        winds=[(0, 8), (1, 24)],
+        goes=[(0, 30), (0.10, 62), (0.20, 90), (0.60, 112), (1.75, 122), (2.1, 134), (2.7, 178), (3.35, 226), (3.6, 232)],
+        then=dict(take="cast_rb", goes=[(3.40, 14), (3.60, 48), (3.95, 62), (4.6, 80)], comes=(3.44, 3.62)),
+        ends=4.7,
+        back=0.8,
+        fore=0.8,
+        lean=0.9,
+        wide=1.25,
+        downs=[(0, 0), (1, -0.13)],
+        arches=[(0, 0), (1, 16)],
+        sinks=[(0, -0.13), (0.10, 0.0), (4.6, 0)],
+        ahead=[(0, 0), (4.6, 0)],
+        bends=[(0, 16), (0.12, -22), (0.42, -20), (1.75, -22), (2.1, -14), (2.6, 0), (3.40, -2), (3.60, -10), (3.95, -8), (4.5, 0)],
+        raises=[
+            (0, -0.04),
+            (0.10, 0.34),
+            (0.42, 0.34),
+            (1.15, 0.28),
+            (1.75, 0.40),
+            (2.1, 0.38),
+            (2.8, 0.0),
+            (3.35, -0.14),
+            (3.48, -0.10),
+            (3.60, 0.36),
+            (3.90, 0.34),
+            (4.5, 0),
+        ],
+        nods=0.5,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        parts=[(0, 0), (0.12, 0.06), (1.2, 0.10), (1.75, 0.02), (3.45, 0.0), (3.60, 0.09), (3.95, 0.08), (4.5, 0)],
+        turns=0.45,
+    ),
+    "tak_mor": dict(  # driven into the ground, which is taken by its edge and pulled apart; then forward: there it runs. _rift()
+        take="cast_ta",
+        winds=[(0, 90), (1, 112)],
+        goes=[(0, 118), (0.05, 136), (0.12, 172), (0.42, 190), (0.95, 205), (1.10, 226), (1.90, 252), (2.2, 262)],
+        then=dict(take="cast_tb", goes=[(1.90, 46), (2.08, 72), (2.42, 88), (2.8, 114), (3.2, 140), (3.6, 160)], comes=(1.92, 2.08)),
+        ends=3.7,
+        back=1.0,
+        fore=0.8,
+        lean=1.0,
+        wide=1.5,
+        downs=[(0, 0), (1, 0.02)],
+        arches=[(0, 0), (1, -14)],
+        ahead=[(0, 0), (1.92, 0), (2.08, 0.14), (2.5, 0.12), (3.3, 0)],
+        bends=[(0, -14), (0.05, -6), (0.12, 22), (0.95, 24), (1.10, 20), (1.85, -6), (2.08, -6), (2.6, -4), (3.4, 0)],
+        raises=[(0, 0.10), (0.05, 0.06), (0.12, -0.10), (0.95, -0.12), (1.10, -0.12), (1.85, 0.0), (2.05, 0), (3.4, 0)],
+        nods=0.0,
+        still=[12, 17],
+        hands=[
+            (0, 0, 0),
+            (0.05, 0.04, 0.04),
+            (0.12, 0.26, 0.26),
+            (1.10, 0.26, 0.26),
+            (1.85, 0.08, 0.08),
+            (2.08, 0.16, 0.16),
+            (2.45, 0.14, 0.14),
+            (3.0, 0, 0),
+        ],
+        parts=[(0, 0), (0.12, 0.02), (1.08, 0.0), (1.85, 0.24), (1.95, 0.20), (2.08, 0.0), (3, 0)],
+        turns=0.35,
+    ),
+    "rag_mulu": dict(  # against the own chest; the shard is crushed at 1.98 s; and the arms open wide. _ward()
+        take="cast_ma",
+        winds=[(0, 0), (1, 90)],
+        goes=[(0, 94), (0.08, 112), (0.16, 128), (0.32, 142), (0.8, 156), (1.4, 178), (1.7, 172), (1.96, 154), (2.06, 186), (2.5, 176)],
+        then=dict(take="cast_mb", goes=[(2.45, 45), (2.72, 72), (3.05, 88), (3.8, 100)], comes=(2.48, 2.68)),
+        ends=3.8,
+        back=1.0,
+        fore=0.75,
+        lean=1.0,
+        wide=1.0,
+        downs=[(0, 0), (1, 0.0)],
+        sinks=[(0, 0), (0.14, -0.10), (0.8, -0.07), (1.45, -0.03), (1.94, -0.17), (2.06, -0.02), (2.5, -0.09), (2.72, 0.02), (3.8, 0)],
+        ahead=[(0, 0), (0.14, -0.05), (0.8, -0.02), (1.94, 0.03), (2.06, -0.05), (2.5, 0), (2.72, 0.05), (3.4, 0)],
+        bends=[(0, 0), (1.94, 0), (2.06, -8), (2.45, 14), (2.72, -20), (3.05, -18), (3.7, 0)],
+        nods=1.2,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        parts=[(0, 0), (2.50, 0), (2.70, 0.26), (3.10, 0.24), (3.6, 0)],
+        raises=[(0, 0), (2.50, 0), (2.70, 0.10), (3.10, 0.08), (3.6, 0)],
+        turns=0.45,
+    ),
 }
 
 
@@ -116,7 +204,8 @@ def main():
     _, (A, a) = f.clip("Idle-loop")
     still, place = A[0] @ B.bind, np.einsum("nij,nj->ni", A[0], B.at) + a[0]
     out = {"columns": COLUMNS, "rate": RATE, "words": {}}
-    for name, w in WORDS.items():
+
+    def rows_of(w, first):
         d = np.load(f"work/body/{w['take']}.npz")
         G, P = B.world(d["R"], d["t"])
 
@@ -129,7 +218,6 @@ def main():
             return P[:, i] - place[i]
 
         hips, chest = turn("Hips"), turn("UpperChest")
-        first = w["winds"][0][1]
         rows = np.concatenate(
             [at("Hips"), hips, chest, chest * 0] + [c for s in ("Left", "Right") for c in (at(s + "Foot"), turn(s + "Foot")[:, :2])], 1
         )
@@ -141,12 +229,23 @@ def main():
         mid = (at("LeftFoot")[first] + at("RightFoot")[first]) / 2
         for k in (12, 17):
             rows[:, [k, k + 2]] = (rows[:, [k, k + 2]] - mid[[0, 2]]) * w["wide"]
-        rows = gaussian_filter1d(rows, 1.0, axis=0, mode="nearest")
-        read = lambda k: np.stack([np.interp(k, np.arange(len(rows)), rows[:, c]) for c in range(rows.shape[1])], 1)
+        return gaussian_filter1d(rows, 1.0, axis=0, mode="nearest")
+
+    for name, w in WORDS.items():
+        rows = rows_of(w, w["winds"][0][1])
+        first = w["winds"][0][1]
         for k in w["still"]:
             rows[:, k : k + 5] = rows[first, k : k + 5]
+        read = lambda rows, k: np.stack([np.interp(k, np.arange(len(rows)), rows[:, c]) for c in range(rows.shape[1])], 1)
         s = np.arange(int(w["ends"] * RATE) + 1) / RATE
-        winds, goes = read(curve(w["winds"])(np.linspace(0, 1, WINDS))), read(curve(w["goes"])(s))
+        winds, goes = read(rows, curve(w["winds"])(np.linspace(0, 1, WINDS))), read(rows, curve(w["goes"])(s))
+        if "then" in w:
+            t = w["then"]
+            more = read(rows_of(w | t, t["goes"][0][1]), curve(t["goes"])(s))
+            for k in w["still"]:
+                more[:, k : k + 5] = goes[:, k : k + 5]
+            v = np.clip((s - t["comes"][0]) / (t["comes"][1] - t["comes"][0]), 0, 1)[:, None]
+            goes += (more - goes) * v * v * (3 - 2 * v)
         goes[:, 2] += curve(w["ahead"])(s)
         goes[:, 1] += curve(w.get("sinks", [(0, 0), (1, 0)]))(s)
         goes[:, 19] += curve(w.get("steps", [(0, 0), (1, 0)]))(s)
@@ -162,11 +261,14 @@ def main():
         hands = np.array(w["hands"], float)
         charge = np.linspace(0, 1, WINDS)
         up = curve(w.get("lifts", [(0, 0), (1, 0)]))
+        winds[:, 1] += curve(w.get("downs", [(0, 0), (1, 0)]))(charge)  # metres the hips are higher, by charge
         winds[:, 7] += curve(w.get("arches", [(0, 0), (1, 0)]))(charge)
         winds = np.concatenate([winds, winds[:, :2] * 0, up(charge)[:, None], winds[:, :1] * 0], 1)
         grounds = curve(w.get("grounds", [(0, 0), (1, 0)]))(s)
-        lifted = up(1.0) * np.clip(1 - s / 0.15, 0, 1)
+        lifted = up(1.0) * np.clip(1 - s / 0.15, 0, 1) + curve(w.get("raises", [(0, 0), (1, 0)]))(s)  # metres both hands go up besides
         goes = np.concatenate([goes, np.stack([curve(hands[:, [0, k]])(s) for k in (1, 2)] + [lifted, grounds], 1)], 1)
+        apart = curve(w.get("parts", [(0, 0), (1, 0)]))(s)  # metres each hand goes outward
+        winds, goes = np.concatenate([winds, winds[:, :1] * 0], 1), np.concatenate([goes, apart[:, None]], 1)
         goes = goes * (1 - u) + winds[:1] * u  # and so one stands ready again
         for q in (winds, goes):
             q[:, 9:12] = q[:, 6:9] * w["turns"]

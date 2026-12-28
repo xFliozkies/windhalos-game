@@ -1024,6 +1024,11 @@ func arms_reach() -> void:  # do the arms of a friend at work reach what they ho
 	d.act_partner("goes")
 
 
+const THROWS := {
+	"tak": 5.6, "ren": 7.0, "take": 5.6, "taki": 5.6, "taku": 7.0, "gar": 6.0, "rin_rag": 12.6, "tak_mor": 9.4, "rag_mulu": 9.6
+}  # seconds of each word in a film
+
+
 # Films with sound: what a friend sees who stands beside somebody at work, and one's own view. ../tools/craft/film.py starts it with the movie writer of the engine and cuts it.
 # --shots chop,stone_axe,cord_coil,pick,pull,own_axe,own_chop
 func films() -> void:
@@ -1058,19 +1063,25 @@ func films() -> void:
 			p.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
 			p.turn = l.eyes.basis.get_euler().y
 			way = [1.25, 0.55, 2.7, 1.25, 1.6, 44.0]
-		elif n in ["tak", "ren"]:  # the whole body throws a word: from ahead, then from the side
+		elif n.trim_suffix("_side") in THROWS:  # the whole body throws a word: from ahead, then from the side. A long one in two films
+			var name_ := n.trim_suffix("_side")
 			p.at = Vector3(-2.7, main.ground_at(-2.7, -4.3), -4.3)  # on the path, where no grass hides the feet
 			p.turn = PI
 			p.home = p.at
-			way = [PI - 0.65, PI - 0.35, 3.9, 0.98, 1.65, 36.0]
-			var side := [PI - 1.65, PI - 1.35, 3.9, 0.98, 1.65, 36.0]
-			var lasts := 5.6 if n == "tak" else 7.0
-			await _goes_round(cam, p, way, 1.2, 0.0)
-			d.act_partner(n)
+			var high := 1.0 if name_ == "rin_rag" else 0.0  # there the sky belongs to it
+			way = [PI - 0.65, PI - 0.35, 3.9 + 1.6 * high, 0.98 + 0.5 * high, 1.65 - 0.6 * high, 36.0 + 12.0 * high]
+			var side := way.duplicate()
+			side[0] = PI - 1.65
+			side[1] = PI - 1.35
+			var lasts: float = THROWS[name_]
+			await _goes_round(cam, p, side if n != name_ else way, 1.2, 0.0)
+			d.act_partner(name_.replace("_", " "))
 			var begins := Engine.get_frames_drawn()
-			await _goes_round(cam, p, way, lasts, 1.0)
-			d.act_partner(n)
-			await _goes_round(cam, p, side, lasts, 1.0)
+			await _goes_round(cam, p, side if n != name_ else way, lasts, 1.0)
+			if lasts <= 7.0:
+				d.act_partner("stands")
+				d.act_partner(name_)
+				await _goes_round(cam, p, side, lasts, 1.0)
 			print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
 			continue
 		else:

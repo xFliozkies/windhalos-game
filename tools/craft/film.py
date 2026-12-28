@@ -1,5 +1,5 @@
 """Films of hands at work, with the game's own sound, picture by picture out of the game however slow the computer is:
-uv run --with imageio-ffmpeg python tools/craft/film.py OUT SHOTS [WIDTHxHEIGHT]   SHOTS: chop,stone_axe,cord_coil,pick,pull,tak,ren (what a friend sees), own_axe,own_chop, dragon, dragon_eyes (what the rider sees)
+uv run --with imageio-ffmpeg python tools/craft/film.py OUT SHOTS [WIDTHxHEIGHT]   SHOTS: chop,stone_axe,cord_coil,pick,pull,tak,ren,take,taki,taku,gar,rin_rag,tak_mor,rag_mulu (what a friend sees; the last three also with _side), own_axe,own_chop, dragon, dragon_eyes (what the rider sees)
 Each becomes OUT/NAME.mp4. The game says in its log which pictures belong to it (films() in game/hom/test.gd, film() in game/dragon/test.gd)."""
 
 import os

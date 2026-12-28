@@ -4,7 +4,13 @@ extends SceneTree
 # FILE: count of bones, their names, then for each picture and bone the turn (3x3 by columns) and place in the space of the skeleton
 const Figure := preload("res://figure/figure.gd")
 const Gestures := preload("res://figure/gestures.gd")
-const BASE := {"tak": [4.0, 0.0, 1.0], "ren": [80.0, 81.0, 82.5]}  # numbers of the word: seals, charge, let go
+const BASE := {
+	"tak": [4.0, 0.0, 1.0],
+	"ren": [80.0, 81.0, 82.5],
+	"rin_rag": [10.0, 14.0, 16.0],
+	"tak_mor": [32.0, 36.0, 38.0],
+	"rag_mulu": [44.0, 48.0, 50.0]
+}  # numbers of the word: seals, charge, let go
 const BEGINS := 0.5
 const WINDS := 2.0
 const FULL := 3.8
@@ -51,7 +57,7 @@ func run() -> void:
 		var x := 0.0
 		if t >= GOES:
 			x = base[2] + maxf(t - GOES, 0.01)
-			if t - GOES > (0.46 if a[0] == "tak" else 0.78):
+			if t - GOES > {"tak": 0.46, "ren": 0.78, "rin_rag": 4.5, "tak_mor": 3.5, "rag_mulu": 3.7}.get(a[0], 0.62):
 				x = Gestures.READY
 		elif t >= WINDS:
 			x = base[1] + clampf((t - WINDS) / (FULL - WINDS), 0.01, 0.99)

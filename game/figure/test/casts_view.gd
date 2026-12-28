@@ -7,8 +7,12 @@ const SIZE := Vector2i(330, 520)
 const FROM := {"front": Vector3(1.0, 1.35, 3.0), "side": Vector3(-3.1, 1.3, 0.5), "back": Vector3(1.6, 1.7, -2.6)}
 const TIMES := {
 	"tak": [0.0, 0.35, 0.7, 1.4, 2.3, 2.44, 2.5, 2.56, 2.66, 2.8, 3.0, 3.3, 4.2, 4.9],
-	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6]
+	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6],
+	"rin_rag": [0.5, 1.2, 1.98, 2.06, 2.12, 2.3, 3.0, 3.8, 4.3, 4.8, 5.3, 5.52, 5.62, 5.8, 6.3],
+	"tak_mor": [0.5, 1.2, 1.98, 2.06, 2.12, 2.4, 2.9, 3.2, 3.6, 3.9, 4.03, 4.1, 4.4, 4.8, 5.3],
+	"rag_mulu": [0.5, 1.2, 1.98, 2.06, 2.12, 2.4, 2.9, 3.4, 3.7, 3.95, 4.05, 4.5, 4.7, 5.0, 5.5]
 }
+const GRAVE := {"rin_rag": [Gestures.CALLS, Gestures.DONE], "tak_mor": [Gestures.RIFTS, 3.5], "rag_mulu": [Gestures.WARDS, 3.7]}
 
 
 func _initialize() -> void:
@@ -18,6 +22,13 @@ func _initialize() -> void:
 static func number(what: String, x: float) -> float:  # as the partner of the developer tool does it (dev/parts.gd), but ready again after it
 	if x <= 0.0:
 		return 0.0
+	if what in GRAVE:  # one second of the seals, one of the word, and thrown
+		var g: Array = GRAVE[what]
+		if x < 1.0:
+			return g[0] + x
+		if x < 2.0:
+			return g[0] + Gestures.SPEAKS + x - 1.0
+		return g[0] + Gestures.RISES + x - 2.0 if x - 2.0 < g[1] else 0.0
 	if what == "tak":
 		if x < Gestures.SEALED:
 			return Gestures.GATHERS + x

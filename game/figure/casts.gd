@@ -2,10 +2,11 @@ extends RefCounted
 # The whole body throws a word, as friends see it: feet, hips, back and head (casts.json, made by ../tools/casts/bodies.py). The hands stay what they are (gestures.gd): they go along with the chest.
 # It has a clock of its own: the word has left long before the body has come to rest. The own body does not do this, or the chest would swing before the eyes.
 const Gestures := preload("gestures.gd")
-const WIDE := 26  # numbers of one row, COLUMNS in the tool
+const WIDE := 27  # numbers of one row, COLUMNS in the tool
 const PALMS := Vector3(0.13, 0.055, 0.42)  # where a palm strikes the ground: the wrist, metres from between the feet
 const STEPS := 0.075  # metres a foot is lifted that goes somewhere else
 const WALKS := 0.55  # so much of it the back still does while the legs walk
+const GRAVE := {"rin_rag": Gestures.CALLS, "tak_mor": Gestures.RIFTS, "rag_mulu": Gestures.WARDS}  # the seals, from SPEAKS the charge, from RISES let go
 const CARRIES := 0.45  # so much of the turn of the chest the hands take along
 static var _words := {}  # name -> {winds, goes}: rows one after the other
 static var _rate := 60.0
@@ -31,6 +32,7 @@ var _lay: Array[Quaternion] = []
 var _lay_at := PackedVector3Array()
 var still := {}  # bone -> how it is turned at the beginning of standing: the cloth knows the body only so, without the sway of standing (figure.gd)
 var still_hips := Vector3.ZERO
+var _calls := 0.0  # rin rag: the storm is theirs, number of the hand that calls the bolts
 var _comes := false  # out of rest into the stance
 var low := PackedFloat32Array([0.0, 0.0])  # so much higher than the feet the ground is there, under the left and the right palm (net/friends.gd)
 var bare := false  # for the workshop, which makes the cloth: without it, and nothing trembles
@@ -75,6 +77,8 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 	var next := phase
 	var made := word
 	var c := 0.0
+	var at := -1.0  # seconds since it was let go, if the number says so
+	_calls = 0.0
 	if now <= 0.0:
 		next = ""
 	elif now >= Gestures.VOICES:
@@ -83,8 +87,18 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		next = "goes" if y >= 2.4 else ("winds" if y > 1.0 else "ready")
 		c = y - 1.0
 	elif now >= Gestures.CALLS:
-		made = ""  # the other words have no movement of their own yet
-		next = ""
+		made = _grave(now)
+		var y: float = now - GRAVE.get(made, 0.0)
+		if y >= Gestures.RISES:
+			next = "goes"
+			at = y - Gestures.RISES
+		else:
+			next = "winds" if y >= Gestures.SPEAKS else "ready"
+			c = y - Gestures.SPEAKS
+		if y >= Gestures.STIFF:  # the storm is theirs, and then it is over
+			next = "ready"
+			at = -1.0
+			_calls = y
 	elif now >= Gestures.GATHERS:
 		made = "tak"
 		next = "ready"
@@ -113,6 +127,8 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		_since = 0.0
 		phase = next
 		word = made
+	if at >= 0.0 and absf(at - _since) > 0.2:  # whoever comes later sees it from here on
+		_since = at
 	_charge = clampf(c, 0.0, 1.0)
 	_pose()
 	if bare or rests():
@@ -121,6 +137,13 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 	else:
 		var all := 1.0 if _simulated() else 0.0
 		_share = lerpf(_share_from, all, smoothstep(0.0, 0.22 if _comes else _soft, _since))
+
+
+static func _grave(now: float) -> String:  # which of the gravest words this number belongs to, or none
+	for n: String in GRAVE:
+		if now >= GRAVE[n] and now < GRAVE[n] + (Gestures.RIFTS - Gestures.CALLS if n == "rin_rag" else 11.0):
+			return n
+	return ""
 
 
 func _simulated() -> bool:
@@ -165,6 +188,13 @@ func _pose() -> void:
 		row[1] += sin(_clock * 47.0) * 0.0012 * hard
 	elif phase == "ready":  # a calm breath
 		row[7] += sin(_clock * 1.9) * 0.7 * u
+	if _calls >= Gestures.FALLS:  # the bolt is pulled down with the whole back
+		var s := _calls - Gestures.FALLS
+		var draws := smoothstep(0.10, 0.60, s) * (1.0 - smoothstep(Gestures.SLAMS - 0.12, Gestures.SLAMS, s))
+		var slams := smoothstep(Gestures.SLAMS - 0.12, Gestures.SLAMS, s) * (1.0 - smoothstep(1.0, 1.24, s))
+		row[7] += 20.0 * slams - 9.0 * draws
+		row[6] += 10.0 * slams - 8.0 * draws
+		row[1] -= 0.09 * slams
 
 
 func _three(k: int) -> Vector3:
@@ -176,7 +206,7 @@ static func _turned(v: Vector3) -> Basis:  # degrees: to its left, forward, over
 
 
 func hand(side: int) -> Vector3:  # so much farther ahead, in the space of the eyes. 0 left, 1 right
-	return Vector3(0, row[24], -row[22 + side])
+	return Vector3(row[26] * (1.0 if side == 1 else -1.0), row[24], -row[22 + side])
 
 
 func grounds(firm: float) -> float:  # 1: the palms are on the ground. Only of feet that stand still

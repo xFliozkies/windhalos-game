@@ -16,6 +16,9 @@ uv run play.py world NAME   a copy of the whole world in worlds/NAME on its own 
 uv run play.py town         the test place of the houses: walk round them. With --pics or --measure: see game/town/test.gd. --check 1: walkers go through every door and up every stair
 uv run play.py share        puts the finished land on GitHub, so that nobody else has to build it (for the owner; needs gh)
 uv run play.py package      builds/Windhalos-Windows.zip: the finished game for friends. Unzip, double-click Windhalos.exe
+uv run play.py publish      offers the state of main to all players through their launcher. GitHub does it by itself after its checks
+uv run play.py launcher     the test of the launcher: updates, broken downloads, a power cut in the middle. Must say "All good." Its pictures: launcher/README.md
+uv run play.py launcher --show  opens the launcher itself, to look at it and to play from there
 uv run play.py --pics DIR   anything that begins with -- goes to the game (see game/main.gd)
 """
 
@@ -600,9 +603,66 @@ def town_check(args: list[str], game: Path) -> None:
     sys.exit(0 if good else 1)
 
 
+def contents() -> dict[str, Path | bytes]:
+    """Everything a player gets, by its place in the folder: the launcher (launcher/), which lies beside the engine, and the game in game/."""
+    files: dict[str, Path | bytes] = {
+        "Windhalos.exe": engine("Windows"),
+        "READ ME FIRST.txt": READ_ME.replace("\n", "\r\n").encode(),
+        "game/override.cfg": b"[display]\nwindow/size/mode=3\n",  # fills the screen, like --fullscreen
+    }
+    for f in sorted((ROOT / "launcher").rglob("*")):
+        name = f.relative_to(ROOT / "launcher").as_posix()
+        if f.is_file() and not name.startswith(".godot/") and f.suffix not in (".uid", ".import", ".md"):
+            files[name] = f
+    for f in sorted(GAME.rglob("*")):
+        name = f.relative_to(GAME).as_posix()
+        if (
+            f.is_dir()
+            or name.startswith(".godot/")
+            or name == "launch"
+            or f.suffix in (".npz", ".uid")
+            or f.name in ("ground.bin", "stamp.txt")
+            or ".linux." in name
+        ):
+            continue
+        files["game/" + name] = f
+    return files
+
+
+def version(files: dict[str, Path | bytes]) -> dict:
+    """The list that says what a version consists of, and where each file can be fetched (launcher/README.md):
+    from Git at exactly this commit, from the release "land", or, what is in neither, from the release "live"."""
+    commit, when = git("log", "-1", "--format=%H %ct").stdout.split()
+    tracked = set(git("-c", "core.quotepath=off", "ls-files").stdout.splitlines())
+    log = git("log", "--first-parent", "-30", "--format=%ct%x1f%s%x1f%b%x1e").stdout.split("\x1e")
+    news = []
+    for entry in log:
+        if entry.count("\x1f") != 2:
+            continue
+        t, subject, body = entry.strip("\n").split("\x1f")
+        title = body.strip().split("\n")[0] if subject.startswith("Merge pull request") else subject  # there the title of the pull request
+        if title:
+            news.append({"time": int(t), "title": title})
+    protocol = int(re.search(r"^const PROTOCOL := (\d+)", (GAME / "net/session.gd").read_text(encoding="utf-8"), re.M)[1])
+
+    def one(item: tuple[str, Path | bytes]) -> tuple[str, dict]:
+        name, what = item
+        sha = hashlib.sha256(what).hexdigest() if isinstance(what, bytes) else digest(what)
+        size = len(what) if isinstance(what, bytes) else what.stat().st_size
+        place = what.relative_to(ROOT).as_posix() if isinstance(what, Path) and what.is_relative_to(ROOT) else ""
+        if place in tracked:
+            return name, {"sha256": sha, "size": size, "packed": size, "from": "git", "name": place}
+        return name, {"sha256": sha, "size": size, "packed": size, "from": "live", "name": sha[:32] + ".gz", "gz": True}
+
+    with ThreadPoolExecutor(4) as pool:
+        listed = dict(pool.map(one, files.items()))
+    return {"format": 1, "commit": commit, "time": int(when), "protocol": protocol, "news": news, "files": listed}
+
+
 def remembrance() -> None:
     """All tests of the quest, game/remembrance/test_*.gd, at the same time. One that needs the land says so: "# needs the land"; of those only two at once.
-    One whose halves do not need each other names them, "# parts: first second", and is run once for each."""
+    One whose halves do not need each other names them, "# parts: first second", and is run once for each.
+    One that measures time says "# alone" and runs after all others: beside them it would measure how full the computer is."""
     tests = sorted((GAME / "remembrance").glob("test_*.gd"))
 
     def one(test: Path, part: str) -> tuple[str, bool]:
@@ -624,14 +684,18 @@ def remembrance() -> None:
         good = good and "SCRIPT ERROR" not in text  # the engine goes on after an error in a script and may still end with 0
         return f"---- {test.name} {part}, {time.time() - began:.1f} seconds: {'good' if good else 'FAULTS'}\n{text.strip()}", good
 
+    alone = [t for t in tests if re.search(r"^# alone", t.read_text(encoding="utf-8"), re.M)]
     with ThreadPoolExecutor(8) as light, ThreadPoolExecutor(2) as heavy:
         runs = []
         for t in tests:
+            if t in alone:
+                continue
             text = t.read_text(encoding="utf-8")
             parts = re.search(r"^# parts: (.+)$", text, re.M)
             for part in parts[1].split() if parts else [""]:
                 runs.append((heavy if "# needs the land" in text else light).submit(one, t, part))
         done = [f.result() for f in runs]
+    done += [one(t, "") for t in alone]
     for text, _ in done:
         print(text, flush=True)
     if not done or not all(good for _, good in done):
@@ -639,45 +703,115 @@ def remembrance() -> None:
     print("All good.")
 
 
+def show_launcher() -> None:
+    """Opens the launcher as a player sees it; Play starts the game of this folder."""
+    env = dict(os.environ)
+    if not WINDOWS:
+        # On a laptop with two graphics chips the engine tries both first, and the driver of one complains about the other. The one in the processor is enough here
+        env.setdefault("DRI_PRIME", "0")
+    sys.exit(subprocess.run([str(engine()), "--path", str(ROOT / "launcher")], env=env).returncode)
+
+
 def package() -> None:
-    """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project."""
+    """The finished game for Windows in one zip. Nothing has to be installed: the engine, started in a folder with a project.godot, plays that project: the launcher."""
     setup()
     out = ROOT / "builds" / "Windhalos-Windows.zip"
     out.parent.mkdir(exist_ok=True)
     part = out.with_suffix(".part")
     print("Packing the game for Windows ...", flush=True)
-    top = "Windhalos/"
+    files = contents()
     with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-        z.write(engine("Windows"), top + "Windhalos.exe")
-        z.writestr(top + "override.cfg", "[display]\nwindow/size/mode=3\n")  # fills the screen, like --fullscreen
-        z.writestr(top + "READ ME FIRST.txt", READ_ME.replace("\n", "\r\n"))
-        for f in sorted(GAME.rglob("*")):
-            name = f.relative_to(GAME).as_posix()
-            if (
-                f.is_dir()
-                or name.startswith(".godot/")
-                or name == "launch"
-                or f.suffix in (".npz", ".uid")
-                or f.name in ("ground.bin", "stamp.txt")
-                or ".linux." in name
-            ):
-                continue
-            z.write(f, top + name)
+        for name, what in files.items():
+            if isinstance(what, bytes):
+                z.writestr("Windhalos/" + name, what)
+            else:
+                z.write(what, "Windhalos/" + name)
+        z.writestr("Windhalos/version.json", json.dumps(version(files)))
     part.replace(out)
     print(f"{out}, {out.stat().st_size / 1e6:.0f} MB")
+
+
+def publish() -> None:
+    """Offers the state of main to all players. GitHub does this by itself after its checks (.github/workflows/check.yml).
+    Only what is neither in Git nor in the release "land" has to be sent, so that is little; then the list, last."""
+    if git("status", "--porcelain").stdout.strip():
+        sys.exit("There are changes that are not committed. Players would get something nobody can find again.")
+    if git("merge-base", "--is-ancestor", "HEAD", "origin/main").returncode:
+        sys.exit("Only what is in main on GitHub is published.")
+    setup()
+    gh = lambda *args: subprocess.run(["gh", *args, "--repo", REPO], capture_output=True, text=True, encoding="utf-8")  # noqa: E731
+    try:
+        with urllib.request.urlopen(SHARED + list_name(), timeout=20) as r:
+            land = {f["sha256"]: f["packed"] for f in json.load(r).values()}
+    except OSError:
+        sys.exit("The land of this version is not on GitHub. The owner runs first: uv run play.py share")
+    assets = gh("release", "view", "live", "--json", "assets")
+    if assets.returncode:
+        if "not found" not in assets.stderr:
+            sys.exit(assets.stderr)
+        note = "Files for the launcher, which fetches them by itself. To play, take the newest release of the game instead."
+        made = gh("release", "create", "live", "--prerelease", "--target", "main", "--title", "Updates for the launcher", "--notes", note)
+        if made.returncode:
+            sys.exit(made.stderr)
+        assets = gh("release", "view", "live", "--json", "assets")
+    there = {a["name"]: a["size"] for a in json.loads(assets.stdout)["assets"]}
+    folder = LOCAL / "publish"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    if "latest.json" in there:  # two merges shortly after each other: the older one must not win
+        got = gh("release", "download", "live", "--pattern", "latest.json", "--dir", str(folder))
+        if got.returncode:
+            sys.exit(got.stderr)
+        before = json.loads((folder / "latest.json").read_text(encoding="utf-8"))["commit"]
+        if before == git("rev-parse", "HEAD").stdout.strip() or not git("merge-base", "--is-ancestor", "HEAD", before).returncode:
+            return print("Players already have this version, or a newer one.")
+    files = contents()
+    listed = version(files)
+    new = {}
+    for name, f in listed["files"].items():
+        if f["from"] != "live":
+            continue
+        if f["sha256"] in land:
+            f.update({"from": "land", "packed": land[f["sha256"]]})
+            continue
+        if f["name"] not in there:
+            what = files[name]
+            packed = gzip.compress(what if isinstance(what, bytes) else what.read_bytes(), 9, mtime=0)
+            (folder / f["name"]).write_bytes(packed)
+            new[f["name"]] = folder / f["name"]
+            there[f["name"]] = len(packed)
+        f["packed"] = there[f["name"]]
+    made_here = ("game/data/world.txt", "game/data/.gdignore")
+    lost = [n for n, f in listed["files"].items() if n.startswith("game/data/") and f["from"] == "live" and n not in made_here]
+    if lost:
+        sys.exit("The land here is not the one on GitHub: " + ", ".join(lost[:5]))
+    (folder / "latest.json").write_text(json.dumps(listed), encoding="utf-8", newline="\n")
+    print(
+        f"{len(listed['files'])} files, {len(new)} of them to send, {sum(f.stat().st_size for f in new.values()) / 1e6:.0f} MB ...",
+        flush=True,
+    )
+    for some in (list(new.values()), [folder / "latest.json"]):  # the list last: whoever finds it finds everything
+        sent = gh("release", "upload", "live", *map(str, some), "--clobber") if some else None
+        if sent and sent.returncode:
+            sys.exit(sent.stderr)
+    shutil.rmtree(folder)
+    print(f"Players are offered {listed['commit'][:7]} now.")
 
 
 READ_ME = """WINDHALOS
 
 1. Unzip the whole folder first (right-click the zip, "Extract All").
-2. Double-click Windhalos.exe.
+2. Double-click Windhalos.exe, then click "Play".
    If Windows says "Windows protected your PC": click "More info", then "Run anyway". The game is not signed.
    If Windows asks about the network: click "Allow".
 3. To join a friend: type your name, click "Join a world", type the invite code, click "Join".
 
+Updates: when there is something new, the first window offers it. You decide: "Update" brings only what has changed, "Play" plays what you have.
+Your settings are kept.
+
 Keys: W A S D and mouse, Shift runs, Space jumps, V microphone on/off, Enter chat, Tab who is here, Esc menu, F3 FPS.
 If the game does not open: install the newest driver of your graphics card.
-Everybody needs the same version of the game. Made with the Godot Engine, godotengine.org/license. Other sources: CREDITS.md
+Made with the Godot Engine, godotengine.org/license. Other sources: CREDITS.md
 """
 
 
@@ -688,7 +822,21 @@ def main() -> None:
         game = Path(args[1]).resolve()
         args = args[2:]
     word = args.pop(0) if args and not args[0].startswith("--") else "play"
-    if word not in ("play", "setup", "land", "check", "friends", "package", "share", "world", "materials", "town", "remembrance"):
+    if word not in (
+        "play",
+        "setup",
+        "land",
+        "check",
+        "friends",
+        "package",
+        "share",
+        "world",
+        "materials",
+        "town",
+        "remembrance",
+        "publish",
+        "launcher",
+    ):
         sys.exit(__doc__)
     if word == "world":
         return world(args[0] if args else "")
@@ -704,6 +852,12 @@ def main() -> None:
         return share()
     if word == "package":
         return package()
+    if word == "publish":
+        return publish()
+    if word == "launcher" and "--show" in args:
+        return show_launcher()
+    if word == "launcher":
+        sys.exit(subprocess.run([sys.executable, str(ROOT / "tools/launcher.py"), str(engine())]).returncode)
     if game == GAME:
         setup()
     if word == "setup":
@@ -731,7 +885,15 @@ def main() -> None:
     ]  # tests: a small silent window that takes neither mouse nor focus
     if "--pics" in args or "--measure" in args:
         run(args, ["--resolution", "640x360", *test], game)
-    if "--tour" in args or "--meet" in args or "--words" in args or "--quest-tour" in args or "--rite" in args or "--hom" in args or "--devtest" in args:
+    if (
+        "--tour" in args
+        or "--meet" in args
+        or "--words" in args
+        or "--quest-tour" in args
+        or "--rite" in args
+        or "--hom" in args
+        or "--devtest" in args
+    ):
         run(args, ["--resolution", "1280x720", *test], game)
     run(args, [*scene, "--fullscreen"], game)
 

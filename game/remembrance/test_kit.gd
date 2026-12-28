@@ -1,4 +1,5 @@
 extends SceneTree
+# alone: it measures how long the main thread is held
 # The things and the sounds of Remembrance without a picture: is every model there with its moving parts, does everything have its surface, can one hear every sound?
 # uv run play.py remembrance
 const Kit := preload("kit.gd")

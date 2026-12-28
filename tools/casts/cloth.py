@@ -23,7 +23,7 @@ COMES = 36  # rows of the step into the stance
 CLOTH = {
     w: dict(arms=False, holds=1.28) for w in ("ren", "taki", "rin_rag", "tak_mor", "rag_mulu")
 }  # what motion/src/cloth.py must know besides: the hands go through the coat's room, and the body drops
-CLOTH["tak_mor"]["holds"] = 1.12  # so quick a squat throws the end of the stole over the arm
+CLOTH["tak_mor"]["holds"] = 1.20
 
 
 def body(word):

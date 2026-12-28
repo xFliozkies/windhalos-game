@@ -1040,6 +1040,9 @@ func films() -> void:
 	cam.far = main.walker.cam.far
 	main.add_child(cam)
 	for n: String in (main.args.get("shots", "chop") as String).split(","):
+		if n.trim_suffix("_side") == "mul":
+			await _ritual_film(cam, n)
+			continue
 		if n.begins_with("own"):
 			if d.partner:
 				d.act_partner("goes")
@@ -1098,6 +1101,43 @@ func films() -> void:
 	if d.partner:
 		d.act_partner("goes")
 	main.walker.cam.make_current()
+
+
+func _ritual_film(cam: Camera3D, n: String) -> void:  # a friend who is only made of messages takes the light out of the God Shard, as in ../ritual/test.gd
+	const G := preload("res://figure/gestures.gd")
+	if main.dev.parts.partner:
+		main.dev.parts.act_partner("goes")
+	main.ritual.again()
+	main.ritual.holds = 0
+	var h: Vector3 = main.storm.heart
+	var at := Vector3(h.x, main.ground_at(h.x, h.z + 6.6), h.z + 6.6)
+	var rest := {G.SEALS: 0.4, G.HELD: 0.7, G.STANDS: 0.8}  # there they wait
+	var t := -2.0
+	var begins := 0
+	while t < 18.6:
+		var next: float = t + main.get_process_delta_time()
+		if t < 0.0 and next >= 0.0:
+			begins = Engine.get_frames_drawn()
+		for at_: float in rest:
+			if next >= at_ and rest[at_] > 0.0:
+				rest[at_] -= next - t
+				next = at_
+				break
+		t = next
+		var a := (
+			lerpf(PI - 1.75, PI - 1.25, clampf(t / 18.0, 0.0, 1.0))
+			if n == "mul_side"
+			else lerpf(PI - 0.95, PI - 0.6, clampf(t / 18.0, 0.0, 1.0))
+		)
+		var from := at + Vector3(sin(a), 0, cos(a)) * 4.2 + Vector3.UP * 1.6
+		put(at.x + sin(a) * 8.0, at.z + cos(a) * 8.0, rad_to_deg(a))
+		cam.fov = 36.0
+		cam.look_at_from_position(from, at + Vector3.UP * 1.0)
+		cam.make_current()
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
+		await main.get_tree().process_frame
+	print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
+	main.friends.drop(2)
 
 
 func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: float) -> void:

@@ -12,6 +12,23 @@ var here := {}  # who is in the world, and where
 var heard := []  # all events
 
 
+func test_slides() -> void:
+	var slides := preload("res://remembrance/slides.gd")
+	for side in [3, 4]:
+		var cells: Array = slides.scramble(side, 32)
+		same("shuffled", cells != slides.solved(side), true)
+		same("fixed seed", cells, slides.scramble(side, 32))
+		var copy := cells.duplicate()
+		copy.sort()
+		same("all tiles", copy, range(side * side))
+		same("no wrapping", slides.adjacent(side, side - 1, side), false)
+		for index in cells.size():
+			var after := cells.duplicate()
+			if slides.shift(after, side, index):
+				slides.shift(after, side, cells.find(0))
+				same("reversible move", after, cells)
+
+
 func _initialize() -> void:
 	for m: Dictionary in get_method_list():
 		if m.name.begins_with("test_"):

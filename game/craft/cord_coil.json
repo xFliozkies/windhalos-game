@@ -9,5 +9,5 @@
  "rate": 120,
  "eye": 0.82,
  "tilt": 38.0,
- "sounds": [["take", 0.75], ["twist", 1.79], ["twist", 2.31], ["twist", 2.83], ["twist", 3.35], ["twist", 3.87], ["twist", 4.39], ["twist", 4.91], ["twist", 5.43], ["twist", 5.95], ["twist", 6.47], ["twist", 6.99], ["twist", 7.51], ["twist", 8.03], ["tight", 8.71], ["lay", 9.66]]
+ "sounds": [["take", 0.75], ["twist", 1.891], ["twist", 2.385], ["twist", 2.839], ["twist", 3.284], ["cord", 3.404], ["twist", 3.919], ["twist", 4.405], ["twist", 4.821], ["twist", 5.299], ["cord", 5.419], ["twist", 5.962], ["twist", 6.433], ["twist", 6.866], ["cord", 6.986], ["twist", 7.489], ["twist", 7.958], ["tight", 8.71], ["lay", 9.66]]
 }

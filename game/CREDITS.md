@@ -104,6 +104,8 @@ The dry branch that creaks and snaps (`sound/craft/creak_*.wav`, `snap.wav`), cu
 
 The axe in the hand: `sound/craft/chop_*.wav` and `thud_*.wav` are cut and mixed from the recordings of the two tables above and Dry Grass Rustle.wav below; `swish_*.wav` is computed.
 
+Hands and wood, the making of the stone axe, grass and cord, and climbing the dragon (`sound/craft/free_*.wav`, `grip_*.wav`, `slide_*.wav`, `knap_*.wav`, `flakes_*.wav`, `rub_*.wav`, `peel_*.wav`, `wedge_*.wav`, `thump_*.wav`, `wrap_*.wav`, `knot_*.wav`, `pick_up_*.wav`, `put_down_*.wav`, `crumbs_*.wav`, `cord_*.wav`, `climb_*.wav`): made for this game with Stable Audio 3 Small SFX, 2026-12-28, under the same terms as the sounds of the dragon above.
+
 The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`, `twist_*.wav`), CC0 1.0, taken 2026-12-27:
 
 | Recording | Author | Page |
@@ -128,5 +130,34 @@ The long grass that is torn out and twisted (`sound/craft/rustle.wav`, `rip.wav`
 | fine texture of hat, coat and stole | pictures made with Gemini for this game | |
 
 The body was sculpted for this game from the base mesh of MakeHuman. So were the bare hands: palm, back, nails and their creases are shaped and painted by scripts of our own; the rest of their skin picture belongs to that base mesh (CC0). The movement of the stole was worked out with the cloth simulation Newton (https://github.com/newton-physics/newton , Apache 2.0); only the result is in the game. Head cloth, cuffs and bindings were made by scripts of our own. The writing on stole and cuffs is Kirren (`kirren/`).
+
+Movements of works and climbing, taken over by scripts of our own (`../tools/craft/`, `../tools/dragon/`), 2026-12-28:
+
+| What | From | License |
+|---|---|---|
+| how hips and back work in the blow with the axe and in climbing (`../tools/craft/bodies.npz`) | made for this game with Kimodo-SOMA-RP-v1.2 by NVIDIA, https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2 | NVIDIA Open Model License: free for sale too, NVIDIA claims no ownership of what it generates. The model is not in this repository |
+| the timing and the small life of the fingers (`../tools/craft/fingers.npz`) | Handcraft by Kevin Ngo, https://github.com/kevintngo/handcraft | MIT, below |
+
+> MIT License
+>
+> Copyright (c) 2026 Kevin Ngo
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in
+> all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+> THE SOFTWARE.
 
 The layers of wood on fresh cuts (`assets/goods/oak-rings_*.jpg`) are pictures made with Gemini for this game on 2026-12-27, painted into outlines of our own (`../tools/craft/rings.py`).

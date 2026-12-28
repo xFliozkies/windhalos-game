@@ -194,7 +194,7 @@ func ride(main: Node3D, press: Callable) -> void:
 		return
 	d.rests = 60.0
 	await hold.call([], 1.0)
-	var p: Vector3 = d.walk.skeleton.transform * Vector3(-0.3, 0, 2.6)
+	var p: Vector3 = d.walk.skeleton.transform * Vector3(-0.3, 0, 2.6 * float(main.args.get("side", "1")))
 	w.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
 	var q: Vector3 = d.walk.place - w.position
 	w.turn = atan2(-q.x, -q.z)
@@ -202,10 +202,23 @@ func ride(main: Node3D, press: Callable) -> void:
 	await hold.call([], 1.0)
 	await shot.call("0-beside")
 	print("ride: may get on: %s" % d.ride._may(w))
+	if main.args.ride == "film":
+		await film(main, hold)
+		main.get_tree().quit()
+		return
+	if main.args.ride == "eyes":
+		await eyes(main, hold)
+		main.get_tree().quit()
+		return
+	if main.args.ride == "climb":
+		await climb(main, hold, shot)
+		_wrote(main, d, bands)
+		main.get_tree().quit()
+		return
 	await hold.call([KEY_E], 0.2)
 	await hold.call([], 0.35)
-	await shot.call("1-leap")
-	await hold.call([], 2.2)
+	await shot.call("1-climbs")
+	await hold.call([], 4.6)
 	await shot.call("2-sits")
 	var own: Dictionary = {"side": [1.45, -0.1, 9.0], "front": [2.7, -0.05, 11.0], "near": [0.6, -0.45, 9.0]}
 	for n: String in own:
@@ -223,6 +236,12 @@ func ride(main: Node3D, press: Callable) -> void:
 			d.ride.far = 3.6
 			await hold.call([], 0.2)
 			await shot.call("9-%d" % n)
+		for n: Vector3 in [Vector3(0.55, 5.5, 0.75), Vector3(0.5, 5.4, -0.8), Vector3(-0.6, 6.2, 0.1)]:
+			var from: Vector3 = d.walk.skeleton.transform * n
+			d.ride.view = Transform3D(Basis.looking_at(d.walk.skeleton.transform * Vector3(-0.65, 4.35, 0.0) - from), from)
+			await hold.call([], 0.2)
+			await shot.call("9-near%.1f" % n.z)
+		d.ride.view = Transform3D.IDENTITY
 		var f: Node3D = main.me.figure
 		print(
 			(
@@ -266,7 +285,7 @@ func ride(main: Node3D, press: Callable) -> void:
 		)
 	)
 	await hold.call([KEY_E], 0.2)
-	await hold.call([], 2.5)
+	await hold.call([], 3.4)
 	await shot.call("7-off")
 	print(
 		(
@@ -282,6 +301,170 @@ func ride(main: Node3D, press: Callable) -> void:
 	)
 	_wrote(main, d, bands)
 	main.get_tree().quit()
+
+
+# up, sit, and down again, seen by somebody who stands beside them (../tools/craft/film.py)
+func film(main: Node3D, hold: Callable) -> void:
+	var r: CanvasLayer = main.dragon.ride
+	var s := float(main.args.get("side", "1"))
+	var place: Transform3D = main.dragon.walk.skeleton.transform
+	var low: Vector3 = place * Vector3(-2.9, 0.0, 4.4 * s)
+	low.y = main.ground_at(low.x, low.z) + main.walker.EYE
+	var high: Vector3 = place * Vector3(-0.7, 7.1, 2.0 * s)
+	var sees := func(secs: float, until: Callable) -> void:  # goes up and down with the one who climbs
+		var t := 0.0
+		while t < secs and not until.call():
+			var up := smoothstep(0.25, 1.0, r.on)
+			var from := low.lerp(high, up)
+			r.view = Transform3D(Basis.looking_at(place * Vector3(-0.8, lerpf(1.5, 4.8, up), 0.9 * s * (1.0 - up)) - from), from)
+			for l: Node in main.find_children("*", "CanvasLayer", true, false):
+				l.visible = false
+			await main.get_tree().process_frame
+			t += main.get_process_delta_time()
+	r.view = Transform3D(Basis.looking_at(place * Vector3(-0.8, 1.5, 0.9 * s) - low), low)
+	await hold.call([KEY_E], 0.1)
+	var from := Engine.get_frames_drawn()
+	await sees.call(20.0, func() -> bool: return r.way <= 0)
+	await sees.call(3.0, func() -> bool: return false)
+	await hold.call([KEY_E], 0.1)
+	await sees.call(20.0, func() -> bool: return r.way < 0)
+	await sees.call(20.0, func() -> bool: return r.way >= 0)
+	print("FILM dragon %d %d" % [from, Engine.get_frames_drawn() - 1])
+
+
+# What the own eyes do from the moment one presses E, from several places beside it: how fast they move and turn from one picture to the next (../tools/craft/film.py, dragon_eyes)
+func eyes(main: Node3D, hold: Callable) -> void:
+	var r: CanvasLayer = main.dragon.ride
+	var w: CharacterBody3D = main.walker
+	var place: Transform3D = main.dragon.walk.skeleton.transform
+	var n := 0
+	for q: Array in [
+		[-1.6, 2.4, 0.0, 0.0],
+		[-0.3, 2.6, 0.0, 0.7],
+		[1.7, 2.5, 0.3, 0.1],
+		[1.7, 2.5, -0.9, -0.4],
+		[-2.6, 2.0, -0.6, 0.3],
+		[-0.6, -2.5, 0.5, 0.2]
+	]:
+		n += 1
+		var p: Vector3 = place * Vector3(q[0], 0, q[1])
+		w.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
+		w.velocity = Vector3.ZERO
+		var to: Vector3 = main.dragon.walk.place - w.position
+		w.turn = atan2(-to.x, -to.z) + q[2]
+		w.tilt = q[3]
+		main.dragon.rests = 60.0
+		await hold.call([], 0.8)
+		var from := Engine.get_frames_drawn()
+		if not r._may(w):
+			print("EYES %d may not get on" % n)
+			continue
+		var was: Transform3D = w.cam.global_transform
+		var v := Vector3.ZERO
+		var worst := [0.0, 0.0, 0.0]
+		var when := [0.0, 0.0, 0.0]
+		var pictures := 0
+		var hid := 0
+		await hold.call([KEY_E], 0.05)
+		was = w.cam.global_transform
+		await main.get_tree().process_frame
+		v = (w.cam.global_transform.origin - was.origin) / main.get_process_delta_time()
+		was = w.cam.global_transform
+		while r.way > 0:
+			await main.get_tree().process_frame
+			var dt: float = main.get_process_delta_time()
+			var now: Transform3D = w.cam.global_transform
+			var speed := (now.origin - was.origin) / dt
+			var much := [
+				speed.length(),
+				(speed - v).length(),
+				rad_to_deg((was.basis.inverse() * now.basis).get_rotation_quaternion().get_angle()) / dt
+			]
+			for i in 3:
+				if pictures > 0 and much[i] > worst[i]:
+					worst[i] = much[i]
+					when[i] = r.since
+			var ray := PhysicsRayQueryParameters3D.create(now.origin, w.position + Vector3.UP * 0.6)
+			ray.exclude = [w.get_rid()]
+			ray.hit_from_inside = true
+			hid += int(not w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty())
+			v = speed
+			was = now
+			pictures += 1
+		print(
+			(
+				"EYES %d walks %.2f s: at most %.1f m/s at %.2f, jumps by %.1f m/s at %.2f, turns %.0f degrees/s at %.2f, something before them in %d of %d"
+				% [n, r.walks, worst[0], when[0], worst[1], when[1], worst[2], when[2], hid, pictures]
+			)
+		)
+		print("FILM eyes%d %d %d" % [n, from, Engine.get_frames_drawn()])
+		r.let_go()
+		await hold.call([], 0.3)
+
+
+# play.py --tour DIR --ride climb [--side -1]:  the way up and down, stopped at some moments and seen from near; --at 0.2,0.5 other moments, in shares of the way
+func climb(main: Node3D, hold: Callable, shot: Callable) -> void:
+	var r: CanvasLayer = main.dragon.ride
+	var k: RefCounted = main.dragon.walk
+	await hold.call([KEY_E], 0.1)
+	for at: String in (main.args.get("at", "0,0.2,0.3,0.4,0.5,0.6,0.7,0.78,0.86,1") as String).split(","):
+		r.pace = 1.0
+		while r.way > 0 and r.on < float(at):
+			await main.get_tree().process_frame
+		r.pace = 0.0
+		await hold.call([], 1.6 if at == "0" else 0.3)
+		for n: String in ["front", "side", "back"]:
+			var to: Vector3 = k.skeleton.transform * (Vector3(-0.8, 3.4, 0.4) if n == "back" else Vector3(-0.9, 2.1, 0.9 * r.side))
+			var from: Vector3 = (
+				k.skeleton.transform
+				* (
+					{"front": Vector3(-4.4, 2.2, 3.2 * r.side), "side": Vector3(-1.2, 2.4, 5.6 * r.side), "back": Vector3(-0.7, 6.9, -1.3)}[n]
+					as Vector3
+				)
+			)
+			r.view = Transform3D(Basis.looking_at(to - from), from)
+			await hold.call([], 0.12)
+			await shot.call("climb-%s-%s" % [at, n])
+		r.view = Transform3D.IDENTITY
+		await hold.call([], 0.12)
+		await shot.call("climb-%s-own" % at)
+		if at == "0":
+			var all := []
+			for i in k.at.size():
+				var q: Quaternion = (k.turn[i] as Basis).get_rotation_quaternion()
+				all.append([k.at[i].x, k.at[i].y, k.at[i].z, q.x, q.y, q.z, q.w])
+			var f := FileAccess.open(main.args.tour + "/pose.json", FileAccess.WRITE)
+			f.store_string(JSON.stringify(all))
+	r.pace = 1.0
+	while r.way > 0:
+		await main.get_tree().process_frame
+	await hold.call([], 1.0)
+	await hold.call([KEY_E], 0.1)
+	while r.way >= 0:
+		await main.get_tree().process_frame
+	for at: String in (main.args.get("down", "0.15,0.3,0.45,0.6,0.72,0.8") as String).split(","):
+		r.pace = 1.0
+		while r.way < 0 and 1.0 - r.on < float(at):
+			await main.get_tree().process_frame
+		r.pace = 0.0
+		await hold.call([], 0.3)
+		for n: String in ["front", "side"]:
+			var to: Vector3 = k.skeleton.transform * Vector3(-0.9, 2.1, 0.9 * r.side)
+			var from: Vector3 = (
+				k.skeleton.transform * ({"front": Vector3(-4.4, 2.2, 3.2 * r.side), "side": Vector3(-1.2, 2.4, 5.6 * r.side)}[n] as Vector3)
+			)
+			r.view = Transform3D(Basis.looking_at(to - from), from)
+			await hold.call([], 0.12)
+			await shot.call("down-%s-%s" % [at, n])
+		r.view = Transform3D.IDENTITY
+		await hold.call([], 0.12)
+		await shot.call("down-%s-own" % at)
+	r.view = Transform3D.IDENTITY
+	r.pace = 1.0
+	while r.way < 0:
+		await main.get_tree().process_frame
+	await hold.call([], 0.5)
+	print("ride: down again %s, on the floor %s" % [not r.rides(), main.walker.is_on_floor()])
 
 
 # what one hears during the test, as sound files beside the pictures: dragon.wav alone, world.wav with everything, and in sounds.txt when each sound began

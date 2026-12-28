@@ -1,7 +1,8 @@
 extends Node3D
-# A tool in the right hand (materials/CRAFTING.md). In the void click it, and it comes up in the hand. Left button: it swings. F at nothing, or a word on the wheel: back into the void. G: it drops.
+# A tool in the hand (materials/CRAFTING.md). In the void click it, and it comes up in the hand. Left button: it swings. F at nothing, or a word on the wheel: back into the void. G: it drops.
 # While the hands are needed for something else it sinks out of the picture and comes back by itself. For the void the left hand reaches out meanwhile.
-# The movement is worked out beforehand (../tools/craft/swing.py): it comes up until `rests`, swings, is there at `hits`; from `calm` it is at rest again. What it struck: from `bites` on, it sticks and is wrenched loose.
+# The movement is worked out beforehand (../tools/craft/swing.py): it comes up until `rests`; until `ready` the left hand joins at its end; it swings and is there at `hits`; at `calm` it is as at `ready`.
+# What it struck: from `bites` on, it sticks and is wrenched loose, and at `ends` it is as at `ready`. Whoever holds the button strikes again from there; else the left hand lets go, the same way back to `rests`.
 const Goods := preload("../hom/goods.gd")
 const Chips := preload("chips.gd")
 const Seen := preload("seen.gd")
@@ -12,6 +13,7 @@ const DEEP := 0.88  # metres the eyes are lower when one kneels
 const REACH := 2.1  # metres from the eyes
 const BENDS := 0.5  # so much farther straight down: one bends over
 const PACE := 1.0
+const LETS := 0.75  # so fast the left hand lets go
 const SINKS := 2.6  # so many times as fast down as up
 const HINTS := 2  # so often it is written there what one can do
 var main: Node3D
@@ -21,9 +23,11 @@ var moments := PackedFloat32Array()
 var wide := 0
 var kind := ""  # what is in the hand
 var s := 0.0  # seconds of the movement
+var drawn := 0.0  # the second that is in the picture
 var leaves := false  # it goes back into the void
 var down := false  # the button
 var strikes := false  # it is on its way
+var cuts := false  # the edge is in wood
 var aside := 0.0  # 1: the left hand is stretched out to the void
 var kick := 0.0
 var lag := Vector2.ZERO  # it follows the eyes a little late
@@ -53,8 +57,10 @@ func _ready() -> void:
 	var many := int(book.moments)
 	moments = all.slice(many * 62, many * (62 + wide))
 	main.me.hands.gestures.works["swing_body"] = all.slice(many * (62 + wide), many * (124 + wide))
-	main.me.hands.gestures.chests["swing_body"] = all.slice(many * (124 + wide))
+	main.me.hands.gestures.chests["swing_body"] = all.slice(many * (124 + wide), many * (127 + wide))
 	main.me.swing = book
+	book.hangs = all.slice(many * (127 + wide), many * (131 + wide))
+	main.me.hands.gestures.bodies["swing_body"] = all.slice(many * (131 + wide), many * (137 + wide))
 	var g: Array = book.grip
 	grip = Transform3D(Basis(Quaternion(g[3], g[4], g[5], g[6]).normalized()), Vector3(g[0], g[1], g[2]))
 	tool.visible = false
@@ -122,7 +128,7 @@ func leave() -> void:  # into the void again
 
 
 func drop() -> void:
-	if not on() or s < book.rests or strikes or not main.hom.may() or main.hom.open > 0.0:
+	if not on() or s < book.rests or s > book.ready or strikes or not main.hom.may() or main.hom.open > 0.0:
 		return
 	var cam: Camera3D = main.walker.cam
 	var at := tool.global_transform
@@ -181,8 +187,9 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---- every picture
 func show_() -> void:  # after the hands have moved, or it would hang one picture behind them
 	said = _says()
+	drawn = s
 	tool.visible = on() and s > 0.0
-	_on_body(main.me.figure, kind if tool.visible else "", main.me.out)
+	_on_body(main.me.figure, kind if tool.visible else "", main.me.out, s)
 	if not on():
 		return
 	var at := clampf(s * float(book.rate), 0.0, book.moments - 1.001)
@@ -217,10 +224,12 @@ func tick(dt: float) -> void:  # after all others: whoever needs the hands has s
 		if s == 0.0 and leaves:
 			_back()
 			return
-	else:
+	elif s < book.rests:
 		s = minf(s + dt, book.rests)
-		if down and s == book.rests and not reaches and main.hom.may():
-			strikes = true
+	elif down and not reaches and main.hom.may():
+		strikes = true
+	else:
+		s = maxf(s - dt * LETS, book.rests)
 	aside = move_toward(aside, 1.0 if reaches and not busy else 0.0, dt * 6.0)
 	me.hands.gestures.gives = smoothstep(0.0, 1.0, aside)
 	if busy:
@@ -233,13 +242,20 @@ func tick(dt: float) -> void:  # after all others: whoever needs the hands has s
 func _swing(dt: float) -> void:
 	var was := s
 	s += dt * PACE
+	_hands_say(was, s, main.walker.cam.global_position, cuts)
 	if was < book.back and s >= book.back:
 		craft.say("swish", main.walker.cam.global_position)
 	if was < book.hits and s >= book.hits and _hit():
 		s = book.bites
 	elif was < book.bites and s >= book.calm or s >= book.ends:
-		s = book.rests
-		strikes = false
+		s = book.ready
+		strikes = down
+
+
+func _hands_say(was: float, is_: float, at: Vector3, wood: bool) -> void:  # they close on the handle, slide along it, and pull the edge out of the wood
+	for q: Array in book.sounds:
+		if was < q[1] and is_ >= q[1] and (q[0] != "free" or wood):
+			craft.say(q[0], at + Vector3.DOWN * 0.4)
 
 
 func _sway(dt: float) -> void:  # it goes along with the steps, and turns a little later than the eyes
@@ -250,7 +266,7 @@ func _sway(dt: float) -> void:  # it goes along with the steps, and turns a litt
 	var by := Vector2(wrapf(now.x - turned.x, -PI, PI), now.y - turned.y) / maxf(dt, 0.001)
 	turned = now
 	lag = lag.lerp((by * 0.010).limit_length(0.05), 1.0 - exp(-dt * 9.0))
-	var calm := 1.0 - smoothstep(book.rests, book.rests + 0.15, s) if strikes else 1.0
+	var calm := 1.0 - smoothstep(book.rests, book.ready, s)
 	var go: float = w.swing * calm
 	var at := Vector3(sin(w.bob) * 0.012, -absf(cos(w.bob)) * 0.014, 0.0) * go + Vector3(0, sin(main.time * 1.6) * 0.0022, 0) * calm
 	main.me.hands.transform = Transform3D(
@@ -266,6 +282,7 @@ func _hit() -> bool:
 	if hit.is_empty():
 		return false
 	kick = {"wood": 1.0, "stone": 0.8, "earth": 0.6}[made_of(hit)]
+	cuts = made_of(hit) == "wood"
 	if hit.collider.has_method("shape_find_owner"):
 		var shape: Object = hit.collider.shape_owner_get_owner(hit.collider.shape_find_owner(hit.shape))
 		if shape == main.things.trunk:
@@ -316,9 +333,11 @@ func at_work(id: int, f: Dictionary, busy: bool, dt: float) -> bool:  # a friend
 		f.seen = Seen.new(main, id)
 		add_child(f.seen)
 		f.node.tree_exiting.connect(f.seen.queue_free)
-	_on_body(b, "", true)
+	_on_body(b, "", true, 0.0)
 	b.arms.swings(false)
 	b.arms.gestures.follow(what if what != "" else "away", t.y)
+	for k in 2:
+		f.seen.gaps[k] = b.skeleton.global_basis * b.arms.gaps[k]
 	b.gesture(f.seen.tick(f.node, what, t.y, t.z, dt), what != "", dt)
 	var up: Vector3 = b.skeleton.global_basis.orthonormalized().inverse() * f.seen.foot.basis.y
 	b.arms.slope = Vector2(-up.x, -up.z) / maxf(up.y, 0.5)
@@ -331,22 +350,34 @@ func theirs(id: int, f: Dictionary, busy: bool) -> bool:  # a friend swings a to
 	var is_: bool = t.x >= 1.0 and t.x <= KINDS.size() and not busy
 	var was: float = before.get(id, 0.0)
 	before[id] = t.y
-	_on_body(b, KINDS[int(t.x) - 1] if is_ else "", true)
+	_on_body(b, KINDS[int(t.x) - 1] if is_ else "", true, t.y)
 	if is_:
 		var eye: Vector3 = f.node.global_position + Vector3.UP * main.walker.EYE
 		if was < book.back and t.y >= book.back and t.y < book.calm:
 			craft.say("swish", eye)
 		if was < book.bites and was > book.rests and t.y >= book.bites:
-			_meets(eye, Vector3.FORWARD.rotated(Vector3.RIGHT, t.z).rotated(Vector3.UP, f.node.rotation.y))
+			var hit := _meets(eye, Vector3.FORWARD.rotated(Vector3.RIGHT, t.z).rotated(Vector3.UP, f.node.rotation.y))
+			f.cuts = not hit.is_empty() and made_of(hit) == "wood"
+		if t.y > was and t.y - was < 0.5:
+			_hands_say(was, t.y, eye, f.get("cuts", false))
 	if busy:
 		b.arms.swings(false)
 		return false
 	return b.swings(t.y if is_ else 0.0, t.z, book)
 
 
-func _on_body(b: Node3D, what: String, seen: bool) -> void:  # of one's own body only the shadow
+func grip_at(at: float) -> Transform3D:  # the hand slides along the handle
+	var k := clampf(at * float(book.rate), 0.0, book.moments - 1.001)
+	var o := int(k) * 4
+	var h: PackedFloat32Array = book.hangs
+	return Transform3D(grip.basis, Vector3(h[o], h[o + 1], h[o + 2]).lerp(Vector3(h[o + 4], h[o + 5], h[o + 6]), k - int(k)))
+
+
+func _on_body(b: Node3D, what: String, seen: bool, at: float) -> void:  # of one's own body only the shadow
 	var m: Mesh = Goods.meshes[what][0] if what != "" else null
-	b.holds(m, grip, [], GeometryInstance3D.SHADOW_CASTING_SETTING_ON if seen else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	b.holds(
+		m, grip_at(at), [], GeometryInstance3D.SHADOW_CASTING_SETTING_ON if seen else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	)
 
 
 static func made_of(hit: Dictionary) -> String:  # wood, stone or earth

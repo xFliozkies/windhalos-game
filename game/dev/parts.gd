@@ -744,15 +744,16 @@ func _partner(dt: float) -> void:
 		var b: Dictionary = main.craft.held.book
 		var s := x
 		if x > b.rests:
-			var y := fposmod(x - b.rests, 3.0)
-			s = b.rests + y
-			if p.get("cuts", false):
-				if s > b.hits:
-					s = s - b.hits + b.bites
-				s = minf(s, b.ends)
-				s = b.rests if s == b.ends else s
-			elif s > b.calm:
-				s = b.rests
+			var ends: float = b.hits + (b.ends - b.bites if p.get("cuts", false) else b.calm - b.hits)
+			s = b.rests + fposmod(x - b.rests, 3.4)
+			if s > ends:  # the left hand lets go again
+				s = maxf(b.ready - (s - ends) * main.craft.held.LETS, b.rests)
+			elif s > b.hits and p.get("cuts", false):
+				s = s - b.hits + b.bites
+		if x > b.ready and p.get("keeps", false):  # the button stays down: one blow after the other
+			var falls: float = b.hits - b.ready
+			var u := fposmod(x - b.ready, falls + b.ends - b.bites)
+			s = b.ready + u if u < falls else b.bites + u - falls
 		tool = Vector3(1, s, p.get("tilt", 0.0))
 	if p.does in main.craft.held.WORKS:  # their hands make something, again and again
 		tool = _partner_works(p.does, x)
@@ -775,7 +776,8 @@ func _partner_works(what: String, x: float) -> Vector3:
 	if main.craft.book.has(what) and not main.hom.goods.loose.any(func(g: Node3D) -> bool: return g.under == PARTNER):
 		_partner_takes(what)
 	var book: Dictionary = main.craft.book.get(what, main.craft.pull.book if what == "pull" else main.craft.pick.book)
-	return Vector3(h.WORK + i, fposmod(x - 0.8, (book.moments - 1) / float(book.rate)), down)
+	var fast: float = main.craft.PACE if main.craft.book.has(what) else 1.0  # as fast as somebody who plays it
+	return Vector3(h.WORK + i, fposmod((x - 0.8) * fast, (book.moments - 1) / float(book.rate)), down)
 
 
 func _partner_takes(what: String) -> void:  # everything for it lies before them

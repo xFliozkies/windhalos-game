@@ -577,6 +577,10 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
     """Starts the game and becomes it."""
     env = dict(os.environ)
     if not WINDOWS:
+        # Linux keeps what a program gives back, for the next time: after the loading that was half a gigabyte nobody uses. So large pieces go back at once
+        env.setdefault("MALLOC_ARENA_MAX", "4")
+        env.setdefault("MALLOC_MMAP_THRESHOLD_", "1048576")
+        env.setdefault("MALLOC_TRIM_THRESHOLD_", "1048576")
         # On a laptop with two graphics chips Linux gives a program the weak one, so the NVIDIA card has to be asked for.
         # Everywhere else, and on Windows, the engine takes the strongest one by itself. CARD=intel: the chip in the processor, for tests
         nvidia = "/usr/share/vulkan/icd.d/nvidia_icd.json"

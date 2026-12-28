@@ -5,6 +5,7 @@ const LAND := "res://data/highland/"
 const ISLAND := "res://data/red/"
 const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
 const Pictures := preload("pictures.gd")
+const Spots := preload("spots.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -370,10 +371,21 @@ var maps := {}
 func value(n: String, x: float, z: float) -> Color:
 	var from := ISLAND if z < LINE else SANDS if z > BORDER else LAND
 	if not maps.has(from + n):
-		maps[from + n] = Image.load_from_file(ProjectSettings.globalize_path(from + n + ".png"))
+		maps[from + n] = Spots.read(from + n + ".png")
 	var g := grid(z)
-	var i: Image = maps[from + n]
-	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
+	var i: Spots = maps[from + n]
+	return i.at(clampi(roundi((x - g.x) / g.s), 0, i.wide - 1), clampi(roundi((z - g.z) / g.s), 0, i.high - 1))
+
+
+func read_maps() -> void:  # behind the loading picture, each on another core: later the first step into a land would stand still for them
+	var names := []
+	for from: String in [LAND, ISLAND, SANDS]:
+		for n: String in ["fine_grows", "fine_more"]:
+			if not maps.has(from + n):
+				names.append(from + n)
+	var got: Array = await asides(names.map(func(n: String) -> Callable: return Spots.read.bind(n + ".png")))
+	for i in names.size():
+		maps[names[i]] = got[i]
 
 
 # metres of water
@@ -738,6 +750,7 @@ func _ready() -> void:
 	await breathe()
 	if town:
 		town.finish()
+		town.kit.put_away()
 	weigh("dune")
 	await breathe()
 	dune = Dune.new(self)
@@ -760,6 +773,7 @@ func _ready() -> void:
 		await breathe()
 		quality(args.get("quality", menu.level()))
 		await step("solids")
+		await read_maps()
 		await things.solids()
 		weigh("solids done")
 		await step("walker")
@@ -810,6 +824,11 @@ func _ready() -> void:
 		end_loading()
 		await warm()
 		weigh("ready")
+		if args.has("memory"):
+			for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS]:
+				print("PIPELINES ", k, " ", RenderingServer.get_rendering_info(k))
+			print("NODES ", get_tree().get_node_count(), " objects ", Performance.get_monitor(Performance.OBJECT_COUNT), " resources ", Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT))
+			load("res://dev/holds.gd").new().tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):

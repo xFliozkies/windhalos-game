@@ -132,8 +132,18 @@ func levels(n: String) -> Array:  # any thread may ask
 		for l in range(1, p.levels.size()):
 			if p.levels[l][PANES] and not p.has("twin"):
 				tuck(p.levels[l][PANES])
+	var out: Array = p.levels
 	unpacking.unlock()
-	return p.levels
+	return out
+
+
+func put_away() -> void:  # when the houses are built: whoever needs the shape of a piece later gets it unpacked again
+	unpacking.lock()
+	for p: Dictionary in pieces.values():
+		if p.has("packed"):
+			p.levels = []
+			p.tucked = false
+	unpacking.unlock()
 
 
 const UNDER := 0.012  # metres

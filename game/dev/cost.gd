@@ -16,6 +16,14 @@ class Mark:  # tells when its turn comes: one stands before all others, one behi
 		steps = Time.get_ticks_usec()
 
 
+# The whole game at 1920 x 1080, shown in a tiny window: to hand a large picture to an invisible screen takes 20 ms, and card and processor doze meanwhile
+static func full_size(w: Window) -> void:
+	w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	w.content_scale_size = Vector2i(1920, 1080)
+	w.size = Vector2i(320, 180)
+
+
 var main: Node3D
 var first := Mark.new()
 var last := Mark.new()
@@ -23,6 +31,7 @@ var last := Mark.new()
 
 func run(m: Node3D) -> void:
 	main = m
+	full_size(main.get_window())
 	first.process_priority = -100000
 	first.process_physics_priority = -100000
 	last.process_priority = 100000

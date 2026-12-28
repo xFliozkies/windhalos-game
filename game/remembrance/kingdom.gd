@@ -62,6 +62,7 @@ func _init() -> void:
 	space = 3
 	shell = Node3D.new()
 	shell.visible = false
+	shell.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _ready() -> void:
@@ -242,13 +243,14 @@ func me() -> Vector3:
 
 
 func hear(on: bool) -> void:
+	# Before the question below: it slept through the end of the warming, when nothing had sounded, and thirteen people walked on unseen wherever one was (about 2 ms in every frame)
+	shell.process_mode = Node.PROCESS_MODE_INHERIT if on or quest.warming else Node.PROCESS_MODE_DISABLED
 	if on == (not sings.is_empty()):
 		return
 	for p: Node in sings.values():
 		if is_instance_valid(p):
 			p.queue_free()
 	sings.clear()
-	shell.process_mode = Node.PROCESS_MODE_INHERIT if on or quest.warming else Node.PROCESS_MODE_DISABLED
 	if not on:
 		quest.hush(said.keys())
 		said.clear()

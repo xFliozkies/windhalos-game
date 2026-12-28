@@ -330,7 +330,9 @@ func see(w: CharacterBody3D, dt: float) -> void:  # the walker asks where the ey
 		mid.y += main.me.figure.joint("Hips").y * main.me.figure.scale.y
 	var eye: Vector3 = mid + b.z * far * lerpf(1.0, 1.4, dragon.walk.lifted)  # opened, the wings need more room
 	# nothing between the eyes and the rider, and never under the land
-	var q := PhysicsRayQueryParameters3D.create(mid, eye + b.z * 0.5, 1 | main.ROCK, [dragon.body.get_rid(), w.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(
+		mid, eye + b.z * 0.5, main.ROCK if way != 0 else 1 | main.ROCK, [dragon.body.get_rid(), w.get_rid()]
+	)
 	var hit := w.get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		eye = mid + b.z * maxf(mid.distance_to(hit.position) - 0.5, 1.5)

@@ -84,9 +84,6 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 	var leads_on := false  # the arm leads the fire: the body stays in the lunge
 	if now <= 0.0:
 		next = ""
-	elif now >= Gestures.SLEEPS:  # the ritual has a clock of its own, which stands still and runs back
-		made = "mul"
-		next = "goes"
 	elif _light(now) != "":
 		made = _light(now)
 		var y: float = now - LIGHT[made]
@@ -121,7 +118,7 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		c = now
 	if not _words.has(made):
 		next = ""
-	if made != "mul" and at < 0.0 and next == "goes" and phase == "goes" and _since > 0.9 and absf(now - Gestures.READY) > 0.01:  # thrown again so quickly that nothing lay between
+	if at < 0.0 and next == "goes" and phase == "goes" and _since > 0.9 and absf(now - Gestures.READY) > 0.01:  # thrown again so quickly that nothing lay between
 		phase = "winds"
 	if phase == "goes" and next != "winds" and next != "" and made == word and _since < about(word):
 		next = "goes"
@@ -131,14 +128,12 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		_comes = next == "ready" and rests()
 		_lay = _lies.duplicate()
 		_lay_at = _lies_at.duplicate()
-		_soft = {"": 0.55, "ready": 0.55, "winds": 0.30, "goes": 0.4 if made == "mul" else 0.07}[next]
+		_soft = {"": 0.55, "ready": 0.55, "winds": 0.30, "goes": 0.07}[next]
 		_since = 0.0
 		phase = next
 		word = made
 	if at >= 0.0 and absf(at - _since) > 0.2:  # whoever comes later sees it from here on
 		_since = at
-	if phase == "goes" and word == "mul":
-		_since = now - Gestures.SLEEPS
 	if leads_on:
 		_since = minf(_since, Gestures.GUIDES)
 	_charge = clampf(c, 0.0, 1.0)
@@ -210,7 +205,7 @@ func _pose() -> void:
 		row[2] -= 0.045 * blow
 		row[1] -= 0.02 * blow
 		row[7] -= 7.0 * blow
-	elif phase == "ready" or phase == "goes" and word == "mul" and not bare:  # a calm breath
+	elif phase == "ready":  # a calm breath
 		row[7] += sin(_clock * 1.9) * 0.7 * u
 	if _calls >= Gestures.FALLS:  # the bolt is pulled down with the whole back
 		var s := _calls - Gestures.FALLS

@@ -258,76 +258,6 @@ WORDS = {
         hands=[(0, 0, 0), (1, 0, 0)],
         turns=0.18,
     ),
-    "mul": dict(  # the ritual, by its own clock: the seconds are those of figure/gestures.gd (SERIES, PUSHES, STRIKES, LIGHT + SURGES, PRESSES, RESISTS, ONE)
-        take="cast_mul",  # how one pulls something heavy: stance, and how far hips and back lean
-        winds=[(0, 8), (1, 8)],
-        goes=[(0, 8), (19, 8)],
-        ends=19.0,
-        back=0.6,
-        fore=0.6,
-        lean=1.0,
-        wide=1.15,
-        ahead=[(0, 0), (1, 0)],
-        leans=[
-            *[(0, 3), (0.45, 7), (0.8, 4), (1.1, 8), (1.45, 4), (1.7, 8), (2.0, 4), (2.25, 9), (2.5, 5), (2.75, 10)],  # five seals
-            *[
-                (3.05, 2),
-                (3.3, 5),
-                (3.6, 6),
-                (4.2, 0),
-                (4.6, -9),
-                (4.78, -12),
-                (5.0, 10),
-                (5.17, 26),
-                (5.45, 22),
-                (5.7, 12),
-            ],  # torn apart, held, thrown
-            *[
-                (5.95, 14),
-                (6.6, 22),
-                (7.1, 30),
-                (7.25, 18),
-                (8.2, -4),
-                (9.4, -12),
-                (10.03, -9),
-                (10.2, 14),
-            ],  # the light comes, they pull, it drags them back
-            *[(10.9, -6), (11.5, -14), (11.83, -12), (12.0, 16), (12.6, -4), (13.1, -15), (13.33, -12), (13.5, 17)],
-            *[
-                (14.05, 12),
-                (14.6, 24),
-                (14.78, 14),
-                (15.2, 25),
-                (15.38, 27),
-                (15.55, 15),
-                (15.9, 28),
-                (16.03, 30),
-                (16.2, 17),
-            ],  # pressed together, and pushed apart
-            *[(16.58, 31), (17.0, 36), (17.47, 34), (17.62, -18), (18.1, -12), (18.6, 0), (19, 3)],  # it is one: a blow
-        ],
-        follows=0.5,  # so much of it is in the hips
-        drags=0.0038,  # metres the weight goes ahead for each degree
-        sinks=[
-            (0, 0),
-            (3.6, 0),
-            (4.6, -0.05),
-            (5.17, -0.07),
-            (5.7, -0.02),
-            (7.1, -0.05),
-            (9.4, -0.10),
-            (13.1, -0.11),
-            (14.05, -0.09),
-            (17.0, -0.17),
-            (17.47, -0.17),
-            (17.65, 0.0),
-            (19, 0),
-        ],
-        nods=0.0,
-        still=[12, 17],
-        hands=[(0, 0, 0), (1, 0, 0)],
-        turns=0.25,
-    ),
 }
 
 
@@ -396,8 +326,6 @@ def main():
             goes[:, [6, 8]] = goes[:, [3, 5]] * 0.5
             winds[:, [6, 8]] = winds[:, [3, 5]] * 0.5
             goes[:, 7], winds[:, 7] = curve(w["leans"])(s), 0
-            goes[:, 4] += goes[:, 7] * w.get("follows", 0)
-            goes[:, 2] += goes[:, 7] * w.get("drags", 0)
         else:
             goes[:, 7] += curve(w["bends"])(s)
         u = np.clip((s - s[-1] + 0.6) / 0.6, 0, 1)

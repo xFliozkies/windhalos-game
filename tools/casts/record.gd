@@ -27,8 +27,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
-	var rite := a[0] == "mul"  # the ritual, from its first seal to the end
-	var base: Array = BASE.get(a[0], [])
+	var base: Array = BASE[a[0]]
 	var b := Figure.new()
 	b.read("res://assets/figure/character.glb", load("res://shaders/figure.gdshader"))
 	root.add_child(b)
@@ -56,13 +55,11 @@ func run() -> void:
 	f.store_32(many)
 	for i in many:
 		f.store_pascal_string(s.get_bone_name(i))
-	var ends: float = (BEGINS if rite else GOES) + b.arms.casts.about(a[0]) + 0.8
+	var ends: float = GOES + b.arms.casts.about(a[0]) + 0.8
 	for n in int(60 * ends):
 		var t := n / 60.0
 		var x := 0.0
-		if rite:
-			x = Gestures.SLEEPS + t - BEGINS if t > BEGINS and t < ends - 0.8 else 0.0
-		elif t >= GOES:
+		if t >= GOES:
 			x = base[2] + maxf(t - GOES, 0.01)
 			if t - GOES > {"tak": 0.46, "ren": 0.78, "rin_rag": 4.5, "tak_mor": 3.5, "rag_mulu": 3.7}.get(a[0], 0.62):
 				x = Gestures.READY
@@ -73,11 +70,7 @@ func run() -> void:
 		elif t > BEGINS:
 			x = base[0] + t - BEGINS
 		b.throws(x, 1.0 / 60.0)
-		var now := x - Gestures.SLEEPS
-		var hands := "cast" if x > 0.0 else "away"
-		if rite and x > 0.0:
-			hands = "seals" if now < Gestures.LIGHT else "draw"
-		b.arms.gestures.follow(hands, now if rite else x, 1)
+		b.arms.gestures.follow("cast" if x > 0.0 else "away", x, 1)
 		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), x > 0.0, 1.0 / 60.0)
 		await b.arms.modification_processed
 		for i in many:

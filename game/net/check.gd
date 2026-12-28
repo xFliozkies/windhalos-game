@@ -25,6 +25,9 @@ var decided := 0  # guests who know what the host decided
 var rolls := []
 var acts := []  # a quest: what the host hears from the guests, and what a guest hears from the host
 var told := []
+var orders := []  # what the host has given to whom (session.gd, ORDER)
+var away := 0
+var whys := []
 var stranger: Node  # has another land and must not come in
 var refused := ""
 
@@ -88,12 +91,15 @@ func enter(to: String) -> void:
 	s.told.connect(func(v: Array) -> void: decided += 1 if v == [3, 1, 77] else 0)
 	s.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
 	s.quest_told.connect(func(news: Dictionary) -> void: told.append([s, news]))
+	s.ordered.connect(func(v: Array) -> void: orders.append([s, v]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
 	s.voiced.connect(func(id: int, b: PackedByteArray) -> void: voices[[s.me, id]] = b.size())
 	s.ended.connect(
 		func(why: String) -> void:
 			closed += 1
-			if step != 3:
+			if step == 2:
+				whys.append(why)
+			elif step != 3:
 				fails += 1
 				print("a guest was put out: ", why)
 	)
@@ -244,7 +250,25 @@ func _process(_dt: float) -> bool:
 		)
 		ok("the clock of the host arrives", clocks >= many)
 		ok("the ritual and the health of another player arrive whole: %d of %d" % [rites, out], rites > 0 and rites >= out * 0.9)
-		guests[1].take_light()
+		guests[1].gray = true
+		for v: Array in [["skill", "tak"], ["clear"], ["thing", "cobble", 3], ["shards", 1], ["may", true], ["tp", Vector3(1, 2, 3), true]]:
+			host.order(guests[1].me, v)
+		for v: Variant in [
+			["thing", "cobble", 0],
+			["thing", "cobble", 900],
+			["tp", Vector3(NAN, 0, 0), true],
+			["shards", 99],
+			["may", 1],
+			["skill"],
+			["dance"],
+			[],
+			null,
+			"clear"
+		]:
+			host.send(host.links.find_key(guests[1].me), Session.bytes(Session.ORDER, v))
+		guests[2].send(guests[2].way_out(), Session.bytes(Session.ORDER, ["clear"]))  # a guest orders nobody about
+		guests[2].order(guests[1].me, ["clear"])
+		guests[2].put_out(guests[1].me, "no")
 		host.fights = false
 		chats.clear()
 		voices.clear()
@@ -321,22 +345,38 @@ func _process(_dt: float) -> bool:
 		ok("what a guest wants to do in a quest reaches the host, a flood does not: %d of 30" % turns.size(), turns.size() in range(10, 21))
 		ok("nor what is too long or no such message", acts.size() == turns.size())
 		ok("the answer reaches only the one it is for", told == [[guests[1], {"stage": "oasis"}]])
-		ok("a guest takes the light of the stone, everybody knows it", host.gray and guests.all(func(g: Node) -> bool: return g.gray))
+		ok(
+			"a guest takes the light of the stone for themselves, for all others it is full",
+			guests.filter(func(g: Node) -> bool: return g.gray) == [guests[1]] and not host.gray
+		)
+		ok(
+			"orders of the host reach only the one they are for, wrong ones nobody: %s" % [orders],
+			(
+				orders.map(func(o: Array) -> Variant: return [o[0], o[1][0]])
+				== ["skill", "clear", "thing", "shards", "may", "tp"].map(func(w: String) -> Array: return [guests[1], w])
+			)
+		)
 		ok("the host lets nobody hurt each other, everybody knows it", guests.all(func(g: Node) -> bool: return not g.fights))
 		guests[0].stop()
+		away = guests[3].me
+		host.put_out(away, "Out")
 		step = 2
 		began = Time.get_ticks_msec()
 	elif step == 2 and t > 1.5:
 		ok(
-			"one leaves: the host counts %d, another guest %d" % [host.players.size(), guests[1].players.size()],
-			host.players.size() == many and guests[1].players.size() == many
+			"one leaves, one is put out: the host counts %d, another guest %d" % [host.players.size(), guests[1].players.size()],
+			host.players.size() == many - 1 and guests[1].players.size() == many - 1
+		)
+		ok(
+			"one is put out, knows why, and the line is cut: %s, %d links" % [whys, host.links.size()],
+			whys == ["Out"] and guests[3].state == "alone" and host.links.size() == many - 2
 		)
 		step = 3
 		closed = 0
 		host.stop()
 		began = Time.get_ticks_msec()
 	elif step == 3 and t > 2.0:
-		ok("the host closes the world: %d of %d guests know it" % [closed, many - 1], closed == many - 1)
+		ok("the host closes the world: %d of %d guests know it" % [closed, many - 2], closed == many - 2)
 		return finish()
 	return false
 

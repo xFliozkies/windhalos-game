@@ -2,8 +2,24 @@
 
 F1 or `/` opens the palette. Files: `tool.gd` (list of commands, search, open and closed), `parts.gd` (what the commands do; `SHOWN` has title, drawing and other words for each), `palette.gd` (what one sees), `dial.gd` (the slim line for one value), `corner.gd` (answers, FPS), `places/` (photographs, made again by `uv run play.py --devtest DIR --part places`), `test.gd`.
 
+## Commands about players (`others.gd`)
+As in Minecraft (director, 2026-12-28). **Only for those who make the game:** in the version players install, F1, `/` and `--dev` do nothing (director, 2026-12-28; `by_makers()` in `tool.gd`: is `play.py` there? Try it: `uv run play.py --as-player 1`). A player with that version can still be given things, moved or put out by a host who has the tool. The host can use the commands, whoever plays alone, and guests with `/op`. The palette offers players and things while one writes; Enter for the chat and then `/...` works too.
+
+| Command | Does |
+|---|---|
+| `/give [NAME] SKILL` or `THING [how many]` | `/give Ilo tak mor`, `/give Ilo hammer stone 5`, `/give @a all`. `all`: every skill, `all things`: one of each. Without a name: to me |
+| `/give [NAME] god shard [how many]` | as if absorbed; brings every skill, more room in the void and life. `/clear` does not take it back |
+| `/op NAME`, `/deop NAME` | this guest may use give, clear, tp, kick, ban, unban, hour and fights, until they leave. The host does it for them |
+| `/clear [NAME]` | takes given skills back |
+| `/tp PLACE`, `/tp NAME`, `/tp x z`, `/tp x y z` | I go there |
+| `/tp NAME me`, `/tp NAME PLACE`, `/tp NAME NAME` | they go there |
+| `/kick NAME [why]` | out, they can come back |
+| `/ban NAME [why]`, `/unban NAME` | out for good. It holds for the installed game of that player, not for the name; whoever deletes their saved game or changes the program gets round it |
+
+`@a`, `everybody`: all. `@s`, `me`: myself. Other names for the same (`ALSO` in `tool.gd`): `teleport`, `go`, `time`, `store`, `pardon`. What concerns a guest goes to their computer as `ORDER` (`net/session.gd`).
+
 ## A new command
-One call in `parts.gd`: `act()`, `toggle()`, `number()`, `pick()` or `group()`. Then one line in `SHOWN`: a title in plain English, a drawing from `ICONS` in `palette.gd`, and the words somebody else would type for it. `--dev "..."` and the palette know it at once. Then `--devtest`.
+One call in `parts.gd`: `act()`, `toggle()`, `number()`, `pick()`, `group()` or `words()` (free text). Then one line in `SHOWN`: a title in plain English, a drawing from `ICONS` in `palette.gd`, and the words somebody else would type for it. `--dev "..."` and the palette know it at once. Then `--devtest`.
 
 ## Rules for every interface here
 The first F1 panel was a dark box at the side with small grey text, seven pages and lists of file names. The director banned it on 2026-12-26. It was made without looking at one good example. So, before any interface:

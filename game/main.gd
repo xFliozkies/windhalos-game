@@ -815,7 +815,7 @@ func _ready() -> void:
 			menu.show_home()
 			if args.has("dev"):
 				play()
-				if args.dev != "1":
+				if args.dev != "1" and dev.allowed:
 					dev.many(args.dev)
 		set_meta("home", true)
 

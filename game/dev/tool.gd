@@ -49,7 +49,10 @@ class Ear:  # hears every error and warning of the engine and of all scripts, fr
 		return out
 
 
+# other names for the same, as one knows them from other games
+const ALSO := {"store all": "give all things", "store": "give", "go": "tp", "teleport": "tp", "time": "hour", "pardon": "unban"}
 var main: Node3D
+var allowed := false  # the tool is for those who make the game. In the version players install it stays shut (director, 2026-12-28), but it still carries out what a host sends
 var ear := Ear.new()
 var commands := {}  # name: {group, help, does, kind, get, low, high, options, items, free}
 var order: Array[String] = []
@@ -63,6 +66,7 @@ var past: Array[String] = []  # what was run before
 
 func _init(m: Node3D) -> void:
 	main = m
+	allowed = by_makers() and not m.args.has("as-player")
 	layer = 60
 	OS.add_logger(ear)
 	parts = Parts.new(self)
@@ -101,6 +105,11 @@ func group(group_: String, name_: String, help: String, does := Callable(), item
 	_add(name_, {"group": group_, "help": help, "does": does, "kind": "group", "items": items, "free": free})
 
 
+# Free text behind the name, for example a player and then a thing. does(text) -> what is to be said; items(text so far) -> what could stand there, whole lines
+func words(group_: String, name_: String, help: String, does: Callable, items: Callable) -> void:
+	_add(name_, {"group": group_, "help": help, "does": does, "kind": "words", "items": items, "free": false})
+
+
 func _add(name_: String, c: Dictionary) -> void:
 	if commands.has(name_):
 		push_error("Two commands of the developer tool have the name " + name_)
@@ -113,18 +122,48 @@ func _add(name_: String, c: Dictionary) -> void:
 	order.append(name_)
 
 
-# "hour 21", "storm": the longest name that fits counts. -> what is to be said
-func run(text: String) -> String:
-	text = text.strip_edges().trim_prefix("/")
-	wrong = false
+static func plain(text: String) -> String:  # without "/", and with our own name for the command
+	text = text.strip_edges(true, false).trim_prefix("/")
+	for a: String in ALSO:
+		if text == a or text.begins_with(a + " "):
+			return ALSO[a] + text.substr(a.length())
+	return text
+
+
+func apart(text: String) -> PackedStringArray:  # several commands in one line. A comma in a name or a sentence does not part it
+	var out := text.split(",", false)
+	for one in out:
+		var t := plain(one).strip_edges()
+		if not order.any(func(n: String) -> bool: return t == n or t.begins_with(n + " ")):
+			return [text]
+	return out
+
+
+static func by_makers() -> bool:  # play.py lies beside game/ wherever the game is made, and is never packed for players (contents() in play.py)
+	return FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join("../play.py"))
+
+
+func name_in(text: String) -> String:  # the command a line begins with
+	text = plain(text)
 	var best := ""
 	for n: String in commands:
 		if (text == n or text.begins_with(n + " ")) and n.length() > best.length():
 			best = n
+	return best
+
+
+# "hour 21", "storm": the longest name that fits counts. -> what is to be said
+func run(text: String) -> String:
+	text = plain(text).strip_edges()
+	wrong = false
+	var best := name_in(text)
 	if best == "":
 		wrong = true
 		return "No command: " + text
 	var c: Dictionary = commands[best]
+	if main.net.state == "visiting" and main.net.may and best in parts.others.BY_GUESTS:  # the host does it for us
+		main.net.command(text)
+		return ""
 	if not c.free and main.net.state == "visiting":
 		return "This world belongs to somebody else"
 	var rest := text.substr(best.length()).strip_edges()
@@ -157,7 +196,7 @@ func run(text: String) -> String:
 
 
 func many(text: String) -> void:  # from the command line of the computer
-	for t in text.split(",", false):
+	for t in apart(text):
 		print("DEV %s: %s" % [t.strip_edges(), run(t)])
 		await get_tree().process_frame
 
@@ -166,7 +205,7 @@ func typed(t: String) -> String:  # one line, with commas several commands. -> w
 	past.erase(t)
 	past.append(t)
 	var out := ""
-	for one in t.split(",", false):
+	for one in apart(t):
 		out = run(one)
 	return out
 
@@ -193,6 +232,8 @@ func item(n: String) -> Dictionary:
 				"whole": n == "shards",
 				"sky": n == "hour"
 			}
+		"words":
+			i.does = "run" if n == "clear" and main.net.guests().is_empty() else "into"
 		"pick", "group":
 			i.does = "into"
 			if n == "errors":
@@ -217,6 +258,7 @@ func items_of(n: String) -> Array:  # what stands under a name
 
 
 func scope(text: String) -> String:  # the command whose choices stand there now
+	text = plain(text)
 	var best := ""
 	for n: String in commands:
 		if text.begins_with(n + " ") and commands[n].kind != "act" and n.length() > best.length():
@@ -226,7 +268,7 @@ func scope(text: String) -> String:  # the command whose choices stand there now
 
 # What fits to what is written, the best first
 func offers(text: String) -> Array:
-	text = text.trim_prefix("/")
+	text = plain(text)
 	var out := []
 	var inside := scope(text)
 	if inside:
@@ -245,6 +287,19 @@ func offers(text: String) -> Array:
 				)
 			else:
 				out.append(item(inside))
+		elif commands[inside].kind == "words":
+			out = best_of(commands[inside].items.call(text.substr(inside.length() + 1)), rest, inside + " ")
+			if out.is_empty():  # a number, a reason: what cannot be shown before
+				out = [
+					{
+						"line": text.strip_edges(),
+						"title": text.strip_edges(),
+						"help": "Enter does it",
+						"icon": commands[inside].icon,
+						"does": "run",
+						"typed": true
+					}
+				]
 		else:
 			out = best_of(items_of(inside), rest, inside + " ")
 	elif text.strip_edges() == "":
@@ -308,7 +363,13 @@ func is_open() -> bool:
 
 
 func _input(e: InputEvent) -> void:
-	if not (e is InputEventKey and e.pressed and not e.echo) or main.walker == null or main.menu.at_home or main.menu.page == null:
+	if (
+		not allowed
+		or not (e is InputEventKey and e.pressed and not e.echo)
+		or main.walker == null
+		or main.menu.at_home
+		or main.menu.page == null
+	):
 		return
 	if e.physical_keycode == KEY_F1 and not main.menu.open and (is_open() or not main.menu.typing):
 		get_viewport().set_input_as_handled()

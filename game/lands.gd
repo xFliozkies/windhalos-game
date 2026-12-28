@@ -24,6 +24,15 @@ func _init(m: Node3D) -> void:
 	main = m
 	for i in 3:
 		lands.append(Land.new())
+		if not at_start(i):
+			lands[i].step = AWAY
+
+
+# The game begins in the highland; the others are not even read while it loads. A chip that shares 4 GB with the processor would be full before the player takes a step, and
+# then the engine draws nothing of what it makes later: no letters, no opened door (players, 2026-12-28). Whoever begins elsewhere waits a moment in begin()
+func at_start(i: int) -> bool:
+	var all := OS.get_cmdline_user_args()
+	return i == 0 or "--pics" in all or "--measure" in all or "--all-lands" in all
 
 
 func add(space: int, file: String, pieces: Array) -> void:
@@ -33,6 +42,9 @@ func add(space: int, file: String, pieces: Array) -> void:
 
 func begin() -> void:  # from here on nothing lies on the card for nothing
 	on = "--all-lands" not in OS.get_cmdline_user_args()  # --all-lands 1: to compare
+	if main.walker:
+		now(mini(main.space_at(main.walker.position), 2))
+		waited = 0
 
 
 func needed(i: int, p: Vector3) -> bool:

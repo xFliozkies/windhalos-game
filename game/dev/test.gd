@@ -2,7 +2,7 @@ extends "../ritual/test.gd"
 
 
 # uv run play.py --devtest DIR: opens the palette of the developer tool with real keys and the mouse, chooses, tunes, runs commands and looks whether they did it. Pictures go to DIR, which must exist
-# --part levels: changes the graphics setting while the game runs. --part passages: is the land behind the crack and the arches there in time (lands.gd)? --part ground: is land and rock always solid where the player comes (firm.gd)? --part places: photographs all places again for the palette (dev/places). --part looks: only pictures of the palette, by day, by night and in the red land
+# --part late: what is made only while one plays. --part levels: changes the graphics setting while the game runs. --part passages: is the land behind the crack and the arches there in time (lands.gd)? --part ground: is land and rock always solid where the player comes (firm.gd)? --part places: photographs all places again for the palette (dev/places). --part looks: only pictures of the palette, by day, by night and in the red land
 func run(m: Node3D) -> void:
 	main = m
 	dir = main.args.devtest
@@ -24,6 +24,8 @@ func run(m: Node3D) -> void:
 			await load("res://dev/passages.gd").new().run(main)
 		"levels":
 			await load("res://dev/levels.gd").new().run(main)
+		"late":
+			await load("res://dev/late.gd").new().run(main)
 		"hide":
 			await load("res://dev/hide.gd").new().run(main)
 		"cost":

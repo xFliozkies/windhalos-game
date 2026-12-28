@@ -51,6 +51,9 @@ func ground() -> void:
 	var res := Resource.new()
 	res.set_meta("pieces", list)
 	ResourceSaver.save(res, at + "ground.res", ResourceSaver.FLAG_COMPRESS)
+	var where := Resource.new()  # so that a land nobody sees yet need not be read (lands.gd)
+	where.set_meta("boxes", list.map(func(m: ArrayMesh) -> AABB: return m.get_aabb()))
+	ResourceSaver.save(where, at + "ground_where.res", ResourceSaver.FLAG_COMPRESS)
 	print("ground: %d pieces, %.1f s" % [list.size(), (Time.get_ticks_msec() - t) / 1000.0])
 
 
@@ -64,8 +67,13 @@ func stone(what: String) -> void:
 	var res := Resource.new()
 	res.set_meta("names", jobs.map(func(j: Dictionary) -> String: return j.name))
 	res.set_meta("pieces", jobs.map(func(j: Dictionary) -> ArrayMesh: return j.mesh))
-	res.set_meta("solid", jobs.map(func(j: Dictionary) -> PackedVector3Array: return j.solid))
+	var firm := res if what == "rocks" else Resource.new()  # the great rocks are read again whenever somebody comes back to them (lands.gd), but made solid only once
+	firm.set_meta("solid", jobs.map(func(j: Dictionary) -> PackedVector3Array: return j.solid))
 	ResourceSaver.save(res, at + "%s.res" % what, ResourceSaver.FLAG_COMPRESS)
+	if firm != res:
+		firm.set_meta("names", res.get_meta("names"))
+		firm.set_meta("boxes", jobs.map(func(j: Dictionary) -> AABB: return j.mesh.get_aabb()))
+		ResourceSaver.save(firm, at + "%s_solid.res" % what, ResourceSaver.FLAG_COMPRESS)
 	var all := 0
 	for j: Dictionary in jobs:
 		all += j.solid.size() / 3

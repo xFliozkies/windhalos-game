@@ -176,9 +176,9 @@ func story() -> void:
 			same("a shared tile", await act(host, "slide", {"side": side, "before": host.quest.snap[key], "index": index}), "ok")
 		if side == 3:
 			await act(b, "inspect_oasis", {}, "oasis")
-	await act(a, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon")
-	await act(b, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star")
-	await act(c, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")
+	await act(a, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon")
+	await act(b, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star")
+	await act(c, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
 	same("the host turns the dial", await act(host, "set_sundial", {"minutes": 1050}, "sun_dial"), "ok")
 	await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "hall"))
 	same("everybody sees the open seal", party.map(func(p: Player) -> bool: return p.quest.snap.seal_open), [true, true, true, true])

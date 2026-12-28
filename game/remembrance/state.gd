@@ -7,7 +7,7 @@ extends RefCounted
 # hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}   inspect_oasis
 # adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
-# visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
+# settle: an old journey stands on safe sand   visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
 const VERSION := 2  # of what is saved. 1 is still read, see _from_one(); store.gd asks from_dict() for nothing else
 const MOST_RUNS := 64
 const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away and in no run makes room
@@ -350,6 +350,14 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 			return "ok"
 		"examine_tablet":
 			return _examine(run, token, here)
+		"settle":  # the game has set this one on safe sand, see relocate
+			if not _me(token).relocate:
+				return "again"
+			_me(token).relocate = false
+			dirty = true
+			if not run.is_empty():
+				_tell(run)
+			return "ok"
 		"leave_run":
 			return _leave(run, token, here)
 		"visit_kingdom":

@@ -6,8 +6,11 @@ The quest of the desert. This page is the contract between its parts; change it 
 |---|---|---|
 | Azhara, lived in | the village `well` in `../../land/dune/dune_plan.py` | 322, -64 |
 | Veyrath, abandoned | the village `oasis` there | -846, 236 |
-| Oasis of Memories | `POND` | -30, 186 |
-| Three obelisks, sundial, solar seal | beside the great `ARCH` | near 92, 150 (arch turned -30 degrees) |
+| Six wind markers | `ROUTES["guide"]`, from Veyrath to the bank | -843, 317 to -548, 584 |
+| Oasis of Memories | `POND`, in a hollow behind two crests | -512, 518 |
+| Canyon: two shoulders of rock, a split rock with a dead branch | `CANYON`; its puzzle comes later | -698, 672 |
+| Solar court: three obelisks, sundial, round shield | `COURT` | -826, 746 |
+| Solar seal, stair | `DOOR` | -884, 866 |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
 **847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The Ancient Book and the three volumes are in the church at (320, -139) on the terrace 17 metres above the plaza. The map in the archivist's house says where the stone stands and how long a step is.
@@ -18,7 +21,7 @@ The Ancient Book, the volumes and the sketches belong to each reader before a pa
 
 The two sliding boards belong to the party. Each move includes the board the player saw. A stale move cannot change a newer position. Closing the panel preserves the board. Undo follows the last moves seen while the panel was open. Reset restores the original shuffle. The gap in the unfinished picture can move to any square. In the completed count the empty square is last.
 
-The village and oasis are 818 metres apart. The marker heights follow the built terrain. When changing their route, check the heights in the rebuilt land and walk all six sections before saving a checkpoint.
+Oasis, court and seal lie hidden: each is seen only at the bend before it. The places of `quest.json` stand on the built land and are the same as in `dune_plan.py`; `tools/check_desert_memory.py` compares both and measures sight lines and slopes, and `test_desert.gd way` walks it all. Box, hole, scene and way back of the stair are measured from `solar_seal` alone (`seat()` in `desert.gd`). The mirrors and the beam of the hour aim at `receivers`; when one of these is moved, `obelisks` needs new angles: the mirror stands half way between sun and shield.
 
 ## Rules
 - **One authority.** All progress is decided in one state machine without nodes, so that it runs in a test without a picture. Alone the player's own game holds it; together the host does. Guests send only what they want to do; the host checks membership, stage, distance and action. Doing a thing twice changes nothing.
@@ -98,7 +101,7 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **The answer of the trial** is one mesh, `mirage`. Its place comes only from `reflect_mask`, which the rules send only to who stands in the room. The water shader mirrors walls, columns and candles and nothing else, on every setting the same. After a change there: `--quest-tour DIR --part mirage` on high and low; it sets the true one beneath each of the seven and compares the pictures.
 - **The kingdom has a sky, the rooms have none.** `golden_at()` in main.gd says where; day.gd then draws the one afternoon `REMEMBERED` and does not touch the clock. The sky is switched, no map is handed over: that would hold a picture for 50 ms.
 - **Whoever cannot see it** switches on a sign in the journal, only in this stage (`sign` in `menu.kept`): a star of light with a dark edge on the water, and a ringing from there with its line of text.
-- **What is saved** has version 2 since the Ancient Book. `state.gd` still reads version 1 by its old rules and turns it into what it has earned (`_from_one`, `_earned`); nothing earned is lost, and the file is written anew. `court`, `cairn`, `canyon_seen` and `relocate` are there for the steps that follow: so far nobody reaches `court` but through an old file, and it is played like `oasis`.
+- **What is saved** has version 2 since the Ancient Book. `state.gd` still reads version 1 by its old rules and turns it into what it has earned (`_from_one`, `_earned`); nothing earned is lost, and the file is written anew. `relocate` marks a journey from before oasis, court and stair moved: the first time one stands in the desert, the game sets whoever stands in an old place or not on free dry sand on the last place earned (`settle()` in `desert.gd`), and the action `settle` takes the mark off. `court`, `cairn` and `canyon_seen` are there for the steps that follow: so far nobody reaches `court` but through an old file, and it is played like `oasis`.
 - **Echoes** belong to who left them, stand where they were left, and go when their owner leaves the room or the world. They are not saved; how far the order was right is.
 - **The scene of the guardian belongs to each player alone** (`gift.gd`). The rules give the shard to all of the run when the first one takes it; who still watches sees the scene to its end and hears of it then.
 - **The restored rooms** are one number, `glow`, from 0 to 1: it glides while one is below and stands at its end after loading. The walls lose their stains only two rooms away from the own feet.

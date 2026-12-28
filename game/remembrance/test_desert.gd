@@ -2,7 +2,7 @@ extends "res://remembrance/test_base.gd"
 # Remembrance in the desert, stages 1 to 5, played with real keys and real physics. Between far places one is set down; each test says where.
 # uv run play.py remembrance
 # needs the land
-# parts: azhara veyrath dunes oasis arch mirrors opening skip
+# parts: azhara veyrath dunes oasis arch mirrors opening skip moved way
 const PLAYED := {
 	"azhara": ["the_house_of_the_archivist", "it_stays_open_after_a_new_start"],
 	"veyrath": ["the_children", "three_pieces_in_three_houses", "the_table_of_the_elder", "a_new_journey_begins_from_the_beginning"],
@@ -11,8 +11,11 @@ const PLAYED := {
 	"arch": ["round_every_stone", "a_mirror_turns_in_the_hand"],
 	"mirrors": ["in_their_order", "somebody_else_turns_one"],
 	"opening": ["the_dial", "the_seal_opens_once"],
-	"skip": ["skipped"]
+	"skip": ["skipped"],
+	"moved": ["an_old_journey_is_set_on_safe_sand", "the_paintings_are_lit"],
+	"way": ["on_foot_from_veyrath_to_the_door"]
 }
+const DOOR_WAY := [Vector2(-840, 744), Vector2(-860, 738), Vector2(-900, 758), Vector2(-920, 790), Vector2(-918, 830), Vector2(-900, 872)]  # from the court round the last crest, as in dune_plan.py
 const Vision := preload("res://remembrance/vision.gd")
 var part: Node3D
 
@@ -263,7 +266,7 @@ func test_from_marker_to_marker() -> void:
 			await open_("dunes.json")
 			same("saved and loaded in between", quest.snap.stage, "dunes")
 	ok("the trail ends at the water", quest.State.to_shore(main.DESERT + part.goal(5)) < 4.0)
-	ok("there one arrives", await go(main.DESERT + part.goal(5), 1.2, 14.0))
+	ok("there one arrives", await go(main.DESERT + part.goal(5), 1.2, 55.0))
 
 
 func test_with_little_motion() -> void:
@@ -286,14 +289,14 @@ func test_with_little_motion() -> void:
 # ---- the oasis. Set down at the bank
 func test_the_water_is_silent_too_early() -> void:
 	await open_("early.json", "veyrath")
-	await stand(at(-49.5, 188.5))
+	await stand(ground(quest.place("oasis") + Vector3(-19.5, 0, 2.5)))
 	await use("one looks into it", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")
 	ok("and it says nothing yet", await until(func() -> bool: return said("SAY_TOO_EARLY")) and quest.vision.t < 0.0)
 
 
 func test_moon_star_sun() -> void:
 	await open_("oasis.json", "dunes")
-	await stand(at(-49.5, 188.5))
+	await stand(ground(quest.place("oasis") + Vector3(-19.5, 0, 2.5)))
 	await look_at_(quest.place("oasis") + Vector3(-30, 6, 0))
 	same("nothing in the sky", quest.offered, {})
 	await use("one looks into the water", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")
@@ -333,7 +336,7 @@ func test_moon_star_sun() -> void:
 func test_again_out_of_the_journal() -> void:
 	await open_("oasis.json")
 	same("loaded: it does not begin by itself", quest.vision.t, -1.0)
-	await stand(at(100, 160))
+	await stand(ground(quest.place("court") + Vector3(-12, 0, 0)))
 	await tap(KEY_J)
 	ok("it stands there", tr("KEPT_VISION") in texts(quest.journal))
 	quest.kept.KEPT_VISION.call()
@@ -343,7 +346,7 @@ func test_again_out_of_the_journal() -> void:
 	ok("E closes it", not quest.hud.card.visible)
 
 
-# ---- the arch. Set down beside each stone
+# ---- the court. Set down beside each stone
 func test_round_every_stone() -> void:
 	await open_("arch.json", "oasis")
 	for n: String in ["obelisk_moon", "obelisk_star", "obelisk_sun", "sun_dial"]:
@@ -357,12 +360,12 @@ func test_round_every_stone() -> void:
 			elif not await go(p, 0.3, 4.0):
 				faults.append(i)
 		same("once round %s" % n, faults, [])
-	await stand(at(SEAL, 151.5))
-	ok("over the closed seal", await go(at(SEAL, 141.0), 0.3, 9.0))
+	await stand(by_seal(0.0, 6.15))
+	ok("over the closed seal", await go(by_seal(0.0, -4.35), 0.3, 9.0))
 
 
 func before(w: String) -> void:
-	var to: Vector3 = quest.place("solar_seal") - quest.place("obelisk_" + w)
+	var to: Vector3 = quest.place("receivers") - quest.place("obelisk_" + w)
 	to.y = 0.0
 	var p: Vector3 = quest.place("obelisk_" + w) - main.DESERT + to.normalized().rotated(Vector3.UP, 0.9) * 1.8
 	await stand(at(p.x, p.z))
@@ -410,7 +413,7 @@ func test_a_mirror_turns_in_the_hand() -> void:
 	)
 	ok("the light passes by", await until(func() -> bool: return said("SAY_NOT_ALIGNED")))
 	ok("and it stays as it is", not quest.snap.obelisks.moon.latched)
-	ok("one can walk again", await go(at(111.5, 131.0), 0.4, 4.0))
+	ok("one can walk again", await go(ground(quest.place("obelisk_moon") + Vector3(2.5, 0, -2.5)), 0.4, 4.0))
 	await before("moon")
 	await tap(KEY_E)
 	main.menu.open = true
@@ -438,8 +441,8 @@ func test_in_their_order() -> void:
 		ok("%s holds" % w, await until(func() -> bool: return quest.snap.obelisks[w].latched))
 		await frames(8)
 		ok(
-			"%s: its light goes to the seal" % w,
-			part.mirrors[w].beam.visible and ends(part.mirrors[w].beam).distance_to(quest.place("solar_seal")) < 1.0
+			"%s: its light goes to the round shield" % w,
+			part.mirrors[w].beam.visible and ends(part.mirrors[w].beam).distance_to(shield()) < 0.7
 		)
 		await before(w)
 		same("and nobody can turn it any more", quest.offered.get("text"), null)
@@ -449,6 +452,14 @@ func test_in_their_order() -> void:
 	same("only the hour is missing", quest.snap.stage, "seal")
 
 
+func shield() -> Vector3:  # the middle of the round shield all lights go to
+	return quest.place("receivers") + Vector3.UP * part.CUP
+
+
+func ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
+
+
 func ends(m: MeshInstance3D) -> Vector3:
 	var e: Vector4 = m.material_override.get_shader_parameter("end")
 	return Vector3(e.x, e.y, e.z)
@@ -456,7 +467,7 @@ func ends(m: MeshInstance3D) -> Vector3:
 
 func test_somebody_else_turns_one() -> void:
 	await open_("other.json", "oasis")
-	await stand(at(118, 152))
+	await stand(ground(quest.place("court") + Vector3(-3, 0, -5)))
 	quest.bridge.store.state.runs.values()[0].obelisks.star.yaw = 90.0
 	quest.bridge.was = ""
 	await until(func() -> bool: return quest.snap.obelisks.star.yaw == 90.0)
@@ -467,7 +478,7 @@ func test_somebody_else_turns_one() -> void:
 
 # ---- the dial and the seal
 func set_dial(to: float) -> void:
-	await stand(at(109.7, 149.8))
+	await stand(ground(quest.place("sun_dial") + Vector3(-1.3, 0, 1.3)))
 	await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
 	await tap(KEY_E)
 	await turn_until(func() -> float: return wrapf(to - part.dial, -720.0, 720.0), KEY_D, KEY_A, 3.0)
@@ -486,20 +497,24 @@ func test_the_dial() -> void:
 	same("the dial stays so", quest.snap.dial_minutes, 1020)
 	same("the seal is shut", [quest.snap.seal_open, part.open], [false, false])
 	await frames(10)
-	ok("one sees the beam near the seal", part.ray.beam.visible and ends(part.ray.beam).distance_to(quest.place("solar_seal")) > 1.0)
+	ok("one sees the beam beside the shield", part.ray.beam.visible and ends(part.ray.beam).distance_to(shield()) > 1.0)
 
 
 func test_the_seal_opens_once() -> void:
 	await set_dial(1050.0)
 	ok("17:30: it opens", await until(func() -> bool: return quest.snap.seal_open))
 	await frames(2)
-	ok("with a scene", part.scene >= 0.0 and part.film.current and tr("DO_SKIP") in texts(quest.hud))
+	ok("with a scene", part.scene >= 0.0 and tr("DO_SKIP") in texts(quest.hud))
+	ok("in the dark the view goes over the crest to the seal", await until(func() -> bool: return part.film.current) and quest.dark > 0.5)
 	ok("while the stair is still shut", not part.open)
 	ok("that ends by itself", await until(func() -> bool: return part.scene < 0.0, 12.0))
 	ok("one looks with one's own eyes again and can walk", walker.cam.current and not walker.rooted and part.open)
-	ok("the beam has reached the seal", ends(part.ray.beam).distance_to(quest.place("solar_seal")) < 1.0)
-	ok("on foot from the dial to the stair", await go(at(114.0, 151.5)) and await go(at(SEAL, 151.2)))
-	ok("and down", await go(at(SEAL, 145.2)) and walker.position.y < 6.6)
+	ok("the beam has reached the shield", ends(part.ray.beam).distance_to(shield()) < 0.7)
+	var way := true
+	for p: Vector2 in DOOR_WAY:
+		way = way and await go(at(p.x, p.y), 1.0, 30.0)
+	ok("on foot from the dial to the stair", way and await go(by_seal(0.0, 5.85)))
+	ok("and down", await go(by_seal(0.0, -0.15)) and walker.position.y < quest.place("solar_seal").y - 1.57)
 	await open_("dial.json")
 	await frames(20)
 	ok("loaded: open, and no scene", part.open and part.scene < 0.0 and not part.film.current)
@@ -526,10 +541,86 @@ func test_skipped() -> void:
 	ok("and then the way is open", await until(func() -> bool: return part.open))
 	main.menu.kept.calm = false
 	await open_("far.json", "seal")
-	await stand(at(20, 200))
+	await stand(at(-600, 480))
 	quest.bridge.store.state.apply(
 		quest.bridge.store.token, "set_sundial", {"minutes": 1050}, {quest.bridge.store.token: {"id": 1, "at": quest.place("sun_dial")}}
 	)
 	quest._told(quest.bridge.store.state.snapshot(quest.bridge.store.token, {}))
 	quest._event({"what": "seal_opened", "who": 1})
 	ok("who is far away sees no scene", part.scene < 0.0 and part.open)
+
+
+# ---- a journey from before 2026-12-28, when oasis, court and stair lay elsewhere
+func test_an_old_journey_is_set_on_safe_sand() -> void:
+	var all: Array = load("res://remembrance/state.gd").quest.stages
+	var old := [Vector2(117.4, 145.3), Vector2(117.4, 149.0), Vector2(-49.5, 182.0), Vector2(-30, 186), Vector2(111, 148)]
+	for i in all.size():
+		await open_("old-%s.json" % all[i], all[i])
+		var wanted: Vector3 = part.anchor()
+		var q: Vector2 = old[i % old.size()]
+		quest.bridge.store.state._me(quest.bridge.store.token).relocate = true
+		quest.bridge.was = ""
+		await stand(at(q.x, q.y))
+		ok("%s: moved" % all[i], await until(func() -> bool: return part.settled))
+		var now: Vector3 = walker.position - main.DESERT
+		ok("%s: to the last place earned (%.1f m)" % [all[i], now.distance_to(wanted)], now.distance_to(wanted) < 8.0)
+		await frames(20)
+		now = walker.position - main.DESERT
+		ok("%s: dry, free and on the ground" % all[i], part.stands_free(now) and main.depth_at(walker.position.x, walker.position.z) < 0.01)
+		ok("%s: the rules know it" % all[i], await until(func() -> bool: return not quest.snap.mine.get("relocate", false)))
+	await open_("old-else.json", "oasis")
+	quest.bridge.store.state._me(quest.bridge.store.token).relocate = true
+	quest.bridge.was = ""
+	var there := at(-846, 275)
+	await stand(there)
+	await until(func() -> bool: return part.settled)
+	ok("who stands well elsewhere stays there", walker.position.distance_to(there) < 0.5)
+	await open_("new.json", "oasis")
+	await stand(at(117.4, 149.0))
+	await frames(20)
+	ok("and a new journey is never moved", not part.settled and walker.position.distance_to(at(117.4, 149.0)) < 0.5)
+
+
+func test_the_paintings_are_lit() -> void:
+	await open_("lit.json", "tablet")
+	var light := {}
+	for e: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+		var made: PackedStringArray = e.mesh.get_meta("made", PackedStringArray())
+		for n: String in ["Village", "Shard"]:
+			if n in made and str(e.get_path()).contains("Mural"):
+				light[n] = e.get_instance_shader_parameter(&"open")
+	same("both, and more than what hangs beside them", light, {"Village": part.LIT, "Shard": part.LIT})
+
+
+func test_on_foot_from_veyrath_to_the_door() -> void:  # over the ways of dune_plan.py: markers, canyon, court, door
+	await open_("way.json", "oasis")
+	var routes: Dictionary = main.dune.place.routes
+	var faults := []
+	var was := {"p": Vector3.INF, "steps": 0}
+	var watch := func() -> void:
+		var p := walker.position
+		var before: Vector3 = was.p
+		was.p = p
+		was.steps += 1
+		var over: float = p.y - main.ground_at(p.x, p.z)
+		if absf(over) > 0.25:
+			faults.append("%.2f m over the sand at %.1v" % [over, p - main.DESERT])
+		if before.is_finite() and (absf(p.y - before.y) > 0.3 or before.distance_to(p) > 0.6):
+			faults.append("a jump from %.2v to %.2v" % [before, p])
+	await stand(at(routes.guide[0][0], routes.guide[0][1] - 5.0))
+	await frames(10)
+	physics_frame.connect(watch)
+	for n: String in ["guide", "court", "door"]:
+		var way: Array = routes[n]
+		for i in way.size():
+			var here := Vector2(way[i][0], way[i][1])
+			var from := Vector2(way[maxi(i - 1, 0)][0], way[maxi(i - 1, 0)][1])
+			var to := Vector2(way[mini(i + 1, way.size() - 1)][0], way[mini(i + 1, way.size() - 1)][1])
+			var aside := here + (to - from).normalized().orthogonal() * 1.6  # the markers stand on the way
+			if not await go(at(aside.x, aside.y), 0.8, 90.0):
+				faults.append("%s: stuck before %s, at %.1v" % [n, here, walker.position - main.DESERT])
+				break
+	physics_frame.disconnect(watch)
+	ok("many steps were looked at (%d)" % was.steps, was.steps > 1000)
+	same("feet on the ground all the way", faults.slice(0, 5), [])
+	ok("and one stands before the door", walker.position.distance_to(quest.place("solar_seal")) < 25.0)

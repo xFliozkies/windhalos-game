@@ -11,7 +11,6 @@ const Dune := preload("res://dune.gd")
 const Session := preload("res://net/session.gd")
 const Friends := preload("res://net/friends.gd")
 const QUEST := "res://remembrance/quest.gd"
-const SEAL := 117.38  # x of the solar seal and its stair, from the middle of the desert
 const STAGES := ["idle", "tablet", "veyrath", "dunes", "oasis", "court", "seal", "hall", "echo", "trial", "guardian", "kingdom"]
 const LOADING := 50000  # microseconds. Now and then one picture takes 14 to 43 ms while the game loads; nobody can see it there, and the owner has accepted it (2026-12-27)
 const FASTER := 8  # the world runs so many times faster, each step of it as long as in the game
@@ -448,12 +447,12 @@ class Tour:
 	func arch() -> void:
 		await begin("oasis")
 		var part: Node3D = quest.parts[0]
-		await stand(main.DESERT + Vector3(103, 0, 163), 0.0)
-		await look_at_(quest.place("solar_seal") + Vector3.UP * 0.8)
+		await stand(quest.place("court") + Vector3(-14, 0, -2), 0.0)
+		await look_at_(quest.place("receivers") + Vector3.UP * 0.8)
 		await shot("e1-far")
 		for w: String in ["moon", "star", "sun"]:
 			var o: Vector3 = quest.place("obelisk_" + w)
-			var to: Vector3 = quest.place("solar_seal") - o
+			var to: Vector3 = quest.place("receivers") - o
 			to.y = 0.0
 			await stand(o + to.normalized().rotated(Vector3.UP, 0.8) * 2.2, 0.0)
 			await look_at_(o + Vector3.UP * 1.5)
@@ -473,8 +472,8 @@ class Tour:
 			await tap(KEY_E)
 			await wait(0.4)
 			tell("%s latched %s" % [w, fine(quest.snap.obelisks[w].latched)])
-			await stand(main.DESERT + Vector3(110, 0, 155), 0.0)
-			await look_at_(quest.place("solar_seal") + Vector3(0, 0.6, -2))
+			await stand(quest.place("receivers") + Vector3(-9, 0, -1), 0.0)
+			await look_at_(quest.place("receivers") + Vector3(0, 1.2, 0))
 			await shot("e4-%s-beam" % w)
 		await stand(quest.place("sun_dial") + Vector3(-1.2, 0, 1.5), 0.0)
 		await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
@@ -484,7 +483,7 @@ class Tour:
 		await wait(0.3)
 		await shot("e5-dial-held")
 		await tap(KEY_E)
-		await look_at_(quest.place("solar_seal") + Vector3(0, 1.0, 0))
+		await look_at_(quest.place("receivers") + Vector3(0, 1.0, 0))
 		await shot("e6-near-the-hour")
 		tell("stage %s" % quest.snap.stage)
 
@@ -504,7 +503,7 @@ class Tour:
 		await wait(2.0)
 		tell("the way is open: %s" % fine(part.open and part.scene < 0.0 and not walker.rooted))
 		await shot("f2-open")
-		await stand(quest.place("sun_dial") + Vector3(-9.0, 0, 9.5), 0.0)
+		await stand(quest.place("solar_seal") + Vector3(-9.0, 0, 9.5), 0.0)
 		await look_at_(quest.place("solar_seal") + Vector3(0, 1.5, 0))
 		await shot("f3-far")
 		await stand(quest.place("stair_top") + Vector3(0.5, 0, 3.8), 0.0, -20.0)
@@ -567,10 +566,10 @@ class Tour:
 		quest.vision.begin()
 		quest.vision.t = 7.0
 		await measure("the oasis, all signs", port)
-		await stand(main.DESERT + Vector3(108, 0, 156), -40.0, -4.0)
+		await stand(quest.place("solar_seal") + Vector3(-9.4, 0, 10.6), -40.0, -4.0)
 		await begin("hall")
 		await wait(1.0)
-		await measure("the arch, everything open", port)
+		await measure("the door, everything open", port)
 
 	func measure(what: String, port: RID) -> void:
 		var got := []
@@ -1029,7 +1028,7 @@ func world() -> void:  # the desert as in the game, as far as one can bump into 
 	walker = Walker.new()
 	root.add_child(walker)
 	main.walker = walker
-	walker.setup(main, at(SEAL, 156.0))
+	walker.setup(main, by_seal(0.0, 10.65))
 	walker.held = false
 	main.net = Session.new()
 	main.net.clock = func() -> Array: return [0.0, 0.0]
@@ -1072,6 +1071,11 @@ func away() -> void:
 
 func at(x: float, z: float) -> Vector3:  # on the ground of the desert
 	return Vector3(x + main.DESERT.x, main.ground_at(x + main.DESERT.x, z + main.DESERT.z) + 0.05, z + main.DESERT.z)
+
+
+func by_seal(x: float, z: float) -> Vector3:  # on the ground beside the seal, from its middle
+	var p: Vector3 = load("res://remembrance/state.gd").place("solar_seal") - main.DESERT
+	return at(p.x + x, p.z + z)
 
 
 func stand(p: Vector3, turn := 0.0) -> void:
@@ -1293,13 +1297,13 @@ func test_it_is_still_there_after_a_new_start() -> void:
 func test_the_ground_is_whole_beside_the_closed_seal() -> void:
 	var least := 9.0
 	for x: float in [-0.6, 0.0, 0.6]:
-		await stand(at(SEAL + x, 151.5))
+		await stand(by_seal(x, 6.15))
 		press(KEY_W, true)
 		for i in 240:
 			await physics_frame
 			least = minf(least, walker.position.y - main.ground_at(walker.position.x, walker.position.z))
 		press(KEY_W, false)
-		ok("one walks over it", walker.position.z - main.DESERT.z < 144.5)
+		ok("one walks over it", walker.position.z < quest.place("solar_seal").z - 0.85)
 	ok("and never sinks in (%.2f m)" % least, least > -0.1)
 
 
@@ -1463,15 +1467,15 @@ func test_down_the_stair_and_up_again_twenty_times() -> void:
 		was.p = p
 		if before.distance_to(p) < 100.0 and p.y - before.y > 0.45:
 			faults.append("lifted from %.2v to %.2v" % [before, p])
-		if p.y < (-0.2 if main.space_at(p) == 3 else 5.9):
+		if p.y < (-0.2 if main.space_at(p) == 3 else quest.place("solar_seal").y - 2.27):
 			faults.append("fell at %.2v" % p)
 	var middle: Vector3 = main.SANCTUARY
-	await stand(at(SEAL, 151.5))
+	await stand(by_seal(0.0, 6.15))
 	physics_frame.connect(watch)
 	for i in 20:
 		var x := 0.5 * sin(i * 2.4)  # not always on the same line, and every other time at a run
 		press(KEY_SHIFT, i % 2 == 1)
-		if not await go(at(SEAL + x, 142.0)) or main.space_at(walker.position) != 3:
+		if not await go(by_seal(x, -3.35)) or main.space_at(walker.position) != 3:
 			faults.append("round %d: did not come down, stands at %.2v" % [i, walker.position])
 			break
 		if not await go(middle + Vector3(x, 0, 0)):
@@ -1480,7 +1484,7 @@ func test_down_the_stair_and_up_again_twenty_times() -> void:
 		if not await go(middle + Vector3(x, 0, 9)) or main.space_at(walker.position) != 2:
 			faults.append("round %d: did not get out, stands at %.2v" % [i, walker.position])
 			break
-		if not await go(at(SEAL + x, 151.5)):
+		if not await go(by_seal(x, 6.15)):
 			faults.append("round %d: did not come up, stands at %.2v" % [i, walker.position])
 			break
 	press(KEY_SHIFT, false)
@@ -1516,15 +1520,15 @@ func test_whoever_leaves_the_run_down_there_stands_outside() -> void:
 	await frames(30)
 	var p := walker.position
 	same("back in the desert", main.space_at(p), 2)
-	ok("at the seal, on the sand", absf(p.x - SEAL) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
+	ok("at the seal, on the sand", absf(p.x - quest.place("solar_seal").x) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
 	ok("the clues stay", "time_1730" in quest.snap.mine.clues)
 
 
 func test_whoever_stands_in_the_box_when_it_closes_stands_outside() -> void:
 	await begin("shut.json", "hall")
-	await stand(at(SEAL, 151.5))
-	ok("down to its foot", await go(at(SEAL, 145.2)))
-	ok("under the sand", walker.position.y < 6.5)
+	await stand(by_seal(0.0, 6.15))
+	ok("down to its foot", await go(by_seal(0.0, -0.15)))
+	ok("under the sand", walker.position.y < quest.place("solar_seal").y - 1.67)
 	quest.leave_run()
 	await until(func() -> bool: return quest.snap.id == "")
 	await frames(30)

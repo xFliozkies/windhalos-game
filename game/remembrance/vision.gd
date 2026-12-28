@@ -379,7 +379,8 @@ class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 			house(at(q[0], q[1]))
 		words(at(322, -64) + Vector2(-58, 40), "PLACE_AZHARA", 23)
 		if drunk:
-			var pond := at(-30, 186)
+			var lies: Dictionary = main.dune.place.pond
+			var pond := at(lies.x, lies.z)
 			draw_arc(pond, 15.0, 0.0, TAU, 30, Color(0.10, 0.33, 0.40), 3.0, true)
 			draw_arc(pond, 8.0, 0.3, PI - 0.3, 14, Color(0.10, 0.33, 0.40), 2.0, true)
 			words(pond + Vector2(-74, -24), "PLACE_OASIS", 18, 0.8)

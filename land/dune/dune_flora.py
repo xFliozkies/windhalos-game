@@ -356,6 +356,35 @@ def pear(seed, level):  # prickly pear: flat pads, one on the edge of another, w
     return g
 
 
+def branch(seed, level):  # of a tree that has long been dead, without a leaf
+    r, g = np.random.default_rng(seed), Plant()
+    bark = rgb("#8d7f70")
+
+    def limb(at, way, long, wide, deep):
+        k = [7, 5, 3][level]
+        path = [np.array(at, float)]
+        for _ in range(k - 1):
+            way = unit(way + r.normal(0, 0.16, 3) + [0, 0.03, 0])
+            path.append(path[-1] + way * long / (k - 1))
+        path = np.array(path)
+        t = np.linspace(0, 1, k)
+        g.tube(path, wide * (1 - 0.72 * t), [8, 6, 4][level] if deep == 0 else [5, 4, 3][level], bark * r.uniform(0.85, 1.1), 0.75, 0.0)
+        if deep < 2 + (level == 0):
+            for i in range(3 if deep else 5):
+                u = r.uniform(0.35, 0.98)
+                root = np.array([np.interp(u, t, path[:, c]) for c in range(3)])
+                limb(
+                    root,
+                    unit(way + r.normal(0, 0.62, 3) + [0, 0.12, 0]),
+                    long * r.uniform(0.32, 0.55),
+                    wide * (1 - 0.72 * u) * 0.75,
+                    deep + 1,
+                )
+
+    limb([0, -0.5, 0], unit(np.array([0.30, 1.0, 0.12])), 3.6, 0.13, 0)
+    return g
+
+
 KINDS = {  # name (6 letters at most): what makes it
     "palm_a": (palm, 3, 8.6),
     "palm_b": (palm, 7, 6.4),
@@ -371,6 +400,7 @@ KINDS = {  # name (6 letters at most): what makes it
     "barrel": (barrel, 41),
     "pear1": (pear, 51),
     "pear2": (pear, 53),
+    "branch": (branch, 61),
 }
 
 
@@ -399,7 +429,9 @@ def scatter(land, rocks):
     def free(x, z, wide):
         if -150 < z < -76 and abs(x - P.CHURCH[0]) < 4 + wide:
             return False
-        if np.hypot(x - 117.38, z - 145.35) < 14 + wide:
+        if np.hypot(x - P.COURT["x"], z - P.COURT["z"]) < 16 + wide or np.hypot(x - P.DOOR["x"], z - P.DOOR["z"]) < 13 + wide:
+            return False
+        if x < -450 and z > 200 and P.off_routes(x, z) < 2.0 + wide:
             return False
         if abs(x - P.CHURCH[0]) < 10 + wide and abs(z - P.CHURCH[1]) < 12 + wide:
             return False
@@ -429,6 +461,11 @@ def scatter(land, rocks):
 
     for kind, x, z, s in FIRST:
         put(kind, P.STAND[0] + x, P.STAND[1] + z, s, 0.02)
+    from dune_rocks import WEST
+
+    for kind, x, z, _, s in WEST:  # out of the cleft of the split rock
+        if kind == "split":
+            put("branch", x, z, 1.75 * s, 0.0)
     e = P.POND
     ring = lambda a, k: (e["x"] + np.cos(a) * e["rx"] * k, e["z"] + np.sin(a) * e["rz"] * k)  # noqa: E731
     from dune_ground import shore
@@ -443,8 +480,8 @@ def scatter(land, rocks):
         thick = grad(np.array([x / 5]), np.array([z / 5]), 93)[0]
         if not free(x, z, 0.3) or thick < r.uniform(-0.55, 0.35):
             continue
-        toward = np.cos(np.arctan2(z - e["z"], x - e["x"]) - np.arctan2(P.STAND[1] - e["z"], P.STAND[0] - e["x"]))
-        if toward > 0.55 and q < 2.0:  # from the first view one sees the water
+        toward = np.cos(np.arctan2(z - e["z"], x - e["x"]) - np.arctan2(e["bank"][1] - e["z"], e["bank"][0] - e["x"]))
+        if toward > 0.55 and q < 2.0:  # from the bank one sees the water
             if q > 1.0 and r.random() < 0.6:
                 put("sedge", x, z, r.uniform(0.6, 1.0))
         elif 0.90 < q < 1.10:

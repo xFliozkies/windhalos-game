@@ -32,9 +32,11 @@ def window(x, z, lo, hi):  # the part of a grid between two corners
     return slice(*np.searchsorted(z[:, 0], (lo[1], hi[1]))), slice(*np.searchsorted(x[0], (lo[0], hi[0])))
 
 
-def crest(x, z, line, wind, lee):  # a great dune along a line of points (x, z, height) on a grid, sharp on top, wide and hollow at its foot
+def crest(
+    x, z, line, wind, lee, piece=14.0
+):  # a great dune along a line of points (x, z, height) on a grid, sharp on top, wide and hollow at its foot
     out = np.zeros(x.shape, np.float32)
-    r = spline(line, 14.0)
+    r = spline(line, piece)
     flat = 1.35 / np.tan(np.radians(min(wind, lee)))
     wide = r[:, 2].max() * flat + 12
     w = window(x, z, r[:, :2].min(0) - wide, r[:, :2].max(0) + wide)
@@ -77,18 +79,18 @@ def height(x, z):
 
 
 def great(h, x, z, s):  # the great dunes over the others
-    for line, a, b in P.RIDGES:
+    for line, *how in P.RIDGES:
         q = np.array(line)[:, :2]
         lo, hi = q.min(0) - 400, q.max(0) + 400
         w = window(x, z, lo, hi)
-        c = crest(x[w], z[w], line, a, b)
+        c = crest(x[w], z[w], line, *how)
         soft = ndimage.gaussian_filter(c, 9.0 / s)  # where two pieces of a crest meet, a fold would run down the slope
         at_top = np.clip((c - soft) / 0.9, 0, 1)
         h[w] = smax(h[w], 5.0 + soft + (c - soft) * at_top, 7.0)
     return h
 
 
-def places(x, z, h):  # level ground where people live, and the hollow of the oasis
+def places(x, z, h):  # level ground where people live, and the hollows of the oasis, the court and the door
     sx, sz = P.STAND
     # the first view: a broad back of sand with the gate on it, which falls away before us
     up = (
@@ -113,7 +115,7 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
         ),
         1.0,
     )
-    for line in P.LOW:  # and more of them behind it, down to the oasis
+    for line in P.LOW:  # and more of them behind it
         h = smax(h, 5.0 + crest(x, z, line, 14, 31), 1.3)
     a, b = P.turned(x, z, P.ARCH)
     w = 1 - smooth(0.8, 1.9, np.hypot(a / 46, b / 24))
@@ -122,10 +124,6 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
         d = np.hypot(x - v["x"], z - v["z"]) + 5 * grad(x / 26, z / 26, 63)
         w = 1 - smooth(v["r"] * 0.86, v["r"] * 1.55, d)
         h = h * (1 - w) + (v["level"] + 0.30 * grad(x / 15, z / 15, 64) + 0.10 * grad(x / 5, z / 5, 65)) * w
-    # The wind trail crosses a low saddle. Ease its banks beyond the last house.
-    lane = abs(z - (190 - 0.04 * x))
-    flat = (1 - smooth(4, 30, lane)) * smooth(65, 120, -x) * (1 - smooth(798, 812, -x))
-    h = h * (1 - flat) + (8 + 1.4 * np.sin(x / 29)) * flat
     cx, cz = P.CHURCH
     apron = np.hypot(np.maximum(abs(x - cx) - 9, 0), np.maximum(abs(z - cz) - 11, 0))
     # Low shoulders on either side of the processional road. Keep the ramp free of steps.
@@ -138,16 +136,19 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
     height = 9 + (P.CHURCH_LEVEL - 9) * (hill * (1 - shoulder) + terrace * shoulder)
     h[area] += (height - h[area]) * weight
     h += (P.CHURCH_LEVEL - h) * (1 - smooth(0, 4, apron))
+    for q in (P.POND, P.COURT, P.DOOR):  # a low floor between the crests, long as they are; the sand comes down to it in tongues
+        a, b = P.turned(x, z, dict(x=q["x"], z=q["z"], turn=30.0))
+        far = 1 + 0.34 * grad(x / 47, z / 47, 69) + 0.12 * grad(x / 19, z / 19, 70)
+        inner, outer = np.hypot(a / q["flat"][0], b / q["flat"][1]), np.hypot(a / q["wide"][0], b / q["wide"][1]) * far
+        w = smooth(0, 1, np.clip((1 - outer) / np.maximum(1 - outer + np.maximum(inner - 1, 0) * 0.6, 1e-6), 0, 1))
+        floor = q["level"] + (1.0 if q is P.POND else 0.0) + 0.5 * smooth(0.9, 2.2, inner) * grad(x / 17, z / 17, 72)
+        h = h * (1 - w) + np.minimum(h, floor) * w if q is P.POND else h * (1 - w) + floor * w
     e = shore(x, z)
     p = P.POND
     bed = p["level"] - 1.5 + 1.62 * smooth(0.35, 1.03, e) + 0.9 * smooth(1.0, 2.6, e)
     w = 1 - smooth(1.2, 2.9, e)
     h = h * (1 - w) + np.minimum(h, bed) * w
-    # nothing hides the water from the first view
-    d, off = np.hypot(x - sx, z - sz), np.degrees(np.arctan2(x - sx, sz - z)) - np.degrees(np.arctan2(p["x"] - sx, sz - p["z"]))
-    line = 17.0 - (17.0 - p["level"]) * d / (sz - p["z"] + 6) - 0.9
-    w = (1 - smooth(8, 17, np.abs(off))) * smooth(40, 62, d) * (d < 100)
-    return h * (1 - w) + np.minimum(h, np.maximum(line, p["level"] + 0.1)) * w
+    return h
 
 
 def shore(x, z):  # 1: the edge of the water
@@ -300,14 +301,16 @@ def main():
     fine = heights("fine", P.FINE, far)
     for n, h in (("far", far), ("fine", fine)):
         print("%s heights, %.1f to %.1f m, %.1f s" % (n, h.min(), h.max(), time.time() - t0), flush=True)
-    with ProcessPoolExecutor(4) as e:  # the longest work, side by side. They only reckon: a file that another process writes is not seen by tools/job.py, and would be missing in every later build
+    with (
+        ProcessPoolExecutor(4) as e
+    ):  # the longest work, side by side. They only reckon: a file that another process writes is not seen by tools/job.py, and would be missing in every later build
         jobs = [e.submit(f, n) for f in (shadows, shone) for n in ("fine", "far")]
         lies("fine", P.FINE, fine)
         lies("far", P.FAR, far)
         for j in jobs:
             picture(*j.result())
     json.dump(
-        dict(fine=P.FINE, far=P.FAR, sun=SUN.tolist(), pond=P.POND, gate=P.GATE, arch=P.ARCH, stand=P.STAND, ways=[w.round(2).tolist() for w in P.WAYS], villages=P.VILLAGES),
+        dict(fine=P.FINE, far=P.FAR, sun=SUN.tolist(), pond=P.POND, court=P.COURT, door=P.DOOR, canyon=P.CANYON, routes=P.ROUTES, gaps=P.GAPS, gate=P.GATE, arch=P.ARCH, stand=P.STAND, ways=[w.round(2).tolist() for w in P.WAYS], villages=P.VILLAGES),
         open(OUT / "place.json", "w"),
     )  # fmt: skip
     print("the desert, %.1f s" % (time.time() - t0))

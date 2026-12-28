@@ -106,6 +106,24 @@ ARCH_TOP = [
 GATE_TOP = [(-12, -1), (-10.5, 2.4), (-8.6, 4.4), (-7.3, 7.6), (-5.2, 9.4), (-2, 10.7), (1.5, 10.4), (4.6, 9.2), (6.8, 8.2), (8.2, 4.8), (9.8, 2.2), (11.5, -1)]  # fmt: skip
 
 
+# The canyon: two shoulders of rock, and between them a rock that has split from top to bottom
+SHOULDER_TOP = [
+    (-11, -1),
+    (-9, 1.6),
+    (-7.2, 4.2),
+    (-5.4, 5.0),
+    (-3, 7.4),
+    (-0.5, 8.3),
+    (1.8, 7.7),
+    (3.6, 5.6),
+    (5.6, 5.0),
+    (7.4, 2.6),
+    (9.4, 1.0),
+    (11, -1),
+]
+SPLIT_TOP = [(-3.6, -1), (-3.1, 1.8), (-2.3, 3.9), (-1.2, 5.2), (-0.2, 5.6), (0.9, 5.0), (1.8, 4.4), (2.7, 2.7), (3.3, 1.0), (3.8, -1)]
+
+
 def shape(
     job,
 ):  # the two large numbers of each point: how big the whole stone is, metres. The shader treats a pebble otherwise than a cliff
@@ -114,6 +132,22 @@ def shape(
         return (name, *boulder(*a))
     if kind == "arch":
         f, lo, hi, step, thick = arch_shape(ARCH_TOP, (10.0, 12.5, 9.0), 6.8, 1.15, 301, 0.95), (-51, -2.4, -13), (48, 22.5, 13), 0.36, 1.5
+    elif kind == "wall":  # without an opening: that lies far beside it
+        f, lo, hi, step, thick = (
+            arch_shape(SHOULDER_TOP, (60.0, 1.0, 1.0), 4.4, 0.95, 501, 0.6),
+            (-12, -2.2, -6.5),
+            (12, 9.6, 6.5),
+            0.24,
+            0.95,
+        )
+    elif kind == "split":  # the opening is a cleft, narrower than a person and higher than the rock
+        f, lo, hi, step, thick = (
+            arch_shape(SPLIT_TOP, (0.15, 0.36, 14.0), 1.9, 0.7, 601, 0.34),
+            (-4.6, -1.8, -3.0),
+            (4.8, 6.6, 3.0),
+            0.12,
+            0.7,
+        )
     else:  # its opening stays free for a player: 3.4 m to each side
         f, lo, hi, step, thick = (
             arch_shape(GATE_TOP, (0.0, 4.1, 6.9), 3.1, 0.75, 401, 0.42),
@@ -123,12 +157,15 @@ def shape(
             0.75,
         )
     p, n, sky, t = skin(f, lo, hi, step, wide=2.2 if kind == "arch" else 1.0)
-    return name, p, n, looks(p, sky, thick, 301 if kind == "arch" else 401), np.full((len(p), 2), 9.0), t
+    seed = dict(arch=301, wall=501, split=601).get(kind, 401)
+    return name, p, n, looks(p, sky, thick, seed), np.full((len(p), 2), 9.0), t
 
 
 SHAPES = [
     ("arch", "arch"),
     ("gate", "gate"),
+    ("wall", "shoulder"),
+    ("split", "split"),
     ("rock", "slab_a", 1, (1.75, 0.42, 0.95), 15, 0.15, 0.09, 0.8),
     ("rock", "slab_b", 2, (1.35, 0.36, 0.85), 14, 0.12, 0.09, 0.8),
     ("rock", "slab_c", 3, (2.10, 0.50, 0.80), 16, 0.17, 0.08, 0.8),
@@ -149,6 +186,16 @@ FIRST = [  # those of the first view, by hand: kind, x and z from the stand, tur
     ("stone_b", 3.1, -2.5, 30, 0, 0.45, 0.3), ("stone_c", 1.4, -2.3, 80, 0, 0.26, 0.3), ("stone_b", -0.9, -2.7, 10, 0, 0.24, 0.3), ("stone_a", 2.5, -2.0, 300, 0, 0.32, 0.3),
     ("slab_b", 1.7, -4.4, -10, 8, 0.26, 0.3), ("slab_c", -4.0, -7.6, 5, 8, 0.32, 0.25), ("slab_b", -5.2, -5.6, 30, 6, 0.30, 0.3),
 ]  # fmt: skip
+# The rocks of the west: kind, x, z, turn, size. In the canyon, and where one goes round the end of a crest
+WEST = [
+    ("shoulder", -704, 654.5, 7, 1.35), ("shoulder", -690, 681.5, -8, 1.3), ("split", -711, 677.5, 8, 1.1),
+    ("bould_a", -720, 657, 40, 2.1), ("bould_c", -673, 675, 100, 1.7), ("slab_c", -718, 681, 15, 1.5), ("bould_b", -688, 651, 70, 1.6),
+    ("shoulder", -567, 566, 38, 0.72), ("bould_a", -556, 571, 10, 1.9), ("slab_a", -559, 565, 60, 1.6),
+    ("shoulder", -604, 655, 16, 0.62), ("bould_b", -616, 660, 80, 1.7),
+    ("shoulder", -872, 661, -14, 0.70), ("bould_a", -883, 658, 130, 1.8), ("bould_c", -861, 667, 20, 1.3),
+    ("shoulder", -896, 800, 12, 0.66), ("bould_c", -906, 800, 50, 1.8), ("slab_c", -888, 806, 100, 1.7),
+]  # fmt: skip
+FOOT = dict(shoulder=(9.0, 3.6), split=(2.8, 1.5))  # half of what stands on the ground
 LANE = 2.0  # so far from the middle of a way nothing is strewn, metres
 SOLID = 0.42  # from this size on (half height over the ground, metres) a stone stops whoever walks
 
@@ -156,9 +203,10 @@ SOLID = 0.42  # from this size on (half height over the ground, metres) a stone 
 def scatter(land):
     r = np.random.default_rng(90)
     size = {s[1]: np.array(s[3]) for s in SHAPES if s[0] == "rock"}
-    clear = [(*P.STAND, 14.0), (P.GATE["x"], P.GATE["z"], 15.0), (P.POND["x"], P.POND["z"], 20.0)]
+    clear = [(*P.STAND, 14.0), (P.GATE["x"], P.GATE["z"], 15.0), (*P.FORMER, 20.0), (P.POND["x"], P.POND["z"], 26.0)]
     clear.append((*P.CHURCH, 55))
-    clear.append((117.38, 145.35, 18))  # Leave the seal, mirrors and stair approach clear.
+    clear.append((117.38, 145.35, 18))  # here seal and mirrors stood, see FORMER
+    clear += [(P.COURT["x"], P.COURT["z"], 19), (P.DOOR["x"], P.DOOR["z"], 15), (P.CANYON["x"], P.CANYON["z"], 12)]
     clear += [(v["x"], v["z"], v["r"] + 6) for v in P.VILLAGES.values()]
     ways = np.concatenate(P.WAYS)
     big, small = [], []
@@ -190,7 +238,7 @@ def scatter(land):
 
     def free(x, z, wide, beside=None):  # beside: how far from the ways, if that is not told by wide
         near = min(np.hypot(x - a, z - b) - c for a, b, c in clear)
-        inside = max(abs(x), abs(z)) < 1000
+        inside = max(abs(x), abs(z)) < 1000 and (x > -450 or z < 200 or P.off_routes(x, z) > 2.5 + max(wide, 0))
         return inside and near > wide and lane(x, z) > (1.6 + wide if beside is None else beside)
 
     def group(x, z, s, many):  # an outcrop: slabs that all lean the same way, boulders among them, small stones round about
@@ -223,6 +271,11 @@ def scatter(land):
                     r.uniform(0.15, 0.4),
                 )
 
+    for kind, x, z, turn, s in WEST:  # they stand on the lowest sand under them
+        a = np.radians(turn)
+        u, w = [q.ravel() for q in np.meshgrid(*[np.linspace(-1, 1, 7) * k * s for k in FOOT.get(kind, size.get(kind, (1, 1, 1))[::2])])]
+        y = land.at(x + u * np.cos(a) + w * np.sin(a), z - u * np.sin(a) + w * np.cos(a)).min() + (0.35 * s if kind not in FOOT else 0.0)
+        big.append([kind, x, round(float(y), 3), z, turn, 0, s])
     for kind, x, z, turn, lean, s, sink in FIRST:
         put(kind, x + P.STAND[0], z + P.STAND[1], turn, lean, s, sink)
     for x, z, w, n in ((-6.4, -7.4, 1.8, 22), (5.0, -4.4, 2.2, 40), (0.6, -4.6, 1.9, 16), (3.5, -2.6, 1.6, 14), (-3.4, -4.6, 1.8, 9)):

@@ -146,9 +146,9 @@ func to_hall(t: String) -> void:
 	q.run_of(t).picture = State.Slides.pack(State.Slides.solved(3))
 	act(t, "inspect_oasis", {}, "oasis")
 	q.run_of(t).inscription = State.Slides.pack(State.Slides.solved(4))
-	act(t, "adjust_obelisk", {"which": "moon", "yaw": 344.8, "pitch": 4.1}, "obelisk_moon")
-	act(t, "adjust_obelisk", {"which": "star", "yaw": 312.1, "pitch": 0.5}, "obelisk_star")
-	act(t, "adjust_obelisk", {"which": "sun", "yaw": 285.9, "pitch": 0.8}, "obelisk_sun")
+	act(t, "adjust_obelisk", {"which": "moon", "yaw": 247.7, "pitch": 9.2}, "obelisk_moon")
+	act(t, "adjust_obelisk", {"which": "star", "yaw": 229.7, "pitch": 15.8}, "obelisk_star")
+	act(t, "adjust_obelisk", {"which": "sun", "yaw": 351.4, "pitch": 8.9}, "obelisk_sun")
 	act(t, "set_sundial", {"minutes": 1050}, "sun_dial")
 
 
@@ -196,11 +196,11 @@ func test_alone_from_the_first_to_the_last_stage() -> void:
 	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
 	same("the order is known", [see(A).stage, see(A).mine.clues[-1]], ["oasis", "order_moon_star_sun"])
-	same("the count is required", act(A, "adjust_obelisk", {"which": "moon", "yaw": 344.0, "pitch": 4}, "obelisk_moon"), "too_early")
+	same("the count is required", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "too_early")
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
-	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 344.0, "pitch": 4}, "obelisk_moon"), "ok")
-	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -48.0, "pitch": 1}, "obelisk_star"), "ok")
-	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 286.0, "pitch": 1}, "obelisk_sun"), "ok")
+	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "ok")
+	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -131.0, "pitch": 16}, "obelisk_star"), "ok")
+	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 351.0, "pitch": 9}, "obelisk_sun"), "ok")
 	same("the seal waits for the hour", [see(A).stage, see(A).seal_open], ["seal", false])
 	same("17:30", act(A, "set_sundial", {"minutes": 17 * 60 + 30}, "sun_dial"), "ok")
 	same("the seal is open", [see(A).stage, see(A).seal_open], ["hall", true])
@@ -244,12 +244,12 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	same("a mirror turned past", act(A, "adjust_obelisk", {"which": "moon", "yaw": 300, "pitch": 4}, "obelisk_moon"), "not_aligned")
 	same("it stays where it was turned to", see(A).obelisks.moon, {"yaw": 300.0, "pitch": 4.0, "latched": false})
-	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star"), "wrong_order")
-	same("the moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon"), "ok")
-	same("now the star", act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star"), "ok")
+	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "wrong_order")
+	same("the moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon"), "ok")
+	same("now the star", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "ok")
 	same("a finished mirror does not turn", act(A, "adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 0}, "obelisk_moon"), "again")
 	act(A, "set_sundial", {"minutes": 600}, "sun_dial")
-	act(A, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")
+	act(A, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
 	same("a wrong hour", act(A, "set_sundial", {"minutes": 1000}, "sun_dial"), "wrong_time")
 	same("a hand is not exact: 17:27 is enough", [act(A, "set_sundial", {"minutes": 1047}), see(A).dial_minutes], ["ok", 1050])
 
@@ -259,9 +259,9 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 	act(A, "inspect_oasis", {}, "oasis")
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	act(A, "set_sundial", {"minutes": 1050}, "sun_dial")
-	act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon")
-	act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star")
-	act(A, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")
+	act(A, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon")
+	act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star")
+	act(A, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
 	same("the hour first and then the mirrors opens the seal too", see(A).stage, "hall")
 	var first: String = see(A).murals[0]
 	var third: String = see(A).murals[2]
@@ -957,7 +957,16 @@ func test_what_an_old_journey_has_earned() -> void:
 	come(A)
 	same("the canyon is credited", see(A).canyon_seen, true)
 	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
-	same("nobody is stuck in the court", act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon"), "ok")
+	same(
+		"nobody is stuck in the court",
+		act(
+			A,
+			"adjust_obelisk",
+			{"which": "moon", "yaw": State.quest.obelisks.moon.yaw, "pitch": State.quest.obelisks.moon.pitch},
+			"obelisk_moon"
+		),
+		"ok"
+	)
 	q = old("dunes").state
 	come(A)
 	same("a begun board has the last cairn", see(A).cairn, 6)
@@ -974,6 +983,34 @@ func test_what_an_old_journey_has_earned() -> void:
 	)
 	same("version 1 knew no court", State.from_dict(JSON.parse_string(V1.oasis.replace('"stage":"oasis"', '"stage":"court"')), 1), null)
 	clear()
+
+
+func test_an_old_journey_moves_once() -> void:
+	q = old("hall").state
+	come(A)
+	same("the mark is there", see(A).mine.get("relocate"), true)
+	q.dirty = false
+	same("taken off once it is done", [act(A, "settle"), see(A).mine.get("relocate", false), q.dirty], ["ok", false, true])
+	same("and only once", act(A, "settle"), "again")
+	var again: State = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	same("it stays off when saved", again.players[A].relocate, false)
+	fresh([A, B])
+	same("a new journey has none", act(B, "settle"), "again")
+	same("nor may a stranger", q.apply(C, "settle", {}, here).code, "stranger")
+	clear()
+
+
+func test_the_shore_is_the_one_of_the_land() -> void:
+	var plan := FileAccess.get_file_as_string("res://../land/dune/dune_plan.py")
+	var line := (
+		RegEx
+		. create_from_string("POND = dict\\(\\s*x=([-.\\d]+),\\s*z=([-.\\d]+),\\s*rx=([-.\\d]+),\\s*rz=([-.\\d]+),\\s*level=([-.\\d]+),")
+		. search(plan)
+	)
+	ok("the plan says where the water is", line != null)
+	var p: Dictionary = State.quest.places.oasis
+	var has := range(1, 6).map(func(i: int) -> float: return line.get_string(i).to_float()) if line else []
+	same("place, radii and level", has, [p.at[0], p.at[2], p.shore[0], p.shore[1], p.at[1]])
 
 
 func test_an_old_file_beside_a_new_game() -> void:  # the second process wrote version 1 before this one saves

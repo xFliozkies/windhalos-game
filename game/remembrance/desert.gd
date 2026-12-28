@@ -4,7 +4,8 @@ extends "res://remembrance/quest.gd".Part
 #   Veyrath: the broken arch, two children (people.gd), three pieces of a tablet in three houses, the table where they become whole.
 #   The dunes: six markers. A gust uncovers a trail (dune.gd, trail()), somebody goes ahead on it, and somebody false beside it.
 #   The oasis: what the water shows (vision.gd).
-#   The arch: three mirrors on obelisks, a dial, a beam through the opening of the arch, the seal and the stair under it.
+#   The court: three mirrors on obelisks and a dial, a round shield that takes their light, a beam of the hour. It lies behind the crests in the west.
+#   The door: the seal and the stair under it, one crest further.
 # How everything stands follows from snapshot() in state.gd: follow() builds it, also after loading. Scenes and sounds only come from event().
 # Only here, for each player alone: whether the door and the chest are open, which piece one has in the hand, how much of the trail is bare.
 # THE STAIR. The land is one for everybody and has no hole. While the seal is open for the own run, and only then,
@@ -12,20 +13,22 @@ extends "res://remembrance/quest.gd".Part
 #   - inside the walled box the walker does not feel the land (below(), asked by walker.gd), only what stands on the layer ROCK: walls, steps, floor,
 #   - at the foot of the stair a dark door leads on: through() moves whoever walks there into the sanctuary, and back.
 # It goes down less than 2.3 m, so that the safety net of walker.gd stays quiet. Everything counts from the middle of the desert.
-const X := 117.38  # the middle of the box
+static var at_ := seat()  # the middle of the seal. The box, its hole in the sand, the scene and the way back are all measured from here and from nowhere else
+static var X := at_.x  # the middle of the box
 const HALF := 1.0
-const FLOOR := 6.0
-const TOP := 8.28  # the uppermost step: a little over the sand
+static var FLOOR := at_.y - 2.17
+static var TOP := at_.y + 0.11  # the uppermost step: a little over the sand
 const STEPS := 18
 const TREAD := 0.2
-const FOOT := 145.0  # z where the stair begins to rise
-const MOUTH := 144.75  # south of it the box is open to the sky, north of it lies the tunnel
-const PIT := Rect2(X - 1.12, MOUTH, 2.24, 3.9)  # x, z: no sand here
-const DOOR := 144.4  # z of the dark door; the step into the other space happens STEP behind it
+static var FOOT := at_.z - 0.35  # z where the stair begins to rise
+static var MOUTH := at_.z - 0.6  # south of it the box is open to the sky, north of it lies the tunnel
+static var PIT := Rect2(X - 1.12, MOUTH, 2.24, 3.9)  # x, z: no sand here
+static var DOOR := at_.z - 0.95  # z of the dark door; the step into the other space happens STEP behind it
 const STEP := 0.3
 const INNER := 4.9  # and the same door in the sanctuary, from its middle (sanctuary.gd)
 const TABLET := 0.83  # the height of the desk
 const LECTERN := 1.04  # and of the pedestal the Ancient Book lies on
+const LIT := 2.2  # so much more light the two paintings get than what hangs beside them
 const MURAL := 2.4  # how much larger the two paintings hang in the church than in the kit
 const PIECE := 0.7  # how large the broken tablet and its pedestal are: a piece fits the hands
 const NEAR := 30.0  # so near one sees the scenes
@@ -36,7 +39,9 @@ const SWING := 1.45  # radians, an open door
 const GLIDES := 5.0  # how fast a mirror follows that somebody else has turned
 const SLID := Vector3(1.7, 0.0, -4.3)  # where the seal lies when it is open, from where it lay
 const SCENE := 7.0  # seconds
-const FILM := Vector3(113.6, 12.6, 150.4)  # from there one sees the seal and the whole stair
+static var FILM := at_ + Vector3(-3.78, 4.43, 5.05)  # from there one sees the seal and the whole stair
+const CUP := 1.5  # the middle of the round shield, over the sand
+const COURT := 80.0  # so near its mirrors move
 var open := false
 var stair := Node3D.new()
 var snap := {}
@@ -53,13 +58,20 @@ var gusts := {}  # marker -> seconds since it began
 var cloths := []  # what the wind moves: node, marker
 var mirrors := {}  # which -> {turns, mirror, yaw, pitch, beam, spot}
 var dial := 720.0
-var ray := {}  # the beam through the arch
+var ray := {}  # the beam of the hour
 var scene := -1.0  # seconds of the opening of the seal; under 0: none
 var film := Camera3D.new()  # glides over to it, and back
 var rest := 0.0  # until children may come again
 var rang := false
 var candles: Array[Vector3] = []
+var settled := false
+const OLD := [Vector3(117.4, 147.0, 20.0), Vector3(-30.0, 186.0, 34.0)]  # x, z, how wide: where court and stair and where the oasis lay before 2026-12-28
 var ways := {}  # piece -> where the children run
+
+
+static func seat() -> Vector3:
+	var p: Array = preload("state.gd").quest.places.solar_seal.at
+	return Vector3(p[0], p[1], p[2])
 
 
 func _init() -> void:
@@ -79,16 +91,16 @@ func plan() -> void:
 	azhara()
 	veyrath()
 	dunes()
-	arch()
+	court()
 	for k in STEPS:
 		jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, FLOOR + rise() * (k + 1), FOOT + TREAD * k + 1.0)))
 	for s: float in [-1.0, 1.0]:  # the walls: pieces of a house, let into the ground
-		for q: Array in [[143.75, 8.02], [145.75, 8.34], [147.75, 8.34]]:
-			jobs.append(func() -> void: of_stair("Plaster_Wall_2m", Vector3(X + s * (HALF + 0.12), q[1] - 3.0, q[0]), -90.0 * s, true))
-	jobs.append(func() -> void: of_stair("Plaster_Wall_2m", Vector3(X, 5.02, 143.22), 0.0, true))
-	jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, FLOOR, 144.2), 0.0, true))
-	for y: float in [8.07, 8.19]:  # the roof of the tunnel, and over it the edge that holds the sand
-		jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, y, 143.8 if y < 8.1 else 143.86), 0.0, true))
+		for q: Array in [[-1.6, -0.15], [0.4, 0.17], [2.4, 0.17]]:
+			jobs.append(func() -> void: of_stair("Plaster_Wall_2m", at_ + Vector3(s * (HALF + 0.12), q[1] - 3.0, q[0]), -90.0 * s, true))
+	jobs.append(func() -> void: of_stair("Plaster_Wall_2m", at_ + Vector3(0, -3.15, -2.13), 0.0, true))
+	jobs.append(func() -> void: of_stair("Flagstone_2m", at_ + Vector3(0, -2.17, -1.15), 0.0, true))
+	for y: float in [-0.10, 0.02]:  # the roof of the tunnel, and over it the edge that holds the sand
+		jobs.append(func() -> void: of_stair("Flagstone_2m", at_ + Vector3(0, y, -1.55 if y < 0.0 else -1.49), 0.0, true))
 	jobs.append(func() -> void: night(Vector3(X, FLOOR, DOOR - STEP - 0.15), Vector2(2.2, 2.0)).reparent(stair, false))
 	jobs.append(slope)
 	jobs.append(water_shows)
@@ -269,16 +281,11 @@ func church() -> void:
 		var n := 3 if sign_ < 0 else 4
 		var key := "PICTURE_NAME" if n == 3 else "COUNT_NAME"
 		var anchor := Vector3(5 * sign_, 1.5, -9.50)
+		var painting := "Church_Mural_Village" if n == 3 else "Church_Mural_Shard"
 		jobs.append(
-			put.bind(
-				"Church_Mural_Village" if n == 3 else "Church_Mural_Shard",
-				h * (anchor + Vector3(0, 1, -0.12)),
-				0.0,
-				false,
-				0.9,
-				65.0,
-				MURAL
-			)
+			func() -> void:
+				var hung := put(painting, h * (anchor + Vector3(0, 1, -0.12)), 0.0, false, 1.0, 65.0, MURAL)
+				kit.tell(hung, &"open", LIT)  # one has to study them, and the nave is dim
 		)
 		offer(h * (anchor + Vector3.UP), key, 3.0, inspect_wall.bind(n, key))
 	for z in [-5, -2, 1, 4, 7]:
@@ -617,17 +624,24 @@ func dunes() -> void:
 			m.material_override = ShaderMaterial.new()
 			m.material_override.shader = load("res://shaders/remembrance_gust.gdshader")
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			m.custom_aabb = AABB(Vector3(-130, 0, 170), Vector3(110, 30, 70))
+			m.custom_aabb = reach_of_trail()
 			m.visible = false
 			add_child(m)
 			parts.gust = m
 	)
 
 
+func reach_of_trail() -> AABB:
+	var out := AABB(spot("bank"), Vector3.ZERO)
+	for i in int(quest.State.quest.markers):
+		out = out.expand(spot("marker_%d" % i))
+	return out.grow(20.0)
+
+
 func goal(i: int) -> Vector3:  # where the trail goes from a marker: to the next one, from the last to the bank
 	if i + 1 < int(quest.State.quest.markers):
 		return spot("marker_%d" % (i + 1))
-	return spot("oasis") + Vector3(-18.6, 0, 2.6)
+	return spot("bank")
 
 
 func gust(marker: int) -> void:
@@ -747,21 +761,22 @@ func look_in() -> void:
 		quest.do("inspect_oasis")
 
 
-# ---- the arch
-func arch() -> void:
+# ---- the court
+func court() -> void:
 	for w: String in quest.State.quest.obelisks.order:
 		jobs.append(obelisk.bind(w))
 	jobs.append(
 		func() -> void:
 			parts.dial = put("Sun_Dial", spot("sun_dial") + Vector3(0, -0.03, 0))
 			ray = beam(Color(1.0, 0.72, 0.34))
+			put("Solar_Receiver", spot("receivers") + Vector3(0, -0.05, 0), rad_to_deg(turned("receivers")))
 	)
 	offer(spot("sun_dial") + Vector3.UP * 0.95, "DO_DIAL", 2.6, hold_dial, func() -> bool: return not snap.get("seal_open", false))
 	jobs.append(func() -> void: parts.seal = put("Solar_Seal", spot("solar_seal") + Vector3(0, -0.07, 0)))
-	for q: Array in [[-1.42, 148.9], [1.45, 146.6]]:  # light for the way down
+	for q: Array in [[-1.42, at_.z + 3.55], [1.45, at_.z + 1.25]]:  # light for the way down
 		jobs.append(func() -> void: of_stair("Pierced_Lantern", Vector3(X + q[0], sand(X + q[0], q[1]) - 0.03, q[1]), 20.0))
 	for s: float in [-1.0, 1.0]:
-		jobs.append(func() -> void: of_stair("Pierced_Lantern", Vector3(X + s * 0.78, FLOOR, 144.86), 40.0 * s))
+		jobs.append(func() -> void: of_stair("Pierced_Lantern", at_ + Vector3(s * 0.78, -2.17, -0.49), 40.0 * s))
 
 
 func obelisk(w: String) -> void:
@@ -853,7 +868,7 @@ func beam(color: Color) -> Dictionary:
 		m.material_override.set_shader_parameter("mode", 0.0 if n == "beam" else 1.0)
 		m.material_override.set_shader_parameter("color", color)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.custom_aabb = AABB(Vector3(40, -5, 80), Vector3(130, 60, 130))
+		m.custom_aabb = AABB(spot("court") + Vector3(-65, -15, -65), Vector3(130, 60, 130))
 		m.visible = false
 		add_child(m)
 		out[n] = m
@@ -873,7 +888,11 @@ func shine(b: Dictionary, a: Vector3, z: Vector3, wide: Vector2, strong: float, 
 		s.set_shader_parameter("fades", 1.0 if open else 0.0)
 
 
-func lands(a: Vector3, way: Vector3, far: float) -> Array:  # where a ray meets the sand: place, whether it does
+func lands(a: Vector3, way: Vector3, far: float) -> Array:  # where a ray ends: place, whether that is the sand. The shield in the court stops it before
+	var cup := spot("receivers") + Vector3.UP * CUP
+	var to := (cup - a).dot(way)
+	if to > 0.0 and to < far and (a + way * to).distance_to(cup) < 0.6:
+		return [a + way * to, false]
 	var t := 1.0
 	while t < far:
 		var p := a + way * t
@@ -915,7 +934,7 @@ func mirrors_(dt: float) -> void:
 		shine(o, a, hit[0], Vector2(0.16, 0.34), lit * smoothstep(0.05, 0.3, n.dot(s)), hit[1] and not open)
 
 
-func shadow(dt: float) -> void:  # the dial, and the light of its hour through the arch
+func shadow(dt: float) -> void:  # the dial, and the light of its hour over the crest
 	if parts.get("dial") == null:
 		return
 	if not parts.get("dialing", false) and snap.has("dial_minutes"):
@@ -931,7 +950,7 @@ func shadow(dt: float) -> void:  # the dial, and the light of its hour through t
 	if now == ray.get("was"):
 		return
 	ray.was = now
-	var gate := spot("arch_opening")
+	var gate := spot(quest.State.quest.beam.through)
 	var way := (-to_sun()).rotated(Vector3.UP, deg_to_rad(-off * 0.22))
 	way = (way + Vector3.DOWN * off * -0.0011).normalized()
 	var hit := lands(gate, way, 60.0)
@@ -979,8 +998,16 @@ func play_scene(_way: Vector2, dt: float) -> void:
 		return
 	var s := scene / SCENE
 	var to := Transform3D(Basis(), main.DESERT + FILM).looking_at(quest.place("solar_seal") + Vector3(0.1, -0.4, 0.4))
-	film.global_transform = w.cam.global_transform.interpolate_with(to, smoothstep(0.0, 0.22, s) * (1.0 - smoothstep(0.86, 1.0, s)))
-	film.current = true
+	if is_near(spot("solar_seal"), NEAR):
+		film.global_transform = w.cam.global_transform.interpolate_with(to, smoothstep(0.0, 0.22, s) * (1.0 - smoothstep(0.86, 1.0, s)))
+		film.current = true
+	else:  # from the court a crest lies in between: it grows dark, one sees the seal, and it grows dark again
+		dark = maxf(1.0 - absf(s - 0.09) / 0.09, 1.0 - absf(s - 0.95) / 0.05)
+		film.global_transform = to
+		if s > 0.95:
+			w.cam.make_current()
+		elif s > 0.09:
+			film.current = true
 	seal_(s)
 	if s > 0.42:
 		way_in(true, smoothstep(0.42, 0.95, s))
@@ -1017,6 +1044,55 @@ func slope() -> void:  # a foot that comes down on an edge would catch: what one
 	shape(body, ramp, Transform3D(lies, (lower + upper) * 0.5 - lies.y * 0.15))
 	shape(body, flat, Transform3D(Basis(), upper + Vector3(0, -0.15, 1.0)))
 	stair.add_child(body)
+
+
+# A journey older than the new places of oasis, court and stair (state.gd, relocate): when one first stands in the desert, one is set where it is safe, once.
+# Whoever stands on free dry sand elsewhere is left alone
+func settle() -> void:
+	if quest.warming or not quest.ready_() or not snap.get("mine", {}).get("relocate", false) or settled or main.walker.rooted:
+		return
+	settled = true
+	var q: Vector3 = main.walker.position - main.DESERT
+	if not stands_free(q) or OLD.any(func(o: Vector3) -> bool: return Vector2(q.x - o.x, q.z - o.y).length() < o.z):
+		var to := anchor()
+		for i in 200:  # outwards from there, in a spiral
+			var p := to + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * 0.6 * sqrt(i)
+			p.y = sand(p.x, p.z) + 0.05
+			if stands_free(p):
+				var w: CharacterBody3D = main.walker
+				w.position = p + main.DESERT
+				w.velocity = Vector3.ZERO
+				w.step_y = w.position.y
+				w.reset_physics_interpolation()
+				break
+	quest.do("settle")
+
+
+func anchor() -> Vector3:  # the last place this journey has earned
+	match snap.get("stage", "idle"):
+		"idle", "tablet":
+			return spot("survey_stone") + Vector3(0, 0, 3)
+		"veyrath", "dunes":
+			return spot("marker_0") + Vector3(2, 0, -3)
+		"oasis", "court":
+			return spot("bank")
+		"seal":
+			return spot("sun_dial") + Vector3(0, 0, 2.5)
+	return spot("stair_top") + Vector3(0, 0, 2.3)
+
+
+func stands_free(q: Vector3) -> bool:  # does a person stand there on dry sand, with nothing in the way? From the middle of the desert
+	var p: Vector3 = q + main.DESERT
+	if absf(p.y - main.ground_at(p.x, p.z)) > 0.6 or main.depth_at(p.x, p.z) > 0.02:
+		return false
+	var ask := PhysicsShapeQueryParameters3D.new()
+	var body := CapsuleShape3D.new()
+	body.radius = 0.34
+	body.height = 1.5
+	ask.shape = body
+	ask.transform.origin = p + Vector3.UP * 1.1
+	ask.collision_mask = main.ROCK
+	return get_world_3d().direct_space_state.intersect_shape(ask, 1).is_empty()
 
 
 func follow(s: Dictionary) -> void:
@@ -1129,7 +1205,11 @@ func event(e: Dictionary) -> void:
 		"obelisk":
 			quest.play("right", quest.place("obelisk_" + e.which) if mirrors.has(e.get("which")) else null, false)
 		"seal_opened":
-			if main.space_at(main.walker.position) == 2 and is_near(spot("solar_seal"), NEAR) and quest.may():
+			if (
+				main.space_at(main.walker.position) == 2
+				and (is_near(spot("solar_seal"), NEAR) or is_near(spot("court"), NEAR))
+				and quest.may()
+			):
 				begin_scene()
 			else:
 				quest.play("seal", quest.place("solar_seal"))
@@ -1153,7 +1233,7 @@ func warm(on: bool) -> void:  # everything that is hidden most of the time
 		quest.vision.begin()
 		quest.vision.t = 6.0
 		for w: String in mirrors:
-			shine(mirrors[w], mirrors[w].of.position + Vector3.UP * 2.0, spot("solar_seal"), Vector2(0.3, 0.4), 0.5, true)
+			shine(mirrors[w], mirrors[w].of.position + Vector3.UP * 2.0, spot("receivers"), Vector2(0.3, 0.4), 0.5, true)
 		quest.people.play(ways.left)
 		quest.people.s = 6.0
 		gust(0)
@@ -1190,7 +1270,7 @@ func leave() -> void:
 
 func below(p: Vector3) -> bool:
 	var q: Vector3 = p - main.DESERT
-	if not open or absf(q.x - X) > HALF or q.z < 143.2 or q.z > PIT.end.y + 0.2:
+	if not open or absf(q.x - X) > HALF or q.z < at_.z - 2.15 or q.z > PIT.end.y + 0.2:
 		return false
 	return q.z > MOUTH or q.y < TOP - 1.0  # over the tunnel lies sand to walk on
 
@@ -1211,6 +1291,7 @@ func through(p: Vector3) -> Vector3:
 
 
 func tick(dt: float) -> void:
+	settle()
 	var p: Vector3 = main.walker.position
 	if scene < 0.0:
 		dark = 1.0 - smoothstep(0.08, 1.2, p.z - main.DESERT.z - DOOR + STEP) if below(p) else 0.0
@@ -1232,7 +1313,7 @@ func tick(dt: float) -> void:
 			rang = true
 			quest.play("bell_wind", main.DESERT + Vector3(-816.0, 10.0, 236.2))
 	blow(dt)
-	if q.x > 60.0 and q.x < 190.0:
+	if is_near(spot("court"), COURT):
 		mirrors_(dt)
 		shadow(dt)
 

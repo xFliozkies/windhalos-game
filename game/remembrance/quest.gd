@@ -367,7 +367,7 @@ func task() -> String:  # what is to be done now, in one line: from how the run 
 			return tr("EXPEDITION_FOLIO_TASK_HOMES") % hidden if hidden else tr("EXPEDITION_FOLIO_TASK_TABLE") % left.call(["found"])
 		"dunes":
 			return tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS" if snap.get("picture", "") == "" else "EXPEDITION_FOLIO_TASK_WATER")
-		"court":  # until the court has its own place, it is the arch
+		"court":  # until the canyon has its own puzzle, one does the same as before
 			return tr("GOAL_OASIS")
 	return tr("GOAL_" + stage_.to_upper())
 

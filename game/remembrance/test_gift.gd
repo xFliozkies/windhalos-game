@@ -197,7 +197,7 @@ func test_it_waits_until_there_is_room() -> void:  # set down where it wants to 
 # ---- little motion, no sound
 func test_with_little_motion_and_no_sound() -> void:
 	main.menu.kept.calm = true
-	await stand(at(SEAL, 156.0))  # not where the test before has ended: the scene would begin before one looks
+	await stand(by_seal(0.0, 10.65))  # not where the test before has ended: the scene would begin before one looks
 	await open_("calm.json", "guardian")
 	await until(func() -> bool: return quest.audio.done, 40.0)
 	quest.audio.streams.clear()  # nothing can be heard

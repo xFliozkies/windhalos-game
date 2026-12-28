@@ -7,8 +7,14 @@ const SIZE := Vector2i(330, 520)
 const FROM := {"front": Vector3(1.0, 1.35, 3.0), "side": Vector3(-3.1, 1.3, 0.5), "back": Vector3(1.6, 1.7, -2.6)}
 const TIMES := {
 	"tak": [0.0, 0.35, 0.7, 1.4, 2.3, 2.44, 2.5, 2.56, 2.66, 2.8, 3.0, 3.3, 4.2, 4.9],
-	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6]
+	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6],
+	"mul": [0.0, 0.5, 1.8, 3.6, 4.75, 5.2, 7.1, 9.4, 10.2, 11.5, 13.5, 16.9, 17.65, 20.0],
+	"take": [0.0, 0.35, 0.7, 1.4, 2.7, 2.86, 2.92, 3.0, 3.12, 3.3, 3.6, 4.0, 4.4, 5.6],
+	"taki": [0.0, 0.35, 0.7, 1.4, 2.0, 2.7, 2.88, 2.98, 3.15, 3.4, 3.7, 4.0, 4.4, 5.6],
+	"taku": [0.0, 0.35, 0.7, 1.4, 2.0, 2.7, 2.86, 2.92, 3.0, 3.15, 3.35, 3.7, 4.2, 5.6],
+	"gar": [0.0, 0.35, 0.7, 1.4, 2.7, 2.86, 2.93, 3.02, 3.15, 3.35, 3.55, 3.8, 4.2, 5.6]
 }
+const LIGHT := {"take": Gestures.MANY, "taki": Gestures.LATER, "taku": Gestures.KEEPS, "gar": Gestures.FIRES, "ren": Gestures.VOICES}
 
 
 func _initialize() -> void:
@@ -18,6 +24,8 @@ func _initialize() -> void:
 static func number(what: String, x: float) -> float:  # as the partner of the developer tool does it (dev/parts.gd), but ready again after it
 	if x <= 0.0:
 		return 0.0
+	if what == "mul":
+		return Gestures.SLEEPS + x if x < 19.0 else 0.0
 	if what == "tak":
 		if x < Gestures.SEALED:
 			return Gestures.GATHERS + x
@@ -27,12 +35,12 @@ static func number(what: String, x: float) -> float:  # as the partner of the de
 			return clampf((x - 1.0) / 1.5, 0.02, 1.0)
 		return 1.0 + x - 2.4 if x < 2.86 else (Gestures.READY if x < 4.3 else 0.0)
 	if x < Gestures.SEALED:
-		return Gestures.VOICES + x
+		return LIGHT[what] + x
 	if x < 1.0:
 		return Gestures.READY
 	if x < 2.8:
-		return Gestures.VOICES + 1.0 + clampf((x - 1.0) / 1.8, 0.02, 0.99)
-	return Gestures.VOICES + 2.5 + x - 2.8 if x < 2.8 + Gestures.SPOKEN else (Gestures.READY if x < 5.0 else 0.0)
+		return LIGHT[what] + 1.0 + clampf((x - 1.0) / 1.8, 0.02, 0.99)
+	return LIGHT[what] + 2.5 + x - 2.8 if x < 2.8 + (Gestures.SPOKEN if what == "ren" else 0.62) else (Gestures.READY if x < 5.0 else 0.0)
 
 
 func run() -> void:
@@ -104,7 +112,11 @@ func run() -> void:
 		b.player.advance(1.0 / 60.0)
 		var now := number(what, x)
 		b.throws(now, 1.0 / 60.0)
-		b.arms.gestures.follow("cast" if now > 0.0 else "away", now)
+		var hands := "cast" if now > 0.0 else "away"
+		if what == "mul" and now > 0.0:
+			now -= Gestures.SLEEPS
+			hands = "seals" if now < Gestures.LIGHT else "draw"
+		b.arms.gestures.follow(hands, now, 1)
 		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), now > 0.0, 1.0 / 60.0)
 		await b.arms.modification_processed
 		for k in 2:

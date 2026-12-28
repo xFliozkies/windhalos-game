@@ -6,6 +6,7 @@ const WIDE := 26  # numbers of one row, COLUMNS in the tool
 const PALMS := Vector3(0.13, 0.055, 0.42)  # where a palm strikes the ground: the wrist, metres from between the feet
 const STEPS := 0.075  # metres a foot is lifted that goes somewhere else
 const WALKS := 0.55  # so much of it the back still does while the legs walk
+const LIGHT := {"take": Gestures.MANY, "taki": Gestures.LATER, "taku": Gestures.KEEPS, "gar": Gestures.FIRES, "ren": Gestures.VOICES}  # words of the same order: from 0 the seal, 1 to 2 the charge, from 2.5 let go
 const CARRIES := 0.45  # so much of the turn of the chest the hands take along
 static var _words := {}  # name -> {winds, goes}: rows one after the other
 static var _rate := 60.0
@@ -31,6 +32,7 @@ var _lay: Array[Quaternion] = []
 var _lay_at := PackedVector3Array()
 var still := {}  # bone -> how it is turned at the beginning of standing: the cloth knows the body only so, without the sway of standing (figure.gd)
 var still_hips := Vector3.ZERO
+var _jolt := -1.0  # seconds since "taku" caught a blow
 var _comes := false  # out of rest into the stance
 var low := PackedFloat32Array([0.0, 0.0])  # so much higher than the feet the ground is there, under the left and the right palm (net/friends.gd)
 var bare := false  # for the workshop, which makes the cloth: without it, and nothing trembles
@@ -75,13 +77,19 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 	var next := phase
 	var made := word
 	var c := 0.0
+	var leads_on := false  # the arm leads the fire: the body stays in the lunge
 	if now <= 0.0:
 		next = ""
-	elif now >= Gestures.VOICES:
-		made = "ren"
-		var y := now - Gestures.VOICES
+	elif now >= Gestures.SLEEPS:  # the ritual has a clock of its own, which stands still and runs back
+		made = "mul"
+		next = "goes"
+	elif _light(now) != "":
+		made = _light(now)
+		var y: float = now - LIGHT[made]
 		next = "goes" if y >= 2.4 else ("winds" if y > 1.0 else "ready")
 		c = y - 1.0
+		_jolt = y - 2.0 if made == "taku" and y >= 2.0 and y < 2.4 else -1.0
+		leads_on = made == "gar" and absf(y - 2.5 - Gestures.GUIDES) < 0.01
 	elif now >= Gestures.CALLS:
 		made = ""  # the other words have no movement of their own yet
 		next = ""
@@ -99,7 +107,7 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		c = now
 	if not _words.has(made):
 		next = ""
-	if next == "goes" and phase == "goes" and _since > 0.9 and absf(now - Gestures.READY) > 0.01:  # thrown again so quickly that nothing lay between
+	if made != "mul" and next == "goes" and phase == "goes" and _since > 0.9 and absf(now - Gestures.READY) > 0.01:  # thrown again so quickly that nothing lay between
 		phase = "winds"
 	if phase == "goes" and next != "winds" and next != "" and made == word and _since < about(word):
 		next = "goes"
@@ -109,10 +117,14 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 		_comes = next == "ready" and rests()
 		_lay = _lies.duplicate()
 		_lay_at = _lies_at.duplicate()
-		_soft = {"": 0.55, "ready": 0.55, "winds": 0.30, "goes": 0.07}[next]
+		_soft = {"": 0.55, "ready": 0.55, "winds": 0.30, "goes": 0.4 if made == "mul" else 0.07}[next]
 		_since = 0.0
 		phase = next
 		word = made
+	if phase == "goes" and word == "mul":
+		_since = now - Gestures.SLEEPS
+	if leads_on:
+		_since = minf(_since, Gestures.GUIDES)
 	_charge = clampf(c, 0.0, 1.0)
 	_pose()
 	if bare or rests():
@@ -121,6 +133,13 @@ func hears(now: float, dt: float) -> void:  # the number of the word that the ha
 	else:
 		var all := 1.0 if _simulated() else 0.0
 		_share = lerpf(_share_from, all, smoothstep(0.0, 0.22 if _comes else _soft, _since))
+
+
+static func _light(now: float) -> String:  # which of them this number belongs to, or none
+	for n: String in LIGHT:
+		if now >= LIGHT[n] and now < LIGHT[n] + 4.0:
+			return n
+	return ""
 
 
 func _simulated() -> bool:
@@ -163,7 +182,12 @@ func _pose() -> void:
 		row[6] += sin(_clock * 41.0) * 0.55 * hard
 		row[7] += sin(_clock * 53.0 + 1.0) * 0.45 * hard
 		row[1] += sin(_clock * 47.0) * 0.0012 * hard
-	elif phase == "ready":  # a calm breath
+	if phase == "winds" and _jolt >= 0.0:  # the blow goes through the whole body
+		var blow := smoothstep(0.0, 0.05, _jolt) * (1.0 - smoothstep(0.08, 0.36, _jolt))
+		row[2] -= 0.045 * blow
+		row[1] -= 0.02 * blow
+		row[7] -= 7.0 * blow
+	elif phase == "ready" or phase == "goes" and word == "mul" and not bare:  # a calm breath
 		row[7] += sin(_clock * 1.9) * 0.7 * u
 
 

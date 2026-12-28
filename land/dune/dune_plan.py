@@ -9,7 +9,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from noise import spline
 
-CHURCH = (326, -96)
+CHURCH = (320, -139)
+CHURCH_LEVEL = 26.0
 FINE = dict(x=-1024.0, z=-1024.0, s=1.0, nx=2048, nz=2048)
 FAR = dict(x=-8192.0, z=-8192.0, s=8.0, nx=2048, nz=2048)  # the same dunes, on to the horizon
 WIND = np.array([0.94, -0.34])  # as in game/look.json: it has heaped the dunes, so their steep sides look the way it blows

@@ -397,6 +397,8 @@ def scatter(land, rocks):
     walls = V.footprints()
 
     def free(x, z, wide):
+        if -150 < z < -76 and abs(x - P.CHURCH[0]) < 4 + wide:
+            return False
         if np.hypot(x - 117.38, z - 145.35) < 14 + wide:
             return False
         if abs(x - P.CHURCH[0]) < 10 + wide and abs(z - P.CHURCH[1]) < 12 + wide:

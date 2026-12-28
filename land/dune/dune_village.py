@@ -80,6 +80,18 @@ def stands():  # every piece: kind, village, and x, z, turn (degrees)
             a = np.radians(a)
             x, z = v["x"] + np.cos(a) * far, v["z"] + np.sin(a) * far
             out.append((kind, name, dict(x=float(x), z=float(z), turn=float(np.degrees(np.arctan2(v["x"] - x, v["z"] - z)) + turn))))
+    # Azhara alone climbs to the bell tower. Leave a seven metre lane between the houses.
+    for row, z in enumerate((-92, -105, -118, -132, -144)):
+        for side in (-1, 1):
+            for col, setback in enumerate((10, 21, 32, 43)):
+                if (row >= 3 and col == 0) or (row, side, col) in [(0, -1, 1), (0, 1, 1), (3, 1, 3), (4, -1, 3)]:
+                    continue
+                x = P.CHURCH[0] + side * (setback + (row + col) % 2)
+                kind = ("house_d", "house_b", "house_a", "house_d")[(row + col + side) % 4]
+                turn = -90 * side if not col else (row * 7 + col * 5) % 17 - 8
+                out.append((kind, "well", dict(x=x, z=z + (col % 2), turn=turn)))
+    for x, z in [(283, -82), (362, -83), (306, -138), (334, -138)]:
+        out.append(("tower", "well", dict(x=x, z=z, turn=0)))
     return out
 
 

@@ -10,7 +10,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 | Three obelisks, sundial, solar seal | beside the great `ARCH` | near 92, 150 (arch turned -30 degrees) |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
-**847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The three books and four levers are in the church at (326, -96). The map in the archivist's house says where the stone stands and how long a step is.
+**847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The three books and four levers are in the church at (320, -139) on the terrace 17 metres above the plaza. The map in the archivist's house says where the stone stands and how long a step is.
 
 ## The church and the journey west
 

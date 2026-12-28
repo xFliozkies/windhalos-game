@@ -128,8 +128,16 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
     h = h * (1 - flat) + (8 + 1.4 * np.sin(x / 29)) * flat
     cx, cz = P.CHURCH
     apron = np.hypot(np.maximum(abs(x - cx) - 9, 0), np.maximum(abs(z - cz) - 11, 0))
-    blend = smooth(0, 16, apron)
-    h = h * blend + 9.0 * (1 - blend)
+    # Low shoulders on either side of the processional road. Keep the ramp free of steps.
+    area = (abs(x - cx) < 100) & (abs(z + 112) < 85)
+    u, v = x[area] - cx, z[area]
+    hill = np.clip((-v - 80) / 49, 0, 1)
+    terrace = sum(smooth(edge - 4, edge + 4, -v) for edge in (86, 99, 112, 125)) / 4
+    shoulder = smooth(3, 11, abs(u))
+    weight = (1 - smooth(44, 86, abs(u))) * smooth(70, 82, -v) * (1 - smooth(150, 194, -v))
+    height = 9 + (P.CHURCH_LEVEL - 9) * (hill * (1 - shoulder) + terrace * shoulder)
+    h[area] += (height - h[area]) * weight
+    h += (P.CHURCH_LEVEL - h) * (1 - smooth(0, 4, apron))
     e = shore(x, z)
     p = P.POND
     bed = p["level"] - 1.5 + 1.62 * smooth(0.35, 1.03, e) + 0.9 * smooth(1.0, 2.6, e)
@@ -147,11 +155,19 @@ def shore(x, z):  # 1: the edge of the water
     return np.hypot((x - p["x"]) / p["rx"], (z - p["z"]) / p["rz"]) * (1 + 0.16 * grad(x / 11, z / 11, 66) + 0.05 * grad(x / 4, z / 4, 67))
 
 
+def near_house(x, z, at, radius):
+    # Compute the same circular mask inside a small square, once per footprint.
+    cx, cz = at["x"], at["z"]
+    area = window(x, z, (cx - radius, cz - radius), (cx + radius, cz + radius))
+    rows, cols = np.nonzero(np.hypot(x[area] - cx, z[area] - cz) < radius)
+    return rows + area[0].start, cols + area[1].start
+
+
 def floors(h, x, z):  # under a house the ground lies level
     import dune_village as V
 
     for x0, x1, z0, z1, at in V.footprints():
-        m = np.hypot(x - at["x"], z - at["z"]) < 14
+        m = near_house(x, z, at, 14)
         u, v = P.turned(x[m], z[m], at)
         d = np.hypot(np.maximum(np.maximum(x0 - u, u - x1), 0), np.maximum(np.maximum(z0 - v, v - z1), 0))
         w = 1 - smooth(0.8, 3.2, d)
@@ -164,7 +180,7 @@ def banks(x, z):  # sand the wind has heaped against the walls of the houses
 
     out, under = np.zeros(x.shape, np.float32), np.zeros(x.shape, np.float32)
     for x0, x1, z0, z1, at in V.footprints():
-        m = np.hypot(x - at["x"], z - at["z"]) < 16
+        m = near_house(x, z, at, 16)
         u, v = P.turned(x[m], z[m], at)
         d = np.hypot(np.maximum(np.maximum(x0 - u, u - x1), 0), np.maximum(np.maximum(z0 - v, v - z1), 0))
         inside = (u > x0 + 0.4) & (u < x1 - 0.4) & (v > z0 + 0.4) & (v < z1 - 0.4)

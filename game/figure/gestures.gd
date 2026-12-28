@@ -36,6 +36,7 @@ static var poses := {}
 static var books := {}  # word: the moments of its seals. Every word has at least one seal that no other has (tools/hands/motion.py)
 static var works := {}  # thing that is made: every moment of both hands (craft/craft.gd)
 static var chests := {}  # and how far the chest turns meanwhile, three numbers a moment: the right shoulder back, forward, to the right
+static var bodies := {}  # the same for the hips (../tools/craft/bodies.py): six numbers a moment
 var series := PackedFloat32Array()  # the one the hands are making
 static var heads := PackedVector3Array()
 static var parents := PackedInt32Array()
@@ -73,6 +74,8 @@ var both: Array[Hand] = []  # left, right
 var now := ""
 var gives := 0.0  # 1: the right hand holds something, so the left one is stretched out to the void (craft/held.gd)
 var chest := Vector3.ZERO  # of this moment
+var hips := Vector3.ZERO  # of this moment, metres: to the right, up, to the back
+var hips_turn := Vector3.ZERO  # radians: to the right, forward, over to the right
 var _clip := false  # the series plays, no springs
 var _into := 0.0  # 0 to 1: from wherever the hands were into the series
 var _time := 0.0
@@ -732,6 +735,13 @@ func work(x: float, thing: String) -> void:  # both hands make a thing, x second
 		var at := clampf(x * RATE, 0.0, c.size() / 3.0 - 1.001)
 		var k := int(at)
 		chest = Vector3(c[k * 3], c[k * 3 + 1], c[k * 3 + 2]).lerp(Vector3(c[k * 3 + 3], c[k * 3 + 4], c[k * 3 + 5]), at - k)
+	if bodies.has(thing):
+		var c: PackedFloat32Array = bodies[thing]
+		var at := clampf(x * RATE, 0.0, c.size() / 6.0 - 1.001)
+		var o := int(at) * 6
+		var u := at - int(at)
+		hips = Vector3(c[o], c[o + 1], c[o + 2]).lerp(Vector3(c[o + 6], c[o + 7], c[o + 8]), u)
+		hips_turn = Vector3(c[o + 3], c[o + 4], c[o + 5]).lerp(Vector3(c[o + 9], c[o + 10], c[o + 11]), u)
 	if gives > 0.0:
 		var h := both[0]
 		var r: PackedFloat32Array = poses.push.hands[0]

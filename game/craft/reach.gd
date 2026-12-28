@@ -41,7 +41,8 @@ func _read() -> void:
 	wide = int(book.columns)
 	var all := FileAccess.get_file_as_bytes("res://craft/%s.bin" % what).to_float32_array()
 	main.me.hands.gestures.works[what] = all.slice(0, int(book.moments) * 62)
-	moments = all.slice(int(book.moments) * 62)
+	moments = all.slice(int(book.moments) * 62, int(book.moments) * (62 + wide))
+	main.me.hands.gestures.chests[what] = all.slice(int(book.moments) * (62 + wide))
 
 
 # ---- what each of them does in its own way

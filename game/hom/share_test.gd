@@ -400,6 +400,7 @@ func felled() -> void:  # both strike the trunk in turn, the guest has the last 
 		look(foot + Vector3.UP * 1.0)
 		ok("four blows of the host count", c.blows == 4)
 	await both()
+	ok("both see how far it is: %s" % c.left, c.left.get("blows", 0) == 4 and c.left.get("need", 0) == 10 and c.left.get("whole", false))
 	if by(false):
 		var many := 0
 		while c.done.size() == was and many < 12:

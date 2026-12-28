@@ -64,6 +64,10 @@ func run(m: Node3D) -> void:
 		await workers()
 	if "pull" in part:
 		await pulls()
+	if "arms" in part:
+		await arms_reach()
+	if "film" in part:
+		await films()
 	if "finds" in part:
 		await finds()
 	if "stand" in part:
@@ -699,7 +703,7 @@ func friend() -> void:  # a friend with the axe, as this player sees them: carri
 	for q: Array in [["front", PI + 0.5, 2.9], ["side", PI * 0.5, 2.9], ["behind", -0.6, 2.9]]:
 		from_side.call(q[1], q[2])
 		await wait(0.8)
-		for u: float in [0.42, 0.6, 0.76, 0.84, 0.91, 0.98, 1.1, 1.3]:
+		for u: float in [0.42, 0.68, 0.86, 1.03, 1.12, 1.18, 1.3, 1.55]:
 			while main.friends.all[d.PARTNER].tool.y > 0.45:  # each one in a stroke of its own, or taking the picture would slow it down
 				await main.get_tree().process_frame
 			while main.friends.all[d.PARTNER].tool.y < u:
@@ -753,7 +757,7 @@ var apart := 0.0  # metres: how far the hand ever was from where it holds the ha
 func _apart() -> float:
 	var t: Node3D = main.craft.held
 	var h: RefCounted = main.me.hands.gestures.both[1]
-	return (Transform3D(Basis(h.turn), h.place) * t.grip).origin.distance_to(t.tool.transform.origin)
+	return (Transform3D(Basis(h.turn), h.place) * t.grip_at(t.drawn)).origin.distance_to(t.tool.transform.origin)
 
 
 func swings(name_: String, at: Array) -> bool:  # one stroke. -> did it meet something?
@@ -769,7 +773,7 @@ func swings(name_: String, at: Array) -> bool:  # one stroke. -> did it meet som
 			met = met or t.s >= t.book.bites
 		if t.strikes:
 			await shot("held-%s-%.2f" % [name_, u])
-	while t.strikes:
+	while t.strikes or t.s > t.book.rests:  # and the left hand has let go
 		await main.get_tree().process_frame
 		met = met or t.s >= t.book.bites
 	return met
@@ -789,11 +793,11 @@ func holds() -> void:  # the axe in the hand
 		t.kind == "stone_axe" and t.s == t.book.rests and not h.inside.has("stone_axe")
 	)
 	await shot("held")
-	var met: bool = await swings("air", [0.6, 0.76, 0.84, 0.91, 0.97, 1.2])
+	var met: bool = await swings("air", [0.58, 0.68, 0.86, 1.03, 1.12, 1.18, 1.3, 1.55])
 	ok("a stroke through the air meets nothing", not met and t.s == t.book.rests)
 	main.walker.tilt = -1.1
 	await wait(0.3)
-	met = await swings("ground", [1.7, 1.8])
+	met = await swings("ground", [1.95, 2.05])
 	ok("into the ground", met and c.voices.has("thud"))
 	var tree: Vector3 = main.things.tree.position
 	for i in 12:  # on that side of the trunk where nothing else is offered
@@ -808,7 +812,7 @@ func holds() -> void:  # the axe in the hand
 		var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
 		if c.offer.is_empty() and hit and t.made_of(hit) == "wood":
 			break
-	met = await swings("tree", [0.91, 1.68, 1.76, 1.88])
+	met = await swings("tree", [1.12, 1.92, 2.05, 2.16, 2.3])
 	ok("into the tree", met and c.voices.has("chop"))
 	ok("the hand never leaves the handle: %.1f mm" % (apart * 1000.0), apart < 0.004)
 	put(-3.0, 4.5, 60.0, -30)
@@ -990,6 +994,147 @@ func workers() -> void:  # how friends see somebody who makes something with the
 				await wait(1.5 if u > 0.8 else u)
 				await shot("work-%s-%s-%.1f" % [q[0], side[0], u])
 	d.act_partner("goes")
+
+
+func arms_reach() -> void:  # do the arms of a friend at work reach what they hold? Else it floats beside the hand
+	var d: Node = main.dev.parts
+	for n: String in ["stone_axe", "cord_coil"]:
+		d.act_partner("stands")
+		var p: Dictionary = d.partner
+		p.at = Vector3(1.2, main.ground_at(1.2, 8.6), 8.6)
+		p.turn = 0.0
+		p.home = p.at
+		put(1.2, 6.0, 180.0)
+		await wait(0.5)
+		d.act_partner(n)
+		await wait(1.6)
+		var arms: Object = main.friends.all[d.PARTNER].figure.arms
+		var worst := [0.0, 0.0]
+		var bad := [[], []]
+		var last := 0.0
+		while main.friends.all[d.PARTNER].tool.y >= last:
+			last = main.friends.all[d.PARTNER].tool.y
+			for k in 2:
+				worst[k] = maxf(worst[k], arms.short[k])
+				if arms.short[k] > 0.03 and (bad[k].is_empty() or last - bad[k][-1][0] > 0.25):
+					bad[k].append([snappedf(last, 0.01), snappedf(arms.short[k], 0.01)])
+			await main.get_tree().process_frame
+		for k in 2:
+			print("HOM %s, %s arm too short by %.2f m at most, more than 3 cm at %s" % [n, ["left", "right"][k], worst[k], bad[k]])
+	d.act_partner("goes")
+
+
+# Films with sound: what a friend sees who stands beside somebody at work, and one's own view. ../tools/craft/film.py starts it with the movie writer of the engine and cuts it.
+# --shots chop,stone_axe,cord_coil,pick,pull,own_axe,own_chop
+func films() -> void:
+	var d: Node = main.dev.parts
+	main.day.ahead = 60.0 * float(main.args.get("later", "0"))
+	main.hom.lay()
+	var cam := Camera3D.new()  # a friend's eyes, nearer than one's own view would show it
+	cam.near = 0.05
+	cam.far = main.walker.cam.far
+	main.add_child(cam)
+	for n: String in (main.args.get("shots", "chop") as String).split(","):
+		if n.begins_with("own"):
+			if d.partner:
+				d.act_partner("goes")
+			await _own_film(n)
+			continue
+		d.act_partner("stands")
+		var p: Dictionary = d.partner
+		p.erase("cuts")
+		p.erase("keeps")
+		main.craft.cut.clear()
+		var way := []  # where the friend stands: angle at the beginning and at the end, metres, how high they look, how high their eyes are, field of view
+		if n == "chop":
+			var tree: Vector3 = main.things.tree.position
+			p.at = Vector3(tree.x - 1.75, main.ground_at(tree.x - 1.75, tree.z), tree.z)
+			p.turn = -PI * 0.5
+			p.cuts = true
+			p.keeps = true
+			way = [1.75, 0.95, 3.3, 1.1, 1.6, 44.0]
+		elif n == "pull":
+			var l: RefCounted = main.craft.pull.limbs[0]
+			p.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
+			p.turn = l.eyes.basis.get_euler().y
+			way = [1.25, 0.55, 2.7, 1.25, 1.6, 44.0]
+		else:
+			p.at = Vector3(1.2, main.ground_at(1.2, 8.6), 8.6)
+			p.turn = 0.0
+			way = [PI + 0.95, PI + 0.2, 2.0, 0.42, 0.95, 36.0]
+		p.home = p.at
+		var secs: float = {"chop": 9.0, "stone_axe": 20.3, "cord_coil": 12.0, "pick": 5.0, "pull": 5.0}[n]
+		await _goes_round(cam, p, way, 1.2, 0.0)
+		d.act_partner("axe" if n == "chop" else n)
+		var from := Engine.get_frames_drawn()
+		await _goes_round(cam, p, way, secs, 1.0)
+		print("FILM %s %d %d" % [n, from, Engine.get_frames_drawn()])
+	if d.partner:
+		d.act_partner("goes")
+	main.walker.cam.make_current()
+
+
+func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: float) -> void:
+	var t := 0.0
+	while t < secs:
+		var a: float = p.turn + lerpf(way[0], way[1], smoothstep(0.0, 1.0, t / secs) * much)
+		var kneels := 0.0 if way[3] > 1.0 else 1.0 - smoothstep(0.3, 1.8, t * much)  # at first the friend still stands: from farther away
+		var far: float = way[2] + 1.3 * kneels
+		put(p.at.x + sin(a) * (way[2] + 4.0), p.at.z + cos(a) * (way[2] + 4.0), rad_to_deg(a))  # the own body is not to stand in the picture
+		cam.fov = way[5]
+		cam.look_at_from_position(
+			p.at + Vector3(sin(a) * far, way[4] + 0.4 * kneels, cos(a) * far), p.at + Vector3.UP * (way[3] + 0.45 * kneels)
+		)
+		cam.make_current()
+		if main.meadow:
+			main.meadow.camera = cam
+		for f: Dictionary in main.friends.all.values():  # no name over the head
+			f.label.layers = 0
+			f.mic.layers = 0
+		for l: Node in main.find_children("*", "CanvasLayer", true, false):
+			l.visible = false
+		await main.get_tree().process_frame
+		t += main.get_process_delta_time()
+
+
+func _own_film(n: String) -> void:
+	var c: Node3D = main.craft
+	main.walker.cam.make_current()
+	if main.meadow:
+		main.meadow.camera = main.walker.cam
+	if n == "own_axe":
+		put(1.2, 8.6, 0.0, -35)
+		await wait(0.5)
+		print(c.give("stone_axe"))
+		while c.flow < 1.0:
+			await main.get_tree().process_frame
+		var from := Engine.get_frames_drawn()
+		click(MOUSE_BUTTON_LEFT, true)
+		var t := 0.0
+		while c.on() and t < 30.0:
+			await main.get_tree().process_frame
+			t += main.get_process_delta_time()
+		click(MOUSE_BUTTON_LEFT, false)
+		print("FILM %s %d %d" % [n, from, Engine.get_frames_drawn()])
+		return
+	main.hom.inside = {"stone_axe": 1}
+	put(-3.0, 4.5, 60.0, -4)
+	await out_of_void("stone_axe")
+	var foot: Vector3 = main.things.tree.position
+	put(foot.x + sin(0.9) * 1.75, foot.z + cos(0.9) * 1.75, rad_to_deg(0.9), 0)
+	await wait(0.4)
+	look(foot + Vector3.UP * 1.2)
+	await wait(0.4)
+	var from := Engine.get_frames_drawn()
+	click(MOUSE_BUTTON_LEFT, true)
+	var t := 0.0
+	while c.cut.gone < 0.0 and t < 20.0:
+		await main.get_tree().process_frame
+		t += main.get_process_delta_time()
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(2.0)
+	ok("the tree is wood", c.cut.gone >= 0.0)
+	print("FILM %s %d %d" % [n, from, Engine.get_frames_drawn()])
 
 
 func friends_view(foot: Vector3) -> void:  # somebody with the axe beside the stump, as a friend sees them, with a friend's own eyes

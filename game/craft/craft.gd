@@ -11,6 +11,7 @@ const Pick := preload("pick.gd")
 const Finds := preload("finds.gd")
 const Held := preload("held.gd")
 const Cut := preload("cut.gd")
+const Tally := preload("tally.gd")
 const KNEELS := 0.85  # seconds down, and up again
 const FLOWS := 0.8  # seconds until everything lies where the hands need it
 const TOGETHER := 1.2  # metres: what lies so near to the thing one looks at belongs together
@@ -84,6 +85,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 41
 	add_child(layer)
+	layer.add_child(Tally.new(main, self))
 	for l: Label in [says, small]:
 		l.add_theme_font_override("font", main.menu.font)
 		l.add_theme_font_size_override("font_size", 30 if l == says else 21)
@@ -331,6 +333,7 @@ func _own(n: String, i: int) -> int:  # which of the things of its kind part i o
 	return k if k < int(book[n].needs.merged(book[n].with)[kinds[i]]) else -1
 
 
+var gaps: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # only the arms of others can be too short (seen.gd)
 var less := []  # what a friend has taken from under the hands
 
 
@@ -586,10 +589,27 @@ func _hear(was: float) -> void:  # the sounds of the work, at their moments
 	for q: Array in book[now].sounds:
 		if was < q[1] and s >= q[1]:
 			say(q[0], foot * Vector3(0, 0.4, -0.5))
-	for n: String in ["grind", "scrape", "wind", "twist"]:  # they stop when the hands stop
+	for n: String in ["rub", "peel", "wrap", "wind", "twist"]:  # they stop when the hands stop
 		if voices.has(n):
 			voices[n].stream_paused = pace < 0.2
 	works[now].hears(was)
+
+
+const QUIET := {
+	"grip": 8.0,
+	"slide": 8.0,
+	"crumbs": 15.0,
+	"flakes": 15.0,
+	"wrap": 15.0,
+	"pick_up": 12.0,
+	"put_down": 12.0,
+	"cord": 15.0,
+	"climb_grip": 25.0,
+	"climb_step": 25.0,
+	"climb_over": 25.0,
+	"climb_sit": 25.0,
+	"climb_let_go": 25.0
+}  # metres: so far one hears them
 
 
 func say(n: String, at: Vector3) -> void:
@@ -597,16 +617,23 @@ func say(n: String, at: Vector3) -> void:
 		var p := AudioStreamPlayer3D.new()
 		var some := AudioStreamRandomizer.new()  # stone never sounds twice alike
 		some.random_pitch = 1.07
-		for tail: String in ["", "_1", "_2", "_3"]:
+		for tail: String in ["", "_1", "_2", "_3", "_4", "_5", "_6"]:
 			var file := "res://sound/craft/%s%s.wav" % [n, tail]
 			if FileAccess.file_exists(file):
 				some.add_stream(-1, AudioStreamWAV.load_from_file(file))
 		p.stream = some
+		if n in ["climb_grip", "climb_step", "rub", "wrap", "knap", "flakes"]:  # these follow each other closely
+			some.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+			some.random_pitch = 1.1
+			some.random_volume_offset_db = 2.0
+			p.max_polyphony = 3
 		p.unit_size = 4.0
-		p.max_distance = 60.0
+		p.max_distance = QUIET.get(n, 60.0)
 		p.bus = &"Sounds" if AudioServer.get_bus_index(&"Sounds") >= 0 else &"Master"
 		add_child(p)
 		voices[n] = p
+	if (voices[n].stream as AudioStreamRandomizer).streams_count == 0:  # there is none yet
+		return
 	var v: AudioStreamPlayer3D = voices[n]
 	v.global_position = at
 	v.stream_paused = false

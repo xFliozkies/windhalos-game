@@ -217,6 +217,7 @@ func move(way: Vector3, air: bool, dt: float) -> void:
 		a = wrapf(a - PI, -PI, PI)
 	arms.legs = lerpf(arms.legs, clampf(a, -0.95, 0.95), 1.0 - exp(-dt * 9.0))
 	var rate := clampf(speed / MOVES[n][0], 0.5, 1.6) if MOVES[n][0] > 0.0 else (0.75 if n == "Idle" else 1.0)  # standing: a calm breath
+	arms.stands = move_toward(arms.stands, 1.0 if n == "Idle" else 0.0, dt * 5.0)
 	if n != now:
 		# the new movement starts in the same step, so that the legs do not cross over
 		var step := 0.0
@@ -239,11 +240,12 @@ func swings(s: float, high: float, book: Dictionary) -> bool:
 		arms.swings(false)
 		return false
 	arms.gestures.follow("swing_body", maxf(s, 0.0))
+	arms.joins = book.hangs[4 * clampi(roundi(s * book.rate), 0, int(book.moments) - 1) + 3]
 	arms.swings(true)
 	var goes := 0.0
 	if s > book.rests:
 		goes = (
-			smoothstep(book.rests, book.back, s) * (1.0 - smoothstep(lerpf(book.hits, book.calm, 0.3), book.calm, s))
+			smoothstep(book.ready, book.back, s) * (1.0 - smoothstep(lerpf(book.hits, book.calm, 0.3), book.calm, s))
 			if s < book.bites
 			else 1.0 - smoothstep(book.free, book.ends, s)
 		)

@@ -16,6 +16,8 @@ from scipy.spatial.transform import Rotation, Slerp
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hands"), str(HERE.parent / "goods")]
+import borrow  # noqa: E402
+import rhythm  # noqa: E402
 import things  # noqa: E402
 from collide import between, inside  # noqa: E402
 from grips import close, solid, tell, thumb  # noqa: E402
@@ -27,6 +29,7 @@ RATE = 120
 LEFT = ("stone", "head", "poll")  # what only the left hand holds
 OUT = HERE.parents[1] / "game" / "craft"
 EYE, TILT = 0.82, 38.0  # metres of the eyes above the ground while one kneels; degrees one looks down
+LOW = -0.13  # the lower end of the handle; set by Grips
 LEANS = 0.17  # metres one bends forward to reach the ground
 HAMMER = things.HAMMER
 UP = 0.13  # metres above the lower end of the grip: there the right hand holds the handle, or its far end would lie outside the picture
@@ -50,18 +53,36 @@ STRUCK = (np.array(STRUCK) * S).tolist()
 # ---- seconds
 TAKES = 0.70  # both hands close on their stones
 KNAP = 1.40
-BLOW = 0.46
-GRIND = KNAP + 6 * BLOW + 0.05
-STROKE = 0.40
-DROPS = GRIND + 3 * STROKE + 0.55  # the hammer stone goes back to the ground
-WOOD = DROPS + 0.80  # and the branch is taken
+BLOW = 0.60
+GAPS = (
+    0.55,
+    0.45,
+    0.50,
+    1.10,
+    0.42,
+    0.58,
+)  # but no two blows are alike: before the fourth he turns the stone to his eyes, looks, and strikes hardest
+FORCE = 1.0, 0.72, 0.88, 1.30, 0.70, 1.05
+LIFT = 0.100, 0.150, 0.075  # metres the hammer stone comes up and back for a blow: from the elbow, not from the wrist
+GIVES = 0.026  # metres the hand with the stone gives way under a blow
+GRIND = KNAP + 6 * BLOW + 0.25
+STROKES, STROKE = 6, 0.26  # short and hard, to and fro
+DROPS = GRIND + STROKES * STROKE + 0.55  # the hammer stone goes back to the ground
+PUFF = DROPS + 0.62  # meanwhile the edge comes before the mouth, and the dust is blown off
+WOOD = DROPS + 1.45  # and the branch is taken
 SCRAPE = WOOD + 0.75
-PEEL = 0.80
-PUSH = SCRAPE + 2 * PEEL + 0.80
+PEELS, PEEL = 4, 0.56  # two on each side: first the end of the wood, then the rest
+PUSH = SCRAPE + PEELS * PEEL + 0.80
 SHIFT = PUSH - 0.70  # the stone slides out from the flat fingers to their tips
 IN = PUSH + 1.0  # the stone sits
-CORD = IN + 1.05
+HIGH = 0.030 * S  # so much too high it still sits: the last bit goes with the handle struck on the ground
+THUMPS, THUMP = 3, 0.50
+DOWN = IN + 0.95  # the first of them begins
+CORD = DOWN + THUMPS * THUMP + 0.85
 WIND = CORD + 0.70
+
+
+TOPS = (0.455, 0.290), (0.350, 0.170)  # metres on the handle: from, to
 
 
 def fr(y, z):  # columns: where x, y, z of a thing point, seen from the hand
@@ -170,6 +191,8 @@ class Grips:
         z = np.load(HERE / "nets.npz")
         self.net = {k: (z[k + "_0"].astype(float), z[k + "_1"]) for k in g}
         self.line = z["line"]
+        global LOW
+        LOW = float(self.net["haft"][0][:, 1].min())
 
     def thing(self, k, side):  # the thing in the frame of the real hand; the left hand is a mirror, and the head is alike on both cheeks
         r, p = self.g[k][0]
@@ -223,7 +246,7 @@ def fist(way, fing):  # the right hand round the handle, whose end points to way
 class Movement:
     def __init__(self):
         self.winding()
-        self.END = self.TIGHT + 3.4
+        self.END = self.TIGHT + 3.2
         n = int(round(self.END * RATE)) + 1
         self.t = np.arange(n) / RATE
         self.make(n)
@@ -243,7 +266,7 @@ class Movement:
                 x = x + 2 * np.pi * np.round((last - x[0]) / 2 / np.pi)
                 t += 0.16 + 0.05 * abs(x[0] - last)
             way = np.abs(np.diff(x, prepend=x[0]))
-            s = np.cumsum(way) / (2 * np.pi) * 0.37
+            s = np.cumsum(way) / (2 * np.pi) * 0.33
             for i in p[:: max(len(p) // 40, 1)]:
                 j = i - p[0]
                 self.keys.append((t + s[j], a[i, 3], x[j], a[i, 1]))
@@ -261,6 +284,7 @@ class Movement:
             [
                 ease((t - 0.10) / 0.5) * (1 - ease((t - TAKES) / 0.5)),
                 ease((t - DROPS + 0.5) / 0.45) * (1 - ease((t - WOOD) / 0.5)),
+                0.6 * ease((t - DOWN + 0.5) / 0.45) * (1 - ease((t - CORD + 0.5) / 0.45)),
                 0.8 * ease((t - CORD + 0.5) / 0.45) * (1 - ease((t - CORD) / 0.5)),
                 ease((t - self.END + 1.3) / 0.6),
             ],
@@ -275,9 +299,9 @@ class Movement:
         self.lies = {
             "stone": (level(fr([-1, 0, -0.3], [0.3, 0, -1])), ground(-0.13, 0.62, 0.028 * S, LEANS)),
             "ham": (level(fr([0, 0.7, 0.7], [-1, 0, 0])), ground(0.17, 0.60, 0.035, LEANS)),
-            "haft": (level(fr([-1, 0, -0.12], [0, 0, -1])), ground(0.27 + UP, 0.80, 0.022 * S, LEANS)),
+            "haft": (level(fr([-1, 0, -0.12], [0, 0, -1])), ground(0.21 + UP, 0.74, 0.022 * S, LEANS)),
         }
-        drop = (self.lies["ham"][0], ground(0.34, 0.52, 0.035, LEANS))
+        drop = (self.lies["ham"][0], ground(0.34, 0.46, 0.035, LEANS))
         # ---- knapping: the left hand holds the stone, its edge up; the right one strikes from above
         hold = hand([-0.125, -0.195, -0.425], [0.34, 0.42, -0.84], [-0.86, 0.20, -0.30])
         stone0 = mul(hold, G.thing("stone", -1))
@@ -286,14 +310,20 @@ class Movement:
         def left_knap(x):
             k = x / BLOW
             i = np.floor(k)
-            hit = bump(x - np.round(k) * BLOW, 0.05) if 0 < np.round(k) <= 6 else 0.0
+            hit, look = 0.0, 0.0
+            for j in range(1, 7):  # it gives way at once and comes back slowly
+                d = x - j * BLOW
+                if d > 0:
+                    hit += FORCE[j - 1] * ease(d / 0.045) * (1 - ease((d - 0.045) / 0.20))
+            look = ease((k - 3.12) / 0.26) * (1 - ease((k - 3.52) / 0.26))
             roll = lambda q: [0, 14, -10, 20, -16, 8, 4][int(np.clip(q, 0, 6))]  # noqa: E731
             a = roll(i) + (roll(i + 1) - roll(i)) * ease((k - i - 0.05) / 0.5)
             turn_ = (
                 Rotation.from_rotvec(np.radians(a) * stone0[0][:, 1]).as_matrix()
                 @ Rotation.from_rotvec(np.radians(a * 0.5) * stone0[0][:, 0]).as_matrix()
             )
-            return turn_ @ hold[0], hold[1] + [0, -0.010 * hit, 0.002 * a / 20]
+            tip = Rotation.from_euler("xz", [-7 * hit + 30 * look, -24 * look], degrees=True).as_matrix()  # the wrist bends under it
+            return tip @ turn_ @ hold[0], hold[1] + [0.010 * look, -GIVES * hit + 0.035 * look, 0.002 * a / 20 + 0.075 * look]
 
         def struck(x):  # where on the edge the blow falls
             k = int(np.clip(np.ceil(x / BLOW - 1e-6), 1, 6))
@@ -316,13 +346,24 @@ class Movement:
             if i < 1 and u < 0.42:
                 up = 1.0 if i < 0 or x < 0.42 * BLOW else up
             a = contact(x, struck(x - 1e-4) if u > 0.25 or i < 1 else struck(x - BLOW * 0.5), 0)
-            lift = np.array([0.045, 0.100, 0.022]) * max(up, 0)
-            tilt_ = Rotation.from_euler("x", 16 * max(up, 0), degrees=True).as_matrix()
+            much = max(up, 0) * FORCE[int(np.clip(i, 0, 5))]
+            lift = np.array(LIFT) * [much**1.4, much, much]  # it comes down in a bow, from the side
+            tilt_ = Rotation.from_euler("xz", [30 * much, -14 * much], degrees=True).as_matrix()
             return hand_for("ham", 1, (tilt_ @ a[0], a[1] + lift))
+
+        def left_both(x):  # it holds against the stone that grinds
+            a = left_knap(min(max(x - 0.15, 0), 6 * BLOW + 0.25))
+            g = KNAP - 0.15 + x - GRIND
+            on = ease(g / 0.1) * (1 - ease((g - STROKES * STROKE + 0.1) / 0.1))
+            return a[0], a[1] + np.array([0.0, 0.004, 0.009]) * np.cos(np.pi * g / STROKE) * on
+
+        def blown(x):  # the edge before the mouth
+            a = Rotation.from_euler("xyz", [34, 10 * np.sin(x * 5), -12], degrees=True).as_matrix()
+            return a @ hold[0], hold[1] + [0.055, 0.045, 0.085 + 0.01 * np.sin(x * 5)]
 
         def right_grind(x):
             u = x / STROKE
-            y = 0.026 * S * np.cos(np.pi * u)
+            y = 0.036 * S * np.cos(np.pi * u)
             a = contact(6 * BLOW, np.array([0.0, y, 0.081 * S - 9.0 / S * y * y]), 0)
             return hand_for("ham", 1, a)
 
@@ -330,35 +371,57 @@ class Movement:
         def right_hold(x):
             r = fist([-0.97, 0.16, -0.08], [-0.12, 0.45, -0.85])
             y = r @ np.array([-1, 0, -0.2])
-            roll = 38 * (ease((x - 0.1 - PEEL * 0.66) / 0.3) - ease((x - 0.1 - 2 * PEEL) / 0.5))  # between the two strokes he turns it
+            roll = 38 * (ease((x - 0.1 - PEEL * 1.66) / 0.3) - ease((x - 0.1 - PEELS * PEEL) / 0.5))  # then he turns it to its other side
             sway = np.array([0.004 * np.sin(x * 2.1), 0.003 * np.sin(x * 1.7 + 1), 0])
+            k = (x - 0.1) / PEEL  # it pulls against the stone, and is carried along a little
+            if 0 < k < PEELS:
+                sway = sway + np.array([0.020, -0.006, 0.004]) * np.sin(np.pi * np.clip(k % 1 / 0.66, 0, 1)) ** 2
             a = Rotation.from_rotvec(np.radians(roll) * unit(y)).as_matrix()
             to = r @ (G.g["haft"][0][1] + G.g["haft"][0][0] @ [0, UP, 0])  # from the wrist to the wood: that stays where it is
             return a @ r, np.array([0.265, -0.150, -0.410]) + to - a @ to + sway
 
         def right_wind(x):
             q = np.interp(x, self.keys[:, 0], self.keys[:, 2])
-            return fist([-0.93, 0.25, -0.27], [-0.20, 0.40, -0.88]), np.array([0.275, -0.170, -0.385]) + 0.004 * np.array(
-                [0, np.sin(q), np.cos(q)]
-            )
+            f = fist([-0.93, 0.25, -0.27], [-0.20, 0.40, -0.88])
+            y = unit(f @ np.array([-1, 0, -0.2]))
+            to = f @ (G.g["haft"][0][1] + G.g["haft"][0][0] @ [0, UP, 0])
+            on = ease(x / 0.4) * (1 - ease((x - self.TIGHT + WIND) / 0.3))
+            a = Rotation.from_rotvec(np.radians(-15 * np.sin(q) * on) * y).as_matrix()  # the wood is rolled against the cord
+            return a @ f, np.array([0.275, -0.170, -0.385]) + to - a @ to + 0.007 * np.array([0, np.sin(q), np.cos(q)])
 
-        def right_show(x):
-            a = Rotation.from_euler("y", 22 * np.sin(x * 3.0), degrees=True).as_matrix()
-            return a @ fist([-0.35, 0.85, -0.20], [-0.72, -0.33, -0.60]), np.array([0.120, -0.225, -0.540])
+        def right_show(x):  # he turns it before his eyes, then feels its weight: two short swings
+            a = Rotation.from_euler("y", 30 * np.sin(x * 3.6), degrees=True).as_matrix()
+            w = sum(np.sin(np.pi * np.clip((x - b) / 0.30, 0, 1)) ** 2 for b in (0.80, 1.12))
+            a = Rotation.from_euler("x", -20 * w, degrees=True).as_matrix() @ a
+            return a @ fist([-0.35, 0.85, -0.20], [-0.72, -0.33, -0.60]), np.array([0.120, -0.225 - 0.035 * w, -0.540])
 
-        lay = (self.lies["haft"][0], ground(0.24 + UP, 0.66, 0.022 * S, LEANS))
+        # the handle upright, its lower end over the ground. low: metres of that end above it
+        stands_ = level(fist([0.60, 0.77, -0.22], [-0.77, 0.22, -0.60]))
+        foot = stands_ @ (G.g["haft"][0][0].T @ (np.array([0, LOW, 0]) - G.g["haft"][0][1]))
+
+        def upright(low, lean):
+            return stands_, ground(0.16, 0.54, low, lean) - foot
+
+        def right_thump(x):
+            k = np.clip(x / THUMP, 0, THUMPS - 1e-6)
+            u = k % 1
+            up = ease(u / 0.55) * (1 - np.clip((u - 0.55) / 0.27, 0, 1) ** 2) if u < 0.82 else 0.10 * np.sin(np.pi * (u - 0.82) / 0.18)
+            return upright(0.004 + (0.085, 0.10, 0.13)[int(k)] * up, LEANS * 0.6)
+
+        lay = (self.lies["haft"][0], ground(0.22 + UP, 0.60, 0.022 * S, LEANS))
         const = lambda a: lambda x: a  # noqa: E731
         end = self.END
         right = [
             (0.0, 0.0, const(away[1]), None),
             (TAKES - 0.30, TAKES + 0.05, comes(hand_for("ham", 1, self.lies["ham"])), (0, 0.05, 0)),
             (KNAP, KNAP + 6 * BLOW, right_knap, (0, 0.03, 0)),
-            (GRIND, GRIND + 3 * STROKE, right_grind, None),
+            (GRIND, GRIND + STROKES * STROKE, right_grind, None),
             (DROPS - 0.05, DROPS + 0.40, goes(hand_for("ham", 1, drop)), (0.03, 0.03, 0)),
             (WOOD - 0.30, WOOD + 0.05, comes(hand_for("haft", 1, self.lies["haft"])), (0, 0.05, 0)),
             (SCRAPE - 0.1, IN + 0.5, right_hold, (0, 0.02, 0)),
-            (WIND - 0.1, self.TIGHT + 0.30, lambda x: right_wind(x - 0.1), None),
-            (end - 2.15, end - 1.35, right_show, None),
+            (DOWN, DOWN + THUMPS * THUMP, right_thump, None),
+            (WIND - 0.1, self.TIGHT + 0.30, lambda x: right_wind(x - 0.1), (0.02, 0.0, -0.27)),
+            (end - 2.45, end - 1.00, right_show, None),
             (end - 0.72, end - 0.27, goes(hand_for("haft", 1, lay)), None),
             (end, end, const(away[1]), None),
         ]
@@ -368,10 +431,13 @@ class Movement:
 
         # ---- the left hand works on what the right one holds
         def scrape(x):  # its edge runs along the wood, from the end toward the fist
-            i = min(int(x / PEEL), 1)
+            i = min(int(x / PEEL), PEELS - 1)
             u = np.clip((x - i * PEEL) / PEEL, 0, 1)
-            back = ease((u - 0.66) / 0.34) if i == 0 else 0.0
-            y = (0.455 - 0.285 * ease(u / 0.66) * (1 - back)) * S
+            back = ease((u - 0.62) / 0.38) if i < PEELS - 1 else 0.0
+            a, b = TOPS[i % 2]
+            then = TOPS[(i + 1) % 2][0]
+            y = a + (b - a) * (np.clip(u / 0.62, 0, 1) ** 1.5 * 0.6 + 0.4 * ease(u / 0.62))  # it bites, then it runs
+            y = (y + (then - y) * back) * S
             h = at(SCRAPE + x)
             up = h[0].T @ np.array([0.0, 0.80, 0.60])
             out = unit(up * [1, 0, 1])  # that side of the wood which one sees
@@ -385,7 +451,7 @@ class Movement:
 
         def seat(x):  # from the end of the split wood down to its place, in two pushes
             u = np.clip(x / (IN - PUSH), 0, 1)
-            y = 0.128 * S * (1 - 0.55 * ease(u / 0.42) - 0.45 * ease((u - 0.5) / 0.42))
+            y = HIGH + (0.128 * S - HIGH) * (1 - 0.55 * ease(u / 0.42) - 0.45 * ease((u - 0.5) / 0.42))
             return hand_for("poll", -1, mul(at(PUSH + x), (np.eye(3), MID + [0, y, 0])))
 
         pinch = self.pinch_at()
@@ -399,7 +465,7 @@ class Movement:
             h = np.interp(x, k[:, 0], k[:, 3])
             wide = 0.098 * S - 0.012 + 0.026 * max(np.sin(q), 0) ** 2 + 0.014 * max(-np.sin(q), 0) ** 2
             pull = ease((x - (self.TIGHT - WIND)) / 0.16) * (1 - ease((x - (self.TIGHT - WIND) - 0.2) / 0.2))
-            wide += 0.07 * pull
+            wide += 0.07 * pull + 0.022 * np.sin(np.pi * (x % 1.32) / 0.30) ** 2 * (x % 1.32 < 0.30) * (x > 0.6)  # now and then drawn tight
             p = np.array([np.cos(q) * wide, h + 0.035, np.sin(q) * wide])
             w = mul(at(WIND + x), (np.eye(3), p))[1]
             to = at(WIND + x)[1] + at(WIND + x)[0] @ np.array([0, h, 0]) - w
@@ -408,16 +474,19 @@ class Movement:
             return r, w - r @ pinch
 
         wait = hand([-0.260, -0.240, -0.400], [0.70, 0.10, -0.70], [-0.30, 0.90, -0.20])
+        aside = hand([-0.250, -0.270, -0.400], [0.50, -0.05, -0.86], [-0.55, 0.82, -0.15])
         down = level(basis([0.25, -0.75, -0.62], [-0.10, 0.60, -0.78]))
         spool = (down, ground(-0.37, 0.60, 0.02, LEANS * 0.8) - down @ pinch)
         left = [
             (0.0, 0.0, const(away[-1]), None),
             (TAKES - 0.30, TAKES + 0.05, comes(hand_for("stone", -1, self.lies["stone"])), (0, 0.05, 0)),
-            (KNAP - 0.15, GRIND + 3 * STROKE, lambda x: left_knap(min(max(x - 0.15, 0), 6 * BLOW)), None),
-            (DROPS + 0.1, WOOD, const(wait), None),
-            (SCRAPE, SCRAPE + 2 * PEEL, scrape, None),
+            (KNAP - 0.15, GRIND + STROKES * STROKE, left_both, None),
+            (PUFF - 0.22, PUFF + 0.42, blown, None),
+            (WOOD, WOOD, const(wait), None),
+            (SCRAPE, SCRAPE + PEELS * PEEL, scrape, None),
             (PUSH, IN + 0.45, lambda x: off(seat(x), 0.09 * ease((x - 1.14) / 0.31)), (-0.05, 0.02, 0.05)),
-            (CORD - 0.08, CORD + 0.08, const(spool), (-0.10, 0, 0.05)),
+            (DOWN - 0.10, CORD - 0.50, const(aside), (-0.05, 0, 0.05)),
+            (CORD - 0.08, CORD + 0.08, const(spool), (-0.05, 0, 0.03)),
             (WIND, self.TIGHT + 0.40, wind, None),
             (end - 1.5, end, const(away[-1]), None),
         ]
@@ -434,13 +503,13 @@ class Movement:
             [
                 (0, row("")),
                 (TAKES - 0.22, wide_("ham")),
-                (TAKES, row("ham")),
+                (TAKES - 0.01, row("ham"), "close"),
                 (DROPS - 0.02, row("ham")),
-                (DROPS + 0.14, wide_("ham")),
+                (DROPS + 0.16, wide_("ham"), "leave"),
                 (WOOD - 0.10, wide_("haft")),
-                (WOOD + 0.06, row("haft")),
+                (WOOD + 0.10, row("haft"), "wrap"),
                 (end - 0.70, row("haft")),
-                (end - 0.50, wide_("haft")),
+                (end - 0.48, wide_("haft"), "leave"),
                 (end, row("")),
             ]
         )
@@ -448,21 +517,28 @@ class Movement:
         self.FL = self.fingers(
             [
                 (0, row("")),
-                (TAKES - 0.22, wide_("stone")),
-                (TAKES, row("stone")),
+                (TAKES - 0.27, wide_("stone")),
+                (TAKES - 0.06, row("stone"), "close"),
                 *knock,
                 (SHIFT, row("head")),
                 (SHIFT + 0.30, 0.3 * (row("head") + row("poll")) / 2 + 0.7 * row("")),
                 (PUSH - 0.1, row("poll")),
                 (IN - 0.02, row("poll")),
-                (IN + 0.14, wide_("poll")),
+                (IN + 0.16, wide_("poll"), "leave"),
                 (CORD - 0.15, row("")),
-                (CORD + 0.06, row("pinch")),
+                (CORD + 0.06, row("pinch"), "pinch"),
                 (self.TIGHT + 0.40, row("pinch")),
-                (self.TIGHT + 0.65, row("")),
+                (self.TIGHT + 0.65, row(""), "drop"),
                 (end, row("")),
             ]
         )
+
+        # ---- and small things: fingers that hold nothing move a little, those round the wood grip anew when it is turned. They only open, never deeper into what they hold
+        for i, s in enumerate(t):
+            k = ease((s - CORD - 0.3) / 0.3) * (1 - ease((s - self.TIGHT - 0.1) / 0.3))
+            self.FL[i, 8:20] += k * 0.7 * borrow.life("rub", s * 0.8)[8:20]
+            k = ease((s - WOOD - 0.3) / 0.3) * (1 - ease((s - end + 1.2) / 0.3))
+            self.FR[i, 4:20] += k * 0.45 * np.minimum(borrow.life("rolls", s * 0.7), 0)[4:20]
 
         # ---- where the things are. What lies on the ground stays there while the eyes come nearer
         def rests(a, i):
@@ -477,8 +553,13 @@ class Movement:
             a = mix(G.thing("stone", -1), G.thing("head", -1), np.clip((s - KNAP) / 6 / BLOW, 0, 1))
             return mix(a, G.thing("poll", -1), ease((s - SHIFT) / (PUSH - 0.1 - SHIFT)))
 
+        sits = np.full(n, HIGH)  # each blow of the handle on the ground drives it farther down
+        for k, much in enumerate((0.40, 0.35, 0.25)):
+            sits = sits - HIGH * much * ease((t - DOWN - (k + 0.82) * THUMP) / 0.04)
         self.head = [
-            rests(self.lies["stone"], i) if s < TAKES else (mul(self.L[i], held(s)) if s < IN else mul(self.haft[i], (np.eye(3), MID)))
+            rests(self.lies["stone"], i)
+            if s < TAKES
+            else (mul(self.L[i], held(s)) if s < IN else mul(self.haft[i], (np.eye(3), MID + [0, sits[i], 0])))
             for i, s in when
         ]
         self.ham = [
@@ -491,16 +572,19 @@ class Movement:
         self.sides = []  # which side of the wood each stroke clears, in the frame of the axe
         bare = []  # down to which height the bark is off after each stroke
         for k in range(2):
-            i = round((SCRAPE + (k + 0.3) * PEEL) * RATE)
+            i = round((SCRAPE + (2 * k + 0.3) * PEEL) * RATE)
             out = self.haft[i][0].T @ np.array([0, 0.8, 0.6])
             self.sides.append(float(np.arctan2(out[2], out[0])))
-            y = (0.470 - 0.300 * ease((t - SCRAPE - k * PEEL) / PEEL / 0.66)) * S
-            bare.append(y - (0.42 * ease((t - SCRAPE - 1.66 * PEEL) / 0.35) if k else 0))
+            y = np.full(n, 0.470 * S)
+            for j in (0, 1):
+                u = np.clip((t - SCRAPE - (2 * k + j) * PEEL) / PEEL / 0.62, 0, 1)
+                y = y + ((0.290, 0.170)[j] - (0.470, 0.290)[j]) * S * (u**1.5 * 0.6 + 0.4 * ease(u))
+            bare.append(y - (0.42 * ease((t - SCRAPE - 3.62 * PEEL) / 0.35) if k else 0))
         gap = np.interp(t, [PUSH - 0.05, PUSH + 0.35, IN - 0.2, IN, WIND, WIND + 1.6], [0, 0.85, 1, 0.62, 0.55, 0])
         joined = np.interp(t, [IN - 0.1, IN, WIND, WIND + 1.6], [0, 0.4, 0.4, 1])
         cord = np.interp(t, np.r_[WIND, WIND + self.keys[1:, 0]], self.keys[:, 1])
         inhand = ((t > CORD) & (t < self.TIGHT + 0.42)).astype(float)
-        self.work = np.stack([blows, np.clip((t - GRIND) / 3 / STROKE, 0, 1), *bare, gap, joined, cord, inhand], 1)
+        self.work = np.stack([blows, np.clip((t - GRIND) / STROKES / STROKE, 0, 1), *bare, gap, joined, cord, inhand], 1)
 
     def pinch_at(self):  # between thumb and first finger, in the frame of the real left hand
         b = bodies()[1]
@@ -527,12 +611,13 @@ class Movement:
         r = Rotation.from_quat(unit(gaussian_filter1d(q, soft, axis=0, mode="nearest"))).as_matrix()
         return list(zip(r, p, strict=True))
 
-    def fingers(self, keys):
+    def fingers(self, keys):  # (second, the 21 numbers, how they get there: a name of borrow.way; else all fingers at once)
         keys = sorted(keys, key=lambda k: k[0])
         out = np.zeros((len(self.t), 21))
         for i, s in enumerate(self.t):
             j = int(np.clip(np.searchsorted([k[0] for k in keys], s, "right") - 1, 0, len(keys) - 2))
-            u = ease((s - keys[j][0]) / max(keys[j + 1][0] - keys[j][0], 1e-6))
+            u = (s - keys[j][0]) / max(keys[j + 1][0] - keys[j][0], 1e-6)
+            u = borrow.way(keys[j + 1][2], u) if len(keys[j + 1]) > 2 else ease(u)
             out[i] = keys[j][1] + (keys[j + 1][1] - keys[j][1]) * u
         return out
 
@@ -612,33 +697,44 @@ def test(a):
     return np.array(out) * 1e3
 
 
+def played(m):  # when everything happens in the end
+    knots = []
+    a = KNAP
+    for k, gap in enumerate(GAPS):  # up slowly, down fast
+        b = KNAP + k * BLOW
+        knots += [(b + 0.42 * BLOW, a + 0.58 * gap), (b + BLOW, a + gap)]
+        a += gap
+    knots += rhythm.gaps(GRIND, GRIND + STROKES * STROKE, (1.25, 0.95, 0.85, 0.85, 0.95, 1.15))
+    knots += rhythm.gaps(SCRAPE, SCRAPE + PEELS * PEEL, (1.10, 0.88, 1.12, 0.90))
+    many = int((m.TIGHT - WIND - 0.1) / 0.56)
+    knots += rhythm.gaps(WIND, m.TIGHT - 0.1, 1 + 0.17 * np.sin(np.arange(many) * 2.4 + 0.6) + 0.08 * np.sin(np.arange(many) * 5.1))
+    return rhythm.Rhythm(m.END, knots)
+
+
 def write(m):
     """The file for the game: first both hands for every moment, then the things; and what the game has to know about it, as a JSON file"""
     OUT.mkdir(exist_ok=True)
+    when = played(m)
     rows, th = m.rows(), m.things_()
+    flat, th = when.of(rows.reshape(len(rows), -1), RATE, rhythm.HANDS), when.of(th, RATE, (3, 10, 17))
     with open(OUT / "stone_axe.bin", "wb") as f:
-        f.write(rows.reshape(len(rows), -1).astype("<f4").tobytes())
+        f.write(flat.astype("<f4").tobytes())
         f.write(th.astype("<f4").tobytes())
+        f.write(rhythm.back(flat, RATE, gain=1.5, most=16).tobytes())
     spots = []
     for k in range(6):  # where a chip flies off: on the edge of the head, in its own frame
-        spots.append([round(KNAP + (k + 1) * BLOW, 3), *[round(float(x), 4) for x in STRUCK[k]]])
-    wind = [["wind", round(float(x), 3)] for x in np.arange(WIND + 0.1, m.TIGHT - 0.2, 0.56)]
-    says = [
-        ["take", TAKES],
-        ["take", WOOD],
-        ["lay", DROPS],
-        ["lay", m.END - 0.68],
-        ["take", CORD],
-        ["split", PUSH + 0.05],
-        ["seat", PUSH + 0.52],
-        ["tight", m.TIGHT + 0.12],
-    ]
-    says += (
-        [["knock", x[0]] for x in spots]
-        + [["grind", GRIND + k * STROKE] for k in range(3)]
-        + [["scrape", SCRAPE + k * PEEL] for k in range(2)]
-        + wind
-    )
+        spots.append([round(when(KNAP + (k + 1) * BLOW), 3), *[round(float(x), 4) for x in STRUCK[k]]])
+    on = lambda x: when(float(x))  # noqa: E731
+    says = [["knap", x[0] - 0.03] for x in spots] + [["flakes", x[0] + 0.16] for x in spots]
+    says += [["rub", on(GRIND + k * STROKE) - 0.06] for k in range(STROKES)]
+    says += [["peel", on(SCRAPE + k * PEEL) - 0.12] for k in range(PEELS)]
+    says += [["thump", on(DOWN + (k + 0.82) * THUMP) - 0.02] for k in range(THUMPS)]
+    says += [["wrap", on(x)] for x in np.arange(WIND + 0.1, m.TIGHT - 0.2, 0.50)]
+    says += [
+        ["wedge", on(PUSH + 0.15)],
+        ["knot", on(m.TIGHT + 0.06)],
+    ]  # the wood cracks 0.44 s after its creaking begins: at the second push
+    says += [["pick_up", on(x)] for x in (TAKES - 0.05, WOOD, CORD)] + [["put_down", on(x)] for x in (DROPS, m.END - 0.68)]
     about = {
         "makes": "stone_axe",
         "says": "stone axe",
@@ -655,14 +751,21 @@ def write(m):
         "split": things.SPLIT,
         "large": S,
         "edge": 0.0705 * S,
-        "scrapes": [SCRAPE, SCRAPE + 2 * PEEL, PEEL],
+        "scrapes": [round(when(SCRAPE + k * PEEL), 3) for k in range(PEELS + 1)],
+        "holds": {
+            k: [round(when(x), 3) for x in v] for k, v in {"head": (TAKES, IN), "haft": (WOOD, m.END - 0.68), "ham": (TAKES, DROPS)}.items()
+        },
+        "puff": round(when(PUFF), 3),
         "chips": spots,
-        "sounds": sorted(([n, round(float(x), 3)] for n, x in says), key=lambda q: q[1]),
+        "sounds": sorted(
+            ([n, round(float(x), 3)] for n, x in says),
+            key=lambda q: q[1],
+        ),
     }
     (OUT / "stone_axe.json").write_text(
         "{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in about.items()) + "\n}\n", newline="\n"
     )
-    return rows, th
+    return flat.reshape(rows.shape), th
 
 
 def props(models):
@@ -701,9 +804,8 @@ def main():
         return
     G = Grips()
     m = Movement()
-    rows, th = m.rows(), m.things_()
     if sys.argv[1] == "move":
-        write(m)
+        rows, th = write(m)
         every = 6
         with ProcessPoolExecutor(6) as pool:
             res = np.array(list(pool.map(test, [(rows[i], th[i], m.t[i]) for i in range(0, len(rows), every)], chunksize=8)))
@@ -733,6 +835,7 @@ def main():
         v = np.linalg.norm(np.diff(rows[:, :, :3], axis=0), axis=2) * RATE
         print("fastest", v.max(0).round(1), "m/s at", m.t[v.argmax(0)])
     else:
+        rows, th = m.rows(), m.things_()
         look(m, rows, th, sys.argv[2], [float(x) for x in sys.argv[3:6]] or [0, m.END, m.END / 23.99])
 
 

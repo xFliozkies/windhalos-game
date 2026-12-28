@@ -1,4 +1,5 @@
-"""The stone axe in the right hand (game/craft/held.gd): it comes up, rests, swings, and either cuts the air or bites. One movement for every tool of this shape.
+"""The stone axe in the hands (game/craft/held.gd): it comes up in the right one, rests, the left one joins at its end, both swing, and it either cuts the air or bites. One movement for every tool of this shape.
+Lifting it the right hand slides toward the head, striking it slides down to the left one: so one chops with a long handle.
 P="uv run --no-project --with numpy,libigl,scipy,pillow python tools/craft/swing.py"
 $P grips           how the fist holds the handle (swing_grips.json), after a change of the model
 $P move [all]      works the movement out, writes it, and tests it
@@ -22,14 +23,18 @@ from pull import sleeve_end  # noqa: E402
 
 GAME = HERE.parents[1] / "game"
 RATE = 120
-UP = 0.02  # metres over the origin of the axe: there the fist sits, a hand's width from the lower end
+HIPS = np.array([0, 1.062, -0.012])  # their joint on the figure
+UP = 0.02  # metres over the origin of the axe: there the right fist sits at rest
+LOW = -0.062  # and there the left one, at the end of the handle
+HEIGHTS = (0.02, 0.05, 0.10, 0.15, 0.20, 0.25)  # where the grip of the right hand is worked out; between them it slides
 RESTS = 0.42  # until then it comes up. Backwards it is put away
-BACK = RESTS + 0.34  # the farthest point behind the shoulder
+READY = RESTS + 0.26  # the left hand has joined. Stroke after stroke goes round from here; backwards the left hand lets go again
+BACK = READY + 0.36  # the farthest point behind the shoulder
 HITS = BACK + 0.15  # the edge is where one looks
-CALM = HITS + 0.62  # and it is back at rest, when it met nothing
+CALM = HITS + 0.60  # it met nothing, and is as at READY
 BITES = CALM + 0.10  # from here on the same again from the moment HITS, but it sticks
-FREE = BITES + 0.16  # it is wrenched loose
-END = BITES + 0.70
+FREE = BITES + 0.20  # it is wrenched loose
+END = BITES + 0.68  # as at READY
 
 
 def lies(way, edge):  # columns: where x, y, z of the axe point
@@ -50,18 +55,22 @@ class Body:  # one that has the arm: where its shoulder is, how long the bones a
         self.shoulder, self.upper, self.lower, self.spine = np.array(shoulder), upper, lower, [np.array(p) for p in spine]
 
     def chest(
-        self, turn, lean, side
+        self, turn, lean, side, high=0, *hips
     ):  # degrees: the right shoulder goes back, the chest forward, to the right. Shared by three bones, as in figure/arms.gd
+        # high has nothing to do with it. hips: where they went, how they turned (bodies.py)
         r, p = np.eye(3), np.zeros(3)
         one = Rotation.from_euler("YXZ", [-turn / 3, -lean / 3, -side / 3], degrees=True).as_matrix()
         for q in self.spine:
             p, r = p + r @ (q - one @ q), r @ one
+        if hips:
+            h = Rotation.from_euler("YXZ", [-hips[3], -hips[4], -hips[5]], degrees=True).as_matrix()
+            p, r = h @ (p - HIPS) + HIPS + hips[:3], h @ r
         return r, r @ self.shoulder + p
 
     def arm(
         self, x
     ):  # x: fist's wrist 3, elbow, roll, bent, aside, chest 3 -> hand (r, p), elbow, shoulder. elbow: degrees it is lifted outwards from hanging straight down
-        r, s = self.chest(*x[7:10])
+        r, s = self.chest(*x[7:])
         way = x[:3] - s
         far = np.clip(np.linalg.norm(way), 0.12, self.upper + self.lower - 0.004)
         way = unit(way)
@@ -85,15 +94,15 @@ class Body:  # one that has the arm: where its shoulder is, how long the bones a
         return swing(np.array([0, 0, -1.0]), np.array([np.sin(s), np.cos(s) * np.sin(b), -np.cos(s) * np.cos(b)]))
 
 
-def solve(body, grip, key, start):  # one moment -> the joints
-    _, fist, way, edge, lifted, chest = key
+def solve(body, grip, key, start, hips=()):  # one moment -> the joints
+    fist, way, edge, lifted, chest = key[1:6]
     want = lies(way, edge)
 
     def off(x):
-        r, p, _, s = body.arm(np.r_[x, chest])
+        r, p, _, s = body.arm(np.r_[x, chest, 0, hips])
         a = r @ grip[0]
         return np.r_[
-            (p + r @ grip[1] + a @ [0, UP, 0] - fist) / 0.05,
+            (p + r @ grip[1] - fist) / 0.05,
             (a[:, 1] - want[:, 1]) / 0.12,
             (a[:, 2] - want[:, 2]) / 0.35,
             (x[3] - lifted) / 30,
@@ -113,59 +122,107 @@ def solve(body, grip, key, start):  # one moment -> the joints
     return best
 
 
-# second, where the fist is, where the handle points, where the edge looks, how far the elbow is lifted, the chest: right shoulder back, forward, to the side
+# second, where the right fist is, where the handle points, where the edge looks, how far the elbow is lifted, the chest: right shoulder back, forward, to the side; how high on the handle the right hand is
 # Before the own eyes: metres from the eyes. The shoulder lies farther ahead than a real one, or the hand would stay below the picture
-EYES = Body((0.20, -0.20, -0.09), 0.30, 0.28, [(0, -0.60, 0.05), (0, -0.48, 0.05), (0, -0.36, 0.05)])
-CARRY = (0.275, -0.255, -0.515), (-0.12, 0.86, -0.50), (-0.35, -0.40, -0.85), 25, (0, 0, 0)
-CHOP = (0.150, -0.235, -0.590), (-0.20, 0.50, -0.84), (-0.50, -0.78, -0.36), 35, (-14, 4, 0)
+EYES = Body((0.20, -0.31, -0.07), 0.30, 0.28, [(0, -0.60, 0.05), (0, -0.48, 0.05), (0, -0.36, 0.05)])
+CARRY = (0.275, -0.255, -0.515), (-0.12, 0.86, -0.50), (-0.35, -0.40, -0.85), 25, (0, 0, 0), UP
+HOLD = (0.200, -0.150, -0.495), (-0.06, 0.90, -0.42), (-0.35, -0.30, -0.88), 32, (2, 0, 0), 0.10
+CHOP = (0.095, -0.200, -0.560), (-0.16, 0.36, -0.92), (-0.62, -0.72, -0.30), 14, (-12, 4, 0), 0.068
+LIFTS = [
+    (0, 0),
+    (BACK, 0),
+    (HITS, 0.062),
+    (HITS + 0.20, 0.085),
+    (CALM, 0),
+    (BITES - 0.001, 0),
+    (BITES, 0.062),
+    (FREE + 0.05, 0.062),
+    (END, 0),
+]  # before the own eyes the whole of it lies so much higher while it strikes, or the hands would be below the picture
 AIR = [
-    (0.00, (0.33, -0.66, -0.34), (-0.10, 0.70, -0.70), (-0.2, -0.65, -0.73), 25, (0, 0, 0)),
+    (0.00, (0.33, -0.66, -0.34), (-0.10, 0.70, -0.70), (-0.2, -0.65, -0.73), 25, (0, 0, 0), UP),
     (RESTS, *CARRY),
-    (RESTS + 0.16, (0.310, -0.150, -0.420), (0.00, 0.99, 0.10), (-0.30, 0.05, -0.95), 50, (14, -2, 0)),
-    (BACK, (0.330, -0.020, -0.300), (0.12, 0.62, 0.78), (-0.25, 0.75, -0.60), 72, (28, -4, 0)),
-    (BACK + 0.07, (0.270, -0.055, -0.430), (0.05, 0.99, 0.05), (-0.35, 0.05, -0.93), 62, (8, 0, 0)),
+    (RESTS + 0.13, (0.235, -0.195, -0.502), (-0.09, 0.88, -0.46), (-0.35, -0.35, -0.87), 28, (1, 0, 0), 0.105),
+    (READY, *HOLD),
+    (READY + 0.17, (0.225, -0.120, -0.450), (0.10, 0.98, 0.02), (-0.30, 0.00, -0.95), 52, (12, -2, 0), 0.15),
+    (BACK, (0.225, -0.035, -0.400), (0.30, 0.80, 0.52), (-0.25, 0.60, -0.76), 72, (24, -4, 0), 0.20),
+    (BACK + 0.07, (0.190, -0.050, -0.470), (0.08, 0.98, -0.12), (-0.35, -0.12, -0.93), 60, (8, 0, 0), 0.13),
     (HITS, *CHOP),
-    (HITS + 0.07, (0.040, -0.500, -0.500), (-0.40, -0.35, -0.85), (-0.45, -0.75, 0.50), 40, (-26, 8, 0)),
-    (HITS + 0.18, (0.000, -0.690, -0.360), (-0.55, -0.70, -0.45), (-0.35, -0.40, 0.85), 40, (-28, 9, 0)),
-    (HITS + 0.40, (0.190, -0.490, -0.440), (-0.30, 0.55, -0.78), (-0.35, -0.70, -0.62), 30, (-8, 3, 0)),
-    (CALM, *CARRY),
-    (CALM + 0.05, *CARRY),
+    (HITS + 0.08, (0.030, -0.265, -0.550), (-0.30, 0.20, -0.93), (-0.62, -0.78, 0.0), 16, (-20, 7, 0), 0.068),
+    (HITS + 0.20, (0.000, -0.290, -0.530), (-0.36, 0.12, -0.92), (-0.62, -0.78, 0.05), 18, (-22, 8, 0), 0.068),
+    (HITS + 0.40, (0.105, -0.250, -0.510), (-0.22, 0.60, -0.77), (-0.48, -0.60, -0.62), 24, (-8, 3, 0), 0.075),
+    (CALM, *HOLD),
+    (CALM + 0.05, *HOLD),
 ]
 # On the figure that others see: metres from the middle of its feet
 FIGURE = Body((0.192, 1.524, 0.004), 0.281, 0.277, [(0, 1.144, 0.024), (0, 1.265, 0.043), (0, 1.388, 0.043)])
-CARRY_BODY = (0.250, 1.250, -0.330), (-0.14, 0.86, -0.50), (-0.35, -0.40, -0.85), 12, (0, 2, 0)
-CHOP_BODY = (0.080, 1.330, -0.560), (-0.30, 0.30, -0.90), (-0.50, -0.84, -0.12), 30, (-20, 12, -2)
+CARRY_BODY = (0.250, 1.250, -0.330), (-0.14, 0.86, -0.50), (-0.35, -0.40, -0.85), 12, (0, 2, 0), UP
+HOLD_BODY = (0.130, 1.270, -0.335), (0.10, 0.90, -0.42), (-0.35, -0.30, -0.88), 18, (4, 2, 0), 0.10
+CHOP_BODY = (0.050, 1.230, -0.470), (-0.22, 0.25, -0.94), (-0.50, -0.84, -0.12), 30, (-20, 14, -2), 0.068
 AIR_BODY = [
-    (0.00, (0.300, 0.900, -0.120), (-0.05, 0.10, -0.99), (0.0, -0.99, -0.10), 5, (0, 0, 0)),
+    (0.00, (0.300, 0.900, -0.120), (-0.05, 0.10, -0.99), (0.0, -0.99, -0.10), 5, (0, 0, 0), UP),
     (RESTS, *CARRY_BODY),
-    (RESTS + 0.16, (0.340, 1.480, -0.270), (0.00, 0.98, 0.15), (-0.30, 0.10, -0.95), 40, (18, -2, 1)),
-    (BACK, (0.350, 1.720, -0.030), (0.05, 0.50, 0.86), (-0.20, 0.83, -0.50), 75, (34, -6, 3)),
-    (BACK + 0.07, (0.310, 1.680, -0.270), (0.05, 0.98, 0.15), (-0.30, 0.15, -0.93), 62, (10, 2, 0)),
+    (RESTS + 0.13, (0.195, 1.255, -0.335), (-0.02, 0.88, -0.46), (-0.35, -0.35, -0.87), 15, (2, 2, 0), 0.105),
+    (READY, *HOLD_BODY),
+    (READY + 0.17, (0.230, 1.420, -0.300), (0.25, 0.95, 0.10), (-0.30, 0.10, -0.95), 40, (22, -2, 2), 0.15),
+    (BACK, (0.220, 1.640, -0.180), (0.35, 0.50, 0.79), (-0.20, 0.83, -0.50), 72, (38, -7, 4), 0.20),
+    (BACK + 0.07, (0.180, 1.600, -0.310), (0.10, 0.98, 0.10), (-0.30, 0.10, -0.95), 60, (12, 2, 1), 0.13),
     (HITS, *CHOP_BODY),
-    (HITS + 0.07, (-0.070, 1.060, -0.470), (-0.50, -0.45, -0.74), (-0.40, -0.65, 0.64), 35, (-32, 18, -3)),
-    (HITS + 0.18, (-0.130, 0.930, -0.300), (-0.70, -0.66, -0.25), (-0.30, -0.05, 0.95), 35, (-36, 20, -3)),
-    (HITS + 0.40, (0.130, 1.130, -0.380), (-0.35, 0.50, -0.79), (-0.35, -0.70, -0.62), 22, (-12, 8, -1)),
-    (CALM, *CARRY_BODY),
-    (CALM + 0.05, *CARRY_BODY),
+    (HITS + 0.08, (-0.045, 1.075, -0.440), (-0.42, -0.30, -0.85), (-0.45, -0.80, 0.50), 32, (-30, 20, -3), 0.068),
+    (HITS + 0.20, (-0.090, 1.020, -0.400), (-0.52, -0.42, -0.74), (-0.40, -0.70, 0.60), 32, (-33, 23, -3), 0.068),
+    (HITS + 0.40, (0.045, 1.165, -0.385), (-0.20, 0.50, -0.84), (-0.35, -0.70, -0.62), 24, (-12, 10, -1), 0.075),
+    (CALM, *HOLD_BODY),
+    (CALM + 0.05, *HOLD_BODY),
 ]
 
 
-def _stuck(chop, carry):  # it bites: sinks in, trembles, is wrenched loose and comes back
-    fist, way, edge, lifted, chest = chop
+# How the body of the figure works along: the moments of our strike, and those of the taken one (bodies.py). The hips begin, the hands come last. In between a share of it, so that stroke follows stroke
+ALONG = [(RESTS, 1.05), (READY, 1.36), (BACK, 1.72), (HITS, 2.33), (HITS + 0.20, 2.52), (CALM, 2.80)]
+SHARE = [(RESTS, 0), (READY, 0.45), (BACK, 0.95), (HITS + 0.20, 0.95), (CALM, 0.45)]
+CARRIES = np.array([0, 0, 0, 0, 0, 0, 0, 2.0, 0])  # hips and back while it only rests in the hand
+
+
+def along(s):  # second of our movement -> hips 6, back 3
+    import bodies
+
+    if s >= BITES:  # it sticks: the body stands in the blow, trembles, throws itself back
+        x = s - BITES
+        hit, hold = along(HITS + 0.05), along(READY)
+        u = np.clip((s - FREE + 0.10) / (END - FREE + 0.05), 0, 1)
+        u = u * u * (3 - 2 * u)
+        jolt = 1.6 * np.exp(-x / 0.07) * np.sin(x * 60)
+        q = along(HITS) + (hit - along(HITS)) * (1 - np.exp(-x / 0.04))
+        q = q + (hold - hit) * u + np.array([0, 0, 0.045, 0, 0, 0, 0, -5, 0]) * np.exp(-(((s - FREE - 0.04) / 0.09) ** 2))
+        return q + np.array([0, 0, 0, 0, 0.3, 0, 0, 1, 0.3]) * jolt
+    a, b = np.array(ALONG).T
+    q = bodies.at("chop", float(PchipInterpolator(a, b)(np.clip(s, a[0], a[-1]))))
+    a, b = np.array(SHARE).T
+    w = float(PchipInterpolator(a, b)(np.clip(s, a[0], a[-1])))
+    first = bodies.at("chop", 1.36)
+    back = np.clip((s - HITS - 0.20) / (CALM - HITS - 0.20), 0, 1)  # and as at READY it ends
+    back = back * back * (3 - 2 * back)
+    return CARRIES * min(s / RESTS, 1) + (q + (first - q) * back - CARRIES) * w
+
+
+def _stuck(chop, hold):  # it bites: sinks in, trembles, is levered loose with the weight of the body and comes back
+    fist, way, edge, lifted, chest, high = chop
     at = lambda *d: tuple(np.array(fist) + d)  # noqa: E731
-    turned = lambda up: tuple(np.array(way) + [0, up, 0])  # noqa: E731
+    turned = lambda up, side=0.0: tuple(np.array(way) + [side, up, 0])  # noqa: E731
+    much = lambda a: tuple(np.array(chest) * a)  # noqa: E731
     return [
-        (BITES, fist, way, edge, lifted, chest),
-        (BITES + 0.035, at(-0.006, -0.016, -0.006), turned(-0.015), edge, lifted, chest),
-        (BITES + 0.09, at(-0.002, -0.008, 0.0), turned(-0.005), edge, lifted, chest),
-        (FREE, at(0.012, -0.010, 0.030), turned(0.10), edge, lifted, tuple(np.array(chest) * 0.6)),
-        (FREE + 0.14, at(0.075, 0.015, 0.090), turned(0.35), edge, 28, tuple(np.array(chest) * 0.2)),
-        (END, *carry),
+        (BITES, fist, way, edge, lifted, chest, high),
+        (BITES + 0.03, at(-0.005, -0.018, -0.006), turned(-0.020), edge, lifted, much(1.1), high),
+        (BITES + 0.065, at(-0.002, -0.006, 0.0), turned(0.004), edge, lifted, much(1.05), high),
+        (BITES + 0.10, at(-0.003, -0.011, -0.001), turned(-0.006), edge, lifted, much(1.05), high),
+        (FREE - 0.03, at(0.000, 0.022, 0.004), turned(-0.060, 0.015), edge, lifted, chest, high),  # the end goes up: the edge lets go
+        (FREE + 0.04, at(0.006, -0.020, 0.068), turned(0.10), edge, lifted, much(0.6), high),
+        (FREE + 0.18, at(0.050, 0.000, 0.080), turned(0.36), edge, 32, much(0.2), 0.078),
+        (END, *hold),
     ]
 
 
-WOOD = _stuck(CHOP, CARRY)
-WOOD_BODY = _stuck(CHOP_BODY, CARRY_BODY)
+WOOD = _stuck(CHOP, HOLD)
+WOOD_BODY = _stuck(CHOP_BODY, HOLD_BODY)
 
 
 SLANT = (
@@ -180,44 +237,80 @@ ROOT, DEEP = (
 OVER = (0.035, -0.034, -0.016)  # where the thumb wants to lie: along the handle, out of the palm, to the fingertips
 
 
-def grips(root=ROOT, deep=DEEP, to=HERE / "swing_grips.json", over=OVER, front=0.018, cup=6):
+def _grip(a):  # one hand at one height. The left one is worked out as a right hand: so the axe is mirrored too
     import stone_axe as sa
 
-    g = sa.Grips()
-    v, f = g.net["haft"]
-    net = v - [0, UP, 0], f
+    high, left, root, deep, over, front, cup = a
+    v, f = sa.Grips().net["haft"]
+    net = (v * [-1, 1, 1], f[:, ::-1]) if left else (v, f)
+    net = net[0] - [0, high, 0], net[1]
     shut = [sa.SHUT[0]] + [[root + 3 * k, *q[1:]] for k, q in enumerate(sa.SHUT[1:])]
     q = sa.close(net, sa.fr([-1, 0.0, SLANT], [0, -0.35, -1]), [0, -0.05, deep], sa.OPEN, shut, cup=cup, palm=[0, -1, 0], skip=(0,))
-    q = sa.thumb(net, q, q["p"] + q["r"] @ np.array([0, over[0], 0]) + [0, *over[1:]], front=front, most=50)
-    q["p"] = q["p"] - q["r"] @ [0, UP, 0]
-    sa.tell("axe", q)
-    out = {"r": q["r"].round(5).tolist(), "p": q["p"].round(5).tolist(), "at": q["at"].round(2).tolist(), "cup": q["cup"]}
-    Path(to).write_text(json.dumps(out) + "\n", newline="\n")
+    return sa.thumb(net, q, q["p"] + q["r"] @ np.array([0, over[0], 0]) + [0, *over[1:]], front=front, most=50)
+
+
+def grips(
+    root=ROOT, deep=DEEP, to=HERE / "swing_grips.json", over=OVER, front=0.018, cup=6
+):  # p: where the middle of the handle at this height lies in the hand
+    import stone_axe as sa
+
+    out = []
+    with ProcessPoolExecutor(4) as pool:
+        orders = [(h, k, root, deep, over, front, cup) for h, k in [(LOW, True)] + [(h, False) for h in HEIGHTS]]
+        for (h, k, *_), q in zip(orders, pool.map(_grip, orders), strict=True):
+            sa.tell(f"{'left' if k else 'right'} at {h}", q)
+            out.append(
+                {"high": h, "r": q["r"].round(5).tolist(), "p": q["p"].round(5).tolist(), "at": q["at"].round(2).tolist(), "cup": q["cup"]}
+            )
+    Path(to).write_text("[\n" + ",\n".join(" " + json.dumps(q) for q in out) + "\n]\n", newline="\n")
+
+
+class Holds:  # how the hands lie on the handle
+    def __init__(self):
+        self.left, *self.right = json.loads((HERE / "swing_grips.json").read_text())
+        self.r = np.array(self.right[0]["r"])  # the same at every height
+        self.high = [q["high"] for q in self.right]
+        self.p = np.array([q["p"] for q in self.right])
+        self.at = np.array([np.r_[np.ravel(q["at"]), q["cup"]] for q in self.right])
+
+    def of(self, high):  # the right hand at this height -> where the handle lies in it, its fingers
+        i = int(np.clip(np.searchsorted(self.high, high, "right") - 1, 0, len(self.high) - 2))
+        u = np.clip((high - self.high[i]) / (self.high[i + 1] - self.high[i]), 0, 1)
+        return self.p[i] + (self.p[i + 1] - self.p[i]) * u, self.at[i] + (self.at[i + 1] - self.at[i]) * u
+
+
+JOINS = 0.17  # seconds after RESTS until the left hand is at the handle; then its fingers close
+OPENS = np.r_[[0, -20, 0, -40], np.tile([-38, 0, -74, 0], 4), 0.0]  # degrees the left hand is wider open while it comes
 
 
 def movement(who):  # "eyes" or "body" -> every moment: both hands, the axe, the chest
+    import borrow
     import stone_axe as sa
 
     sa.G = sa.Grips()
-    g = json.loads((HERE / "swing_grips.json").read_text())
-    grip = np.array(g["r"]), np.array(g["p"])
-    body, air, wood = {"eyes": (EYES, AIR, WOOD), "body": (FIGURE, AIR_BODY, WOOD_BODY)}[who]
+    h = Holds()
+    body, air, wood, size = {"eyes": (EYES, AIR, WOOD, 1.0), "body": (FIGURE, AIR_BODY, WOOD_BODY, 0.88)}[who]
     m = object.__new__(sa.Movement)
     m.t = np.arange(int(round(END * RATE)) + 1) / RATE
-    x = np.zeros((len(m.t), 10))
+    x = np.zeros((len(m.t), 17 if who == "body" else 11))
     m.told = []
     for keys in (air, wood):
         when, at, last = np.array([k[0] for k in keys]), [], np.zeros(7)
         for k in keys:
-            q = solve(body, grip, k, last)
+            grip = h.r, h.of(k[6])[0] * size
+            hips = ()
+            if who == "body":
+                hips = along(k[0])
+                k, hips = (*k[:5], hips[6:], k[6]), hips[:6]
+            q = solve(body, grip, k, last, hips)
             last = q.x
-            at.append(np.r_[q.x, k[5]])
+            at.append(np.r_[q.x, k[5], k[6], hips])
             r, p, _, s = body.arm(at[-1])
             a, w = r @ grip[0], lies(k[2], k[3])
             m.told.append(
                 (
                     k[0],
-                    np.linalg.norm(p + r @ grip[1] + a @ [0, UP, 0] - k[1]) * 100,
+                    np.linalg.norm(p + r @ grip[1] - k[1]) * 100,
                     *np.degrees(np.arccos(np.clip((a * w).sum(0)[1:], -1, 1))),
                     *q.x[3:7],
                     np.linalg.norm(p - s) / (body.upper + body.lower),
@@ -227,19 +320,63 @@ def movement(who):  # "eyes" or "body" -> every moment: both hands, the axe, the
         for i, s in enumerate(m.t):
             if when[0] - 1e-9 <= s and (keys is wood or s < BITES):
                 x[i] = go(float(np.clip(s, when[0], when[-1])))
+    if who == "body":
+        every = np.array([along(s) for s in m.t])
+        x[:, 7:10], x[:, 11:] = every[:, 6:], every[:, :6]
+        m.hips = every[:, :6] * [1, 1, 1, *np.radians([1, 1, 1])]
     all_ = [body.arm(q) for q in x]
-    m.R = [(r, p) for r, p, _, _ in all_]
-    m.elbows = np.array([e for _, _, e, _ in all_])
-    m.axe = [sa.mul(a, grip) for a in m.R]
+    up = np.zeros((len(m.t), 3))
+    if who == "eyes":
+        a, b = np.array(LIFTS).T
+        up[:, 1] = np.where(
+            m.t < BITES - 1e-6,
+            PchipInterpolator(a[:5], b[:5])(np.minimum(m.t, CALM)),
+            PchipInterpolator(a[6:], b[6:])(np.maximum(m.t, BITES)),
+        )
+    m.R = [(r, p + y) for (r, p, _, _), y in zip(all_, up, strict=True)]
+    m.elbows = np.array([e for _, _, e, _ in all_]) + up
+    m.high = x[:, 10]
+    held = [h.of(y) for y in m.high]
+    m.hangs = np.array(
+        [p - h.r[:, 1] * y for (p, _), y in zip(held, m.high, strict=True)]
+    )  # where the axe has its origin, in the right hand
+    m.axe = [sa.mul(a, (h.r, p * size)) for a, p in zip(m.R, m.hangs, strict=True)]
     m.chest = x[:, 7:10]
     m.joints = x
-    far = sa.hand([-0.30, -0.55, -0.20], [0.25, 0.10, -0.96], [-0.2, 0.95, 0.1])
-    m.L = [far] * len(m.t)
-    m.elbow = lambda i, side, p: m.elbows[i] if side > 0 else p + unit(np.array([-0.36, -0.70, 0.02]) - p) * 0.27
-    q = np.r_[np.array(g["at"]).ravel(), g["cup"]]
-    loose = np.r_[sa.LOOSE.ravel(), 4.0]
-    m.FR = m.fingers([(0, q), (END, q)])
-    m.FL = m.fingers([(0, loose), (END, loose)])
+    slides = np.abs(np.gradient(m.high, 1 / RATE))
+    loose = np.r_[[-1.5, 0, -2, -2], np.tile([-3.0, 0, -5, -3], 4), 0.0]
+    m.FR = np.array([q for _, q in held]) + np.clip(slides / 0.5, 0, 1)[:, None] * loose  # it slides through a hand that opens a little
+    # the left hand: out of the picture, then at the end of the handle, and from READY on it goes where the axe goes
+    lr, lp = np.array(h.left["r"]), np.array(h.left["p"]) - np.array(h.left["r"])[:, 1] * h.left["high"]
+    mine = sa.M @ lr @ sa.M, sa.M @ lp * size
+    grips_ = np.r_[np.ravel(h.left["at"]), h.left["cup"]]
+    far = sa.hand([-0.24, -0.52, -0.24], [0.45, 0.35, -0.80], [-0.7, 0.6, 0.1])
+    if who == "body":
+        far = sa.hand([-0.24, 1.02, -0.22], [0.35, 0.10, -0.93], [-0.9, 0.2, -0.2])
+    m.L, m.FL, m.joins = [], [], np.zeros(len(m.t))
+    rest = np.r_[sa.LOOSE.ravel(), 4.0]
+    for i, s in enumerate(m.t):
+        on = sa.mul(m.axe[i], sa.inv(mine))
+        u = sa.ease((s - RESTS + 0.03) / (JOINS + 0.03))
+        m.joins[i] = u
+        near = on[0], on[1] + on[0][:, 1] * 0.055 * (1 - sa.ease((s - RESTS - JOINS * 0.35) / (JOINS * 0.6)))
+        m.L.append(sa.mix(far, near, u, (-0.02, 0.03, 0.02)) if u < 1 else near)
+        w = borrow.way("wrap", (s - RESTS - JOINS * 0.9) / (READY - RESTS - JOINS * 0.9))
+        wide = grips_ + OPENS
+        begin = rest + (wide - rest) * sa.ease((s - RESTS) / (JOINS * 0.7))
+        m.FL.append(begin + (grips_ - begin) * w)
+    m.FL = np.array(m.FL)
+
+    def elbow(i, side, p):
+        if side > 0:
+            return m.elbows[i]
+        if who == "eyes":
+            return p + unit(np.array([-0.34, -0.66, 0.0]) - p) * 0.27
+        r, sh = body.chest(*m.joints[i][7:])
+        sh = sh + r @ np.array([-2 * body.shoulder[0], 0, 0])
+        return (sh + p) / 2 + unit(np.array([-0.55, -0.80, 0.10])) * 0.2
+
+    m.elbow = elbow
     return sa, m
 
 
@@ -260,7 +397,8 @@ def test(a):
     out = []
     for q in sa.placed(row):
         out.append(max(sa.inside((q.world - th[:3]) @ r, *sa.G.net[k]).max() for k in ("haft",)))
-    return np.array(out) * 1e3
+    d = sa.between(*sa.placed(row))
+    return np.array([*out, max(d[0].max(), d[1].max())]) * 1e3
 
 
 def shot(a):
@@ -292,6 +430,9 @@ def main():
         grips(*[float(x) for x in sys.argv[2:4]], *sys.argv[4:5], *[tuple(float(x) for x in q.split(",")) for q in sys.argv[5:6]])
         return
     sa, m = movement("eyes")
+    if sys.argv[-1] == "told":
+        for q in m.told + movement("body")[1].told:
+            print("%.2f  off %.1f cm, %.0f and %.0f degrees; elbow %.0f roll %.0f bent %.0f aside %.0f, stretched %.2f" % q)
     rows, th = m.rows(), things_(m)
     if sys.argv[1] == "look":
         from draw import sheet
@@ -309,21 +450,25 @@ def main():
         f.write(th.astype("<f4").tobytes())
         f.write(b.rows().reshape(len(rows), -1).astype("<f4").tobytes())
         f.write(np.radians(b.chest).astype("<f4").tobytes())
+        f.write(np.c_[b.hangs, b.joins].astype("<f4").tobytes())
+        f.write(b.hips.astype("<f4").tobytes())
     about = {
         "moments": len(rows),
         "columns": th.shape[1],
         "rate": RATE,
         "rests": RESTS,
+        "ready": READY,
         "back": BACK,
         "hits": HITS,
         "calm": CALM,
         "bites": BITES,
         "free": FREE,
         "ends": END,
+        "sounds": [["grip", READY - 0.08], ["slide", READY + 0.01], ["free", BITES + 0.17]],
     }
     about = {k: round(v, 4) for k, v in about.items()}
-    g = json.loads((HERE / "swing_grips.json").read_text())
-    about["grip"] = np.r_[g["p"], Rotation.from_matrix(g["r"]).as_quat()].round(5).tolist()
+    h = Holds()
+    about["grip"] = np.r_[h.of(UP)[0] - h.r[:, 1] * UP, Rotation.from_matrix(h.r).as_quat()].round(5).tolist()
     text = "{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in about.items()) + "\n}\n"
     (GAME / "craft/swing.json").write_text(text, newline="\n")
     every = 3
@@ -331,7 +476,16 @@ def main():
         res = np.array(list(pool.map(test, [(rows[i], th[i]) for i in range(0, len(rows), every)], chunksize=6)))
     if "all" in sys.argv:
         print(np.c_[np.arange(len(res)) * every / RATE, res].round(2).tolist())
-    print(f"{END:.2f} seconds; left hand in the handle {res[:, 0].max():.1f} mm, right {res[:, 1].max():.1f} mm")
+    print(
+        f"{END:.2f} seconds; left hand in the handle {res[:, 0].max():.1f} mm, right {res[:, 1].max():.1f} mm, one hand in the other {res[:, 2].max():.1f} mm"
+    )
+    far = []  # does the left arm of the figure reach the handle?
+    for i in np.nonzero(b.joins > 0.99)[0][::every]:
+        r, sh = FIGURE.chest(*b.joints[i][7:])
+        far.append(np.linalg.norm(sh + r @ [-2 * FIGURE.shoulder[0], 0, 0] - b.L[i][1]) / (FIGURE.upper + FIGURE.lower))
+    print(
+        f"  the left arm of the figure is stretched {max(far):.2f} at most, over 1 it does not reach: {np.mean(np.array(far) > 1) * 100:.0f} % of the time"
+    )
     ends = np.array([sleeve_end(sa, rows[i], 0.0) for i in range(0, len(rows), every)])
     for h, n in enumerate(("left", "right")):
         bad = np.nonzero(ends[:, h] > 0.0)[0] * every / RATE

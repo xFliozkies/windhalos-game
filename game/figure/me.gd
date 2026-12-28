@@ -39,7 +39,8 @@ func tick(dt: float) -> void:  # after the walker has moved its eyes
 	if walker.rides:
 		walker.rides.body(figure, dt)
 		hands.visible = false
-		figure.gesture(cam.global_transform, false, dt)
+		if figure.arms.climb == null:
+			figure.gesture(cam.global_transform, false, dt)
 		return
 	figure.visible = true
 	if walker.is_on_floor():

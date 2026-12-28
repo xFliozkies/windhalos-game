@@ -1,6 +1,7 @@
 extends SkeletonModifier3D
 # Runs after the movement and changes it: legs that go another way than the eyes look, and arms that follow a gesture (gestures.gd).
 const Gestures := preload("gestures.gd")
+const Climb := preload("climb.gd")
 const BACK := 0.96  # so far a wrist bends back, as in gestures.gd
 const TWIST := {"UpperArm": -0.8, "Hand": 0.75}  # share of the turn that the twist bones take away or take over, as in the workshop
 var size := 0.88  # the hands before the eyes are drawn larger than life; on the figure they have the size that fits its body
@@ -14,9 +15,13 @@ var gestures: Gestures
 var much := 0.0  # 0: the arms swing as the movement wants, 1: they follow the gesture
 var eyes := Transform3D.IDENTITY  # where the gesture lies, in the space of the skeleton
 var whole := false  # the right arm does not follow the eyes but the body: a tool swings (craft/held.gd, ../tools/craft/swing.py). Places are then metres from the middle of the feet
+var joins := 0.0  # 1: the left hand is at the tool too
+var stands := 1.0  # 1: the feet are still, so hips and legs may work too
 var aims := 0.0  # radians: so much higher or lower the stroke goes
 var kneel := 0.0  # 0 one stands, 1 one kneels, and the head is where `eyes` is: hands that work on the ground (craft/held.gd)
 var reach := 0.0  # 0 one sits on the heels, 1 one reaches as far ahead as one can
+var stoop := 0.0  # 0 to 1: how much of STOOPS
+var tight := 0.0  # metres the farther goal lies beyond EASY, below 0: nearer
 var holds_reach := -1.0  # for the workshop, which makes the cloth: it stays so
 var real := 0.0  # 1: the hands are exactly where they are before the own eyes, for they hold something that lies in the world
 var grown := 1.0  # one metre of the world in the space of the skeleton
@@ -28,10 +33,13 @@ static var _laid := {}
 var stole: MeshInstance3D  # its second shape "raised": the folds on the shoulder lie flat
 static var _stole := {}  # how its front lies while the hands work
 static var _kneels := {}  # how coat and stole lie while one kneels (kneel.json, kneel.bin)
+var climb: Climb  # the whole body climbs (dragon/ride.gd)
 var _own: Array[int] = []  # the bones of coat and stole
 var _rest := 0.0
 var _n := {}
 var _back := 0.0
+var short := [0.0, 0.0]  # the same for the left and the right hand alone: metres an arm is too short
+var gaps: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # and from where the hand should be to where it is, in the space of the skeleton
 var _share := 1.0  # of the arm that is just being moved
 
 
@@ -105,7 +113,16 @@ func _process_modification_with_delta(dt: float) -> void:
 			_turn(s, n, -legs / 3.0)
 	if kneel > 0.001:
 		_kneel(s, dt)
-	if whole and much > 0.001:
+	if much > 0.001 and not whole and gestures.chests.has(gestures.now):  # the back works along (../tools/craft/rhythm.py)
+		var c := gestures.chest * much
+		for n: String in ["Spine", "Chest", "UpperChest"]:
+			_bend(s, n, Basis.from_euler(Vector3(c.y, -c.x, c.z) / 3.0))
+		for n: String in ["Neck", "Head"]:
+			_bend(s, n, Basis.from_euler(Vector3(c.y, -c.x, c.z) * -0.3))
+	if climb:
+		if climb.much > 0.001:
+			climb.pose(s, self)
+	elif whole and much > 0.001:
 		var up := _bone(s, "UpperChest")
 		_bob = s.get_bone_global_pose(up).origin - s.get_bone_global_rest(up).origin
 		var hung := {}
@@ -115,9 +132,13 @@ func _process_modification_with_delta(dt: float) -> void:
 		var one := Basis.from_euler(Vector3(c.y, -c.x, c.z) / 3.0)
 		for n: String in ["Spine", "Chest", "UpperChest"]:
 			_bend(s, n, one)
+		var t := gestures.hips_turn * much * stands
+		c += t
 		var back := Basis.from_euler(Vector3(c.y, -c.x, c.z) * -0.35)  # the eyes stay on the goal
 		for n: String in ["Neck", "Head"]:
 			_bend(s, n, back)
+		if gestures.bodies.has(gestures.now) and stands > 0.0:
+			_hips(s, gestures.hips * much * stands, t)
 		_hang(s, hung)
 	if much > 0.001 and gestures and not _laid.is_empty():
 		_back = _short(s)
@@ -135,8 +156,10 @@ func _process_modification_with_delta(dt: float) -> void:
 
 
 # From the space of the gesture to that of the figure: both hands together, so that they stay as they are to each other
-func _lie(p: Vector3) -> Vector3:
-	return eyes * (p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, _back))
+# But if they hold things that lie in the world, each arm stretches as far as it can for its own (_arm), or the other would leave what it holds
+func _lie(p: Vector3, side := -1) -> Vector3:
+	var back := _back if side < 0 else _back * (1.0 - real)
+	return eyes * (p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, back))
 
 
 # Down on both knees, the seat on the heels, bent over what lies before them
@@ -147,6 +170,10 @@ const ANKLE := 0.115
 const FARTHER := 0.37  # metres the shoulders come forward when one reaches as far as one can: the hips by RISES, and BENDS radians
 const RISES := 0.22
 const BENDS := 0.5
+const LIFTS := 0.95  # radians the head goes back meanwhile
+const STOOPS := 0.55  # radians the back bends beyond that, if the ground is still too far for the arms
+const BOWS := 34.0  # how fast: for each metre that is missing, each second
+const EASY := 0.95  # an arm that works is not stretched farther than that, if the back can help
 const EVEN := 0.04  # up to this slope the ground counts as even
 const RESTS := 0.9  # seconds until the cloth lies still
 
@@ -158,12 +185,21 @@ func _kneel(s: Skeleton3D, dt: float) -> void:  # The knees stay where they are.
 	var sits := stood.lerp(HEELS, kneel)
 	_leans(s, LEANS * kneel)
 	s.set_bone_pose_position(hips, above * sits)
-	var far := 0.0
-	if real > 0.0 and much > 0.0 and not _laid.is_empty():
-		far = clampf(_short(s) * much / FARTHER, 0.0, 1.0)
-	reach = lerpf(reach, far, 1.0 - exp(-dt * 5.0)) if holds_reach < 0.0 else holds_reach
+	if holds_reach < 0.0:  # as far as the arms needed it in the last picture
+		var both_ := reach + stoop
+		if real > 0.0 and much > 0.0 and not _laid.is_empty():
+			both_ = clampf(both_ + clampf(tight, -0.12, 0.3) * BOWS * minf(dt, 0.05), 0.0, 2.0)
+		else:
+			both_ = lerpf(both_, 0.0, 1.0 - exp(-dt * 5.0))
+		reach = minf(both_, 1.0)
+		stoop = both_ - reach
+	else:
+		reach = holds_reach
+		stoop = 0.0
 	var u := reach * kneel
-	_leans(s, BENDS * u)
+	_leans(s, BENDS * u + STOOPS * stoop * kneel)
+	for n: String in ["Neck", "Head"]:  # who bends that low lifts the face to what the hands do, and the hat stays clear of it
+		_bend(s, n, Basis(Vector3.RIGHT, -LIFTS * 0.5 * stoop * kneel))
 	var a := s.get_bone_rest(_bone(s, "LeftLowerLeg")).origin.length()
 	var b := s.get_bone_rest(_bone(s, "LeftFoot")).origin.length()
 	var drop := -s.get_bone_rest(_bone(s, "LeftUpperLeg")).origin.y  # so much lower than the hips the thigh begins
@@ -183,6 +219,52 @@ func _kneel(s: Skeleton3D, dt: float) -> void:  # The knees stay where they are.
 		_point(s, side + "UpperLeg", side + "LowerLeg", knee)
 		_point(s, side + "LowerLeg", side + "Foot", way * long - knee)
 		_bend(s, side + "Foot", Basis(Vector3.RIGHT, 0.9 * kneel))
+
+
+# Hips that work: they move and turn, the feet stay where they stand. The coat hangs down from the waist, and goes along with the thighs, or a knee would come through
+const COATS := {"Edge": 0.9, "Inner": 0.9, "Front": 0.9, "Outer": 0.8, "Side": 0.55, "Rear": 0.4, "Back": 0.35, "Vent": 0.35}
+
+
+func _hips(s: Skeleton3D, by: Vector3, turn: Vector3) -> void:
+	var feet := {}
+	var thighs := {}
+	var hung := {}
+	for side: String in ["Left", "Right"]:
+		feet[side] = s.get_bone_global_pose(_bone(s, side + "Foot"))
+		thighs[side] = s.get_bone_global_pose(_bone(s, side + "UpperLeg")).basis.get_rotation_quaternion()
+		for c: String in COATS:
+			hung[side + "Coat" + c + "1"] = s.get_bone_global_pose(_bone(s, side + "Coat" + c + "1")).basis.get_rotation_quaternion()
+	var i := _bone(s, "Hips")
+	var r := Basis.from_euler(Vector3(turn.y, -turn.x, turn.z))
+	s.set_bone_pose_position(i, s.get_bone_pose_position(i) + Vector3(-by.x, by.y, -by.z))
+	_bend(s, "Hips", r)
+	for side: String in ["Left", "Right"]:
+		var foot: Transform3D = feet[side]
+		_leg(s, side, foot.origin, Basis(Vector3.UP, -turn.x * 0.4) * Vector3(0.12 if side == "Left" else -0.12, 0, 1))
+		var f := _bone(s, side + "Foot")
+		var above := s.get_bone_global_pose(s.get_bone_parent(f)).basis.get_rotation_quaternion()
+		s.set_bone_pose_rotation(f, above.inverse() * foot.basis.get_rotation_quaternion())
+		var was: Quaternion = thighs[side]
+		var swung := s.get_bone_global_pose(_bone(s, side + "UpperLeg")).basis.get_rotation_quaternion() * was.inverse()
+		var up := s.get_bone_global_pose(i).basis.get_rotation_quaternion().inverse()
+		for c: String in COATS:
+			var n := side + "Coat" + c + "1"
+			var q: Quaternion = hung[n]
+			s.set_bone_pose_rotation(_bone(s, n), up * Quaternion.IDENTITY.slerp(swung, COATS[c]) * q)
+
+
+func _leg(s: Skeleton3D, side: String, to: Vector3, out: Vector3) -> void:  # the ankle comes to this place, the knee looks out
+	var a := s.get_bone_rest(_bone(s, side + "LowerLeg")).origin.length()
+	var b := s.get_bone_rest(_bone(s, side + "Foot")).origin.length()
+	var from := s.get_bone_global_pose(_bone(s, side + "UpperLeg")).origin
+	var far := to - from
+	var long := clampf(far.length(), absf(a - b) + 0.01, a + b - 0.004)
+	var way := far.normalized()
+	out = (out - way * out.dot(way)).normalized()
+	var along := (a * a + long * long - b * b) / (2.0 * long)
+	var knee := way * along + out * sqrt(maxf(a * a - along * along, 0.0))
+	_point(s, side + "UpperLeg", side + "LowerLeg", knee)
+	_point(s, side + "LowerLeg", side + "Foot", way * long - knee)
 
 
 func _leans(s: Skeleton3D, by: float) -> void:
@@ -239,6 +321,10 @@ func _cloth(s: Skeleton3D, dt: float) -> void:
 			p = s.get_bone_pose_position(b).lerp(p, much_)
 		s.set_bone_pose_rotation(b, q)
 		s.set_bone_pose_position(b, p)
+	if stoop > 0.01:  # the simulation knows nothing of this last bend: what hangs down the back stays on it
+		for n: String in _stole.bones:
+			if "Back" in n and int(n[-1]) <= 3:
+				_bend(s, n, Basis(Vector3.RIGHT, -STOOPS * stoop * kneel * 0.32))
 	if slope.length() > EVEN:
 		_lies_on(s)
 
@@ -266,10 +352,12 @@ func _knelt() -> float:  # so much of coat and stole lies as the simulation has 
 
 
 func _raised() -> float:  # how much of the left arm is up; the stole lies over its shoulder
-	return (much * gestures.gives if whole and gestures else much) * (1.0 - _knelt())
+	return (much * maxf(gestures.gives, joins) if whole and gestures else much) * (1.0 - _knelt())
 
 
 func _stand() -> Transform3D:  # the space of a movement of the whole body: a figure looks to +z, a movement to -z. Turned about the shoulders by how high it aims
+	if climb:
+		return climb.hold
 	var shoulders := Vector3(0, 1.5, 0)
 	return (
 		Transform3D(Basis(Vector3.UP, PI), _bob)
@@ -307,8 +395,11 @@ func hollow(side: int) -> Vector3:  # where held light lies, in the space of the
 func _short(s: Skeleton3D) -> float:
 	var back := 0.0
 	_back = 0.0
+	short = [0.0, 0.0]
+	gaps = [Vector3.ZERO, Vector3.ZERO]
+	tight = -1.0
 	for h in gestures.both:
-		if whole and h.s > 0.0:
+		if whole and (h.s > 0.0 or joins > 0.0):
 			continue
 		var side := "Right" if h.s > 0.0 else "Left"
 		var u := _bone(s, side + "UpperArm")
@@ -320,7 +411,10 @@ func _short(s: Skeleton3D) -> float:
 		var to: Vector3 = _lie(h.place * Vector3(h.s, 1, 1)) - s.get_bone_global_pose(s.get_bone_parent(u)) * s.get_bone_pose_position(u)
 		var ahead := -to.dot(eyes.basis.z)
 		var over := to.length_squared() - reach * reach
+		tight = maxf(tight, to.length() - reach * EASY)
 		if over > 0.0:
+			short[1 if h.s > 0.0 else 0] = to.length() - reach
+			gaps[1 if h.s > 0.0 else 0] = to.normalized() * (reach - to.length())
 			back = maxf(back, ahead - sqrt(maxf(ahead * ahead - over, 0.0)))
 	return back
 
@@ -452,10 +546,10 @@ static func _axes(d: Vector3, a: Vector3) -> Basis:
 
 
 func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
-	var own := whole and h.s > 0.0
+	var own := whole and (h.s > 0.0 or joins > 0.0)
 	_share = much
-	if whole and not own:  # the left one swings along as in walking, or reaches for the void
-		_share = much * gestures.gives
+	if whole and h.s < 0.0:  # the left one swings along as in walking, reaches for the void, or joins the right one
+		_share = much * maxf(gestures.gives, joins)
 		if _share < 0.001:
 			return
 	var u := _bone(s, side + "UpperArm")
@@ -469,10 +563,10 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 	var base := s.get_bone_global_pose(s.get_bone_parent(u))
 	var from := base * s.get_bone_pose_position(u)
 	var space := _stand() if own else Transform3D(eyes.basis, Vector3.ZERO)
-	var to := (space * h.place if own else _lie(h.place * Vector3(h.s, 1, 1))) - from
+	var to := (space * (h.place * Vector3(h.s, 1, 1)) if own else _lie(h.place * Vector3(h.s, 1, 1), 1 if h.s > 0.0 else 0)) - from
 	var far := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
 	var way := to.normalized()
-	var out := (space * h.elbow if own else _lie(h.elbow * Vector3(h.s, 1, 1))) - from
+	var out := (space * (h.elbow * Vector3(h.s, 1, 1)) if own else _lie(h.elbow * Vector3(h.s, 1, 1), 1 if h.s > 0.0 else 0)) - from
 	out = (out - way * out.dot(way)).normalized()
 	var ahead := -(eyes.basis * h.bones[1].basis.z).normalized()  # where the hand points: the forearm comes from the other side
 	var side_ := eyes.basis.x * h.s

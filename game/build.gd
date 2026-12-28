@@ -22,9 +22,11 @@ func _init() -> void:
 	quit()
 
 
-# land/mesh.py says how far each level is off
+# land/mesh.py says how far each level is off. 12 bytes a point instead of 20, there are twenty million of them on the card: shaders/ground.gdshader works out by itself
+# which way the land leans; the sand of the desert needs it from here (its shadows do), so there place and direction are packed, true to 2 mm; the curtains hide that
 func ground() -> void:
 	var t := Time.get_ticks_msec()
+	var sand := at.contains("dune")
 	var f := FileAccess.open(at + "ground.bin", FileAccess.READ)
 	var list: Array[ArrayMesh] = []
 	while f.get_position() < f.get_length():
@@ -35,14 +37,16 @@ func ground() -> void:
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
 			a[Mesh.ARRAY_VERTEX] = f.get_buffer(points * 12).to_vector3_array()
-			a[Mesh.ARRAY_NORMAL] = f.get_buffer(points * 12).to_vector3_array()
+			var normals := f.get_buffer(points * 12).to_vector3_array()
+			if sand:
+				a[Mesh.ARRAY_NORMAL] = normals
 			a[Mesh.ARRAY_INDEX] = full
 			var levels := {}
 			for l in f.get_32():
 				var off := f.get_float()
 				levels[off] = f.get_buffer(f.get_32() * 4).to_int32_array()
 			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], levels)
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], levels, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if sand else 0)
 			list.append(m)
 	var res := Resource.new()
 	res.set_meta("pieces", list)

@@ -832,6 +832,11 @@ func _ready() -> void:
 		if args.has("memory"):
 			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
 			load("res://dev/holds.gd").new().tell(get_tree().root)
+			var card: RefCounted = load("res://dev/card.gd").new()
+			for d: Dictionary in sheets:
+				for n: String in d:
+					card.picture(d[n], "maps of the lands", n)
+			card.tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):

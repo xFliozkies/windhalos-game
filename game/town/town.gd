@@ -77,10 +77,10 @@ func paint() -> ShaderMaterial:  # one for each plan: it holds the light of its 
 
 static func layers(names: Array) -> TextureLayered:  # packed for the card by tools/town/press.py. A card that cannot read them gets them unpacked, by the engine
 	var wide := FileAccess.open(Kit.FOLDER + "pictures/%s.bc7" % names[0], FileAccess.READ).get_32()
+	var files := names.map(func(n: String) -> String: return Kit.FOLDER + "pictures/%s.bc7" % n)
 	var some := {}  # read ahead on threads, a few at a time: all of them are 0.4 GB
 	var read := func(i: int, into: Array, first: int) -> void:
-		var b := FileAccess.get_file_as_bytes(Kit.FOLDER + "pictures/%s.bc7" % names[first + i])
-		into[i] = b.slice(8).decompress(b.decode_u32(4), FileAccess.COMPRESSION_ZSTD)
+		into[i] = Pictures.layer(files[first + i]).data
 	var next := func(i: int) -> PackedByteArray:
 		if i % AHEAD == 0:
 			var into := []
@@ -88,11 +88,12 @@ static func layers(names: Array) -> TextureLayered:  # packed for the card by to
 			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(read.bind(into, i), into.size(), -1, true))
 			some.now = into
 		return some.now[i % AHEAD]
-	var card := Pictures.to_card(Image.FORMAT_BPTC_RGBA, wide, wide, names.size(), next)
+	var card := Pictures.to_card(Image.FORMAT_BPTC_RGBA, wide, wide, names.size(), next, Pictures.less)
 	if card.is_valid():
 		var one := Layered.new()
 		one.card = card
 		one.texture_rd_rid = card
+		Pictures.remember(one, files)
 		return one
 	var all: Array[Image] = []
 	for i in names.size():

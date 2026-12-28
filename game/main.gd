@@ -619,6 +619,7 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 		begin_loading()
+	Pictures.less = Quality.LEVELS[args.get("quality", menu.level() if menu else "high")].get("less", 0)  # so nothing is read twice
 	var t := Time.get_ticks_msec()
 	var body := -1
 	if not picturing:  # beside everything else
@@ -1391,6 +1392,7 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 
 func _process(dt: float) -> void:
 	lands.tick()
+	Pictures.tick()
 	# T: time runs faster, to see the day go by
 	time += 0.0 if picturing else dt
 	if walker and day and walker.key(KEY_T) > 0.0 and (net == null or net.state != "visiting"):

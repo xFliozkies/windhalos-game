@@ -158,6 +158,7 @@ def scatter(land):
     size = {s[1]: np.array(s[3]) for s in SHAPES if s[0] == "rock"}
     clear = [(*P.STAND, 14.0), (P.GATE["x"], P.GATE["z"], 15.0), (P.POND["x"], P.POND["z"], 20.0)]
     clear.append((*P.CHURCH, 17))
+    clear.append((117.38, 145.35, 18))  # Leave the seal, mirrors and stair approach clear.
     clear += [(v["x"], v["z"], v["r"] + 6) for v in P.VILLAGES.values()]
     ways = np.concatenate(P.WAYS)
     big, small = [], []
@@ -243,7 +244,8 @@ def scatter(land):
         x, z = P.back(a, b + np.sign(b) * 7, P.ARCH)
         q = (BIG[r.integers(0, 6)], x, z, r.uniform(0, 360), r.normal(0, 3), r.uniform(0.5, 1.9), r.uniform(0.2, 0.4))
         if lane(x, z) > LANE + size[q[0]][0] * q[5]:
-            put(*q)
+            if np.hypot(x - 117.38, z - 145.35) > 14 + max(size[q[0]]) * q[5]:
+                put(*q)
     for _ in range(16):  # and from the gate
         a, b = r.choice([-1, 1]) * r.uniform(5.8, 11), r.normal(0, 3.2)
         x, z = P.back(a, b, P.GATE)

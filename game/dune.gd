@@ -633,7 +633,7 @@ func solids() -> Array[StaticBody3D]:
 			b = body.call(main.DESERT)
 		add.call(b, s, Transform3D(Basis(), t.origin))
 	var made := {}
-	for v: String in ["oasis", "well"]:
+	for v: String in place.villages:
 		b = body.call(main.DESERT)
 		for p: Dictionary in village.pieces:
 			if p.village != v or p.piece in ["lamp", "bowl"]:

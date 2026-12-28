@@ -195,8 +195,8 @@ func test_a_new_journey_begins_from_the_beginning() -> void:
 	quest.leave_run()
 	await until(func() -> bool: return quest.snap.id == "")
 	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
-	await church()
-	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
+	same("the church remains open", quest.snap.mine.levers, 15)
+	ok("the tablet is available again", part.parts.stone.visible)
 	quest.do("examine_tablet")
 	ok("begins", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	same(

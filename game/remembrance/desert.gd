@@ -336,7 +336,7 @@ func set_handles(animate: bool) -> void:
 		else:
 			arm.rotation.x = angle
 	var unlocked_now: bool = snap.get("mine", {}).get("levers", 0) == 15 or snap.get("id", "") != ""
-	if not unlocked_now or not revealed or not animate:
+	if not unlocked_now or not revealed or not animate or (run != "" and snap.get("id", "") == ""):
 		parts.stone.visible = unlocked_now and snap.get("id", "") == ""
 	if animate and unlocked_now and not revealed:
 		quest.play("right", quest.place("tablet"))
@@ -1067,6 +1067,7 @@ func follow(s: Dictionary) -> void:
 
 
 func inspect_wall(side: int, key: String) -> void:
+	quest.do("sketch", {"side": side})
 	quest.keep(key, quest.journal.puzzle.bind(side, true))
 	quest.journal.puzzle(side, true)
 
@@ -1105,6 +1106,9 @@ func open_volume(volume: String, recall: bool) -> void:
 
 func keeps() -> void:  # what one can call up again in the journal, also after loading
 	var clues: Array = snap.get("mine", {}).get("clues", [])
+	for n in [3, 4]:
+		if int(snap.get("mine", {}).get("sketches", 0)) & (1 << (n - 3)):
+			quest.keep("PICTURE_NAME" if n == 3 else "COUNT_NAME", quest.journal.puzzle.bind(n, true))
 	for volume: String in snap.get("mine", {}).get("books", []):
 		quest.keep("VOLUME_" + volume, open_volume.bind(volume, true))
 	if "coord_147w_032n" in clues:

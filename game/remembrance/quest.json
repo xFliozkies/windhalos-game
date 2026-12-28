@@ -14,6 +14,8 @@
 		"archivist_house": {"in": "desert", "at": [326.617, 8.952, -76.686], "turn": -14},
 		"archivist_door": {"in": "desert", "at": [326.79, 8.952, -73.65], "turn": -14},
 		"church": {"in": "desert", "at": [326, 9, -96]},
+		"wall_3": {"in": "desert", "at": [321, 11.5, -105.5]},
+		"wall_4": {"in": "desert", "at": [331, 11.5, -105.5]},
 		"library": {"in": "desert", "at": [318.6, 10, -93]},
 		"lever_1": {"in": "desert", "at": [318.3, 10.2, -96]},
 		"lever_2": {"in": "desert", "at": [328.6, 10.2, -105.7]},
@@ -85,6 +87,7 @@
 	},
 	"echo_rooms": ["echo"],
 	"reach": {
+		"sketch": 4.5,
 		"read_volume": 4,
 		"pull_lever": 3,
 		"examine_tablet": 4,

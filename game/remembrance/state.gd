@@ -141,12 +141,13 @@ func can_echo(token: String, here: Dictionary) -> bool:  # Memory Echo: lent at 
 
 func _me(token: String) -> Dictionary:
 	if not players.has(token):
-		players[token] = {"levers": 0, "books": [], "shards": [], "clues": [], "finished": []}
+		players[token] = {"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []}
 	return players[token]
 
 
 func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host says about us. Nothing we have is ever taken away
 	var me := _me(token)
+	me.sketches |= int(mine.get("sketches", 0)) & 3
 	me.levers |= int(mine.get("levers", 0)) & 15
 	for volume: Variant in mine.get("books", []):
 		if volume in ["1", "2", "3"]:
@@ -163,6 +164,7 @@ func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host s
 func join(other: RefCounted, from: String, to: String) -> void:  # what a second game with the same file has written. from: its token, to: ours, mostly the same. Nothing we have is taken away
 	for t: String in other.players:
 		var me := _me(to if t == from else t)
+		me.sketches |= other.players[t].sketches
 		me.levers |= other.players[t].levers
 		for k: String in ["books", "clues", "shards", "finished"]:
 			for what: String in other.players[t][k]:
@@ -299,6 +301,15 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 				_put(_me(token).shards, quest.shard)
 			if not run.is_empty():
 				_tell(run)
+			return "ok"
+		"sketch":
+			var side := _whole(args, "side", 5)
+			if side not in [3, 4]:
+				return "bad_args"
+			if not _near(token, here, "sketch", ["wall_" + str(side)]):
+				return "too_far"
+			_me(token).sketches |= 1 << (side - 3)
+			dirty = true
 			return "ok"
 		"pull_lever":
 			var n := _whole(args, "lever", 4)
@@ -787,7 +798,7 @@ func _gift(run: Dictionary, token: String, here: Dictionary) -> String:
 # ---- what one player may see
 func snapshot(token: String, here: Dictionary) -> Dictionary:
 	var run := run_of(token)
-	var me: Dictionary = players.get(token, {"levers": 0, "books": [], "shards": [], "clues": [], "finished": []})
+	var me: Dictionary = players.get(token, {"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []})
 	var out := {}
 	if run.is_empty():
 		out = {"id": "", "stage": quest.stages[0]}
@@ -801,7 +812,7 @@ func snapshot(token: String, here: Dictionary) -> Dictionary:
 			out.plates[p] = {"live": _ids(run.plates[p].live, here).slice(0, 4), "echo": here[echo].id if here.has(echo) else 0}
 		if _sees_trial(run, token, here):
 			out.reflect_mask = 1 << int(run.true_pedestal)
-	out.mine = {"levers": me.levers, "books": me.books, "clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
+	out.mine = {"sketches": me.sketches, "levers": me.levers, "books": me.books, "clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
 	# A journey past the seal needs neither board on the wire.
 	if out.stage not in ["dunes", "oasis"]:
 		out.erase("picture")
@@ -824,7 +835,7 @@ static func read_snapshot(v: Variant) -> Dictionary:  # one from the net: only w
 	if not v is Dictionary:
 		return {}
 	var none: bool = v.get("id") is String and v.id == ""
-	var like := {"id": "", "stage": "", "mine": {"levers": 0, "books": [], "clues": [], "rewarded": false, "finished": false}}
+	var like := {"id": "", "stage": "", "mine": {"sketches": 0, "levers": 0, "books": [], "clues": [], "rewarded": false, "finished": false}}
 	if not none:
 		var blank := _blank()
 		for k: String in SHOWN:
@@ -865,7 +876,7 @@ static func from_dict(d: Variant) -> RefCounted:  # null: this was never written
 			s.member_of[t] = id
 		s.runs[id] = run
 	for t: Variant in d.players:
-		var p: Variant = _like({"levers": 0, "books": [], "shards": [], "clues": [], "finished": []}, d.players[t])
+		var p: Variant = _like({"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []}, d.players[t])
 		if p == null or not t is String:
 			return null
 		s.players[t] = p

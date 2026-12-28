@@ -473,6 +473,8 @@ func test_the_true_shard_is_a_secret() -> void:
 func test_sealed_tablet() -> void:
 	at(A, "tablet")
 	same("sealed", act(A, "examine_tablet"), "too_early")
+	same("sketch on site", act(A, "sketch", {"side": 3}, "wall_3"), "ok")
+	same("cannot copy the opposite wall", act(A, "sketch", {"side": 4}), "too_far")
 	same("books needed", act(A, "pull_lever", {"lever": 0}, "lever_1"), "too_early")
 	for i in 3:
 		act(A, "read_volume", {"volume": str(i + 1)}, "library")
@@ -484,6 +486,7 @@ func test_sealed_tablet() -> void:
 	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
 	act(A, "pull_lever", {"lever": 1}, "lever_2")
 	at(A, "tablet")
+	same("sketch after reload", see(A).mine.sketches, 1)
 	same("revealed after reload", act(A, "examine_tablet"), "ok")
 
 

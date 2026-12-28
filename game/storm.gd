@@ -190,7 +190,7 @@ func look(from: Vector3) -> void:
 			l.slot = int(main.args.strike)
 			l.struck = strike(l.slot)
 			if not l.struck.is_empty():
-				hang(0, l.slot, draw(l.struck))
+				hang(0, l.slot, mesh_of(draw(l.struck)))
 		l.since = float(main.args.get("since", "0.01")) if not l.struck.is_empty() else -99.0
 		return moments(0.0)
 	var slot := floori(t / SLOT)
@@ -324,15 +324,19 @@ func deck(r: float, over_ := high) -> float:  # how high over the heart the clou
 
 
 func prepare(i: int, slot: int, what: Dictionary) -> void:  # on another core
-	hang.call_deferred(i, slot, draw(what))
+	hang.call_deferred(i, slot, mesh_of(draw(what)))
 
 
-func hang(i: int, slot: int, s: Array) -> void:
+func mesh_of(s: Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
+	return m
+
+
+func hang(i: int, slot: int, m: ArrayMesh) -> void:
 	var l: Dictionary = (lanes + called)[i]  # the called ones come after the others
 	if l.slot != slot:
 		return
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s)
 	l.bolt.mesh = m
 	l.bolt.extra_cull_margin = 40.0
 	l.drawn = slot

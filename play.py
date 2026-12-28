@@ -123,10 +123,16 @@ def meaning(path: Path) -> bytes:
     return "\n".join(lines[n - 1] for n in sorted(code)).encode()
 
 
+def packing() -> list[Path]:
+    """What the packed pictures are made from: the script, the list, and the pictures themselves as far as they do not come from the land."""
+    listed = (GAME / "packed.txt").read_text(encoding="utf-8").split()
+    return [GAME / "pack.gd", GAME / "packed.txt", *(GAME / name for name in listed if not name.startswith("data/"))]
+
+
 def fingerprint() -> str:
     """Changes when a script that builds the land changes, so the land is built again after a git pull. Comments do not count."""
     h = hashlib.sha256()
-    files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
+    files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd", *packing()]}
     for name, f in sorted(files.items()):
         h.update(name.encode() + b"\0" + meaning(f) + b"\0")
     return h.hexdigest()
@@ -222,6 +228,8 @@ def make(job: str) -> bool:
         return False
     name, *args = job.split()
     began = time.time()
+    if job == "engine pictures":
+        return pack_pictures(job, began)
     if name == "engine":
         return make_meshes(job, args[0], began)
     land = "dune" if name.startswith("dune/") else "red" if name.startswith("red/") and name != "red/range" else "highland"
@@ -273,6 +281,24 @@ def make_meshes(job: str, land: str, began: float) -> bool:
     return True
 
 
+def pack_pictures(job: str, began: float) -> bool:
+    """The engine packs the large pictures (game/packed.txt) for the graphics card: there they take a quarter of the memory."""
+    r = subprocess.run(
+        [engine(), "--headless", "--path", GAME, "--script", "res://pack.gd"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    made = sorted((GAME / "data" / "packed").glob("*.bin"))
+    if r.returncode or not made:
+        raise RuntimeError("The engine could not pack the pictures:\n" + r.stdout + r.stderr)
+    reads = [f.relative_to(ROOT).as_posix() for f in packing()]
+    reads += ["game/" + n for n in (GAME / "packed.txt").read_text(encoding="utf-8").split() if n.startswith("data/")]
+    keep(job, reads, [f.relative_to(ROOT).as_posix() for f in made], began)
+    return True
+
+
 # What has to be there before a script can begin; the longest ones first. Three at a time
 STEPS = {
     "red/sculpt": (),
@@ -293,6 +319,7 @@ STEPS = {
     "juniper": (),
     "crown": ("places",),
     "rock": ("ground fine", "red/range"),
+    "engine pictures": ("textures",),
     "engine highland": ("mesh", "red/range", "rock"),
     "engine red": ("red/sculpt", "red/isle_mesh"),
     "dune/dune_ground": (),
@@ -337,6 +364,7 @@ def build_land() -> None:
         shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)
     for name in MESHES:
         (data / name).mkdir()
+    (data / "packed").mkdir()
     (data / ".gdignore").touch()
     began = time.time()
     print(

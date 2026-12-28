@@ -20,10 +20,16 @@ window/vsync/vsync_mode=1
 common/physics_ticks_per_second=120
 common/physics_interpolation=true
 
+[threading]
+
+; how many of the threads may load at the same time. With the engine's 0.3 it is a single one on a processor with four or six: the loading took 15 s there instead of 9
+worker_pool/low_priority_thread_ratio=0.6
+
 [rendering]
 
 limits/global_shader_variables/buffer_size=262144
 rendering_device/driver.windows="vulkan"
+textures/vram_compression/compress_with_gpu=false
 anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0

@@ -4,6 +4,7 @@ extends Node3D
 const LAND := "res://data/highland/"
 const ISLAND := "res://data/red/"
 const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
+const Pictures := preload("pictures.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -298,10 +299,8 @@ func read(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
-func picture(path: String) -> ImageTexture:
-	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
-	i.generate_mipmaps()
-	return ImageTexture.create_from_image(i)
+func picture(path: String) -> Texture2D:
+	return Pictures.read(path)
 
 
 func grid(z: float) -> Dictionary:
@@ -558,7 +557,26 @@ func end_loading() -> void:
 	get_viewport().disable_3d = false
 
 
+func weigh(n: String) -> void:  # --memory 1: how much memory the game holds before each step of the loading, in MB
+	if not args.has("memory"):
+		return
+	# Linux tells of what kind it is. File: mostly a view of the card's own memory, which is not taken from the computer. Shmem: what the driver keeps
+	var kinds := ""
+	if FileAccess.file_exists("/proc/self/status"):
+		var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+		while f and not f.eof_reached():
+			var l := f.get_line()
+			if l.begins_with("VmRSS") or l.begins_with("Rss"):
+				kinds += "%s %d  " % [l.get_slice(":", 0), l.get_slice(":", 1).strip_edges().to_int() / 1000]
+			if l.begins_with("RssShmem"):
+				break
+	var rd := RenderingServer.get_rendering_device()
+	var card := rd.get_memory_usage(RenderingDevice.MEMORY_TOTAL) / 1e6 if rd else 0.0
+	print("MEMORY %-12s at %5d ms  engine %5.0f  card %5.0f  %s" % [n, Time.get_ticks_msec(), OS.get_static_memory_usage() / 1e6, card, kinds])
+
+
 func step(n: String) -> void:
+	weigh(n)
 	if menu and menu.cover:
 		menu.cover.step(n)
 	await breathe()
@@ -708,6 +726,7 @@ func _ready() -> void:
 	inner.add_child(flora)
 	await breathe()
 	flora.setup()
+	weigh("dragon")
 	await breathe()
 	while loading and not WorkerThreadPool.is_task_completed(beast):
 		await frame()
@@ -715,14 +734,17 @@ func _ready() -> void:
 	outer.add_child(dragon)
 	await breathe()
 	dragon.setup()
+	weigh("town finish")
 	await breathe()
 	if town:
 		town.finish()
+	weigh("dune")
 	await breathe()
 	dune = Dune.new(self)
 	desert.add_child(dune)
 	await breathe()
 	await dune.setup()
+	weigh("dune done")
 	await breathe()
 	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
@@ -739,10 +761,12 @@ func _ready() -> void:
 		quality(args.get("quality", menu.level()))
 		await step("solids")
 		await things.solids()
+		weigh("solids done")
 		await step("walker")
 		walker = Walker.new()
 		add_child(walker)
 		walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0))
+		weigh("walker done")
 		walker.stepped.connect(dune.step)
 		if meadow:
 			meadow.camera = walker.cam
@@ -754,14 +778,17 @@ func _ready() -> void:
 		while not WorkerThreadPool.is_task_completed(body):
 			await frame()
 		WorkerThreadPool.wait_for_task_completion(body)
+		pattern.dress()
 		await breathe()
 		together()
 		me = Me.new(walker, pattern)
+		weigh("me done")
 		walker.add_child(me)
 		while not WorkerThreadPool.is_task_completed(rest_):
 			await frame()
 		WorkerThreadPool.wait_for_task_completion(rest_)
 		ritual = Ritual.new(self)
+		weigh("ritual")
 		add_child(ritual)
 		await breathe()
 		words = Words.new(self)
@@ -777,10 +804,12 @@ func _ready() -> void:
 		add_child(hom)
 		await breathe()
 		quest()
+		weigh("quest done")
 		var b := Time.get_ticks_msec()
 		await step("warm")
 		end_loading()
 		await warm()
+		weigh("ready")
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):

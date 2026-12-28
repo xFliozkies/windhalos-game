@@ -31,6 +31,9 @@ func see() -> void:
 	var only: PackedStringArray = (main.args.get("only", "") as String).split(",", false)
 	await wait(2.6)
 	tell("the fade is gone, one stands at %.1v" % (walker.position - main.SANCTUARY))
+	if "asleep" in only:
+		await asleep()
+		return
 	if "cost" in only:
 		await cost()
 		return
@@ -53,6 +56,7 @@ func at_(q: Array) -> void:
 
 func ways() -> void:  # in, out, and in again, as one sees it
 	var city: Node3D = quest.parts[quest.PARTS.find("kingdom")]
+	tell("its people walk while one is there: %s" % fine(await steps(city) > 0))
 	slow = 0.0
 	city.back()
 	await wait(0.45)
@@ -62,6 +66,7 @@ func ways() -> void:  # in, out, and in again, as one sees it
 	fresh("out")
 	await shot("w2-present")
 	tell("in the trial: %s" % fine(quest.State.in_room(walker.position, "trial")))
+	tell("and sleep while nobody is there: %s" % fine(await steps(city) == 0))  # unseen they once cost 2 to 3 ms in every frame, everywhere
 	slow = 0.0
 	city.enter()
 	await wait(1.4)
@@ -93,3 +98,21 @@ func cost() -> void:
 			)
 		)
 		await measure(n, port)
+
+
+func steps(city: Node3D) -> int:  # how many of its people go on with their movement
+	var then := {}
+	for p: AnimationPlayer in city.shell.find_children("*", "AnimationPlayer", true, false):
+		then[p] = p.current_animation_position
+	await wait(0.25)
+	return then.keys().filter(func(p: AnimationPlayer) -> bool: return p.current_animation_position != then[p]).size()
+
+
+func asleep() -> void:  # --only asleep, with --quest and without: right after the loading
+	var city: Node3D = quest.parts[quest.PARTS.find("kingdom")]
+	tell(
+		(
+			"after the loading its people sleep: %s, %d of them"
+			% [fine(await steps(city) == 0), city.shell.find_children("*", "AnimationPlayer", true, false).size()]
+		)
+	)

@@ -71,15 +71,16 @@ static func hang(c: Control, where: Control.LayoutPreset, far: int) -> void:
 	c.grow_vertical = Control.GROW_DIRECTION_END if where == Control.PRESET_CENTER_TOP else Control.GROW_DIRECTION_BEGIN
 
 
-var roomy := false
+var roomy := 0
 
 
-func make_room(on: bool) -> void:  # the open book fills the lower half: the lines go to the upper edge, what E does stands over the pages
-	if on == roomy:
+func make_room(book: bool) -> void:  # the open book fills the lower half: the lines go to the upper edge, what E does stands over the pages. Before the stones of the door it stands under them
+	var now := 1 if book else 2 if quest.at_stones() else 0
+	if now == roomy:
 		return
-	roomy = on
-	hang(lines, Control.PRESET_CENTER_TOP if on else Control.PRESET_CENTER_BOTTOM, 60 if on else 84)
-	hang(prompt, Control.PRESET_CENTER_BOTTOM, 520 if on else 232)
+	roomy = now
+	hang(lines, Control.PRESET_CENTER_TOP if now else Control.PRESET_CENTER_BOTTOM, 60 if now == 1 else 24 if now else 84)
+	hang(prompt, Control.PRESET_CENTER_BOTTOM, [232, 520, 84][now])
 
 
 func offer(o: Dictionary, full := 0.0) -> void:  # what one stands at, or {}. While one reads, the same key closes the page

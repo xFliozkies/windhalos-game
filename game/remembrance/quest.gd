@@ -311,9 +311,7 @@ static func beginning(token: String, to: String) -> RefCounted:
 			for i in int(q.markers):
 				act.call("request_gust", {"marker": i}, rules.cairn(i))
 				act.call("reach_cairn", {"cairn": i + 1}, rules.cairn(i + 1))
-			state.run_of(token).picture = rules.Slides.pack(rules.Slides.solved(3))
-			act.call("inspect_oasis", {}, "oasis")
-			state.run_of(token).inscription = rules.Slides.pack(rules.Slides.solved(4)),
+			act.call("inspect_oasis", {}, "oasis"),
 		"court":
 		func() -> void:
 			state.run_of(token).canyon_seen = true
@@ -322,7 +320,14 @@ static func beginning(token: String, to: String) -> RefCounted:
 		func() -> void:
 			for o: String in q.obelisks.order:
 				act.call("adjust_obelisk", {"which": o, "yaw": q.obelisks[o].yaw, "pitch": q.obelisks[o].pitch}, "obelisk_" + o),
-		"hall": func() -> void: act.call("set_sundial", {"minutes": int(q.dial.minutes)}, "sun_dial"),
+		"hall":
+		func() -> void:
+			for side: int in [3, 4]:
+				var path := []
+				rules.Slides.scramble(side, 18 if side == 3 else 36, path)
+				for index: int in path:
+					var before: String = state.run_of(token)["picture" if side == 3 else "inscription"]
+					act.call("slide", {"side": side, "before": before, "index": index}, "leaf_village" if side == 3 else "leaf_shard"),
 		"echo":
 		func() -> void:
 			for i in q.murals.size():
@@ -484,7 +489,7 @@ func start() -> Vector3:  # where a run begins that was put at a stage by --ques
 	return p
 
 
-func outside() -> void:  # onto the sand beside the seal: whoever has nothing more to seek down there
+func outside() -> void:  # onto the sand before the door: whoever has nothing more to seek down there
 	var w: CharacterBody3D = main.walker
 	var p := place("stair_top") + Vector3(0, 0, 2.3)
 	w.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.05, p.z)
@@ -493,6 +498,10 @@ func outside() -> void:  # onto the sand beside the seal: whoever has nothing mo
 	w.turn = PI
 	w.reset_physics_interpolation()
 	dark = 1.0
+
+
+func at_stones() -> bool:  # does one push the stones of the door?
+	return not parts.is_empty() and parts[0].door != null and parts[0].door.side > 0
 
 
 func leave_run() -> void:

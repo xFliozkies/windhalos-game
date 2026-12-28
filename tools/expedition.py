@@ -592,7 +592,7 @@ def convert(pack: Path, name: str) -> None:
 
 # ---- the paintings
 def numeral(n: int, wide: int) -> Image.Image:
-    """A heel bone is ten, a stroke is one: cut into a small plate of sandstone, as slider.gd once drew them."""
+    """A heel bone is ten, a stroke is one: cut into a small plate of sandstone."""
     big = wide * 4
     out = Image.new("RGB", (big, big), (204, 161, 105))
     pen = ImageDraw.Draw(out)

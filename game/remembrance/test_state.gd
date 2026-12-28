@@ -11,27 +11,116 @@ var q: State
 var here := {}  # who is in the world, and where
 var heard := []  # all events
 
+const LEAF := {3: "leaf_village", 4: "leaf_shard"}  # each board is one leaf of the door
+const KEY := {3: "picture", 4: "inscription"}
+
+
+func path_of(side: int) -> Array:  # the stones one has to push, from the first look on
+	var path := []
+	State.Slides.scramble(side, 18 if side == 3 else 36, path)
+	return path
+
+
+func solve(t: String, side: int) -> void:  # stone after stone, at its leaf
+	for index: int in path_of(side):
+		act(t, "slide", {"side": side, "before": q.run_of(t)[KEY[side]], "index": index}, LEAF[side])
+
 
 func test_saved_boards() -> void:
-	to_water(A)
+	to_seal(A)
 	for side in [3, 4]:
-		var path := []
-		var key := "picture" if side == 3 else "inscription"
-		var where := "oasis" if side == 3 else "sun_dial"
-		State.Slides.scramble(side, 18 if side == 3 else 36, path)
+		var key: String = KEY[side]
 		var first := true
-		for index in path:
-			var args := {"side": side, "before": see(A)[key], "index": index}
-			same("slide", act(A, "slide", args, where), "ok")
+		for index: int in path_of(side):
+			var args := {"side": side, "before": see(A).get(key), "index": index}
+			same("slide", act(A, "slide", args, LEAF[side]), "ok")
 			if first:
-				same("stale move", act(A, "slide", args, where), "bad_args")
+				same("stale move", act(A, "slide", args, LEAF[side]), "bad_args")
 				var saved: String = see(A)[key]
 				q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
 				same("saved board", see(A)[key], saved)
 				first = false
-		same("restored board", see(A)[key], State.Slides.pack(State.Slides.solved(side)))
-		if side == 3:
-			act(A, "inspect_oasis", {}, "oasis")
+		same("restored board", q.run_of(A)[key], State.Slides.pack(State.Slides.solved(side)))
+
+
+func test_no_board_away_from_the_door() -> void:
+	to_water(A)
+	var push := {"side": 3, "before": "", "index": path_of(3)[0]}
+	for place: String in ["oasis", "sun_dial", "leaf_village"]:
+		same("before the mirrors no stone moves: " + place, act(A, "slide", push, place), "too_early")
+	same("the water needs no board", act(A, "inspect_oasis", {}, "oasis"), "ok")
+	same("nor does a mirror", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "ok")
+	ok("no board goes over the net yet", not see(A).has("picture") and not see(A).has("inscription"))
+
+	fresh([A])
+	to_seal(A)
+	for place: String in ["oasis", "sun_dial", "obelisk_moon", "stair_foot"]:
+		same("at the door only, not here: " + place, act(A, "slide", push, place), "too_far")
+	same("both boards are told now", [see(A).get("picture"), see(A).get("inscription")], ["", ""])
+	same("at the leaf it moves", act(A, "slide", push, "leaf_village"), "ok")
+
+
+func test_first_the_village_then_the_shard() -> void:
+	to_seal(A)
+	var early := {"side": 4, "before": "", "index": path_of(4)[0]}
+	same("the right leaf is dead stone", act(A, "slide", early, "leaf_shard"), "too_early")
+	solve(A, 3)
+	same("one picture opens nothing", [see(A).stage, see(A).seal_open, count("seal_opened")], ["seal", false, 0])
+	same("it is finished for ever", act(A, "slide", {"side": 3, "before": see(A).picture, "index": 5}, "leaf_village"), "again")
+	same("nor does a reset break it", act(A, "slide", {"side": 3, "before": see(A).picture, "reset": true}), "again")
+	same("now the right one lives", act(A, "slide", early, "leaf_shard"), "ok")
+	same("and begins anew", act(A, "slide", {"side": 4, "before": see(A).inscription, "index": -1, "reset": true}), "ok")
+	same("as it was", see(A).inscription, State.Slides.pack(State.Slides.initial(4)))
+	same("the dial no longer opens the door", [act(A, "set_sundial", {"minutes": 1050}, "sun_dial"), see(A).stage], ["ok", "seal"])
+	solve(A, 4)
+	same("both pictures do", [see(A).stage, see(A).seal_open, count("seal_opened")], ["hall", true, 1])
+	ok("then no board goes over the net", not see(A).has("picture") and not see(A).has("inscription"))
+
+
+func test_two_push_at_one_leaf() -> void:
+	come(B)
+	to_seal(A)
+	q.run_of(A).members.append(B)
+	q.member_of[B] = q.run_of(A).id
+	at(B, "leaf_village")
+	var path := path_of(3)
+	same("one pushes", act(A, "slide", {"side": 3, "before": "", "index": path[0]}, "leaf_village"), "ok")
+	same("the other sees the same stones", see(B).picture, see(A).picture)
+	same("who still had the old ones before the eye is refused", act(B, "slide", {"side": 3, "before": "", "index": path[0]}), "bad_args")
+	same("then pushes too", act(B, "slide", {"side": 3, "before": see(B).picture, "index": path[1]}), "ok")
+	same("and is seen", see(A).picture, see(B).picture)
+
+
+func test_whoever_solved_a_board_before_there_was_a_door() -> void:  # old saves: at the oasis and at the mirrors
+	var village := State.Slides.pack(State.Slides.solved(3))
+	var shard := State.Slides.pack(State.Slides.solved(4))
+	var load_ := func(change: Dictionary) -> void:
+		var d: Dictionary = JSON.parse_string(JSON.stringify(q.to_dict()))
+		d.runs[q.member_of[A]].merge(change, true)
+		q = State.from_dict(d)
+	to_water(A)
+	load_.call({"picture": village})
+	act(A, "inspect_oasis", {}, "oasis")
+	turn_mirrors(A)
+	same("the village is still whole at the door", [see(A).stage, see(A).picture], ["seal", village])
+	same("only the shard is left", act(A, "slide", {"side": 4, "before": "", "index": path_of(4)[0]}, "leaf_shard"), "ok")
+
+	fresh([A])
+	to_water(A)
+	act(A, "inspect_oasis", {}, "oasis")
+	load_.call({"picture": village, "inscription": shard})
+	turn_mirrors(A)
+	same("both whole: the last mirror opens the door", [see(A).stage, see(A).seal_open, count("seal_opened")], ["hall", true, 1])
+
+	fresh([A])
+	to_seal(A)
+	load_.call({"picture": village, "inscription": shard})
+	same("saved while it waited for the hour: the door is open", [see(A).stage, see(A).seal_open], ["hall", true])
+
+	fresh([A])
+	to_seal(A)
+	load_.call({"picture": "412536708"})
+	same("a half finished one goes on", see(A).picture, "412536708")
 
 
 func test_slides() -> void:
@@ -119,7 +208,7 @@ func see(t: String) -> Dictionary:
 	var s := q.snapshot(t, here)
 	if s.has("members"):
 		s.members = Array(s.members)
-		for p: String in s.plates:
+		for p: String in s.get("plates", {}):
 			s.plates[p].live = Array(s.plates[p].live)
 	return s
 
@@ -148,15 +237,22 @@ func to_water(t: String) -> void:  # from cairn to cairn behind the guide
 		act(t, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank")
 
 
-func to_hall(t: String) -> void:
+func to_seal(t: String) -> void:
 	to_water(t)
-	q.run_of(t).picture = State.Slides.pack(State.Slides.solved(3))
 	act(t, "inspect_oasis", {}, "oasis")
-	q.run_of(t).inscription = State.Slides.pack(State.Slides.solved(4))
+	turn_mirrors(t)
+
+
+func turn_mirrors(t: String) -> void:
 	act(t, "adjust_obelisk", {"which": "moon", "yaw": 247.7, "pitch": 9.2}, "obelisk_moon")
 	act(t, "adjust_obelisk", {"which": "star", "yaw": 229.7, "pitch": 15.8}, "obelisk_star")
 	act(t, "adjust_obelisk", {"which": "sun", "yaw": 351.4, "pitch": 8.9}, "obelisk_sun")
-	act(t, "set_sundial", {"minutes": 1050}, "sun_dial")
+
+
+func to_hall(t: String) -> void:
+	to_seal(t)
+	solve(t, 3)
+	solve(t, 4)
 
 
 func to_echo(t: String) -> void:
@@ -202,18 +298,15 @@ func test_alone_from_the_first_to_the_last_stage() -> void:
 	for i in 6:
 		same("the guide is called at stone %d" % i, act(A, "request_gust", {"marker": i}, "marker_%d" % i), "ok")
 		same("and followed to the next", act(A, "reach_cairn", {"cairn": i + 1}, "marker_%d" % (i + 1) if i < 5 else "bank"), "ok")
-	same("the picture is required", act(A, "inspect_oasis", {}, "oasis"), "too_early")
-	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
 	same("the order is known", [see(A).stage, see(A).mine.clues[-1]], ["oasis", "order_moon_star_sun"])
-	same("the count is required", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "too_early")
-	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 247.0, "pitch": 9}, "obelisk_moon"), "ok")
 	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -131.0, "pitch": 16}, "obelisk_star"), "ok")
 	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 351.0, "pitch": 9}, "obelisk_sun"), "ok")
-	same("the seal waits for the hour", [see(A).stage, see(A).seal_open], ["seal", false])
-	same("17:30", act(A, "set_sundial", {"minutes": 17 * 60 + 30}, "sun_dial"), "ok")
-	same("the seal is open", [see(A).stage, see(A).seal_open], ["hall", true])
+	same("the door waits for its pictures", [see(A).stage, see(A).seal_open], ["seal", false])
+	solve(A, 3)
+	solve(A, 4)
+	same("the door is open", [see(A).stage, see(A).seal_open], ["hall", true])
 	same("one goes down", act(A, "enter_sanctuary", {}, "stair_foot"), "ok")
 	ok("the paintings hang in a wrong order", see(A).murals != ["spring", "kingdom", "fracture", "burial"])
 	var order := ["spring", "kingdom", "fracture", "burial"]
@@ -249,30 +342,17 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 
 	fresh([A])
 	to_water(A)
-	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	act(A, "inspect_oasis", {}, "oasis")
-	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	same("a mirror turned past", act(A, "adjust_obelisk", {"which": "moon", "yaw": 300, "pitch": 4}, "obelisk_moon"), "not_aligned")
 	same("it stays where it was turned to", see(A).obelisks.moon, {"yaw": 300.0, "pitch": 4.0, "latched": false})
 	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "wrong_order")
 	same("the moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon"), "ok")
 	same("now the star", act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star"), "ok")
 	same("a finished mirror does not turn", act(A, "adjust_obelisk", {"which": "moon", "yaw": 0, "pitch": 0}, "obelisk_moon"), "again")
-	act(A, "set_sundial", {"minutes": 600}, "sun_dial")
-	act(A, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
-	same("a wrong hour", act(A, "set_sundial", {"minutes": 1000}, "sun_dial"), "wrong_time")
-	same("a hand is not exact: 17:27 is enough", [act(A, "set_sundial", {"minutes": 1047}), see(A).dial_minutes], ["ok", 1050])
+	same("the dial goes to any hour", [act(A, "set_sundial", {"minutes": 600}, "sun_dial"), see(A).dial_minutes], ["ok", 600])
 
 	fresh([A])
-	to_water(A)
-	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
-	act(A, "inspect_oasis", {}, "oasis")
-	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
-	act(A, "set_sundial", {"minutes": 1050}, "sun_dial")
-	act(A, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon")
-	act(A, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star")
-	act(A, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
-	same("the hour first and then the mirrors opens the seal too", see(A).stage, "hall")
+	to_hall(A)
 	var first: String = see(A).murals[0]
 	var third: String = see(A).murals[2]
 	act(A, "swap_murals", {"mural": first, "slot": 2}, "mural_1")
@@ -507,7 +587,15 @@ func test_refused() -> void:
 	same("nobody knows where", act(A, "examine_tablet"), "too_far")
 	to_veyrath(A)
 	for a: String in [
-		"request_gust", "reach_cairn", "inspect_oasis", "adjust_obelisk", "set_sundial", "enter_sanctuary", "swap_murals", "step_plate"
+		"request_gust",
+		"reach_cairn",
+		"inspect_oasis",
+		"adjust_obelisk",
+		"set_sundial",
+		"slide",
+		"enter_sanctuary",
+		"swap_murals",
+		"step_plate"
 	]:
 		same("too early: " + a, act(A, a), "too_early")
 	for a: String in ["leave_echo", "dismiss_echo", "clear_echoes", "reset_echo", "inspect_shard", "finish_guardian", "visit_kingdom"]:
@@ -617,7 +705,6 @@ func test_only_the_next_stone_on_the_way_counts() -> void:
 	same("the next", [act(A, "reach_cairn", {"cairn": 1}, "marker_1"), see(A).cairn], ["ok", 1])
 	same("once", [act(A, "reach_cairn", {"cairn": 1}), see(A).cairn, count("cairn")], ["again", 1, 1])
 	same("the water needs the last one", act(A, "inspect_oasis", {}, "oasis"), "too_early")
-	same("and so does its board", act(A, "slide", {"side": 3, "before": "", "index": 0}, "oasis"), "too_early")
 	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
 	same("after loading the stone is kept, the guide is not", [see(A).cairn, guide()], [1, {}])
 	same("and one goes on from there", act(A, "request_gust", {"marker": 1}, "marker_1"), "ok")
@@ -703,6 +790,17 @@ func test_a_snapshot_fits_into_one_message() -> void:
 	var size := var_to_bytes({"now": s, "events": events, "answer": ["finish_guardian", "wrong_fragment"]}).size()
 	same("60 players are in one run", q.run_of(first).members.size(), 60)
 	ok("the longest message is %d bytes, less than 2048" % size, s.has("reflect_mask") and size < 2048)
+	q.run_of(first).stage = "seal"
+	q.run_of(first).inscription = State.Slides.pack(State.Slides.initial(4))
+	q.run_of(first).picture = State.Slides.pack(State.Slides.solved(3))
+	here[first].at = State.place("leaf_shard")
+	var door := q.snapshot(first, here)
+	size = var_to_bytes({"now": door, "events": events, "answer": ["slide", "bad_args"]}).size()
+	ok(
+		"with both boards at the door %d, naming %d" % [size, door.members.size()],
+		door.has("inscription") and size < 2048 and door.members.size() == 32
+	)
+	q.run_of(first).stage = "trial"
 	var back := State.read_snapshot(bytes_to_var(var_to_bytes(s)))
 	same("it is read as it was sent", [back.stage, back.members, back.reflect_mask], ["trial", s.members, s.reflect_mask])
 	s.obelisks.moon.yaw = "east"
@@ -763,7 +861,11 @@ func test_saved_and_loaded() -> void:
 	before = see(A)
 	again()
 	same("an open seal", see(A), before)
-	same("it opens no second time", [act(A, "set_sundial", {"minutes": 1050}, "sun_dial"), count("seal_opened")], ["again", 1])
+	same(
+		"it opens no second time",
+		[act(A, "slide", {"side": 4, "before": "", "index": 0}, "leaf_shard"), count("seal_opened")],
+		["again", 1]
+	)
 	same("the stair is there", act(A, "enter_sanctuary", {}, "stair_foot"), "ok")
 
 	fresh([A])
@@ -968,9 +1070,7 @@ func test_every_word_is_there() -> void:
 		need.append("CLUE_" + c.to_upper())
 	for s: String in State.quest.stages:
 		need.append("STAGE_" + s.to_upper())
-	for c: String in [
-		"wrong_fragment", "not_aligned", "wrong_order", "wrong_time", "wrong_plate", "false_shard", "not_found", "no_more_echoes"
-	]:
+	for c: String in ["wrong_fragment", "not_aligned", "wrong_order", "wrong_plate", "false_shard", "not_found", "no_more_echoes"]:
 		need.append("SAY_" + c.to_upper())
 	same("in English", need.filter(func(k: String) -> bool: return str(words.en.get(k, "")) == ""), [])
 	var all := "\n".join(words.en.values())

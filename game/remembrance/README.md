@@ -10,7 +10,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 | Oasis of Memories | `POND`, in a hollow behind two crests | -512, 518 |
 | Canyon: two shoulders of rock, a split rock with a dead branch | `CANYON`; its puzzle comes later | -698, 672 |
 | Solar court: three obelisks, sundial, round shield | `COURT` | -826, 746 |
-| Solar seal, stair | `DOOR` | -884, 866 |
+| Door of two hands, stair | `DOOR` | -884, 866 |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
 **847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The Ancient Book and the three volumes are in the church at (320, -139) on the terrace 17 metres above the plaza. The map in the archivist's house says where the stone stands and how long a step is.
@@ -19,7 +19,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 
 The Ancient Book, the volumes and the sketches belong to each reader before a party forms at the tablet. **The Ancient Book** lies on the lectern beside the aisle; E takes it. B opens and closes it, the left and right arrows or the mouse wheel turn its ten pages, and one walks on meanwhile. Every page carries what is to be done now (`task()` in `quest.gd`): it follows the run, never the page. The page left open is kept in the own file as `bookmark` and goes to nobody. The volumes are only to be read; nothing waits for them. Press E at each volume on the west shelves. Use the left and right arrows to turn the pages of the third volume. Inspect each mural to keep a copy in the journal. The stone stays accessible after leaving a run.
 
-The two sliding boards belong to the party. Each move includes the board the player saw. A stale move cannot change a newer position. Closing the panel preserves the board. Undo follows the last moves seen while the panel was open. Reset restores the original shuffle. The gap in the unfinished picture can move to any square. In the completed count the empty square is last.
+The two sliding puzzles lie in the leaves of the door over the stair, and nowhere else: left the village (3 x 3), right the shard (4 x 4), dead stone until the left is whole. They can be moved in stage `seal` only, by whoever stands before the leaf. They belong to the party. Each push includes the board the player saw, so a stale one cannot change a newer board. Z takes back only the own last pushes: as soon as somebody else moves a stone, there is nothing left to take back. R lays all as in the beginning. The finished picture closes its joints for ever; its missing stone is the last. Old files keep their boards, half or whole; two whole boards open the door.
 
 Oasis, court and seal lie hidden: each is seen only at the bend before it. The places of `quest.json` stand on the built land and are the same as in `dune_plan.py`; `tools/check_desert_memory.py` compares both and measures sight lines and slopes, and `test_desert.gd way` walks it all. Box, hole, scene and way back of the stair are measured from `solar_seal` alone (`seat()` in `desert.gd`). The mirrors and the beam of the hour aim at `receivers`; when one of these is moved, `obelisks` needs new angles: the mirror stands half way between sun and shield.
 
@@ -39,9 +39,10 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | File | Does |
 |---|---|
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
-| `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the arch with the seal and its stair. Its top lists them and explains how one gets below a land that has no hole |
-| `test_slider.gd` | Mouse and keyboard controls, painting both references, movement and reduced motion. |
-| `slider.gd`, `slides.gd` | The village (3 x 3) and the shard (4 x 4, each stone with its number as Egypt wrote it): the same two paintings that hang in the church. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
+| `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the court and the stair under the door. Its top lists them and explains how one gets below a land that has no hole |
+| `door.gd` | the door of two hands: gatehouse, leaves, both puzzles, the view that goes to them, the dust. Its top says how. Shader: `../shaders/remembrance_door.gdshader` |
+| `test_door.gd` | the door, played: nothing hovers, mouse and keys, back and anew, two at one leaf, it opens, on foot down the stair |
+| `slides.gd` | the rules of the two sliding puzzles, without anything one sees: how they lie in the beginning, which stone may move, how a board is written down |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
 | `people.gd` | the echoes one meets: two children with a hoop. **Stand-ins:** the game's own figure in the look of a memory |
 | `guide.gd` | the Shadow Guide, who goes ahead over the dunes: its body, its steps and prints, turning, looking back, waiting, pointing; and the false one beside it. Where it is and whether it waits, the host decides (`state.gd`, `_go_ahead()`) |
@@ -56,7 +57,7 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `threads.gd` | work on threads beside the game, and how to wait for its end. **Never load the file of a shader on a thread, and never wait for one in any other way:** its top says why the game would stand still for good |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
 | `book.gd` | the Ancient Book in the hands: the open book and the gloves on the camera, its words drawn once on two sheets. Models in `MODELS`, the letters in `FACE`. The measure of the stone is only drawn as cuts, never as a number |
-| `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. Doors, tiles, mirror, receiver, sundial, guide, cairn, arch, banner and compass are not in the world yet |
+| `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. `Sanctuary_Door`, mirror, receiver, sundial, guide, cairn, arch, banner and compass are not in the world yet |
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
 | `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |
@@ -78,13 +79,14 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 | `idle` | at the church north of the archivist, take the Ancient Book from the lectern, then read the tablet at the altar. The map stays in the house | without the book the tablet says nothing | every page, as often as one likes; the voice in the journal |
 | `tablet`, `veyrath` | follows the children, finds three pieces (bed, chest, shelf), sets them together on the table of the elder | the piece slides back | the children come again while a piece is hidden; the page on the table |
 | `dunes` | E at a marker calls the wind: the guide comes out of the sand and goes ahead to the next one; it leaves prints and waits for whoever follows. A false one leaves none and fades | the false way ends in nothing. Whoever loses the guide calls it again at the last marker | at every marker |
-| `oasis` | look into the water and press E. Restore the 3 by 3 mural to see the three signs | | E, or the journal |
-| `oasis`, `court`, `seal` | restore the 4 by 4 count at the first mirror or dial. Then take a mirror in hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
-| `hall` | the seal slides aside, one goes down | | the scene never comes twice |
+| `oasis` | look into the water and press E: the three signs | | E, or the journal |
+| `oasis`, `court` | take a mirror in hand (A D W S, E lets go) until its light meets the shield. The dial only turns its own light | the mirror stays as it is | until each stands right |
+| `seal` | E at a leaf of the door: the view goes there. Mouse, arrows or A D W S push a stone, Z takes back, R begins anew, E or Esc steps back. First the left, then the right | dead stone, or the stone stays | the pictures hang in the church, and in the journal of whoever looked |
+| `hall` | dust falls, the leaves turn inwards, one goes down | | the scene never comes twice |
 
 - **The guide:** each run has its own. The host moves it along `way.json` at walking pace, slower uphill, a little faster with somebody at its heels; it stops when nobody is within 12 m behind it, goes on at 7 m, and is gone when nobody was within 80 m for half a minute. Members hear four small numbers twice a second (`guide` in a quest message, `read_step()`), and go on by themselves between them. `cairn`, 0 to 6, is the last marker the run was led to: only this is saved. It rises by `reach_cairn`, one at a time, for a member who stands within 5 m of the next one while the guide is on that leg. Without the sixth the water shows nothing. An old journey that had begun the picture or seen the oasis has all six.
 - **Its prints** are 48 steps drawn into the look of the sand (`tread()` in `../dune.gd`), at the same places where its feet stood; heights and what one walks on never change.
-- **Shared by the run:** pieces, clues, mirrors, dial, seal. **Each for themselves:** whether door and chest stand open, which piece one holds.
+- **Shared by the run:** pieces, clues, mirrors, dial, both boards, door. **Each for themselves:** whether door and chest stand open, which piece one holds.
 - **A mirror or dial in the hand** (`hold()` in `quest.gd`) moves only for oneself. Its angle goes out when one lets go; the others see it glide there.
 - **The beam of the dial is not the sun.** Its direction stands in `quest.json`; `day.gd` is never touched.
 - **Showing a clue** is the action `show_clue`: only the own run hears of it, each player once in three seconds.
@@ -109,7 +111,7 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **Echoes** belong to who left them, stand where they were left, and go when their owner leaves the room or the world. They are not saved; how far the order was right is.
 - **The scene of the guardian belongs to each player alone** (`gift.gd`). The rules give the shard to all of the run when the first one takes it; who still watches sees the scene to its end and hears of it then.
 - **The restored rooms** are one number, `glow`, from 0 to 1: it glides while one is below and stands at its end after loading. The walls lose their stains only two rooms away from the own feet.
-- **Behind a shut door nobody stays:** who stands in a room the own run has not opened is set on the sand beside the seal (`follow()` in `sanctuary.gd`).
+- **Behind a shut door nobody stays:** who stands in a room the own run has not opened is set on the sand before the door (`follow()` in `sanctuary.gd`).
 
 - **To add a place:** put its things into `plan()` of its part, one small job each, and an entry into `offers` for what one can use. Nothing in `../main.gd` has to change.
 - **The sanctuary is the fourth space** (`SANCTUARY`, `VAULT_LINE` in `../main.gd`): floor at 0, no sky, no wind, no land. `main.space_at()` says 3 there. Its own light stands in `CLOSED` of `../day.gd`; the hour outside goes on. Arrays of the other spaces have no fourth entry.

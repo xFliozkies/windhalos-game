@@ -13,6 +13,7 @@ const RIGHT := {
 	"reach_cairn": {"cairn": 1},
 	"adjust_obelisk": {"which": "moon", "yaw": 10.0, "pitch": 1.0},
 	"set_sundial": {"minutes": 1050},
+	"slide": {"side": 3, "before": "", "index": 1},
 	"swap_murals": {"mural": "spring", "slot": 1},
 	"step_plate": {"plate": "moon", "occupied": true},
 	"leave_echo": {"plate": "moon"},
@@ -121,16 +122,31 @@ func at_stage(stage: String) -> void:
 		for key: String in args:
 			var q := ready_at(stage)
 			for v: Variant in odd:
-				if typeof(v) == typeof(args[key]) and (v is bool or v is int and v == 7 or v is float and absf(v) <= 45.0):
+				if (
+					typeof(v) == typeof(args[key])
+					and (v is bool or v is int and v == 7 or v is float and absf(v) <= 45.0 or v is String and v == args[key])
+				):
 					continue  # that one may be meant
 				var wrong := args.duplicate()
 				wrong[key] = v
 				for place: String in [
-					"fragment_left", "elder_table", "marker_0", "obelisk_moon", "sun_dial", "mural_1", "plate_moon", "shard_0"
+					"fragment_left",
+					"elder_table",
+					"marker_0",
+					"obelisk_moon",
+					"sun_dial",
+					"leaf_village",
+					"mural_1",
+					"plate_moon",
+					"shard_0"
 				]:
 					var r := attempt(q, A, action, wrong, {A: {"id": 1, "at": State.place(place)}})
 					if (
-						r[0] in State.ACCEPTED and not (action == "adjust_obelisk" and (v is int or v is float) and is_finite(v))
+						(
+							r[0] in State.ACCEPTED
+							and not (action == "slide" and r[0] == "again")
+							and not (action == "adjust_obelisk" and (v is int or v is float) and is_finite(v))
+						)
 						or r[1] and not v is int
 					):
 						note("with nonsense", [stage, action, key, str(v).left(20), r])

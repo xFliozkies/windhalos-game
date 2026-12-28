@@ -581,27 +581,98 @@ class Tour:
 		await shot("e6-near-the-hour")
 		tell("stage %s" % quest.snap.stage)
 
-	func opening() -> void:
+	# --part gate: the door from 1, 2, 5 and 15 m, from the front, the side and behind. With --sun 90, 165 and 270
+	func gate() -> void:
+		await begin("seal")
+		var seat: Vector3 = quest.place("solar_seal")
+		for q: Array in [
+			["15m", Vector3(3.0, 0, 18.6), Vector3(0, 1.6, 3.9)],
+			["5m", Vector3(-1.2, 0, 8.8), Vector3(0, 1.6, 3.9)],
+			["2m", Vector3(0.0, 0, 5.95), Vector3(0, 1.6, 3.9)],
+			["1m", Vector3(0.75, 0, 5.0), Vector3(0.65, 1.55, 3.9)],
+			["side-15m", Vector3(-16.0, 0, 8.0), Vector3(0, 1.4, 2.0)],
+			["side-5m", Vector3(6.6, 0, 5.5), Vector3(1.6, 1.4, 2.6)],
+			["side-1m", Vector3(-3.4, 0, 2.6), Vector3(-2.1, 0.5, 3.4)],
+			["behind", Vector3(3.8, 0, -6.0), Vector3(0, 1.0, 0.5)],
+			["foot", Vector3(-1.2, 0, 6.1), Vector3(-1.2, 0.0, 4.4)]
+		]:
+			await stand(seat + q[1], 0.0)
+			await look_at_(seat + q[2])
+			await shot("g-" + q[0])
+
+	func at_leaf(n: int) -> void:  # E, and the view is there
+		var seat: Vector3 = quest.place("leaf_village" if n == 3 else "leaf_shard")
+		await stand(seat + Vector3(0, 0, 1.9), 0.0)
+		await look_at_(seat + Vector3(0, 1.5, -0.1))
+		await wait(0.6)
+		slow = 0.0  # being set down there takes long, going there does not
+		many = 0
+		await tap(KEY_E)
+		await wait(1.0)
+
+	func click(n: int, i: int) -> void:  # the mouse on the stone at this place
+		var cam: Camera3D = walker.cam
+		var gate: Node3D = quest.parts[0].door
+		var at := cam.unproject_position(gate.leaves[n].board.to_global(gate.place(n, i) + Vector3(0, 0, 0.018)))
+		for down: bool in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = at
+			main.get_viewport().push_input(e, true)
+
+	# --part leaves [--calm]: both pictures from the first stone to the last, then the leaves open, and the stair behind
+	func leaves() -> void:
 		await begin("seal")
 		var part: Node3D = quest.parts[0]
-		await stand(quest.place("sun_dial") + Vector3(-1.2, 0, 1.5), 0.0)
-		await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
-		await tap(KEY_E)
-		part.dial = 1050.0
-		await wait(0.2)
-		slow = 0.0
-		await tap(KEY_E)
-		for k in 5:
-			await wait(1.0)
-			await shot("f1-scene%d" % k)
-		await wait(2.0)
+		var gate: Node3D = part.door
+		var Slides: GDScript = gate.Slides
+		for n: int in [3, 4]:
+			slow = 0.0
+			many = 0
+			await at_leaf(n)
+			fresh("the view goes to the leaf")
+			await shot("l%d-0-scrambled" % n)
+			var path := []
+			Slides.scramble(n, 18 if n == 3 else 36, path)
+			for k in path.size():
+				click(n, path[k])
+				if k == 1:
+					await wait(0.13)
+					await shot("l%d-1-gliding" % n)
+				if k == path.size() / 2:
+					await wait(0.5)
+					await shot("l%d-2-half" % n)
+				await wait(0.33)
+				if k == path.size() - 1:
+					fresh("the stones")
+					if n == 3:
+						await wait(0.5)
+						await shot("l3-3-joins")
+						await wait(1.4)
+						await shot("l3-4-whole")
+						await wait(1.5)
+						await stand(quest.place("stair_top") + Vector3(0, 0, 2.6), 0.0)
+						await shot("l3-5-wakes")
+		while part.scene < 0.0 and not part.open:
+			await main.get_tree().process_frame
+		for s: float in [0.2, 0.33, 0.5, 0.65, 0.8]:
+			while part.scene >= 0.0 and part.scene < s * part.SCENE:
+				await main.get_tree().process_frame
+			await shot("o-%02d" % roundi(s * 100))
+		await wait(2.5)
+		fresh("the door opens")
 		tell("the way is open: %s" % fine(part.open and part.scene < 0.0 and not walker.rooted))
-		await shot("f2-open")
-		await stand(quest.place("solar_seal") + Vector3(-9.0, 0, 9.5), 0.0)
-		await look_at_(quest.place("solar_seal") + Vector3(0, 1.5, 0))
-		await shot("f3-far")
-		await stand(quest.place("stair_top") + Vector3(0.5, 0, 3.8), 0.0, -20.0)
-		await shot("f4-stair")
+		await stand(quest.place("stair_top") + Vector3(0, 0, 2.2), 0.0, -12.0)
+		await shot("s1-stair")
+		await stand(quest.place("stair_top") + Vector3(0.3, 0.1, -0.2), 0.0, -28.0)
+		await shot("s2-down")
+		await stand(quest.place("solar_seal") + Vector3(-6.5, 0, 10.5), 0.0)
+		await look_at_(quest.place("solar_seal") + Vector3(0, 1.4, 3))
+		await shot("s3-open")
+		await stand(quest.place("wall_3") + Vector3(0, -2.4, 3.4), 0.0)
+		await look_at_(quest.place("wall_3"))
+		await shot("s4-church")
 
 	# What the quest costs on the graphics card, in the size of the window. The same view with everything of it, and without: --part cost
 	# --part church [--quality low]: what the church costs, always from the same three places
@@ -1402,19 +1473,6 @@ func test_it_is_still_there_after_a_new_start() -> void:
 	same("the clue", quest.snap.mine.clues, ["coord_147w_032n"])
 
 
-func test_the_ground_is_whole_beside_the_closed_seal() -> void:
-	var least := 9.0
-	for x: float in [-0.6, 0.0, 0.6]:
-		await stand(by_seal(x, 6.15))
-		press(KEY_W, true)
-		for i in 240:
-			await physics_frame
-			least = minf(least, walker.position.y - main.ground_at(walker.position.x, walker.position.z))
-		press(KEY_W, false)
-		ok("one walks over it", walker.position.z < quest.place("solar_seal").z - 0.85)
-	ok("and never sinks in (%.2f m)" % least, least > -0.1)
-
-
 func test_every_stage_can_be_the_beginning() -> void:
 	var made: GDScript = load(QUEST)
 	var got := STAGES.map(
@@ -1566,7 +1624,7 @@ func test_nothing_is_left_of_the_levers() -> void:
 
 func test_down_the_stair_and_up_again_twenty_times() -> void:
 	await begin("hall.json", "hall")
-	same("the seal is open", quest.snap.get("seal_open"), true)
+	same("the door is open", quest.snap.get("seal_open"), true)
 	var faults := []
 	var was := {"p": Vector3.INF}
 	var watch := func() -> void:
@@ -1628,7 +1686,7 @@ func test_whoever_leaves_the_run_down_there_stands_outside() -> void:
 	await frames(30)
 	var p := walker.position
 	same("back in the desert", main.space_at(p), 2)
-	ok("at the seal, on the sand", absf(p.x - quest.place("solar_seal").x) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
+	ok("at the door, on the sand", absf(p.x - quest.place("solar_seal").x) < 2.0 and absf(p.y - main.ground_at(p.x, p.z)) < 0.12)
 	ok("the clues stay", "time_1730" in quest.snap.mine.clues)
 
 

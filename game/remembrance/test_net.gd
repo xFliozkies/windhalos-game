@@ -169,22 +169,38 @@ func story() -> void:
 	for f: String in pieces:
 		await act(a, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
 	await behind_the_guide(party, other)
-	for side in [3, 4]:
-		var path := []
-		State.Slides.scramble(side, 18 if side == 3 else 36, path)
-		var where := "oasis" if side == 3 else "sun_dial"
-		var key := "picture" if side == 3 else "inscription"
-		await go(host, where)
-		for index in path:
-			same("a shared tile", await act(host, "slide", {"side": side, "before": host.quest.snap[key], "index": index}), "ok")
-		if side == 3:
-			await act(b, "inspect_oasis", {}, "oasis")
+	same("the water speaks without a board", await act(b, "inspect_oasis", {}, "oasis"), "ok")
 	await act(a, "adjust_obelisk", {"which": "moon", "yaw": 248, "pitch": 9}, "obelisk_moon")
 	await act(b, "adjust_obelisk", {"which": "star", "yaw": 230, "pitch": 16}, "obelisk_star")
 	await act(c, "adjust_obelisk", {"which": "sun", "yaw": 351, "pitch": 9}, "obelisk_sun")
-	same("the host turns the dial", await act(host, "set_sundial", {"minutes": 1050}, "sun_dial"), "ok")
+	await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "seal"))
+	for side in [3, 4]:
+		var path := []
+		State.Slides.scramble(side, 18 if side == 3 else 36, path)
+		var where := "leaf_village" if side == 3 else "leaf_shard"
+		var key := "picture" if side == 3 else "inscription"
+		await go(host, where)
+		await go(b, where)
+		for k in path.size():
+			var old: String = host.quest.snap[key]
+			var who: Player = b if k % 5 == 1 else host  # two at one leaf
+			await until(func() -> bool: return b.quest.snap[key] == host.quest.snap[key])
+			if who == b:
+				await pause(0.11)  # a host hears at most ten wishes a second from one guest; no hand is that fast
+			same("a shared stone", await act(who, "slide", {"side": side, "before": old, "index": path[k]}), "ok")
+			if k == 1:
+				await until(func() -> bool: return host.quest.snap[key] != old)
+				same(
+					"who saw an older board is refused",
+					await act(host, "slide", {"side": side, "before": old, "index": path[k]}),
+					"bad_args"
+				)
+				await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.quest.snap[key] == host.quest.snap[key]))
+				same(
+					"all see the same stones", party.map(func(p: Player) -> String: return p.quest.snap[key]).count(host.quest.snap[key]), 4
+				)
 	await until(func() -> bool: return party.all(func(p: Player) -> bool: return p.stage() == "hall"))
-	same("everybody sees the open seal", party.map(func(p: Player) -> bool: return p.quest.snap.seal_open), [true, true, true, true])
+	same("everybody sees the open door", party.map(func(p: Player) -> bool: return p.quest.snap.seal_open), [true, true, true, true])
 	same("the clue of one is the clue of all", c.quest.snap.mine.clues, ["coord_147w_032n", "time_1730", "order_moon_star_sun"])
 	var order := ["spring", "kingdom", "fracture", "burial"]
 	for i in 4:

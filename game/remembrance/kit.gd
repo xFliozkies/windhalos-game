@@ -18,7 +18,8 @@ const MORE := [  # of the rest of the quest: only kept, so that nobody has to wa
 	preload("res://shaders/remembrance_water.gdshader"),
 	preload("res://shaders/remembrance_sand.gdshader"),
 	preload("res://shaders/remembrance_mirage.gdshader"),
-	preload("res://shaders/remembrance_kingdom.gdshader")
+	preload("res://shaders/remembrance_kingdom.gdshader"),
+	preload("res://shaders/remembrance_door.gdshader")
 ]
 const ON_CARD := "rendering/textures/vram_compression/compress_with_gpu"
 const DIR := "res://assets/remembrance/"

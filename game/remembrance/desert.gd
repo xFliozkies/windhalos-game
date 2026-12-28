@@ -5,15 +5,15 @@ extends "res://remembrance/quest.gd".Part
 #   The dunes: six markers. Whoever calls the wind there is led to the next one (guide.gd).
 #   The oasis: what the water shows (vision.gd).
 #   The court: three mirrors on obelisks and a dial, a round shield that takes their light, a beam of the hour. It lies behind the crests in the west.
-#   The door: the seal and the stair under it, one crest further.
+#   The door: a gatehouse with two leaves of stone (door.gd) over the head of a stair, one crest further.
 # How everything stands follows from snapshot() in state.gd: follow() builds it, also after loading. Scenes and sounds only come from event().
 # Only here, for each player alone: whether the door and the chest are open, which piece one has in the hand.
-# THE STAIR. The land is one for everybody and has no hole. While the seal is open for the own run, and only then,
+# THE STAIR. The land is one for everybody and has no hole. While the door is open for the own run, and only then,
 #   - the sand leaves out one small rectangle (PIT; dune.gd, pit()),
 #   - inside the walled box the walker does not feel the land (below(), asked by walker.gd), only what stands on the layer ROCK: walls, steps, floor,
 #   - at the foot of the stair a dark door leads on: through() moves whoever walks there into the sanctuary, and back.
 # It goes down less than 2.3 m, so that the safety net of walker.gd stays quiet. Everything counts from the middle of the desert.
-static var at_ := seat()  # the middle of the seal. The box, its hole in the sand, the scene and the way back are all measured from here and from nowhere else
+static var at_ := seat()  # the middle of the stair. The box, its hole in the sand, the scene and the way back are all measured from here and from nowhere else
 static var X := at_.x  # the middle of the box
 const HALF := 1.0
 static var FLOOR := at_.y - 2.17
@@ -37,9 +37,10 @@ const DOORS := {"house_b": Vector3(-1.2, 0, 3.2), "house_c": Vector3(-2.6, 0, 4.
 const SHELF := [0.56, 1.0, 1.44]  # the boards of Archive_Shelves
 const SWING := 1.45  # radians, an open door
 const GLIDES := 5.0  # how fast a mirror follows that somebody else has turned
-const SLID := Vector3(1.7, 0.0, -4.3)  # where the seal lies when it is open, from where it lay
 const SCENE := 7.0  # seconds
-static var FILM := at_ + Vector3(-3.78, 4.43, 5.05)  # from there one sees the seal and the whole stair
+static var FILM := Transform3D(Basis(), at_ + main_desert() + Vector3(0.35, 1.72, 7.3)).looking_at(
+	at_ + main_desert() + Vector3(0.0, 1.32, 3.9)
+)  # from there one sees both leaves, and between them the stair
 const CUP := 1.5  # the middle of the round shield, over the sand
 const COURT := 80.0  # so near its mirrors move
 var open := false
@@ -48,7 +49,8 @@ var snap := {}
 var back := {}  # the stone at the oasis: node, shapes
 var run := ""  # its number
 var kit: Node
-var parts := {}  # name -> what moves: door, leaf, chest, pieces, seal
+var door: Node3D  # the gatehouse over the stair, with its two puzzles
+var parts := {}  # name -> what moves: door, leaf, chest, pieces
 var unlocked := false  # the archivist's door
 var lid := false  # of the chest
 var piece := ""  # the one in the hand, at the table
@@ -58,14 +60,19 @@ var cloths := []  # what the wind moves: node, marker
 var mirrors := {}  # which -> {turns, mirror, yaw, pitch, beam, spot}
 var dial := 720.0
 var ray := {}  # the beam of the hour
-var scene := -1.0  # seconds of the opening of the seal; under 0: none
-var film := Camera3D.new()  # glides over to it, and back
+var soon := -1.0  # seconds since the door may open: first one sees the picture become whole
+var scene := -1.0  # seconds of the opening of the door; under 0: none
 var rest := 0.0  # until children may come again
 var rang := false
 var candles: Array[Vector3] = []
 var settled := false
 const OLD := [Vector3(117.4, 147.0, 20.0), Vector3(-30.0, 186.0, 34.0)]  # x, z, how wide: where court and stair and where the oasis lay before 2026-12-28
 var ways := {}  # piece -> where the children run
+
+
+static func main_desert() -> Vector3:
+	var o: Array = preload("state.gd").quest.spaces.desert
+	return Vector3(o[0], o[1], o[2])
 
 
 static func seat() -> Vector3:
@@ -79,9 +86,10 @@ func _init() -> void:
 
 func _ready() -> void:
 	position = main.DESERT
+	door = preload("res://remembrance/door.gd").new(self)
 	stair.visible = false
 	add_child(stair)
-	add_child(film)
+	add_child(door)
 
 
 func plan() -> void:
@@ -91,7 +99,7 @@ func plan() -> void:
 	veyrath()
 	dunes()
 	court()
-	for k in STEPS:
+	for k in STEPS - 1:  # the last one is the threshold of the door, and always there
 		jobs.append(func() -> void: of_stair("Flagstone_2m", Vector3(X, FLOOR + rise() * (k + 1), FOOT + TREAD * k + 1.0)))
 	for s: float in [-1.0, 1.0]:  # the walls: pieces of a house, let into the ground
 		for q: Array in [[-1.6, -0.15], [0.4, 0.17], [2.4, 0.17]]:
@@ -102,6 +110,8 @@ func plan() -> void:
 		jobs.append(func() -> void: of_stair("Flagstone_2m", at_ + Vector3(0, y, -1.55 if y < 0.0 else -1.49), 0.0, true))
 	jobs.append(func() -> void: night(Vector3(X, FLOOR, DOOR - STEP - 0.15), Vector2(2.2, 2.0)).reparent(stair, false))
 	jobs.append(slope)
+	jobs.append_array(door.jobs())
+	offers.append_array(door.offers())
 	jobs.append(water_shows)
 	jobs.append_array(quest.people.jobs())
 	jobs.append_array(quest.guide.jobs())
@@ -691,17 +701,9 @@ func near(eye: Vector3, way: Vector3) -> Dictionary:
 	return {"at": hit, "text": "DO_LOOK" if not snap.get("oasis_seen", false) else "DO_SHOW_AGAIN", "use": look_in, "reach": 26.0}
 
 
-func needs_board(n: int) -> bool:
-	var key := "picture" if n == 3 else "inscription"
-	return snap.get(key, "") != quest.State.Slides.pack(quest.State.Slides.solved(n))
-
-
 func look_in() -> void:
 	if stage_in(["dunes"]) and snap.get("cairn", 0) < int(quest.State.quest.markers):
 		quest.say("SAY_WATER_ALONE")
-		return
-	if stage_in(["dunes"]) and needs_board(3):
-		quest.journal.puzzle(3)
 		return
 	if snap.get("oasis_seen", false):
 		quest.vision.begin()
@@ -720,10 +722,7 @@ func court() -> void:
 			put("Solar_Receiver", spot("receivers") + Vector3(0, -0.05, 0), rad_to_deg(turned("receivers")))
 	)
 	offer(spot("sun_dial") + Vector3.UP * 0.95, "DO_DIAL", 2.6, hold_dial, func() -> bool: return not snap.get("seal_open", false))
-	jobs.append(func() -> void: parts.seal = put("Solar_Seal", spot("solar_seal") + Vector3(0, -0.07, 0)))
-	for q: Array in [[-1.42, at_.z + 3.55], [1.45, at_.z + 1.25]]:  # light for the way down
-		jobs.append(func() -> void: of_stair("Pierced_Lantern", Vector3(X + q[0], sand(X + q[0], q[1]) - 0.03, q[1]), 20.0))
-	for s: float in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:  # light for the way down
 		jobs.append(func() -> void: of_stair("Pierced_Lantern", at_ + Vector3(s * 0.78, -2.17, -0.49), 40.0 * s))
 
 
@@ -757,9 +756,6 @@ func latched(w: String) -> bool:
 
 
 func hold_mirror(w: String) -> void:
-	if stage_in(["oasis", "court"]) and needs_board(4):
-		quest.journal.puzzle(4)
-		return
 	if not stage_in(["oasis", "court", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
@@ -776,9 +772,6 @@ func hold_mirror(w: String) -> void:
 
 
 func hold_dial() -> void:
-	if stage_in(["oasis", "court"]) and needs_board(4):
-		quest.journal.puzzle(4)
-		return
 	if not stage_in(["oasis", "court", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
@@ -905,76 +898,56 @@ func shadow(dt: float) -> void:  # the dial, and the light of its hour over the 
 	shine(ray, gate - way * 9.0, hit[0], Vector2(0.6, 0.55), strong, hit[1] and not open)
 
 
-# ---- the seal
-func seal_(k: float) -> void:  # 0: closed. To 0.35 its middle turns, then it rises and slides aside
-	var m: Node3D = parts.get("seal")
-	if m == null:
-		return
-	var turns := smoothstep(0.0, 0.35, k)
-	var goes := smoothstep(0.38, 1.0, k)
-	m.get_node("Compass").rotation.y = turns * TAU * 0.375
-	var shut := spot("solar_seal") + Vector3(0, -0.07, 0)
-	var p := shut + SLID * goes
-	p.y = lerpf(shut.y, sand(p.x, p.z) - 0.05, goes) + 0.14 * smoothstep(0.30, 0.42, k) * (1.0 - smoothstep(0.85, 1.0, k))
-	m.position = p
-	kit.tell(m, &"woken", Color(1.0, 0.72, 0.30, 0.55 * turns * (1.0 - 0.6 * smoothstep(0.8, 1.0, k))))
-
-
-func way_in(now: bool, share := 1.0) -> void:  # the stair, and the sand over it
+# ---- the door over the stair
+func way_in(now: bool) -> void:  # the stair, and the sand over it. The gatehouse hides both until its leaves move
 	stair.visible = now
 	solids_of(stair, now)
-	var r := Rect2(PIT.position, Vector2(PIT.size.x, lerpf(2.4, PIT.size.y, share)))
-	main.dune.pit(Rect2(r.position + Vector2(main.DESERT.x, main.DESERT.z), r.size), now)
+	main.dune.pit(Rect2(PIT.position + Vector2(main.DESERT.x, main.DESERT.z), PIT.size), now)
 
 
 func begin_scene() -> void:
 	open = false
 	way_in(false)
-	seal_(0.0)
+	door.swing(0.0)
 	scene = 0.0
-	quest.play("seal", quest.place("solar_seal"))
 	quest.hold(main.walker.position, 1e3, func() -> String: return tr("DO_SKIP"), play_scene, end_scene, true)
 
 
 func play_scene(_way: Vector2, dt: float) -> void:
+	var was := scene / SCENE
 	scene += dt
-	var w: CharacterBody3D = main.walker
 	if quest.calm():  # no gliding view and no moving stone: it grows dark, and then the stair is there
 		dark = smoothstep(0.0, 0.8, scene)
 		if scene > 1.0:
 			quest.let_go()
 		return
 	var s := scene / SCENE
-	var to := Transform3D(Basis(), main.DESERT + FILM).looking_at(quest.place("solar_seal") + Vector3(0.1, -0.4, 0.4))
-	if is_near(spot("solar_seal"), NEAR):
-		film.global_transform = w.cam.global_transform.interpolate_with(to, smoothstep(0.0, 0.22, s) * (1.0 - smoothstep(0.86, 1.0, s)))
-		film.current = true
-	else:  # from the court a crest lies in between: it grows dark, one sees the seal, and it grows dark again
-		dark = maxf(1.0 - absf(s - 0.09) / 0.09, 1.0 - absf(s - 0.95) / 0.05)
-		film.global_transform = to
-		if s > 0.95:
-			w.cam.make_current()
-		elif s > 0.09:
-			film.current = true
-	seal_(s)
-	if s > 0.42:
-		way_in(true, smoothstep(0.42, 0.95, s))
+	door.look_from(FILM, clampf(minf(s / 0.14, (1.0 - s) / 0.14), 0.0, 1.0))
+	if was < 0.16 and s >= 0.16:  # first the dust, then the stone
+		door.dust()
+		quest.play("sand", quest.place("solar_seal"), false)
+		way_in(true)
 		solids_of(stair, false)
+	if was < 0.24 and s >= 0.24:
+		quest.play("door", quest.place("solar_seal"), false)
+	door.swing(heavy(clampf((s - 0.24) / 0.58, 0.0, 1.0)))
 	if s >= 1.0:
 		quest.let_go()
 
 
+static func heavy(k: float) -> float:  # so much stone comes loose with a jerk, stands once more, and then goes on slowly
+	return 0.035 * smoothstep(0.0, 0.05, k) + 0.965 * smoothstep(0.0, 1.0, clampf((k - 0.14) / 0.86, 0.0, 1.0))
+
+
 func end_scene() -> void:
 	scene = -1.0
-	if film.current:
-		main.walker.cam.make_current()
 	follow(quest.snap)
 
 
 # ---- the stair
 func of_stair(thing: String, at: Vector3, turn := 0.0, solid := false) -> void:
-	# deep down only little sky comes in
-	var m := put(thing, at, turn, solid, 0.08 if at.z < MOUTH and at.y < TOP - 0.1 else 0.7)
+	# deep down and under the roof of the door only little sky comes in
+	var m := put(thing, at, turn, solid, 0.08 if at.z < MOUTH and at.y < TOP - 0.1 else 0.28)
 	if m:
 		m.reparent(stair, false)
 
@@ -985,12 +958,9 @@ func slope() -> void:  # a foot that comes down on an edge would catch: what one
 	var lies := Basis.looking_at(upper - lower)
 	var ramp := BoxShape3D.new()
 	ramp.size = Vector3(HALF * 2.0 + 0.3, 0.3, lower.distance_to(upper))
-	var flat := BoxShape3D.new()
-	flat.size = Vector3(HALF * 2.0, 0.3, 2.0)
 	var body := StaticBody3D.new()
 	body.collision_layer = main.ROCK
 	shape(body, ramp, Transform3D(lies, (lower + upper) * 0.5 - lies.y * 0.15))
-	shape(body, flat, Transform3D(Basis(), upper + Vector3(0, -0.15, 1.0)))
 	stair.add_child(body)
 
 
@@ -1055,15 +1025,22 @@ func follow(s: Dictionary) -> void:
 		quest.guide.away()
 	unlocked = unlocked or snap.get("stage", "idle") != "idle"
 	lid = lid or lies("center") != "hidden"
+	door.follow(s)
 	if scene >= 0.0 and snap.get("seal_open", false) and not quest.warming:
 		return  # the scene ends in this
 	var now: bool = snap.get("seal_open", false)
-	if open and not now and not quest.warming and below(main.walker.position):
+	var fresh: bool = now and not open and before.get("id", "") == snap.get("id", "") and not before.get("seal_open", true)
+	if fresh and not quest.warming and main.space_at(main.walker.position) == 2 and is_near(spot("solar_seal"), NEAR):
+		soon = 0.0
+	if soon >= 0.0 and now and not quest.warming:
+		return  # tick() begins the scene
+	soon = -1.0
+	if not now and not quest.warming and door.inside(main.walker.position):
 		open = false
 		quest.outside()
 	open = now
 	way_in(open)
-	seal_(1.0 if open else 0.0)
+	door.swing(1.0 if open else 0.0)
 	for f: String in HOME:
 		if parts.get(f):
 			kit.tell(parts[f], &"woken", Color(1.0, 0.75, 0.35, 0.5 if is_whole() else 0.0))
@@ -1075,8 +1052,8 @@ func follow(s: Dictionary) -> void:
 
 func inspect_wall(side: int, key: String) -> void:
 	quest.do("sketch", {"side": side})
-	quest.keep(key, quest.journal.puzzle.bind(side, true))
-	quest.journal.puzzle(side, true)
+	quest.keep(key, quest.journal.puzzle.bind(side))
+	quest.journal.puzzle(side)
 
 
 func place_volume(id: String, h: Transform3D, at: Vector3) -> void:
@@ -1115,7 +1092,7 @@ func keeps() -> void:  # what one can call up again in the journal, also after l
 	var clues: Array = snap.get("mine", {}).get("clues", [])
 	for n in [3, 4]:
 		if int(snap.get("mine", {}).get("sketches", 0)) & (1 << (n - 3)):
-			quest.keep("PICTURE_NAME" if n == 3 else "COUNT_NAME", quest.journal.puzzle.bind(n, true))
+			quest.keep("PICTURE_NAME" if n == 3 else "COUNT_NAME", quest.journal.puzzle.bind(n))
 	for volume: String in snap.get("mine", {}).get("books", []):
 		quest.keep("VOLUME_" + volume, open_volume.bind(volume, true))
 	if "coord_147w_032n" in clues:
@@ -1156,14 +1133,7 @@ func event(e: Dictionary) -> void:
 		"obelisk":
 			quest.play("right", quest.place("obelisk_" + e.which) if mirrors.has(e.get("which")) else null, false)
 		"seal_opened":
-			if (
-				main.space_at(main.walker.position) == 2
-				and (is_near(spot("solar_seal"), NEAR) or is_near(spot("court"), NEAR))
-				and quest.may()
-			):
-				begin_scene()
-			else:
-				quest.play("seal", quest.place("solar_seal"))
+			quest.play("seal", quest.place("solar_seal"))
 
 
 func answer(action: String, code: String) -> void:
@@ -1175,6 +1145,8 @@ func answer(action: String, code: String) -> void:
 		piece = ""
 		if code == "wrong_fragment":
 			quest.play("wrong", quest.place("elder_table"), false)
+	elif action == "slide":
+		door.answer(action, code)
 	elif action == "adjust_obelisk" and code == "wrong_order":
 		quest.play("wrong", null, false)
 
@@ -1189,11 +1161,13 @@ func warm(on: bool) -> void:  # everything that is hidden most of the time
 		quest.people.s = 6.0
 		gust(0)
 		quest.guide.warm(true)
+		door.warm(true)
 	else:
 		leave()
 		for w: String in mirrors:
 			mirrors[w].was = []
 		quest.guide.warm(false)
+		door.warm(false)
 		quest.kept.clear()
 
 
@@ -1204,6 +1178,9 @@ func leave() -> void:
 	quest.guide.away()
 	quest.vision.end()
 	rest = 0.0
+	soon = -1.0
+	if door.side:
+		quest.let_go()
 	if scene >= 0.0:
 		quest.let_go()
 
@@ -1257,6 +1234,15 @@ func tick(dt: float) -> void:
 	if is_near(spot("court"), COURT):
 		mirrors_(dt)
 		shadow(dt)
+	door.tick(dt)
+	if soon >= 0.0:
+		soon += dt
+		if door.done() and quest.may():
+			soon = -1.0
+			begin_scene()
+		elif soon > 9.0 or main.space_at(main.walker.position) != 2:  # whoever reads something else meanwhile finds it open
+			soon = -1.0
+			follow(snap)
 
 
 func swing(k: float) -> void:  # the leaf of the archivist's door. While it moves one walks through it, so that nobody is ever pushed or caught

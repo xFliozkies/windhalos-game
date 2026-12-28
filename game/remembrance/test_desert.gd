@@ -2,7 +2,7 @@ extends "res://remembrance/test_base.gd"
 # Remembrance in the desert, stages 1 to 5, played with real keys and real physics. Between far places one is set down; each test says where.
 # uv run play.py remembrance
 # needs the land
-# parts: azhara veyrath dunes oasis arch mirrors opening skip moved way
+# parts: azhara veyrath dunes oasis arch mirrors dial moved way
 const PLAYED := {
 	"azhara": ["the_house_of_the_archivist", "it_stays_open_after_a_new_start"],
 	"veyrath": ["the_children", "three_pieces_in_three_houses", "the_table_of_the_elder", "a_new_journey_begins_from_the_beginning"],
@@ -10,8 +10,7 @@ const PLAYED := {
 	"oasis": ["the_water_is_silent_too_early", "moon_star_sun", "again_out_of_the_journal"],
 	"arch": ["round_every_stone", "a_mirror_turns_in_the_hand"],
 	"mirrors": ["in_their_order", "somebody_else_turns_one"],
-	"opening": ["the_dial", "the_seal_opens_once"],
-	"skip": ["skipped"],
+	"dial": ["the_dial"],
 	"moved": ["an_old_journey_is_set_on_safe_sand", "the_paintings_are_lit"],
 	"way": ["on_foot_from_veyrath_to_the_door"]
 }
@@ -288,18 +287,6 @@ func test_moon_star_sun() -> void:
 	await look_at_(quest.place("oasis") + Vector3(-30, 6, 0))
 	same("nothing in the sky", quest.offered, {})
 	await use("one looks into the water", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")
-	ok("the image opens", quest.journal.visible)
-	var path := []
-	quest.State.Slides.scramble(3, 18, path)
-	var before_slide: Array = quest.journal.previous.duplicate()
-	quest.journal.push_tile(path[0])
-	await frames(3)
-	quest.journal.undo_tile()
-	await frames(3)
-	same("undo restores the picture", quest.journal.previous, before_slide)
-	for index in path:
-		quest.journal.push_tile(index)
-		await frames(3)
 	ok("it answers", await until(func() -> bool: return quest.vision.t >= 0.0))
 	var heard := []
 	var note := func(line: String) -> void: heard.append(line)
@@ -349,7 +336,10 @@ func test_round_every_stone() -> void:
 				faults.append(i)
 		same("once round %s" % n, faults, [])
 	await stand(by_seal(0.0, 6.15))
-	ok("over the closed seal", await go(by_seal(0.0, -4.35), 0.3, 9.0))
+	var round_door := true
+	for q: Vector2 in [Vector2(3.4, 5.0), Vector2(3.0, -2.6), Vector2(-3.0, -2.6), Vector2(-3.4, 5.0), Vector2(0.0, 6.15)]:
+		round_door = round_door and await go(by_seal(q.x, q.y), 0.3, 9.0)
+	ok("once round the shut door", round_door)
 
 
 func before(w: String) -> void:
@@ -437,7 +427,7 @@ func test_in_their_order() -> void:
 		if w == "moon":
 			await open_("arch.json")
 			same("saved and loaded in between", [quest.snap.obelisks.moon.latched, quest.snap.obelisks.star.latched], [true, false])
-	same("only the hour is missing", quest.snap.stage, "seal")
+	same("the door is awake", quest.snap.stage, "seal")
 
 
 func shield() -> Vector3:  # the middle of the round shield all lights go to
@@ -464,7 +454,7 @@ func test_somebody_else_turns_one() -> void:
 	ok("to where it stands now", await until(func() -> bool: return absf(o.yaw - 90.0) < 0.5))
 
 
-# ---- the dial and the seal
+# ---- the dial
 func set_dial(to: float) -> void:
 	await stand(ground(quest.place("sun_dial") + Vector3(-1.3, 0, 1.3)))
 	await look_at_(quest.place("sun_dial") + Vector3.UP * 0.95)
@@ -481,61 +471,12 @@ func test_the_dial() -> void:
 		[true, true, true]
 	)
 	await set_dial(1020.0)
-	ok("at another hour the light passes by", await until(func() -> bool: return said("SAY_WRONG_TIME")))
-	same("the dial stays so", quest.snap.dial_minutes, 1020)
-	same("the seal is shut", [quest.snap.seal_open, part.open], [false, false])
+	ok("the dial stays so", await until(func() -> bool: return quest.snap.dial_minutes == 1020))
 	await frames(10)
 	ok("one sees the beam beside the shield", part.ray.beam.visible and ends(part.ray.beam).distance_to(shield()) > 1.0)
-
-
-func test_the_seal_opens_once() -> void:
 	await set_dial(1050.0)
-	ok("17:30: it opens", await until(func() -> bool: return quest.snap.seal_open))
-	await frames(2)
-	ok("with a scene", part.scene >= 0.0 and tr("DO_SKIP") in texts(quest.hud))
-	ok("in the dark the view goes over the crest to the seal", await until(func() -> bool: return part.film.current) and quest.dark > 0.5)
-	ok("while the stair is still shut", not part.open)
-	ok("that ends by itself", await until(func() -> bool: return part.scene < 0.0, 12.0))
-	ok("one looks with one's own eyes again and can walk", walker.cam.current and not walker.rooted and part.open)
-	ok("the beam has reached the shield", ends(part.ray.beam).distance_to(shield()) < 0.7)
-	var way := true
-	for p: Vector2 in DOOR_WAY:
-		way = way and await go(at(p.x, p.y), 1.0, 30.0)
-	ok("on foot from the dial to the stair", way and await go(by_seal(0.0, 5.85)))
-	ok("and down", await go(by_seal(0.0, -0.15)) and walker.position.y < quest.place("solar_seal").y - 1.57)
-	await open_("dial.json")
-	await frames(20)
-	ok("loaded: open, and no scene", part.open and part.scene < 0.0 and not part.film.current)
-	ok("the seal lies beside", part.parts.seal.position.distance_to(part.spot("solar_seal")) > 3.0)
-
-
-func test_skipped() -> void:
-	await open_("skip.json", "seal")
-	await set_dial(1050.0)
-	await until(func() -> bool: return part.scene >= 0.0)
-	await long(KEY_E)
-	await frames(3)
-	ok("E, held, ends the scene at once", part.scene < 0.0 and part.open and walker.cam.current and not walker.rooted)
-	main.menu.kept.calm = true
-	await open_("still.json", "seal")
-	var seen := {"dark": 0.0, "film": false}  # looked at in every picture: here the world runs faster, and the scene can be over before set_dial() comes back
-	var watch := func() -> void:
-		seen.dark = maxf(seen.dark, quest.dark)
-		seen.film = seen.film or part.film.current
-	process_frame.connect(watch)
-	await set_dial(1050.0)
-	ok("with little motion it only grows dark", await until(func() -> bool: return seen.dark > 0.5) and not seen.film)
-	process_frame.disconnect(watch)
-	ok("and then the way is open", await until(func() -> bool: return part.open))
-	main.menu.kept.calm = false
-	await open_("far.json", "seal")
-	await stand(at(-600, 480))
-	quest.bridge.store.state.apply(
-		quest.bridge.store.token, "set_sundial", {"minutes": 1050}, {quest.bridge.store.token: {"id": 1, "at": quest.place("sun_dial")}}
-	)
-	quest._told(quest.bridge.store.state.snapshot(quest.bridge.store.token, {}))
-	quest._event({"what": "seal_opened", "who": 1})
-	ok("who is far away sees no scene", part.scene < 0.0 and part.open)
+	ok("at 17:30 it reaches it", await until(func() -> bool: return ends(part.ray.beam).distance_to(shield()) < 0.7))
+	same("but opens nothing", [quest.snap.seal_open, part.open], [false, false])
 
 
 # ---- a journey from before 2026-12-28, when oasis, court and stair lay elsewhere

@@ -73,101 +73,31 @@ func gap(into: Control, high: float) -> void:
 	into.add_child(c)
 
 
-const Slides := preload("res://remembrance/slides.gd")
-var board: Control
-var side := 0
 var frame: CenterContainer
-var last := "-"
-var viewing := false
-var history: Array[int] = []
-var undoing := false
-var previous: Array = []
 
 
-func puzzle(n: int, reference := false) -> void:
+func puzzle(n: int) -> void:  # one of the two paintings of the church, to look at again. The puzzles themselves lie in the door (door.gd)
 	if visible:
 		close()
 	open()
 	page.hide()
-	side = n
-	viewing = reference
-	history.clear()
-	previous.clear()
-	undoing = false
 	frame = main.menu.full(CenterContainer.new())
 	add_child(frame)
 	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Hud.plate(0.86))
 	frame.add_child(panel)
 	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
 	panel.add_child(column)
 	column.add_child(text(tr("PICTURE_NAME" if n == 3 else "COUNT_NAME"), 26, main.menu.GOLD))
-	board = preload("res://remembrance/slider.gd").new()
-	board.calm = quest.calm()
-	board.art = quest.kit.painting("Village" if n == 3 else "Shard")
-	column.add_child(board)
-	if reference:
-		board.setup(n, [], true)
-	else:
-		board.moved.connect(push_tile)
-		var actions := HBoxContainer.new()
-		actions.alignment = BoxContainer.ALIGNMENT_CENTER
-		column.add_child(actions)
-		actions.add_child(button(tr("UNDO_TILE"), undo_tile, 21))
-		actions.add_child(button(tr("RESET_STONES"), push_tile.bind(-1), 21))
-	column.add_child(button(tr("DO_CLOSE"), close, 21))
-	refresh_board()
-	if not reference and board:
-		board.grab_focus()
-
-
-func undo_tile() -> void:
-	if history.is_empty():
-		return
-	undoing = true
-	push_tile(history.back())
-
-
-func push_tile(index: int) -> void:
-	if index == -1:
-		history.clear()
-		previous.clear()
-		undoing = false
-	quest.do("slide", {"side": side, "before": last, "index": index, "reset": index == -1})
-	if board:
-		board.grab_focus()
-
-
-func refresh_board() -> void:
-	if viewing or not board:
-		return
-	var key := "picture" if side == 3 else "inscription"
-	var encoded: String = quest.snap.get(key, "")
-	if encoded == last:
-		return
-	last = encoded
-	var cells := Slides.initial(side) if encoded == "" else Slides.unpack(encoded, side)
-	if not previous.is_empty():
-		var gap := previous.find(0)
-		var test := previous.duplicate()
-		if Slides.shift(test, side, cells.find(0)) and test == cells:
-			if undoing and not history.is_empty() and history.back() == cells.find(0):
-				history.pop_back()
-			else:
-				history.append(gap)
-				if history.size() > 128:
-					history.pop_front()
-			quest.play("sand", null, false)
-		else:
-			history.clear()
-	undoing = false
-	previous = cells.duplicate()
-	board.setup(side, cells, false)
-	if cells == Slides.solved(side):
-		var water := side == 3
-		close()
-		quest.play("right", null, false)
-		if water:
-			quest.do.call_deferred("inspect_oasis")
+	var picture := TextureRect.new()
+	picture.texture = quest.kit.painting("Village" if n == 3 else "Shard")
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.custom_minimum_size = Vector2.ONE * WIDE
+	column.add_child(picture)
+	var done := button(tr("DO_CLOSE"), close, 21)
+	column.add_child(done)
+	done.grab_focus()
 
 
 func open() -> void:
@@ -187,8 +117,6 @@ func close() -> void:
 	if frame:
 		frame.queue_free()
 		frame = null
-		board = null
-		last = "-"
 		page.show()
 	visible = false
 	main.menu.typing = false
@@ -204,7 +132,6 @@ func ask() -> void:  # one more hint, the gentlest first
 
 func fresh() -> void:
 	if frame:
-		refresh_board()
 		return
 	if not visible:
 		return

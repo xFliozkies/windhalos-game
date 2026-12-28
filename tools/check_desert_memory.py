@@ -28,7 +28,7 @@ OUTPOSTS = dict(outpost_0=(-754, -860, "small", 311), outpost_1=(863, 852, "larg
 TALL = dict(palm_a=9.6, palm_b=7.6, palm_c=11.2, acacia=5.2)  # to the top of the crown
 TOPS = dict(
     court=(12.0, 3.4), door=(5.0, 6.0)
-)  # half as wide as what stands there, and how high over the ground. The door itself comes later
+)  # half as wide as what stands there, and how high over the ground. The door is 3.7 m high and reaches 2.4 m to each side (game/remembrance/door.gd)
 faults = []
 
 

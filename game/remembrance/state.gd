@@ -5,7 +5,7 @@ extends RefCounted
 #
 # What one can do, and with what. Doing it again changes nothing ("again"). A wrong answer is no refusal: it only says what was wrong.
 # hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}: the guide goes ahead from this cairn   reach_cairn {cairn}, 1 to 6   inspect_oasis
-# adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
+# adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   slide {side, before, index, reset}: a stone in the leaf of the door with 3 x 3 or 4 x 4; before: how the player saw the board, an old one is refused   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
 # settle: an old journey stands on safe sand   visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
 const VERSION := 2  # of what is saved. 1 is still read, see _from_one(); store.gd asks from_dict() for nothing else
@@ -31,7 +31,7 @@ const TOLD := 0.5  # between two messages while it walks
 const KNOWN := {"coord_147w_032n": "tablet", "time_1730": "dunes", "order_moon_star_sun": "oasis", "kingdom_remembered": "kingdom"}
 const SLOTS: Array[String] = ["left", "center", "right"]
 # accepted; everything else is a refusal
-const ACCEPTED: Array[String] = ["ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "wrong_time", "wrong_plate", "false_shard"]
+const ACCEPTED: Array[String] = ["ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "wrong_plate", "false_shard"]
 # from which stage on a member of a run may do it
 const FROM := {
 	"show_clue": "tablet",
@@ -39,10 +39,10 @@ const FROM := {
 	"place_fragment": "tablet",
 	"request_gust": "dunes",
 	"reach_cairn": "dunes",
-	"slide": "dunes",
 	"inspect_oasis": "dunes",
 	"adjust_obelisk": "oasis",
 	"set_sundial": "oasis",
+	"slide": "seal",
 	"enter_sanctuary": "hall",
 	"swap_murals": "hall",
 	"step_plate": "echo",
@@ -251,6 +251,9 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 					if not k in ["id", "members", "plates"]:
 						runs[id][k] = run[k]
 				_touch(runs[id])
+			elif run.stage == runs[id].stage and _boards(run, runs[id]):
+				_opens(runs[id])
+				_touch(runs[id])
 			elif run.cairn > runs[id].cairn:
 				runs[id].cairn = run.cairn
 				_touch(runs[id])
@@ -259,6 +262,16 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 			for t: String in run.members:
 				member_of[t] = id
 			dirty = true
+
+
+static func _boards(from: Dictionary, to: Dictionary) -> bool:  # a board that was finished in one game is finished
+	var any := false
+	for side in [3, 4]:
+		var key := "picture" if side == 3 else "inscription"
+		if _whole_board(from, side) and not _whole_board(to, side):
+			to[key] = from[key]
+			any = true
+	return any
 
 
 func _own_book(me: Dictionary) -> void:
@@ -595,34 +608,50 @@ func _place(run: Dictionary, token: String, args: Dictionary, here: Dictionary) 
 	return "ok"
 
 
-func _slide(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
+func _slide(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:  # a stone in one leaf of the door
 	var side := _whole(args, "side", 5)
-	if side not in [3, 4]:
+	if side not in [3, 4] or not args.get("before") is String:  # what a guest sends can be anything
 		return "bad_args"
+	if not _near(token, here, "slide", ["leaf_village" if side == 3 else "leaf_shard"]):
+		return "too_far"
 	var key := "picture" if side == 3 else "inscription"
-	if side == 3:
-		var at: Variant = here[token].get("at")
-		if not (at is Vector3 and to_shore(at) <= quest.reach.inspect_oasis):
-			return "too_far"
-		if run.cairn < int(quest.markers):
-			return "too_early"
-	else:
-		if not run.oasis_seen:
-			return "too_early"
-		if not _near(token, here, "adjust_obelisk", ["sun_dial", "obelisk_moon", "obelisk_star", "obelisk_sun"]):
-			return "too_far"
-	if run[key] == Slides.pack(Slides.solved(side)):
+	var anew: bool = args.get("reset") is bool and args.reset
+	var index := _whole(args, "index", side * side)
+	if index < 0 and not anew:
+		return "bad_args"
+	if run.seal_open or _whole_board(run, side):
 		return "again"
-	if args.get("before") != run[key]:
+	if side == 4 and not _whole_board(run, 3):
+		return "too_early"
+	if args.before != run[key]:
 		return "bad_args"
 	var cells := Slides.initial(side) if run[key] == "" else Slides.unpack(run[key], side)
-	if args.get("reset") is bool and args.reset:
+	if anew:
 		cells = Slides.initial(side)
-	elif not Slides.shift(cells, side, _whole(args, "index", side * side)):
+	elif not Slides.shift(cells, side, index):
 		return "bad_args"
 	run[key] = Slides.pack(cells)
 	_touch(run)
+	_open_door(run, token, here)
 	return "ok"
+
+
+static func _whole_board(run: Dictionary, side: int) -> bool:
+	return run["picture" if side == 3 else "inscription"] == Slides.pack(Slides.solved(side))
+
+
+static func _opens(run: Dictionary) -> bool:  # the mirrors have woken the door, and both its pictures are whole
+	if run.stage != "seal" or run.seal_open or not (_whole_board(run, 3) and _whole_board(run, 4)):
+		return false
+	run.seal_open = true
+	run.stage = "hall"
+	return true
+
+
+func _open_door(run: Dictionary, token: String, here: Dictionary) -> void:
+	if _opens(run):
+		_touch(run)
+		_event(run, "seal_opened", token, here)
 
 
 func _oasis(run: Dictionary, token: String, here: Dictionary) -> String:
@@ -631,7 +660,7 @@ func _oasis(run: Dictionary, token: String, here: Dictionary) -> String:
 		return "too_far"
 	if run.oasis_seen:
 		return "again"
-	if run.cairn < int(quest.markers) or run.picture != Slides.pack(Slides.solved(3)):
+	if run.cairn < int(quest.markers):
 		return "too_early"
 	run.oasis_seen = true
 	_rise(run, "oasis")
@@ -734,8 +763,6 @@ func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 		return "bad_args"
 	if not _near(token, here, "adjust_obelisk", ["obelisk_" + w]):
 		return "too_far"
-	if run.stage in ["oasis", "court"] and run.inscription != Slides.pack(Slides.solved(4)):
-		return "too_early"
 	var o: Dictionary = run.obelisks[w]
 	if o.latched:
 		return "again"
@@ -754,7 +781,7 @@ func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 	_event(run, "obelisk", token, here, {"which": w})
 	if _all_latched(run):
 		_rise(run, "seal")
-		_try_seal(run, token, here)
+		_open_door(run, token, here)  # whoever finished both boards before there was a door
 	return "ok"
 
 
@@ -773,19 +800,7 @@ func _dial(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 	if run.dial_minutes != m:
 		run.dial_minutes = m
 		_touch(run)
-	if not _all_latched(run) or _try_seal(run, token, here):
-		return "ok"
-	return "wrong_time"
-
-
-func _try_seal(run: Dictionary, token: String, here: Dictionary) -> bool:  # the hour may also be set before the last mirror
-	if absf(run.dial_minutes - quest.dial.minutes) > quest.dial.tolerance:
-		return false
-	run.dial_minutes = int(quest.dial.minutes)
-	run.seal_open = true
-	_rise(run, "hall")
-	_event(run, "seal_opened", token, here)
-	return true
+	return "ok"  # it only turns the light of its hour: the door asks for its two pictures
 
 
 func _swap(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
@@ -1006,10 +1021,13 @@ func snapshot(token: String, here: Dictionary) -> Dictionary:
 		"rewarded": quest.shard in me.shards,
 		"finished": not run.is_empty() and run.id in me.finished
 	}
-	# A journey past the seal needs neither board on the wire.
-	if out.stage not in ["dunes", "oasis", "court"]:
+	# Only the door shows the boards, and once it is open both are whole.
+	if out.stage != "seal":
 		out.erase("picture")
 		out.erase("inscription")
+	else:  # and then nobody sees the hall or stands on a plate: that makes room for the names of 32 players
+		out.erase("murals")
+		out.erase("plates")
 	if quest.stages.find(out.stage) > quest.stages.find("seal"):
 		out.erase("cairn")
 		out.erase("canyon_seen")
@@ -1086,6 +1104,8 @@ static func _read(d: Variant, a_run: Dictionary, a_player: Dictionary) -> RefCou
 			if s.member_of.has(t):
 				return null
 			s.member_of[t] = id
+		if run.has("cairn"):  # one of version 1 has more to come, see _earned()
+			_opens(run)
 		s.runs[id] = run
 	for t: Variant in d.players:
 		var p: Variant = _like(a_player, d.players[t])
@@ -1131,10 +1151,7 @@ static func _earned(run: Dictionary) -> void:
 		run.stage = "seal"
 		for w: String in quest.obelisks.order:
 			run.obelisks[w] = {"yaw": float(quest.obelisks[w].yaw), "pitch": float(quest.obelisks[w].pitch), "latched": true}
-		if run.picture == Slides.pack(Slides.solved(3)) and run.inscription == Slides.pack(Slides.solved(4)):
-			run.dial_minutes = int(quest.dial.minutes)
-			run.seal_open = true
-			run.stage = "hall"
+		_opens(run)
 	elif before.call("seal") and (run.stage == "oasis" or run.oasis_seen):
 		run.stage = "court"
 	run.canyon_seen = not before.call("court")

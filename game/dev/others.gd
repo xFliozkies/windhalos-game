@@ -3,7 +3,7 @@ extends RefCounted
 #   give [NAME] SKILL or THING [how many]    tp [NAME] PLACE, NAME or x z    clear [NAME]    kick NAME [why]    ban NAME [why]    unban NAME    op NAME    deop NAME
 # Without a name it is about oneself. "@a", "everybody" or "all" is everybody, "@s" or "me" oneself. A name may have several words: the longest that fits counts.
 # The host can use them, and guests whom the host has allowed it with op (trusted): their line goes to the host, who does it for them (caller). Only the host itself says op and deop. What concerns a guest is sent as an order (ORDER in net/session.gd), and the computer of the guest carries it out: obey().
-# A ban holds for the token by which a game is known in the worlds of this host, and only there (remembrance/store.gd). It stands in user://banned.json.
+# Who is out and who is banned: net/bans.gd.
 const EVERYBODY := ["@a", "everybody", "everyone", "all"]
 const MYSELF := ["@s", "me", "myself"]
 const BY_GUESTS := ["give", "clear", "tp", "kick", "ban", "unban", "hour", "fights"]  # what guests with op may use
@@ -12,8 +12,6 @@ const MOST := 64
 const BESIDE := 1.3  # metres from the player one is sent to
 var parts: Node
 var main: Node3D
-var file := "user://banned.json"
-var banned: Array = []  # {name, token}
 var trusted := {}  # numbers of guests who may use commands. Until they leave
 var caller := 0  # the guest whose command is carried out just now. 0: the one who plays here
 
@@ -21,20 +19,9 @@ var caller := 0  # the guest whose command is carried out just now. 0: the one w
 func _init(p: Node) -> void:
 	parts = p
 	main = p.main
-	if main.menu.testing:  # tests never touch the list of the player
-		file = OS.get_temp_dir().path_join("windhalos-banned-%d.json" % OS.get_process_id())
-	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
-	if v is Array:
-		banned = v.filter(func(b: Variant) -> bool: return b is Dictionary and b.get("name") is String and b.get("token") is String)
 	main.net.ordered.connect(obey.bind(true))
 	main.net.commanded.connect(_commanded)
 	main.net.left.connect(func(id: int) -> void: trusted.erase(id))
-	_listen.call_deferred()
-
-
-func _listen() -> void:
-	if main.remembrance:
-		main.remembrance.bridge.admitted.connect(_admitted)
 
 
 # ---- guests who may use commands
@@ -273,46 +260,20 @@ func _guest(text: String) -> Dictionary:  # {id, why}: one guest and what follow
 
 func kick(text: String) -> String:
 	var g := _guest(text)
-	if g.has("no"):
-		return g.no
-	var n := called(g.id)
-	main.net.put_out(g.id, main.net.tidy("The host has sent you out of this world" + (": " + g.why if g.why else ".")))
-	return "%s is out, and can come back" % n
+	return g.no if g.has("no") else main.bans.kick(g.id, g.why)
 
 
 func ban(text: String) -> String:
 	var g := _guest(text)
-	if g.has("no"):
-		return g.no
-	var n := called(g.id)
-	var token: String = main.remembrance.bridge.tokens.get(g.id, "") if main.remembrance else ""
-	if token:
-		banned.append({"name": n, "token": token})
-		_keep()
-	main.net.put_out(g.id, main.net.tidy("The host has banned you from this world" + (": " + g.why if g.why else ".")))
-	return "%s is banned" % n if token else "%s is out, but can come back: their game has not said yet who it is" % n
+	return g.no if g.has("no") else main.bans.ban(g.id, g.why)
 
 
 func unban(text: String) -> String:
-	var stay := banned.filter(func(b: Dictionary) -> bool: return b.name.to_lower() != text.to_lower())
-	if stay.size() == banned.size():
-		return 'No banned player is called "%s"' % text
-	banned = stay
-	_keep()
-	return "%s can come in again" % text
-
-
-func _keep() -> void:
-	var f := FileAccess.open(file, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(banned))
-	else:
-		push_warning("The list of banned players could not be saved.")
-
-
-func _admitted(id: int, token: String) -> void:
-	if banned.any(func(b: Dictionary) -> bool: return b.token == token):
-		main.net.put_out.call_deferred(id, "The host has banned you from this world.")
+	var said := 'No banned player is called "%s"' % text
+	for n in range(main.bans.list.size() - 1, -1, -1):
+		if main.bans.list[n].name.to_lower() == text.to_lower():
+			said = main.bans.allow(n)
+	return said
 
 
 # ---- done here, or by the computer of the guest
@@ -448,7 +409,7 @@ func guests_to(text: String, does: String) -> Array:
 
 
 func banned_ones(text: String) -> Array:
-	var out := banned.map(
+	var out: Array = main.bans.list.map(
 		func(b: Dictionary) -> Dictionary:
 			return {"line": "unban " + b.name, "title": b.name, "help": "can come in again", "icon": "back", "does": "run"}
 	)

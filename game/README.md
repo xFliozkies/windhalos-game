@@ -124,7 +124,7 @@ Two things make the highland good, and both are rules: **ground and grass share 
 | `net/session.gd` | **playing together:** the host passes on places, chat, voices and what happens to things (`hom/share.gd`); same network and invite code at the same time; public worlds. Raise `PROTOCOL` with every change of the messages |
 | `net/invite.gd` | invite codes over the internet (WebRTC). The service: `../services/signaling/` |
 | `net/voice.gd`, `net/friends.gd`, `net/panel.gd` | voices nearby; the others with name and microphone sign, their movements and rituals; chat and microphone |
-| `net/players.gd`, `shaders/vista.gdshader` | **the list of players** (Tab): a small view of the land one stands in, with the sun or moon of this hour, all a formula; below it voice, name, place, distance and direction, shards of light and connection of each player. Up to 64 in one, two or four columns |
+| `net/players.gd`, `shaders/vista.gdshader` | **the list of players** (Tab), where the host can also point at a guest and click Kick or Ban, twice, and let the banned in again (`net/bans.gd`; works in the version players install): a small view of the land one stands in, with the sun or moon of this hour, all a formula; below it voice, name, place, distance and direction, shards of light and connection of each player. Up to 64 in one, two or four columns |
 | `../tools/galaxy.py` | makes the galaxy of the night sky out of NASA's star map |
 | `../land/ground.py` | the shape of the land: hills, table mountains, pond, path; what grows where |
 | `../land/cliffs.py` | the table mountains: rock walls in broken blocks, with grass over the rim |

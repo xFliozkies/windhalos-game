@@ -33,6 +33,7 @@ const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
 const Craft := preload("craft/craft.gd")
 const Panel_ := preload("net/panel.gd")
+const Bans := preload("net/bans.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
@@ -142,6 +143,7 @@ var net: Session
 var friends: Friends
 var voice: Voice
 var panel: Panel_
+var bans: Bans  # whom the host has sent away for good
 var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
@@ -861,6 +863,7 @@ func quest() -> void:  # whatever is wrong with it, the rest of the game stays w
 		return
 	remembrance = made.new(self, args.get("quest-save", ""), args.get("quest", ""))
 	add_child(remembrance)
+	bans.listen()
 
 
 func together() -> void:  # everything for playing with others, see net/session.gd
@@ -871,6 +874,7 @@ func together() -> void:  # everything for playing with others, see net/session.
 	add_child(friends)
 	voice = Voice.new(net, friends, func() -> Vector3: return walker.cam.position)
 	add_child(voice)
+	bans = Bans.new(self)
 	panel = Panel_.new(self, net, friends, voice)
 	add_child(panel)
 	net.clock = func() -> Array: return [time, day.ahead]

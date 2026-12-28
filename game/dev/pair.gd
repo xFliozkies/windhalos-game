@@ -60,6 +60,30 @@ func picture(t: String, n: String) -> void:
 	await wait(0.2)
 
 
+func press_tab(on: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_TAB
+	e.keycode = KEY_TAB
+	e.pressed = on
+	Input.parse_input_event(e)
+
+
+func point(on: Control, p: Vector2, click: bool) -> void:
+	var at: Vector2 = on.get_global_transform_with_canvas() * p * main.get_window().content_scale_factor
+	var m := InputEventMouseMotion.new()
+	m.position = at
+	m.global_position = at
+	Input.parse_input_event(m)
+	for down: bool in [true, false] if click else []:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		Input.parse_input_event(e)
+	await wait(0.3)
+
+
 func hosts() -> void:
 	var d: CanvasLayer = main.dev
 	var w: CharacterBody3D = main.walker
@@ -128,11 +152,34 @@ func hosts() -> void:
 	print("PAIR says ", d.run("/kick Ilo of the West a test, nothing else"))
 	await until("they are out", func() -> bool: return net.guests().is_empty())
 	await until("and come back", func() -> bool: return net.guests().size() == 1 and main.remembrance.bridge.tokens.size() == 1)
-	print("PAIR says ", d.run("/ban Ilo of the West"))
+	# banned with the mouse, in the list of players
+	press_tab(true)
+	await wait(0.6)
+	var list: Control = main.panel.list
+	var l: Control = list.lines[net.guests()[0]]
+	await point(list, l.position + Vector2(200, l.size.y * 0.5), false)
+	await shot("list-point")
+	await point(list, l.position + Vector2(l.size.x - 30.0, l.size.y * 0.5), true)
+	ok("one click only asks", net.guests().size() == 1 and list.sure.size() == 2)
+	await shot("list-sure")
+	await point(list, l.position + Vector2(100, l.size.y * 0.5), true)
+	ok("a click elsewhere forgets it", list.sure.is_empty())
+	await point(list, l.position + Vector2(l.size.x - 30.0, l.size.y * 0.5), true)
+	await point(list, l.position + Vector2(l.size.x - 30.0, l.size.y * 0.5), true)
+	ok("the second click bans", net.guests().is_empty() and main.bans.list.size() == 1)
+	press_tab(false)
 	await other("banned")
 	ok("nobody is here", net.guests().is_empty())
 	await picture("unban ", "palette-unban")
-	print("PAIR says ", d.run("/pardon ilo of the west"))
+	press_tab(true)
+	await wait(0.6)
+	await point(list, Vector2(list.wide - 60.0, list._below(0) + 15.0), false)
+	await shot("list-banned")
+	await point(list, Vector2(list.wide - 60.0, list._below(0) + 15.0), true)
+	ok("and let in again with the mouse", main.bans.list.is_empty())
+	press_tab(false)
+	await wait(0.4)
+	ok("no word was thrown meanwhile, and the mouse is not free any more", not list.points and not w.armed)
 	done("pardoned")
 	await until("and in again", func() -> bool: return net.guests().size() == 1)
 	await wait(4.0)

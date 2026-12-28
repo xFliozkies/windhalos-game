@@ -248,7 +248,7 @@ func card() -> Control:  # the same out of the journal
 
 
 func map() -> Control:
-	return Map.new(main)
+	return Map.new(main, quest.snap.get("oasis_seen", false))
 
 
 func sketch() -> Control:
@@ -327,9 +327,11 @@ class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 	const SCALE := 0.56
 	const INK := Color(0.23, 0.15, 0.09)
 	var main: Node3D
+	var drunk := false  # has the run looked into the water? Before, its place is one of those the ink has lost
 
-	func _init(m: Node3D) -> void:
+	func _init(m: Node3D, seen: bool) -> void:
 		main = m
+		drunk = seen
 		custom_minimum_size = SIZE
 		clip_contents = true
 
@@ -376,10 +378,11 @@ class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 		for q: Array in [[314, -58], [322, -72], [334, -62]]:
 			house(at(q[0], q[1]))
 		words(at(322, -64) + Vector2(-58, 40), "PLACE_AZHARA", 23)
-		var pond := at(-30, 186)
-		draw_arc(pond, 15.0, 0.0, TAU, 30, Color(0.10, 0.33, 0.40), 3.0, true)
-		draw_arc(pond, 8.0, 0.3, PI - 0.3, 14, Color(0.10, 0.33, 0.40), 2.0, true)
-		words(pond + Vector2(-74, -24), "PLACE_OASIS", 18, 0.8)
+		if drunk:
+			var pond := at(-30, 186)
+			draw_arc(pond, 15.0, 0.0, TAU, 30, Color(0.10, 0.33, 0.40), 3.0, true)
+			draw_arc(pond, 8.0, 0.3, PI - 0.3, 14, Color(0.10, 0.33, 0.40), 2.0, true)
+			words(pond + Vector2(-74, -24), "PLACE_OASIS", 18, 0.8)
 		var arch := at(92, 150)
 		draw_arc(arch, 17.0, PI, TAU, 20, INK, 7.0, true)
 		words(arch + Vector2(-46, 24), "PLACE_ARCH", 18, 0.8)

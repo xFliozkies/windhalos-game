@@ -103,10 +103,7 @@ func go(p: Player, place: String) -> void:  # and wait until the host knows it
 
 func act(p: Player, action: String, args := {}, place := "") -> String:
 	if action == "examine_tablet" and place == "tablet":
-		for i in 3:
-			await act(p, "read_volume", {"volume": str(i + 1)}, "library")
-		for i in 4:
-			await act(p, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
+		await act(p, "take_book", {}, "lectern")
 	if place != "":
 		await go(p, place)
 	var n := p.answers.size()
@@ -124,6 +121,8 @@ func _initialize() -> void:
 	await four_in_the_chamber()
 	await everybody_away()
 	await two_in_the_chamber()
+	await everybody_away()
+	await own_pages()
 	for c: Node in root.get_children():
 		c.queue_free()
 	await process_frame
@@ -326,7 +325,7 @@ func party_at_the_chamber(names: Array) -> Array[Player]:  # they read the table
 	host.quest.store.state._touch(run)
 	await act(host, "show_clue", {"clue": "coord_147w_032n"})  # with some news the state goes out
 	ok("all are at the chamber", await until(func() -> bool: return out.all(func(p: Player) -> bool: return p.stage() == "echo")))
-	await pause(1.05)  # Seven church interactions precede this artificial jump. Respect the guest action window.
+	await pause(1.05)  # a host hears at most ten wishes a second
 	return out
 
 
@@ -377,6 +376,30 @@ func two_in_the_chamber() -> void:
 func heard_by_host(token: String) -> int:  # how often
 	var hex := token.to_ascii_buffer().hex_encode()
 	return host.net.raw.filter(func(m: PackedByteArray) -> bool: return m.hex_encode().contains(hex)).size()
+
+
+func own_pages() -> void:
+	print("each reads the own book")
+	host = player("Kit")
+	host.net.host(false, PORT)
+	var b := await guest("Lou")
+	same("the guest takes one", await act(b, "take_book", {}, "lectern"), "ok")
+	same("the host has none by that", host.quest.snap.mine.book, false)
+	same("the host takes another", await act(host, "take_book", {}, "lectern"), "ok")
+	var before := host.net.raw.filter(func(m: PackedByteArray) -> bool: return m[0] == Session.QUEST_ACT).size()
+	host.quest.store.bookmark = 2
+	b.quest.store.bookmark = 7
+	for p: Player in [host, b]:
+		p.quest.store.state.dirty = true
+	await pause(1.4)
+	var pages := ["Kit", "Lou"].map(func(n: String) -> int: return Store.new(folder.path_join(n + ".json")).bookmark)
+	same("each their own page, kept in the own file", pages, [2, 7])
+	same(
+		"the host hears nothing of a page",
+		host.net.raw.filter(func(m: PackedByteArray) -> bool: return m[0] == Session.QUEST_ACT).size(),
+		before
+	)
+	ok("the book of the guest stays theirs at home", Store.new(folder.path_join("Lou.json")).state.players[b.quest.store.token].book)
 
 
 func voices(p: Player) -> int:

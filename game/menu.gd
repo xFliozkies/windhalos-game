@@ -214,7 +214,7 @@ func build() -> void:
 		page
 		. add_child(
 			label(
-				"W A S D  walk      Shift  run      Space  jump      F  use      J  journal      Enter  chat      V  microphone      Tab  players      Hold T  time runs faster      F3  FPS",
+				"W A S D  walk      Shift  run      Space  jump      F  use      B  book      J  journal      Enter  chat      V  microphone      Tab  players      Hold T  time runs faster      F3  FPS",
 				19,
 				Vector2(120, 990),
 				Color(INK, 0.62),

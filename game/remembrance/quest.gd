@@ -25,7 +25,7 @@ extends Node3D
 # a host hears at most ten wishes a second.
 const DIR := "res://remembrance/"
 const PARTS := ["desert", "sanctuary", "hall", "echo", "trial", "gift", "kingdom"]
-const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "vision", "people", "guardian", "threads"] + PARTS
+const FILES := ["net_bridge", "kit", "audio", "hud", "journal", "book", "vision", "people", "guardian", "threads"] + PARTS
 const TEXTS := ["strings.json", "strings_kingdom.json"]
 const BUDGET := 1000
 const LOADING := 8000
@@ -42,6 +42,7 @@ var kit: Node
 var audio: Node
 var hud: CanvasLayer
 var journal: CanvasLayer
+var book: Node3D  # the Ancient Book in the hands
 var vision: Node3D  # what the water shows, and the drawings on the pages
 var people: Node3D  # the echoes one meets
 var parts: Array[Node] = []
@@ -239,6 +240,8 @@ func _ready() -> void:
 	add_child(hud)
 	journal = load(DIR + "journal.gd").new(self)
 	add_child(journal)
+	book = load(DIR + "book.gd").new(self)
+	add_child(book)
 	kit = load(DIR + "kit.gd").new()
 	audio = load(DIR + "audio.gd").new()
 	audio.sounded.connect(hud.sound)
@@ -288,10 +291,7 @@ static func beginning(token: String, to: String) -> RefCounted:
 	var steps := {
 		"tablet":
 		func() -> void:
-			for i in 3:
-				act.call("read_volume", {"volume": str(i + 1)}, "library")
-			for i in 4:
-				act.call("pull_lever", {"lever": i}, "lever_" + str(i + 1))
+			act.call("take_book", {}, "lectern")
 			act.call("examine_tablet", {}, "tablet"),
 		"veyrath": func() -> void: act.call("take_fragment", {"fragment": "left"}, "fragment_left"),
 		"dunes":
@@ -304,6 +304,10 @@ static func beginning(token: String, to: String) -> RefCounted:
 			state.run_of(token).picture = rules.Slides.pack(rules.Slides.solved(3))
 			act.call("inspect_oasis", {}, "oasis")
 			state.run_of(token).inscription = rules.Slides.pack(rules.Slides.solved(4)),
+		"court":
+		func() -> void:
+			state.run_of(token).canyon_seen = true
+			state._rise(state.run_of(token), "court"),
 		"seal":
 		func() -> void:
 			for o: String in q.obelisks.order:
@@ -346,6 +350,24 @@ func play(n: String, at: Variant = null, again := true) -> Node:  # again: one c
 
 func keep(line: String, again: Callable) -> void:
 	kept[line] = again
+
+
+func task() -> String:  # what is to be done now, in one line: from how the run stands and nothing else. The book and the journal say the same
+	var stage_: String = snap.get("stage", "idle")
+	var left := func(how: Array) -> int: return snap.get("fragments", {}).values().filter(func(f: String) -> bool: return f in how).size()
+	match stage_:
+		"idle":
+			return tr("EXPEDITION_FOLIO_TASK_LECTERN" if snap.get("mine", {}).get("book", false) else "GOAL_IDLE")
+		"tablet":
+			return tr("EXPEDITION_FOLIO_TASK_SURVEY")
+		"veyrath":
+			var hidden: int = left.call(["hidden"])
+			return tr("EXPEDITION_FOLIO_TASK_HOMES") % hidden if hidden else tr("EXPEDITION_FOLIO_TASK_TABLE") % left.call(["found"])
+		"dunes":
+			return tr("EXPEDITION_FOLIO_TASK_FOOTSTEPS" if snap.get("picture", "") == "" else "EXPEDITION_FOLIO_TASK_WATER")
+		"court":  # until the court has its own place, it is the arch
+			return tr("GOAL_OASIS")
+	return tr("GOAL_" + stage_.to_upper())
 
 
 func say(key: String) -> void:
@@ -439,12 +461,12 @@ func start() -> Vector3:  # where a run begins that was put at a stage by --ques
 		(
 			"archivist_door"
 			if i < 2
-			else "elder_table" if i < 3 else "marker_0" if i < 4 else "obelisk_moon" if i < 5 else "sun_dial" if i < 6 else "stair_top"
+			else "elder_table" if i < 3 else "marker_0" if i < 4 else "obelisk_moon" if i < 6 else "sun_dial" if i < 7 else "stair_top"
 		)
 	)
 	if i < 2:
 		p += Vector3(0, 0, 3.4).rotated(Vector3.UP, deg_to_rad(State.quest.places.archivist_door.turn))
-	elif i < 6:
+	elif i < 7:
 		p.z += 2.5
 	else:
 		p.z += 2.3
@@ -488,6 +510,7 @@ func warm() -> void:
 		return
 	var w: Node3D = main.walker
 	warming = true
+	book.warm(true)
 	for p: Part in parts:
 		p.follow({"seal_open": true, "hall_open": true, "echo_solved": true})
 		p.warm(true)
@@ -516,6 +539,7 @@ func warm() -> void:
 		w.reset_physics_interpolation()
 		for i in 4:
 			await RenderingServer.frame_post_draw
+	book.warm(false)
 	for p: Part in parts:
 		p.warm(false)
 		p.follow(snap)
@@ -536,6 +560,7 @@ func waits_for(good: Callable) -> bool:  # behind the loading picture, but in al
 # ---- news
 func _told(s: Dictionary) -> void:
 	snap = s
+	book.follow()
 	for p: Part in parts:
 		p.follow(s)
 	# whoever has left the run stands outside again; who carries the shard may stay
@@ -686,10 +711,17 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		and (may() or not hands.is_empty() and not main.menu.open and not main.menu.typing)
 	):
 		down = true
+		book.close()
 		if offered.get("long", false):
 			pressing = 0.0
 		else:
 			offered.use.call()
+		get_viewport().set_input_as_handled()
+	elif e.physical_keycode == KEY_B and hands.is_empty() and may():
+		if book.open:
+			book.close()
+		else:
+			book.take_up()
 		get_viewport().set_input_as_handled()
 	elif e.physical_keycode == KEY_J and hands.is_empty() and may():
 		journal.open()

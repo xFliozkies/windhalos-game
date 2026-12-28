@@ -8,6 +8,7 @@ const MOST := 4 << 20  # bytes. 64 runs and 1000 players need less than a tenth 
 var path: String
 var token := ""
 var state: State
+var bookmark := -1  # where the Ancient Book was last open. -1: never. It is no part of the rules, and nobody else hears of it
 var task := -1  # the thread that writes
 var written := true
 var failed := 0  # so many times in a row it could not be written
@@ -46,7 +47,13 @@ static func token_for(token_: String, world_: String) -> String:  # who we are i
 
 
 static func _good(d: Variant) -> bool:
-	return d is Dictionary and (d.get("v") is float or d.get("v") is int) and int(d.v) == State.VERSION and is_token(d.get("token"))
+	return (
+		d is Dictionary
+		and (d.get("v") is float or d.get("v") is int)
+		and d.v == int(d.v)
+		and int(d.v) in [1, State.VERSION]
+		and is_token(d.get("token"))
+	)
 
 
 func _open(file: String) -> bool:
@@ -58,7 +65,9 @@ func _open(file: String) -> bool:
 	var json := JSON.new()  # unlike parse_string() it is silent about a damaged file
 	if json.parse(text) != OK or not _good(json.data):
 		return false
-	state = State.from_dict(json.data)
+	state = State.from_dict(json.data, int(json.data.v))
+	var at: Variant = json.data.get("bookmark")
+	bookmark = int(at) if (at is float or at is int) and at >= 0 and at < State.quest.book.pages.size() else -1
 	token = json.data.token
 	known = text.sha256_text()
 	return state != null
@@ -84,7 +93,7 @@ func save_soon() -> void:  # in a thread: the disk takes up to 10 ms, longer tha
 		return
 	finish()
 	state.dirty = false
-	task = WorkerThreadPool.add_task(_write.bind(state.to_dict()))
+	task = WorkerThreadPool.add_task(_write.bind(_all()))
 
 
 func finish() -> void:
@@ -101,12 +110,16 @@ func save() -> bool:  # at once
 		return false
 	for i in 3:  # once more for each game that has written meanwhile
 		state.dirty = false
-		_write(state.to_dict())
+		_write(_all())
 		var again := theirs != null
 		_written()
 		if not again:
 			break
 	return written
+
+
+func _all() -> Dictionary:
+	return {"v": State.VERSION, "token": token, "bookmark": bookmark}.merged(state.to_dict())
 
 
 func _written() -> void:
@@ -130,14 +143,14 @@ func _write(d: Dictionary) -> void:  # on a thread, or while none is at work
 		known = there.sha256_text()
 		var json := JSON.new()
 		if json.parse(there) == OK and _good(json.data):
-			theirs = State.from_dict(json.data)
+			theirs = State.from_dict(json.data, int(json.data.v))
 			their_token = json.data.token
 			if theirs != null:
 				return
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	var text := JSON.stringify({"v": State.VERSION, "token": token}.merged(d))
+	var text := JSON.stringify(d)
 	var good := f.store_string(text)
 	f.close()
 	written = good and DirAccess.rename_absolute(path + ".tmp", path) == OK

@@ -4,11 +4,11 @@ extends RefCounted
 # here: who is in the world now, {token: {id: number in the session, at: place in the world}}; "at" is missing while nobody knows it.
 #
 # What one can do, and with what. Doing it again changes nothing ("again"). A wrong answer is no refusal: it only says what was wrong.
-# hello {rewarded}   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}   inspect_oasis
+# hello {rewarded}   take_book: from the lectern, each for themselves   examine_tablet   take_fragment {fragment}   place_fragment {fragment, slot}   request_gust {marker}   inspect_oasis
 # adjust_obelisk {which, yaw, pitch}, degrees   set_sundial {minutes}   enter_sanctuary   exit_sanctuary   swap_murals {mural, slot}: this painting to this place
 # step_plate {plate, occupied}   leave_echo {plate}   dismiss_echo {plate}   clear_echoes   reset_echo   inspect_shard {slot}   finish_guardian, also when skipped
 # visit_kingdom   return_present   leave_run   show_clue {clue}: to those of the own run, not again within CLUE_REST seconds   disconnect
-const VERSION := 1
+const VERSION := 2  # of what is saved. 1 is still read, see _from_one(); store.gd asks from_dict() for nothing else
 const MOST_RUNS := 64
 const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away and in no run makes room
 const Slides := preload("res://remembrance/slides.gd")
@@ -44,9 +44,11 @@ const SHOWN: Array[String] = [
 	"id",
 	"stage",
 	"fragments",
+	"cairn",
 	"picture",
 	"inscription",
 	"oasis_seen",
+	"canyon_seen",
 	"obelisks",
 	"dial_minutes",
 	"seal_open",
@@ -59,7 +61,7 @@ const SHOWN: Array[String] = [
 ]
 static var quest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://remembrance/quest.json"))
 var runs := {}  # id: run, the oldest first
-var players := {}  # token: {shards, clues, finished}
+var players := {}  # token: see _nobody()
 var dirty := false  # something has changed that must be saved
 var member_of := {}  # token: id of the run
 var hold := {}  # id of a run: seconds all four plates are held
@@ -139,16 +141,22 @@ func can_echo(token: String, here: Dictionary) -> bool:  # Memory Echo: lent at 
 	)
 
 
+# relocate: this journey began before the oasis, the court and the stair moved; at the first step into the desert one is set where it is safe, once
+static func _nobody() -> Dictionary:
+	return {"book": false, "relocate": false, "sketches": 0, "books": [], "shards": [], "clues": [], "finished": []}
+
+
 func _me(token: String) -> Dictionary:
 	if not players.has(token):
-		players[token] = {"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []}
+		players[token] = _nobody()
 	return players[token]
 
 
 func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host says about us. Nothing we have is ever taken away
 	var me := _me(token)
 	me.sketches |= int(mine.get("sketches", 0)) & 3
-	me.levers |= int(mine.get("levers", 0)) & 15
+	if mine.get("book") is bool and mine.book:
+		_own_book(me)
 	for volume: Variant in mine.get("books", []):
 		if volume in ["1", "2", "3"]:
 			_put(me.books, volume)
@@ -163,9 +171,13 @@ func merge(token: String, mine: Dictionary, run := "") -> void:  # what a host s
 
 func join(other: RefCounted, from: String, to: String) -> void:  # what a second game with the same file has written. from: its token, to: ours, mostly the same. Nothing we have is taken away
 	for t: String in other.players:
-		var me := _me(to if t == from else t)
+		var mine := to if t == from else t
+		var known := players.has(mine)
+		var me := _me(mine)
+		if other.players[t].book:
+			_own_book(me)
+		me.relocate = other.players[t].relocate and (me.relocate or not known)  # done in one game is done
 		me.sketches |= other.players[t].sketches
-		me.levers |= other.players[t].levers
 		for k: String in ["books", "clues", "shards", "finished"]:
 			for what: String in other.players[t][k]:
 				_put(me[k], what)
@@ -183,6 +195,12 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 			for t: String in run.members:
 				member_of[t] = id
 			dirty = true
+
+
+func _own_book(me: Dictionary) -> void:
+	if not me.book:
+		me.book = true
+		dirty = true
 
 
 func _put(list: Array, what: String) -> void:
@@ -204,9 +222,11 @@ static func _blank() -> Dictionary:
 		"members": [],
 		"stage": "tablet",
 		"fragments": {"left": "hidden", "center": "hidden", "right": "hidden"},  # then found, then placed
+		"cairn": 0,  # the last one the run has reached behind its guide; as many as there are: the water
 		"picture": "",
 		"inscription": "",
 		"oasis_seen": false,
+		"canyon_seen": false,
 		"obelisks": o,
 		"dial_minutes": int(quest.dial.start),
 		"seal_open": false,
@@ -311,17 +331,12 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 			_me(token).sketches |= 1 << (side - 3)
 			dirty = true
 			return "ok"
-		"pull_lever":
-			var n := _whole(args, "lever", 4)
-			if n < 0:
-				return "bad_args"
-			if not _near(token, here, action, ["lever_" + str(n + 1)]):
+		"take_book":
+			if not _near(token, here, action, ["lectern"]):
 				return "too_far"
-			var reader := _me(token)
-			if reader.books.size() < 3:
-				return "too_early"
-			reader.levers |= 1 << n
-			dirty = true
+			if _me(token).book:
+				return "again"
+			_own_book(_me(token))
 			return "ok"
 		"read_volume":
 			var volume := _word(args, "volume", ["1", "2", "3"])
@@ -407,7 +422,7 @@ func _examine(run: Dictionary, token: String, here: Dictionary) -> String:
 		return "too_far"
 	if not run.is_empty():
 		return "again"
-	if _me(token).levers != 15 and "coord_147w_032n" not in _me(token).clues:
+	if not _me(token).book:
 		return "too_early"
 	run = _beside(token, here)
 	if run.is_empty():
@@ -555,7 +570,7 @@ func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 		return "bad_args"
 	if not _near(token, here, "adjust_obelisk", ["obelisk_" + w]):
 		return "too_far"
-	if run.stage == "oasis" and run.inscription != Slides.pack(Slides.solved(4)):
+	if run.stage in ["oasis", "court"] and run.inscription != Slides.pack(Slides.solved(4)):
 		return "too_early"
 	var o: Dictionary = run.obelisks[w]
 	if o.latched:
@@ -798,7 +813,7 @@ func _gift(run: Dictionary, token: String, here: Dictionary) -> String:
 # ---- what one player may see
 func snapshot(token: String, here: Dictionary) -> Dictionary:
 	var run := run_of(token)
-	var me: Dictionary = players.get(token, {"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []})
+	var me: Dictionary = players.get(token, _nobody())
 	var out := {}
 	if run.is_empty():
 		out = {"id": "", "stage": quest.stages[0]}
@@ -812,13 +827,26 @@ func snapshot(token: String, here: Dictionary) -> Dictionary:
 			out.plates[p] = {"live": _ids(run.plates[p].live, here).slice(0, 4), "echo": here[echo].id if here.has(echo) else 0}
 		if _sees_trial(run, token, here):
 			out.reflect_mask = 1 << int(run.true_pedestal)
-	out.mine = {"sketches": me.sketches, "levers": me.levers, "books": me.books, "clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
+	out.mine = {
+		"book": me.book,
+		"relocate": me.relocate,
+		"sketches": me.sketches,
+		"books": me.books,
+		"clues": me.clues,
+		"rewarded": quest.shard in me.shards,
+		"finished": not run.is_empty() and run.id in me.finished
+	}
 	# A journey past the seal needs neither board on the wire.
-	if out.stage not in ["dunes", "oasis"]:
+	if out.stage not in ["dunes", "oasis", "court"]:
 		out.erase("picture")
 		out.erase("inscription")
+	if quest.stages.find(out.stage) > quest.stages.find("seal"):
+		out.erase("cairn")
+		out.erase("canyon_seen")
 	if me.books.is_empty():
 		out.mine.erase("books")
+	if not me.relocate:
+		out.mine.erase("relocate")
 	if out.has("members") and out.members.size() > 8:
 		var excess := maxi(0, var_to_bytes(out).size() - 1512)
 		out.members = out.members.slice(0, maxi(8, out.members.size() - ceili(excess / 4.0)))
@@ -835,7 +863,11 @@ static func read_snapshot(v: Variant) -> Dictionary:  # one from the net: only w
 	if not v is Dictionary:
 		return {}
 	var none: bool = v.get("id") is String and v.id == ""
-	var like := {"id": "", "stage": "", "mine": {"sketches": 0, "levers": 0, "books": [], "clues": [], "rewarded": false, "finished": false}}
+	var like := {
+		"id": "",
+		"stage": "",
+		"mine": {"book": false, "relocate": false, "sketches": 0, "books": [], "clues": [], "rewarded": false, "finished": false},
+	}
 	if not none:
 		var blank := _blank()
 		for k: String in SHOWN:
@@ -858,12 +890,20 @@ func to_dict() -> Dictionary:
 	return {"runs": out, "players": players.duplicate(true)}
 
 
-static func from_dict(d: Variant) -> RefCounted:  # null: this was never written by us, or it is damaged
+static func from_dict(d: Variant, version := VERSION) -> RefCounted:  # null: this was never written by us, or it is damaged
+	if version == 1:
+		return _from_one(d)
+	if version != VERSION:
+		return null
+	return _read(d, _blank(), _nobody())
+
+
+static func _read(d: Variant, a_run: Dictionary, a_player: Dictionary) -> RefCounted:
 	if not (d is Dictionary and d.get("runs") is Dictionary and d.get("players") is Dictionary):
 		return null
 	var s: RefCounted = new()
 	for id: Variant in d.runs:
-		var run: Variant = _like(_blank(), d.runs[id])
+		var run: Variant = _like(a_run, d.runs[id])
 		if run == null or not id is String or run.id != id or id == "" or run.members.is_empty() or not _in_order(run):
 			return null
 		if run.true_pedestal < 0 or run.true_pedestal >= quest.shard_slots:
@@ -876,11 +916,58 @@ static func from_dict(d: Variant) -> RefCounted:  # null: this was never written
 			s.member_of[t] = id
 		s.runs[id] = run
 	for t: Variant in d.players:
-		var p: Variant = _like({"sketches": 0, "levers": 0, "books": [], "shards": [], "clues": [], "finished": []}, d.players[t])
+		var p: Variant = _like(a_player, d.players[t])
 		if p == null or not t is String:
 			return null
 		s.players[t] = p
 	return s
+
+
+# Version 1: three volumes and four levers opened the tablet, there was no Ancient Book, no court and no cairn. It is read by its own rules and then becomes what it has earned
+static func _from_one(d: Variant) -> RefCounted:
+	var a_run := _blank()
+	a_run.erase("cairn")
+	a_run.erase("canyon_seen")
+	var a_player := _nobody()
+	a_player.erase("book")
+	a_player.erase("relocate")
+	a_player.levers = 0
+	var s := _read(d, a_run, a_player)
+	if s == null:
+		return null
+	for t: String in s.member_of:
+		if not s.players.has(t):
+			s.players[t] = a_player.duplicate(true)
+	for t: String in s.players:
+		var p: Dictionary = s.players[t]
+		p.book = p.levers != 0 or p.sketches != 0 or not (p.books + p.clues + p.shards).is_empty() or s.member_of.has(t)
+		p.relocate = p.book
+		p.erase("levers")
+	for run: Dictionary in s.runs.values():
+		if run.stage == "court":
+			return null
+		_earned(run)
+	s.dirty = true
+	return s
+
+
+static func _earned(run: Dictionary) -> void:
+	var before := func(stage: String) -> bool: return quest.stages.find(run.stage) < quest.stages.find(stage)
+	if run.seal_open and before.call("hall"):
+		run.stage = "hall"
+	elif before.call("hall") and (run.stage == "seal" or _all_latched(run)):
+		run.stage = "seal"
+		for w: String in quest.obelisks.order:
+			run.obelisks[w] = {"yaw": float(quest.obelisks[w].yaw), "pitch": float(quest.obelisks[w].pitch), "latched": true}
+		if run.picture == Slides.pack(Slides.solved(3)) and run.inscription == Slides.pack(Slides.solved(4)):
+			run.dial_minutes = int(quest.dial.minutes)
+			run.seal_open = true
+			run.stage = "hall"
+	elif before.call("seal") and (run.stage == "oasis" or run.oasis_seen):
+		run.stage = "court"
+	run.canyon_seen = not before.call("court")
+	run.oasis_seen = run.oasis_seen or run.canyon_seen
+	run.cairn = int(quest.markers) if run.canyon_seen or run.picture != "" else 0
 
 
 static func _in_order(run: Dictionary) -> bool:
@@ -893,6 +980,8 @@ static func _in_order(run: Dictionary) -> bool:
 		and (run.picture == "" or not Slides.unpack(run.picture, 3).is_empty())
 		and (run.inscription == "" or not Slides.unpack(run.inscription, 4).is_empty())
 		and run.stage in quest.stages
+		and run.get("cairn", 0) >= 0
+		and run.get("cairn", 0) <= int(quest.markers)
 		and run.echo_step >= 0
 		and run.echo_step <= quest.plates.size()
 		and run.dial_minutes >= 0

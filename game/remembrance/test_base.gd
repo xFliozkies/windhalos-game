@@ -2,7 +2,7 @@ extends SceneTree
 # Remembrance in the game, without a picture: one walks to the tablet and reads it, down the stair and up again, with real keys and real physics.
 # uv run play.py remembrance
 # needs the land
-# parts: tablet stair
+# parts: tablet book stair
 # With pictures, in the running game: uv run play.py --quest-tour DIR, see Tour below.
 const Main := preload("res://main.gd")
 const Walker := preload("res://walker.gd")
@@ -12,7 +12,7 @@ const Session := preload("res://net/session.gd")
 const Friends := preload("res://net/friends.gd")
 const QUEST := "res://remembrance/quest.gd"
 const SEAL := 117.38  # x of the solar seal and its stair, from the middle of the desert
-const STAGES := ["idle", "tablet", "veyrath", "dunes", "oasis", "seal", "hall", "echo", "trial", "guardian", "kingdom"]
+const STAGES := ["idle", "tablet", "veyrath", "dunes", "oasis", "court", "seal", "hall", "echo", "trial", "guardian", "kingdom"]
 const LOADING := 50000  # microseconds. Now and then one picture takes 14 to 43 ms while the game loads; nobody can see it there, and the owner has accepted it (2026-12-27)
 const FASTER := 8  # the world runs so many times faster, each step of it as long as in the game
 var folder := OS.get_temp_dir().path_join("windhalos-quest-test-%d" % OS.get_process_id())
@@ -198,13 +198,15 @@ class Tour:
 		for i in 3:
 			quest.do("read_volume", {"volume": str(i + 1)})
 			await wait(0.2)
-		for i in 4:
-			var pos: Vector3 = quest.place("lever_" + str(i + 1))
-			await stand(pos + [Vector3(1.6, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, 1.6), Vector3(-1.6, 0, 0)][i], 0)
-			await look_at_(pos)
-			await shot("church-lever-" + str(i))
-			quest.do("pull_lever", {"lever": i})
-			await wait(0.5)
+		await stand(quest.place("church") + Vector3(0, 0, -1.5), 0)
+		await look_at_(quest.place("lectern") + Vector3.UP * 0.9)
+		await shot("church-lectern")
+		await stand(quest.place("church") + Vector3(-3, 0, 2), -90)
+		await shot("church-side")
+		quest.do("take_book")
+		await wait(1.0)
+		await shot("church-book")
+		await tap(KEY_B)
 		await stand(quest.place("tablet") + Vector3(0, 0.1, 1.7), 0)
 		await wait(1.5)
 
@@ -246,6 +248,55 @@ class Tour:
 		await shot("6-survey")
 		await stand(quest.place("survey_stone") + Vector3(3.0, 0, 5.0), 25.0, -4.0)
 		await shot("6-survey-far")
+
+	# --part book [--quality low] [--calm]: the Ancient Book in the hands, in the church and in the desert by day and by night, and what turning a page costs
+	func book() -> void:
+		await stand(quest.place("church") + Vector3(-3, 0, 2), -90)
+		await wait(1.5)
+		await shot("book-0-wall")
+		await stand(quest.place("church") + Vector3(-3, 0, 2), 90)
+		await shot("book-0-shelves")
+		await stand(quest.place("lectern") + Vector3(0, 0.1, 1.5), 0)
+		await look_at_(quest.place("lectern") + Vector3.UP * 0.9)
+		await shot("book-0-lectern")
+		await tap(KEY_E)
+		await wait(1.0)
+		walker.tilt = 0.0
+		await wait(0.2)
+		await shot("book-1-church")
+		press(KEY_RIGHT, true)
+		await wait(0.18)
+		await shot("book-2-turning")
+		press(KEY_RIGHT, false)
+		await wait(0.6)
+		await begin("tablet")
+		await stand(quest.place("survey_stone") + Vector3(6, 0, 9), 60)
+		for i in 10:
+			quest.book.show_spread(i)
+			await wait(0.3)
+			await shot("book-3-page%02d" % i)
+		main.menu.kept.large = true
+		quest.book.show_spread(1)
+		await wait(0.3)
+		await shot("book-4-large")
+		main.menu.kept.large = false
+		quest.book.show_spread(1)
+		await wait(0.5)
+		for how: String in ["closed", "open", "turning", "closed", "open", "turning"]:  # the same way with and without: what do the pages cost?
+			await stand(quest.place("survey_stone") + Vector3(6, 0, 9), 60)
+			if quest.book.open != (how != "closed"):
+				await tap(KEY_B)
+			await wait(1.0)
+			slow = 0.0
+			many = 0
+			var from := Time.get_ticks_msec()
+			press(KEY_W, true)
+			for i in 12:
+				if how == "turning":
+					await tap(KEY_LEFT if i % 2 else KEY_RIGHT)
+				await wait(0.25)
+			press(KEY_W, false)
+			fresh("walking, the book %s, %.0f pictures a second" % [how, many * 1000.0 / (Time.get_ticks_msec() - from)])
 
 	func begin(stage: String) -> void:
 		quest.bridge.store.state = quest.beginning(quest.bridge.store.token, stage)
@@ -888,13 +939,15 @@ func _initialize() -> void:
 	quit(mini(fails, 1))
 
 
-func parts() -> Dictionary:  # name of a part: its tests. A file says it in PLAYED; here: "tablet" up to the stair, "stair" from there on
+func parts() -> Dictionary:  # name of a part: its tests. A file says it in PLAYED; here: "tablet" up to the book, "book" up to the stair, "stair" from there on
 	var played: Dictionary = get_script().get_script_constant_map().get("PLAYED", {})
 	if not played.is_empty():
 		return played
-	var out := {"tablet": [], "stair": []}
+	var out := {"tablet": [], "book": [], "stair": []}
 	var now := "tablet"
 	for m: Dictionary in get_script().get_script_method_list():
+		if m.name == "test_the_book_is_read_while_one_walks":
+			now = "book"
 		if m.name == "test_down_the_stair_and_up_again_twenty_times":
 			now = "stair"
 		if m.name.begins_with("test_"):
@@ -1073,15 +1126,18 @@ func church() -> void:
 			await tap(KEY_RIGHT)
 			same("turn the page", quest.hud.leaf, 1)
 		await tap(KEY_E)
-	for i in 4:
-		var handle: Vector3 = quest.place("lever_" + str(i + 1))
-		var offset: Vector3 = [Vector3.RIGHT, Vector3.BACK, Vector3.BACK, Vector3.LEFT][i]
-		await stand(handle + offset * 1.45 - Vector3.UP * 1.15)
-		await look_at_(handle)
-		same("lever in reach", quest.offered.get("text"), "PULL")
-		await tap(KEY_E)
-		await frames(6)
-	ok("the tablet appears", await until(func() -> bool: return quest.parts[0].revealed))
+	await take_the_book()
+
+
+func take_the_book() -> void:
+	var stand_: Vector3 = quest.place("lectern")
+	await stand(stand_ + Vector3(0, 0.05, 1.3))
+	await look_at_(stand_ + Vector3.UP * quest.parts[0].LECTERN)
+	same("the Ancient Book lies on the lectern", [quest.offered.get("text"), quest.parts[0].parts.book.visible], ["DO_TAKE_BOOK", true])
+	await tap(KEY_E)
+	ok("it is one's own and lies open in the hands", await until(func() -> bool: return quest.snap.mine.book and quest.book.open))
+	var lines: Array = quest.hud.lines.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	ok("the keys are told, but nothing of news in it", tr("BOOK_KEYS") in lines and tr("BOOK_NEW") not in lines)
 
 
 func test_walk_to_the_tablet_and_read_it() -> void:
@@ -1218,6 +1274,137 @@ func test_every_stage_can_be_the_beginning() -> void:
 	same("each by its name", got, STAGES)
 	same("an unknown one is refused", made.beginning("a".repeat(32), "nowhere"), null)
 	ok("never in the file of the player", not "user://" in made.file_for(main, "hall") and not "user://" in made.file_for(main, ""))
+
+
+func turn_page(k: Key) -> void:
+	await tap(k)
+	await until(func() -> bool: return quest.book.turning < 0.0)
+
+
+func wheel(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP
+	e.pressed = true
+	Input.parse_input_event(e)
+	await frames(3)
+
+
+func test_the_book_is_read_while_one_walks() -> void:
+	await begin("book.json")
+	var book: Node3D = quest.book
+	await tap(KEY_B)
+	ok("without it B does nothing", not book.open)
+	same("one is told where it lies", quest.task(), tr("GOAL_IDLE"))
+	await take_the_book()
+	same("it opens at its first page", book.spread, 0)
+	ok(
+		"whose subject and text stand there",
+		tr("EXPEDITION_FOLIO_TITLE_LECTERN") in book.written() and tr("EXPEDITION_FOLIO_LECTERN") in book.written()
+	)
+	ok("the lectern is empty", await until(func() -> bool: return not quest.parts[0].parts.book.visible))
+	await stand(quest.place("church") + Vector3(0, 0.05, 6))
+	walker.turn = PI
+	var from := walker.position
+	press(KEY_W, true)
+	for i in 3:
+		await turn_page(KEY_RIGHT)
+	same("three pages on", book.spread, 3)
+	await turn_page(KEY_LEFT)
+	same("and one back", book.spread, 2)
+	press(KEY_W, false)
+	ok("while the feet go on (%.1f m)" % walker.position.distance_to(from), walker.position.distance_to(from) > 1.0 and book.open)
+	await wheel(true)
+	same("the wheel turns too", book.spread, 3)
+	await wheel(false)
+	await until(func() -> bool: return book.turning < 0.0)
+	same("both ways", book.spread, 2)
+	for i in 14:
+		await turn_page(KEY_LEFT)
+	same("before the first there is nothing", book.spread, 0)
+	for i in 14:
+		await turn_page(KEY_RIGHT)
+	same("nor behind the last", book.spread, 9)
+	for i in 10:
+		ok("page %d says what is to be done" % (book.spread + 1), quest.task() in book.written())
+		await turn_page(KEY_LEFT)
+	for i in 4:
+		await turn_page(KEY_RIGHT)
+	await tap(KEY_B)
+	ok("B closes it", not book.open)
+	await tap(KEY_RIGHT)
+	same("closed it does not turn", book.spread, 4)
+	await tap(KEY_B)
+	same("and opens it where it was", [book.open, book.spread], [true, 4])
+
+
+func test_the_book_goes_away_for_everything_else() -> void:
+	var book: Node3D = quest.book
+	await tap(KEY_J)
+	ok("for the journal", quest.journal.visible and not book.open)
+	await tap(KEY_B)
+	ok("which keeps B to itself", not book.open)
+	await tap(KEY_J)
+	await tap(KEY_B)
+	main.menu.open = true
+	await frames(3)
+	ok("for the menu", not book.open)
+	await tap(KEY_B)
+	ok("in which it stays away", not book.open)
+	main.menu.open = false
+	main.menu.typing = true
+	await tap(KEY_B)
+	ok("nor while one writes", not book.open)
+	main.menu.typing = false
+	await tap(KEY_B)
+	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
+	await look_at_(quest.place("tablet") + Vector3.UP * 1.09)
+	await tap(KEY_E)
+	ok("and for what one reads with E", quest.hud.card.visible and not book.open)
+	await tap(KEY_B)
+	ok("B lays that page aside", book.open and not quest.hud.card.visible)
+	ok("the stone has begun the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
+	same("no page was turned by it", book.spread, 4)
+	ok(
+		"but what is to be done is new, and leads to the survey stone and Veyrath",
+		"survey stone" in quest.task() and "Veyrath" in quest.task() and quest.task() in book.written()
+	)
+	for i in 3:
+		await turn_page(KEY_LEFT)
+	ok("the measure stands there now", "847 W / 032 N" in book.written())
+
+
+func test_the_bookmark_after_a_new_start() -> void:
+	await begin("book.json")
+	var book: Node3D = quest.book
+	same("closed at first, and still one's own", [book.open, quest.snap.mine.book], [false, true])
+	await tap(KEY_B)
+	same("it opens at the same page", book.spread, 1)
+	main.menu.kept.calm = true
+	await tap(KEY_RIGHT)
+	same("with little motion the page is simply another", [book.spread, book.turning < 0.0], [2, true])
+	main.menu.kept.calm = false
+	main.menu.kept.large = true
+	for i in 10:
+		book.show_spread(i)
+		await frames(2)
+		ok("large letters fit on page %d" % (i + 1), book.fits())
+	main.menu.kept.large = false
+	await begin("late.json", "dunes")
+	await tap(KEY_B)
+	same("without a bookmark it opens where one is on the way", book_page(), "footsteps")
+
+
+func book_page() -> String:
+	return quest.State.quest.book.pages[quest.book.spread]
+
+
+func test_nothing_is_left_of_the_levers() -> void:
+	ok("nowhere in the scene", quest.find_children("*lever*", "", true, false).is_empty())
+	for f: String in ["strings.json", "quest.json", "state.gd", "desert.gd"]:
+		var text := FileAccess.get_file_as_string("res://remembrance/" + f).to_lower()
+		if f == "state.gd":
+			text = text.replace("p.levers", "").replace("a_player.levers", "").replace('"levers"', "").replace("four levers", "")
+		ok("nor in " + f, not "lever" in text and not "four handles" in text)
 
 
 func test_down_the_stair_and_up_again_twenty_times() -> void:

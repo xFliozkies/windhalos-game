@@ -99,10 +99,7 @@ func at(t: String, place: String) -> void:
 
 func act(t: String, action: String, args := {}, place := "") -> String:
 	if action == "examine_tablet" and place == "tablet" and q.run_of(t).is_empty():
-		for i in 3:
-			act(t, "read_volume", {"volume": str(i + 1)}, "library")
-		for i in [2, 0, 3, 1]:
-			act(t, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
+		act(t, "take_book", {}, "lectern")
 	if place != "":
 		at(t, place)
 	var r := q.apply(t, action, args, here)
@@ -463,31 +460,32 @@ func test_the_true_shard_is_a_secret() -> void:
 	var seen := {}
 	for i in 700:
 		var s := State.new()
-		s._me(A).levers = 15
+		s._me(A).book = true
 		s.apply(A, "examine_tablet", {}, {A: {"id": 1, "at": State.place("tablet")}})
 		var k: int = s.run_of(A).true_pedestal
 		seen[k] = seen.get(k, 0) + 1
 	same("every place can be the true one", range(7).all(func(k: int) -> bool: return seen.get(k, 0) > 50 and seen[k] < 160), true)
 
 
-func test_sealed_tablet() -> void:
+func test_the_ancient_book() -> void:
 	at(A, "tablet")
-	same("sealed", act(A, "examine_tablet"), "too_early")
+	same("the stone says nothing without the book", act(A, "examine_tablet"), "too_early")
 	same("sketch on site", act(A, "sketch", {"side": 3}, "wall_3"), "ok")
 	same("cannot copy the opposite wall", act(A, "sketch", {"side": 4}), "too_far")
-	same("books needed", act(A, "pull_lever", {"lever": 0}, "lever_1"), "too_early")
-	for i in 3:
-		act(A, "read_volume", {"volume": str(i + 1)}, "library")
-	same("cannot pull from library", act(A, "pull_lever", {"lever": 3}), "too_far")
-	for i in [2, 0, 2, 3]:
-		act(A, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
-	at(A, "tablet")
-	same("one missing", act(A, "examine_tablet"), "too_early")
+	same("nobody takes it from afar", act(A, "take_book", {}, "azhara"), "too_far")
+	same("nor has it yet", see(A).mine.book, false)
+	same("a lever is nothing one can do", act(A, "pull_lever", {"lever": 0}, "lectern"), "bad_action")
+	same("it is taken from the lectern", [act(A, "take_book", {}, "lectern"), see(A).mine.book], ["ok", true])
+	same("again changes nothing", act(A, "take_book"), "again")
+	same("no volume is needed", see(A).mine.get("books", []), [])
 	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
-	act(A, "pull_lever", {"lever": 1}, "lever_2")
+	same("the book and the sketch after reload", [see(A).mine.book, see(A).mine.sketches], [true, 1])
+	come(B)
+	same("each takes an own one", [see(B).mine.book, act(B, "take_book", {}, "lectern")], [false, "ok"])
 	at(A, "tablet")
-	same("sketch after reload", see(A).mine.sketches, 1)
-	same("revealed after reload", act(A, "examine_tablet"), "ok")
+	same("now the stone can be compared", act(A, "examine_tablet"), "ok")
+	act(A, "leave_run")
+	same("who leaves the journey keeps the book", see(A).mine.book, true)
 
 
 func test_refused() -> void:
@@ -558,7 +556,7 @@ func test_a_snapshot_fits_into_one_message() -> void:
 	for i in 60:
 		var t := "%032x" % i
 		here[t] = {"id": 1000000 + i, "at": State.place("tablet")}
-		q._me(t).levers = 15
+		q._me(t).book = true
 		q.apply(t, "examine_tablet", {}, here)
 	var first := "%032x" % 0
 	here[first].at = State.place("shards")
@@ -687,12 +685,14 @@ func put(path: String, text: String) -> void:
 func test_a_damaged_file_is_put_aside() -> void:
 	clear()
 	to_hall(A)
-	var good := JSON.stringify({"v": 1, "token": A}.merged(q.to_dict()))
+	var good := JSON.stringify({"v": 2, "token": A}.merged(q.to_dict()))
 	var bad := {
 		"cut off": good.left(good.length() / 2),
 		"empty": "",
 		"of another kind": "[1, 2]",
-		"from a later game": good.replace('"v":1', '"v":2'),
+		"from a later game": good.replace('"v":2', '"v":3'),
+		"with half a version": good.replace('"v":2', '"v":1.5'),
+		"with a cairn too many": good.replace('"cairn":0', '"cairn":7'),
 		"without a true shard": good.replace("true_pedestal", "nothing"),
 		"with a stage nobody knows": good.replace('"stage":"hall"', '"stage":"moon"'),
 		"without a token": good.replace('"token":"%s"' % A, '"token":"me"'),
@@ -737,7 +737,7 @@ func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-2
 	clear()
 	to_veyrath(A)
 	act(A, "examine_tablet", {}, "tablet")
-	put(file(), JSON.stringify({"v": 1, "token": A}.merged(q.to_dict())))
+	put(file(), JSON.stringify({"v": 2, "token": A}.merged(q.to_dict())))
 	var one := Store.new(file())
 	var two := Store.new(file())
 	var run: String = one.state.member_of[A]
@@ -745,7 +745,7 @@ func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-2
 	one.state.runs[run].stage = "oasis"
 	same("the first writes", one.save(), true)
 	two.state._put(two.state._me(A).clues, "time_1730")
-	two.state._me(B).levers = 15
+	two.state._me(B).book = true
 	two.state.apply(B, "examine_tablet", {}, {B: {"id": 2, "at": State.place("tablet")}})
 	two.save_soon()
 	two.finish()
@@ -882,3 +882,124 @@ func test_a_clue_is_shown_only_to_the_own_run() -> void:
 	gone(A)
 	come(A)
 	same("going and coming back does not help", act(A, "show_clue", {"clue": "coord_147w_032n"}), "too_soon")
+
+
+# ---- files of version 1, written by the game as it was at 41111722: with levers, and without the Ancient Book
+const V1 := {
+	"idle":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":[],"finished":[],"levers":5,"shards":[],"sketches":1}},"runs":{},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"tablet":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"5bc7ab35f257f121":{"cinematic_done":false,"dial_minutes":720,"echo_solved":false,"echo_step":0,"fragments":{"center":"hidden","left":"hidden","right":"hidden"},"hall_open":false,"id":"5bc7ab35f257f121","inscription":"","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["burial","kingdom","spring","fracture"],"oasis_seen":false,"obelisks":{"moon":{"latched":false,"pitch":-24.0,"yaw":60.0},"star":{"latched":false,"pitch":28.0,"yaw":200.0},"sun":{"latched":false,"pitch":-18.0,"yaw":110.0}},"picture":"","seal_open":false,"stage":"tablet","true_pedestal":2}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"veyrath":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"77c7c257d6c5f96e":{"cinematic_done":false,"dial_minutes":720,"echo_solved":false,"echo_step":0,"fragments":{"center":"hidden","left":"found","right":"hidden"},"hall_open":false,"id":"77c7c257d6c5f96e","inscription":"","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["fracture","kingdom","spring","burial"],"oasis_seen":false,"obelisks":{"moon":{"latched":false,"pitch":-24.0,"yaw":60.0},"star":{"latched":false,"pitch":28.0,"yaw":200.0},"sun":{"latched":false,"pitch":-18.0,"yaw":110.0}},"picture":"","seal_open":false,"stage":"veyrath","true_pedestal":6}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"dunes":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n","time_1730"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"dff930d12ad0208e":{"cinematic_done":false,"dial_minutes":720,"echo_solved":false,"echo_step":0,"fragments":{"center":"placed","left":"placed","right":"placed"},"hall_open":false,"id":"dff930d12ad0208e","inscription":"","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["kingdom","fracture","spring","burial"],"oasis_seen":false,"obelisks":{"moon":{"latched":false,"pitch":-24.0,"yaw":60.0},"star":{"latched":false,"pitch":28.0,"yaw":200.0},"sun":{"latched":false,"pitch":-18.0,"yaw":110.0}},"picture":"412536708","seal_open":false,"stage":"dunes","true_pedestal":4}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"oasis":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n","time_1730","order_moon_star_sun"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"dff930d12ad0208e":{"cinematic_done":false,"dial_minutes":720,"echo_solved":false,"echo_step":0,"fragments":{"center":"placed","left":"placed","right":"placed"},"hall_open":false,"id":"dff930d12ad0208e","inscription":"","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["kingdom","fracture","spring","burial"],"oasis_seen":true,"obelisks":{"moon":{"latched":false,"pitch":-24.0,"yaw":60.0},"star":{"latched":false,"pitch":28.0,"yaw":200.0},"sun":{"latched":false,"pitch":-18.0,"yaw":110.0}},"picture":"123456780","seal_open":false,"stage":"oasis","true_pedestal":4}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"seal":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n","time_1730","order_moon_star_sun"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"dff930d12ad0208e":{"cinematic_done":false,"dial_minutes":720,"echo_solved":false,"echo_step":0,"fragments":{"center":"placed","left":"placed","right":"placed"},"hall_open":false,"id":"dff930d12ad0208e","inscription":"123456789abcdef0","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["kingdom","fracture","spring","burial"],"oasis_seen":true,"obelisks":{"moon":{"latched":true,"pitch":4.1,"yaw":344.8},"star":{"latched":true,"pitch":0.5,"yaw":312.1},"sun":{"latched":true,"pitch":0.8,"yaw":285.9}},"picture":"123456780","seal_open":false,"stage":"seal","true_pedestal":4}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"hall":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n","time_1730","order_moon_star_sun"],"finished":[],"levers":15,"shards":[],"sketches":0}},"runs":{"dff930d12ad0208e":{"cinematic_done":false,"dial_minutes":1050,"echo_solved":false,"echo_step":0,"fragments":{"center":"placed","left":"placed","right":"placed"},"hall_open":false,"id":"dff930d12ad0208e","inscription":"123456789abcdef0","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":false,"murals":["kingdom","fracture","spring","burial"],"oasis_seen":true,"obelisks":{"moon":{"latched":true,"pitch":4.1,"yaw":344.8},"star":{"latched":true,"pitch":0.5,"yaw":312.1},"sun":{"latched":true,"pitch":0.8,"yaw":285.9}},"picture":"123456780","seal_open":true,"stage":"hall","true_pedestal":4}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+	"kingdom":
+	'{"players":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"books":["1","2","3"],"clues":["coord_147w_032n","time_1730","order_moon_star_sun","kingdom_remembered"],"finished":["3071e2acece38df9"],"levers":15,"shards":["remembrance"],"sketches":0}},"runs":{"3071e2acece38df9":{"cinematic_done":true,"dial_minutes":1050,"echo_solved":true,"echo_step":4,"fragments":{"center":"placed","left":"placed","right":"placed"},"hall_open":true,"id":"3071e2acece38df9","inscription":"123456789abcdef0","members":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"mirage_cleared":true,"murals":["spring","kingdom","fracture","burial"],"oasis_seen":true,"obelisks":{"moon":{"latched":true,"pitch":4.1,"yaw":344.8},"star":{"latched":true,"pitch":0.5,"yaw":312.1},"sun":{"latched":true,"pitch":0.8,"yaw":285.9}},"picture":"123456780","seal_open":true,"stage":"kingdom","true_pedestal":5}},"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","v":1}',
+}
+
+
+func old(stage: String) -> Store:  # the real store opens a file that lies there since before
+	clear()
+	put(file(), V1[stage])
+	return Store.new(file())
+
+
+func test_a_journey_from_before_goes_on() -> void:
+	var goes_on := {
+		"idle": "idle",
+		"tablet": "tablet",
+		"veyrath": "veyrath",
+		"dunes": "dunes",
+		"oasis": "court",
+		"seal": "hall",
+		"hall": "hall",
+		"kingdom": "kingdom"
+	}
+	for stage: String in goes_on:
+		var was: Dictionary = JSON.parse_string(V1[stage])
+		var s := old(stage)
+		same("%s: the same player" % stage, s.token, A)
+		q = s.state
+		come(A)
+		same("%s: goes on" % stage, see(A).stage, goes_on[stage])
+		same("%s: has the Ancient Book" % stage, see(A).mine.book, true)
+		var me: Dictionary = q.players[A]
+		for k: String in ["books", "clues", "shards", "finished"]:
+			same("%s: keeps %s" % [stage, k], me[k], was.players[A][k])
+		same("%s: and the drawings" % stage, me.sketches, int(was.players[A].sketches))
+		for id: String in was.runs:
+			for k: String in ["id", "members", "fragments", "picture", "inscription", "murals", "echo_step", "hall_open", "cinematic_done"]:
+				same("%s: the run keeps %s" % [stage, k], q.runs[id][k], int(was.runs[id][k]) if k == "echo_step" else was.runs[id][k])
+			same("%s: and the true shard" % stage, q.runs[id].true_pedestal, int(was.runs[id].true_pedestal))
+		same("%s: no second reward" % stage, count("reward"), 0)
+		same("%s: is written anew" % stage, [q.dirty, s.save(), JSON.parse_string(text_of("remembrance.json")).v], [true, true, 2.0])
+		var once := text_of("remembrance.json")
+		s = Store.new(file())
+		same("%s: read again nothing changes" % stage, [s.state.dirty, s.save(), text_of("remembrance.json")], [false, true, once])
+	clear()
+
+
+func test_what_an_old_journey_has_earned() -> void:
+	q = old("hall").state
+	come(A)
+	same("the stair is open as before", act(A, "enter_sanctuary", {}, "stair_foot"), "ok")
+	q = old("seal").state
+	come(A)
+	same("three mirrors and both boards open the stair", [see(A).seal_open, act(A, "enter_sanctuary", {}, "stair_foot")], [true, "ok"])
+	q = old("oasis").state
+	come(A)
+	same("the canyon is credited", see(A).canyon_seen, true)
+	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
+	same("nobody is stuck in the court", act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon"), "ok")
+	q = old("dunes").state
+	come(A)
+	same("a begun board has the last cairn", see(A).cairn, 6)
+	same("the others the first", State.from_dict(JSON.parse_string(V1.dunes.replace("412536708", "")), 1).run_of(A).cairn, 0)
+	var unsolved: State = State.from_dict(JSON.parse_string(V1.seal.replace("123456789abcdef0", "")), 1)
+	same("without the count the seal stays shut", [unsolved.run_of(A).stage, unsolved.run_of(A).seal_open], ["seal", false])
+	same(
+		"who had only begun to read has the book, who had nothing has not",
+		[
+			State.from_dict(JSON.parse_string(V1.idle), 1).players[A].book,
+			State.from_dict({"runs": {}, "players": {A: {}}}, 1).players[A].book
+		],
+		[true, false]
+	)
+	same("version 1 knew no court", State.from_dict(JSON.parse_string(V1.oasis.replace('"stage":"oasis"', '"stage":"court"')), 1), null)
+	clear()
+
+
+func test_an_old_file_beside_a_new_game() -> void:  # the second process wrote version 1 before this one saves
+	clear()
+	var s := Store.new(file())
+	put(file(), V1.kingdom)
+	same("it is taken over", [s.save(), s.state.has_shard(s.token, "remembrance"), s.state.players[s.token].book], [true, true, true])
+	same("and lies there as version 2", JSON.parse_string(text_of("remembrance.json")).v, 2.0)
+	ok("nothing was put aside", DirAccess.get_files_at(folder).size() == 1)
+	clear()
+
+
+func test_the_bookmark_is_the_readers_own() -> void:
+	clear()
+	var s := Store.new(file())
+	same("at first there is none", s.bookmark, -1)
+	s.bookmark = 7
+	s.save()
+	same("it is there after a new start", Store.new(file()).bookmark, 7)
+	ok(
+		"nobody else hears of it",
+		not "bookmark" in var_to_str(s.state.snapshot(s.token, {})) and not "bookmark" in var_to_str(s.state.to_dict())
+	)
+	for odd: String in ["-4", "1e30", '"x"', "null", "99"]:
+		put(file(), text_of("remembrance.json").replace('"bookmark":7', '"bookmark":' + odd))
+		same("nonsense is none: " + odd, Store.new(file()).bookmark, -1)
+		s.known = ""
+		s.save()
+	clear()

@@ -25,6 +25,8 @@ const DOOR := 144.4  # z of the dark door; the step into the other space happens
 const STEP := 0.3
 const INNER := 4.9  # and the same door in the sanctuary, from its middle (sanctuary.gd)
 const TABLET := 0.83  # the height of the desk
+const LECTERN_SIZE := 1.45  # of the thing the book lies on, against the kit
+const LECTERN := 0.81  # and how high it lies
 const NEAR := 30.0  # so near one sees the scenes
 const HOME := {"left": "house_b", "center": "house_c", "right": "house_d"}  # who had which piece
 const DOORS := {"house_b": Vector3(-1.2, 0, 3.2), "house_c": Vector3(-2.6, 0, 4.6), "house_d": Vector3(-0.5, 0, 2.4)}  # in the frame of the house (land/dune/dune_village.py)
@@ -91,6 +93,7 @@ func plan() -> void:
 	jobs.append(water_shows)
 	jobs.append_array(quest.people.jobs())
 	jobs.append(way_back)
+	jobs.append(quest.book.build)
 	jobs.append(func() -> void: follow(quest.snap))
 
 
@@ -192,8 +195,6 @@ func survey() -> void:
 
 # ---- Azhara
 var volumes := {}
-var handles := {}
-var revealed := false
 
 
 func wall_image(at: Vector3, side: int) -> void:
@@ -312,10 +313,6 @@ func church() -> void:
 		later("Sealed_Scroll", h, pos + Vector3(0, SHELF[2], -0.24), 26, false, 0.7)
 		later("Ink_Vase", h, pos + Vector3(0, SHELF[2], 0.28), 0, false, 0.7)
 		offer(h * book, "VOLUME_" + str(i + 1), 2.3, open_volume.bind(str(i + 1), false))
-	for i in 4:
-		var pos := spot("lever_" + str(i + 1))
-		jobs.append(lever.bind(i, pos))
-		offer(pos, "PULL", 2.35, pull.bind(i), func() -> bool: return not pulled(i))
 	jobs.append(
 		func() -> void:
 			var keeper: Node3D = main.pattern.copy() if main.pattern else Node3D.new()
@@ -326,63 +323,31 @@ func church() -> void:
 				mesh.material_override = kit.mats[look].Limestone
 			put("Archivist_Desk", spot("tablet"))
 			parts.stone = put("Coordinate_Tablet", spot("tablet") + Vector3.UP * TABLET, 0, false)
-			parts.cover = put("Archive_Shelves", spot("tablet") + Vector3(0, 0, 0.7), 0, false)
-			set_handles(false)
+			lectern()
 	)
-	offer(spot("tablet") + Vector3.UP * (TABLET + 0.26), "DO_READ", 2.4, examine, func() -> bool: return revealed)
+	offer(spot("tablet") + Vector3.UP * (TABLET + 0.26), "DO_READ", 2.4, examine)
+	var take := func() -> void: quest.do("take_book")
+	offer(
+		spot("lectern") + Vector3.UP * LECTERN, "DO_TAKE_BOOK", 2.4, take, func() -> bool: return not snap.get("mine", {}).get("book", true)
+	)
 
 
-func lever(index: int, pos: Vector3) -> void:
-	var bracket := Node3D.new()
-	shell.add_child(bracket)
-	bracket.position = pos
-	bracket.rotation_degrees.y = [90, 0, 0, -90][index]
-	var arm := Node3D.new()
-	bracket.add_child(arm)
-	handles[index] = arm
-	for i in 4:
-		var piece := MeshInstance3D.new()
-		var block := BoxMesh.new()
-		block.size = [Vector3(0.31, 0.63, 0.12), Vector3(0.24, 0.12, 0.2), Vector3(0.06, 0.06, 0.47), Vector3(0.28, 0.1, 0.1)][i]
-		piece.mesh = block
-		piece.position.z = [-0.12, 0.0, 0.25, 0.48][i]
-		piece.material_override = kit.mats[look]["Cedar" if i == 0 else "Bronze"]
-		(bracket if i < 2 else arm).add_child(piece)
+func lectern() -> void:  # the Ancient Book, for each reader until it is one's own
+	put(quest.book.MODELS.stand, spot("lectern"), rad_to_deg(turned("lectern")), true, 0.65, 0.0, LECTERN_SIZE)
+	parts.book = put(quest.book.MODELS.shut, spot("lectern") + Vector3.UP * LECTERN, rad_to_deg(turned("lectern")), false, 0.9)
+	show_church({})
 
 
-func pulled(i: int) -> bool:
-	return (int(snap.get("mine", {}).get("levers", 0)) & (1 << i)) != 0
-
-
-func pull(i: int) -> void:
-	if snap.get("mine", {}).get("books", []).size() < 3:
-		quest.say("LOCKED_VOLUMES")
+func show_church(before: Dictionary) -> void:  # what one has taken here is gone, for this player alone. before: how it stood; {}: just loaded, nothing moves
+	if not parts.get("stone") or not parts.get("book"):
 		return
-	quest.play("mirror", quest.place("lever_" + str(i + 1)))
-	quest.do("pull_lever", {"lever": i})
-
-
-func set_handles(animate: bool) -> void:
-	if not parts.get("stone"):
-		return
-	for i: int in handles:
-		var arm: Node3D = handles[i]
-		var angle := 0.84 if pulled(i) else -0.84
-		if is_equal_approx(angle, arm.rotation.x):
-			continue
-		if animate and not quest.calm():
-			create_tween().tween_property(arm, "rotation:x", angle, 0.32)
+	var there := {"book": not snap.get("mine", {}).get("book", false), "stone": snap.get("id", "") == ""}
+	var was := {"book": not before.get("mine", {}).get("book", true), "stone": before.get("id", "-") == ""}
+	for n: String in there:
+		if there[n] or not was[n]:
+			parts[n].visible = there[n]
 		else:
-			arm.rotation.x = angle
-	var unlocked_now: bool = snap.get("mine", {}).get("levers", 0) == 15 or snap.get("id", "") != ""
-	if not unlocked_now or not revealed or not animate or (run != "" and snap.get("id", "") == ""):
-		parts.stone.visible = unlocked_now and snap.get("id", "") == ""
-	if animate and unlocked_now and not revealed:
-		quest.play("right", quest.place("tablet"))
-		create_tween().tween_property(parts.cover, "position:x", spot("tablet").x + 1.8, 0.1 if quest.calm() else 1.5)
-	elif not animate or not unlocked_now:
-		parts.cover.position.x = spot("tablet").x + (1.8 if unlocked_now else 0.0)
-	revealed = unlocked_now
+			collect_lift(parts[n], Vector3(0, 0.36, 0.25))
 
 
 func azhara() -> void:
@@ -454,9 +419,10 @@ func unlock() -> void:
 
 
 func examine() -> void:
+	if not snap.get("mine", {}).get("book", false):
+		quest.say("NEED_BOOK")
+		return
 	quest.read("TABLET_TITLE", "TABLET_INSCRIPTION", "TABLET_NOTE", quest.place("tablet"))
-	if not snap.get("id", ""):
-		collect_lift(parts.stone, Vector3(0, 0.36, 0.25))
 	quest.do("examine_tablet")
 
 
@@ -845,10 +811,10 @@ func latched(w: String) -> bool:
 
 
 func hold_mirror(w: String) -> void:
-	if stage_in(["oasis"]) and needs_board(4):
+	if stage_in(["oasis", "court"]) and needs_board(4):
 		quest.journal.puzzle(4)
 		return
-	if not stage_in(["oasis", "seal"]):
+	if not stage_in(["oasis", "court", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
 	var o: Dictionary = mirrors[w]
@@ -864,10 +830,10 @@ func hold_mirror(w: String) -> void:
 
 
 func hold_dial() -> void:
-	if stage_in(["oasis"]) and needs_board(4):
+	if stage_in(["oasis", "court"]) and needs_board(4):
 		quest.journal.puzzle(4)
 		return
-	if not stage_in(["oasis", "seal"]):
+	if not stage_in(["oasis", "court", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
 	parts.dialing = true
@@ -949,7 +915,7 @@ func mirrors_(dt: float) -> void:
 			o.pitch = lerpf(o.pitch, is_.pitch, k)
 		var lit := (
 			0.0
-			if not stage_in(["oasis", "seal", "hall", "echo", "trial", "guardian", "kingdom"])
+			if not stage_in(["oasis", "court", "seal", "hall", "echo", "trial", "guardian", "kingdom"])
 			else (0.30 if open else 0.7) if latched(w) else 0.3
 		)
 		var now := [snappedf(o.yaw, 0.02), snappedf(o.pitch, 0.02), lit]
@@ -1071,8 +1037,9 @@ func slope() -> void:  # a foot that comes down on an edge would catch: what one
 
 
 func follow(s: Dictionary) -> void:
+	var before := snap
 	snap = s
-	set_handles(not quest.warming)
+	show_church({} if quest.warming else before)
 	show_back()
 	if snap.get("id", "") != run:  # another journey: what only this player had done begins anew too
 		run = snap.get("id", "")
@@ -1188,7 +1155,11 @@ func event(e: Dictionary) -> void:
 
 
 func answer(action: String, code: String) -> void:
-	if action == "place_fragment":
+	if action == "take_book" and code == "ok":
+		quest.play("right", null, false)
+		quest.book.take_up()
+		quest.say("BOOK_KEYS")
+	elif action == "place_fragment":
 		piece = ""
 		if code == "wrong_fragment":
 			quest.play("wrong", quest.place("elder_table"), false)

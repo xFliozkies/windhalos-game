@@ -25,7 +25,9 @@ var odd := [
 var fails := 0
 var tried := 0
 var bad := {}
-var all: Array = ["hello", "examine_tablet", "leave_run", "visit_kingdom", "return_present", "exit_sanctuary"] + State.FROM.keys()
+var all: Array = (
+	["hello", "take_book", "examine_tablet", "leave_run", "visit_kingdom", "return_present", "exit_sanctuary"] + State.FROM.keys()
+)
 
 
 func _initialize() -> void:
@@ -46,13 +48,14 @@ func machine(stage: String) -> State:  # two players of one run at this stage
 	for t: String in here:
 		q.apply(t, "hello", {}, here)
 		if stage != "idle":
-			q._me(t).levers = 15
+			q._me(t).book = true
 			q.apply(t, "examine_tablet", {}, here)
 	if stage != "idle":
 		var run := q.run_of(A)
 		run.stage = stage
 		var reached: int = State.quest.stages.find(stage)
 		run.oasis_seen = reached >= State.quest.stages.find("oasis")
+		run.canyon_seen = reached >= State.quest.stages.find("court")
 		run.seal_open = reached >= State.quest.stages.find("hall")
 		run.hall_open = reached >= State.quest.stages.find("echo")
 		run.echo_solved = reached >= State.quest.stages.find("trial")

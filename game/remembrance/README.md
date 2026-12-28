@@ -10,11 +10,11 @@ The quest of the desert. This page is the contract between its parts; change it 
 | Three obelisks, sundial, solar seal | beside the great `ARCH` | near 92, 150 (arch turned -30 degrees) |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
-**847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The three books and four levers are in the church at (320, -139) on the terrace 17 metres above the plaza. The map in the archivist's house says where the stone stands and how long a step is.
+**847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The Ancient Book and the three volumes are in the church at (320, -139) on the terrace 17 metres above the plaza. The map in the archivist's house says where the stone stands and how long a step is.
 
 ## The church and the journey west
 
-Books, levers and sketches belong to each reader before a party forms at the tablet. Press E at each volume on the west shelves. Use the left and right arrows to turn the pages of the third volume. Inspect each mural to keep a copy in the journal. The stone stays accessible after leaving a run.
+The Ancient Book, the volumes and the sketches belong to each reader before a party forms at the tablet. **The Ancient Book** lies on the lectern beside the aisle; E takes it. B opens and closes it, the left and right arrows or the mouse wheel turn its ten pages, and one walks on meanwhile. Every page carries what is to be done now (`task()` in `quest.gd`): it follows the run, never the page. The page left open is kept in the own file as `bookmark` and goes to nobody. The volumes are only to be read; nothing waits for them. Press E at each volume on the west shelves. Use the left and right arrows to turn the pages of the third volume. Inspect each mural to keep a copy in the journal. The stone stays accessible after leaving a run.
 
 The two sliding boards belong to the party. Each move includes the board the player saw. A stale move cannot change a newer position. Closing the panel preserves the board. Undo follows the last moves seen while the panel was open. Reset restores the original shuffle. The gap in the unfinished picture can move to any square. In the completed count the empty square is last.
 
@@ -51,6 +51,7 @@ The village and oasis are 818 metres apart. The marker heights follow the built 
 | `kingdom.gd` | stage 10, the Kingdom Remembered: `enter()` and `back()`, the ground (`height()`, `deck()`), and `Mason`, which cuts all of the city on a thread while the game loads. No houses of a modeller yet: **stand-ins**, see `script_made` in quest.json |
 | `threads.gd` | work on threads beside the game, and how to wait for its end. **Never load the file of a shader on a thread, and never wait for one in any other way:** its top says why the game would stand still for good |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |
+| `book.gd` | the Ancient Book in the hands: a thing on the camera, its words drawn once on two sheets. **Stand-in:** boards and lectern are models of the kit, named in `MODELS` |
 | `journal.gd` | the journal, key J |
 | `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
 | `test_desert.gd` | stages 1 to 5, played with real keys: right, wrong, again, saved and loaded in between |
@@ -68,11 +69,11 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 ## Stages 1 to 5
 | Stage | One does | Wrong | Again |
 |---|---|---|---|
-| `idle` | at the church north of the archivist, read three books, pull four separate levers in any order and take the tablet. The map stays in the house | | every page, as often as one likes; the voice in the journal |
+| `idle` | at the church north of the archivist, take the Ancient Book from the lectern, then read the tablet at the altar. The map stays in the house | without the book the tablet says nothing | every page, as often as one likes; the voice in the journal |
 | `tablet`, `veyrath` | follows the children, finds three pieces (bed, chest, shelf), sets them together on the table of the elder | the piece slides back | the children come again while a piece is hidden; the page on the table |
 | `dunes` | E at a marker calls a gust: steps come out of the sand, the true echo leaves them, a false one leaves none and fades | the false way ends in nothing | at every marker |
 | `oasis` | look into the water and press E. Restore the 3 by 3 mural to see the three signs | | E, or the journal |
-| `oasis`, `seal` | restore the 4 by 4 count at the first mirror or dial. Then take a mirror in hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
+| `oasis`, `court`, `seal` | restore the 4 by 4 count at the first mirror or dial. Then take a mirror in hand (A D W S, E lets go), then the dial, until 17:30 | mirror and dial stay as they are | until each stands right |
 | `hall` | the seal slides aside, one goes down | | the scene never comes twice |
 
 - **Shared by the run:** pieces, clues, mirrors, dial, seal. **Each for themselves:** whether door and chest stand open, which piece one holds, how much of the trail is bare.
@@ -96,6 +97,7 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **The answer of the trial** is one mesh, `mirage`. Its place comes only from `reflect_mask`, which the rules send only to who stands in the room. The water shader mirrors walls, columns and candles and nothing else, on every setting the same. After a change there: `--quest-tour DIR --part mirage` on high and low; it sets the true one beneath each of the seven and compares the pictures.
 - **The kingdom has a sky, the rooms have none.** `golden_at()` in main.gd says where; day.gd then draws the one afternoon `REMEMBERED` and does not touch the clock. The sky is switched, no map is handed over: that would hold a picture for 50 ms.
 - **Whoever cannot see it** switches on a sign in the journal, only in this stage (`sign` in `menu.kept`): a star of light with a dark edge on the water, and a ringing from there with its line of text.
+- **What is saved** has version 2 since the Ancient Book. `state.gd` still reads version 1 by its old rules and turns it into what it has earned (`_from_one`, `_earned`); nothing earned is lost, and the file is written anew. `court`, `cairn`, `canyon_seen` and `relocate` are there for the steps that follow: so far nobody reaches `court` but through an old file, and it is played like `oasis`.
 - **Echoes** belong to who left them, stand where they were left, and go when their owner leaves the room or the world. They are not saved; how far the order was right is.
 - **The scene of the guardian belongs to each player alone** (`gift.gd`). The rules give the shard to all of the run when the first one takes it; who still watches sees the scene to its end and hears of it then.
 - **The restored rooms** are one number, `glow`, from 0 to 1: it glides while one is below and stands at its end after loading. The walls lose their stains only two rooms away from the own feet.
@@ -105,4 +107,4 @@ Shaders of the quest, in `../shaders/`: `kit`, `kit_glass` (the things), `rememb
 - **The sanctuary is the fourth space** (`SANCTUARY`, `VAULT_LINE` in `../main.gd`): floor at 0, no sky, no wind, no land. `main.space_at()` says 3 there. Its own light stands in `CLOSED` of `../day.gd`; the hour outside goes on. Arrays of the other spaces have no fourth entry.
 - **Who sees whom:** `main.meets()`. In the sanctuary only those of the own run.
 - **Settings:** `main.menu.wants("subtitles" | "calm" | "large")`; parts ask `quest.calm()` before anything sways or flashes.
-- **Trying:** `--quest STAGE` (idle, tablet, veyrath, dunes, oasis, seal, hall, echo, trial, guardian, kingdom). Tests and `--quest` never touch `user://remembrance.json`.
+- **Trying:** `--quest STAGE` (idle, tablet, veyrath, dunes, oasis, court, seal, hall, echo, trial, guardian, kingdom). Tests and `--quest` never touch `user://remembrance.json`.

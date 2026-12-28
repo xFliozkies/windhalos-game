@@ -29,7 +29,7 @@ class Cutter:
 	const AISLE := 4.4
 	const BAYS := [[-8.0, 2.0], [-3.0, 3.0], [3.0, 3.0], [8.0, 2.0]]  # z of the middle, half its length: from column to column
 	const MORE := {"Oiled": 1.2, "Walnut": 1.2, "Mirror": 1.0, "Oxide": 2.4, "Terracotta": 0.7, "Plaster": 4.0}  # plaster as large as on the walls beside it
-	const LEVER := 0.32  # so far from z 0 there are no tiles on the side walls: there a lever hangs
+	const LEVER := 0.0  # so far from z 0 there are no tiles on the side walls: they run through
 	const BEND := 12  # pieces in half of a pointed arch
 	const DOOR := {"x": 0.0, "half": 2.0, "sill": 0.0, "spring": 4.0, "rise": 2.0}
 	const PORCH := {"x": 0.0, "half": 2.1, "sill": 0.0, "spring": 3.6, "rise": 2.5}

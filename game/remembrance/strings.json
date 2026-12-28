@@ -118,8 +118,10 @@
 		"CLUE_ORDER_MOON_STAR_SUN": "Only the water remembers: moon, then star, then sun.",
 		"CLUE_KINGDOM_REMEMBERED": "The kingdom is gone. The shard has kept it.",
 
-		"HINT_IDLE_1": "In Azhara an indigo banner with a sun hangs beside a door.",
-		"HINT_IDLE_2": "The archivist has left a tablet on the desk.",
+		"PULL": "Pull the lever",
+		"LOCKED_VOLUMES": "Three book seals lie dark on the bracket.",
+		"HINT_IDLE_1": "Seek the tall church north of the archivist's house in Azhara.",
+		"HINT_IDLE_2": "Read the three volumes on the west shelves. Four handles guard the stone.",
 		"HINT_TABLET_1": "The map on the desk shows where the counting begins.",
 		"HINT_TABLET_2": "Go from the survey stone 147 metres to the west and 32 to the north.",
 		"HINT_VEYRATH_1": "Three houses of Veyrath each keep a piece of a tablet.",

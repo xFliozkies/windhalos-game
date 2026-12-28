@@ -191,25 +191,163 @@ func survey() -> void:
 
 
 # ---- Azhara
+var handles := {}
+var revealed := false
+
+
+func wall_image(at: Vector3, side: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var canvas := SubViewport.new()
+	canvas.size = Vector2i(640, 640)
+	canvas.disable_3d = true
+	canvas.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(canvas)
+	var painting := preload("res://remembrance/slider.gd").new()
+	painting.size = Vector2(640, 640)
+	canvas.add_child(painting)
+	painting.painted.connect(func() -> void: canvas.render_target_update_mode = SubViewport.UPDATE_ONCE)
+	painting.setup(side, [], true)
+	var slab := MeshInstance3D.new()
+	var face := QuadMesh.new()
+	face.size = Vector2(2.8, 2.8)
+	slab.mesh = face
+	var pigment := StandardMaterial3D.new()
+	pigment.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pigment.albedo_color = Color(0.78, 0.69, 0.57)
+	pigment.albedo_texture = canvas.get_texture()
+	slab.material_override = pigment
+	slab.position = at
+	slab.visibility_range_end = 65
+	shell.add_child(slab)
+
+
+func church() -> void:
+	var h := Transform3D(Basis.IDENTITY, spot("church"))
+	for sign_ in [-1, 1]:
+		for z in range(-8, 10, 4):
+			jobs.append(put.bind("Plaster_Wall_2m", h * Vector3(8 * sign_, 0, z), -90 * sign_, true, 1.0, 0.0, 2.0))
+		for x in [2, 6]:
+			jobs.append(put.bind("Plaster_Wall_2m", h * Vector3(x * sign_, 0, -10), 0.0, true, 1.0, 0.0, 2.0))
+		for x in [4, 6]:
+			jobs.append(put.bind("Plaster_Wall_2m", h * Vector3(x * sign_, 0, 10), 180.0, true, 1.0, 0.0, 2.0))
+		for z in [-6, 0, 6]:
+			jobs.append(put.bind("Sanctuary_Column", h * Vector3(4 * sign_, 0, z), 0.0, true, 1.0, 0.0, 1.5))
+		for z in [-8, -4, 0, 4, 8]:
+			for x in [2, 6]:
+				jobs.append(put.bind("Flagstone_2m", h * Vector3(x * sign_, 6.2, z), 0.0, true, 1.0, 0.0, 2.0))
+		for z in [-6, -2, 2, 6]:
+			later("Pierced_Lantern", h, Vector3(6.9 * sign_, 0, z), 0, false)
+		later("Sanctuary_Column", h, Vector3(1.8 * sign_, 0, 10))
+		later("Sun_Banner", h, Vector3(4 * sign_, 2.6, 10.18))
+		later("Pierced_Lantern", h, Vector3(2.7 * sign_, 0, 10.8))
+		var n := 3 if sign_ < 0 else 4
+		var key := "PICTURE_NAME" if n == 3 else "COUNT_NAME"
+		var anchor := Vector3(5 * sign_, 0.8, -9.7)
+		jobs.append(wall_image.bind(h * (anchor + Vector3.UP), n))
+		offer(h * (anchor + Vector3.UP), key, 3.0, inspect_wall.bind(n, key))
+	later("Vaulted_Arch", h, Vector3(0, 4, 10))
+	later("Hanging_Bell", h, Vector3(0, 4, 10))
+	for z in [-5, -2, 1, 4, 7]:
+		later("Indigo_Carpet", h, Vector3(0, 0.03, z), 0, false)
+	for x in [-2.7, 2.7]:
+		for z in [-1.5, 1.5, 4.5]:
+			later("Village_Bench", h, Vector3(x, 0, z), 180)
+		later("Sanctuary_Column", h, Vector3(x, 0, -8))
+		later("Beeswax_Candles", h, Vector3(x * 0.45, 0, -7.2), 0, false)
+	for i in 3:
+		var pos := Vector3(-7.58, 0, 1.4 + i * 1.6)
+		later("Archive_Shelves", h, pos, 90)
+		books(h, pos, 90, 1)
+		var book := pos + Vector3(0.15, SHELF[1], 0)
+		later("Bound_Folio", h, book, 90, false, 0.9)
+		offer(h * book, "VOLUME_" + str(i + 1), 2.3, open_volume.bind(str(i + 1), false))
+	for i in 4:
+		var pos := spot("lever_" + str(i + 1))
+		jobs.append(lever.bind(i, pos))
+		offer(pos, "PULL", 2.35, pull.bind(i), func() -> bool: return not pulled(i))
+	jobs.append(
+		func() -> void:
+			var keeper: Node3D = main.pattern.copy() if main.pattern else Node3D.new()
+			shell.add_child(keeper)
+			keeper.position = h * Vector3(7, 0, -1.6)
+			keeper.rotation.y = -PI / 2
+			for mesh in keeper.find_children("*", "MeshInstance3D", true, false):
+				mesh.material_override = kit.mats[look].Limestone
+			put("Archivist_Desk", spot("tablet"))
+			parts.stone = put("Coordinate_Tablet", spot("tablet") + Vector3.UP * TABLET, 0, false)
+			parts.cover = put("Archive_Shelves", spot("tablet") + Vector3(0, 0, 0.7), 0, false)
+			set_handles(false)
+	)
+	offer(spot("tablet") + Vector3.UP * (TABLET + 0.26), "DO_READ", 2.4, examine, func() -> bool: return revealed)
+
+
+func lever(index: int, pos: Vector3) -> void:
+	var bracket := Node3D.new()
+	shell.add_child(bracket)
+	bracket.position = pos
+	bracket.rotation_degrees.y = [90, 0, 0, -90][index]
+	var arm := Node3D.new()
+	bracket.add_child(arm)
+	handles[index] = arm
+	for i in 4:
+		var piece := MeshInstance3D.new()
+		var block := BoxMesh.new()
+		block.size = [Vector3(0.31, 0.63, 0.12), Vector3(0.24, 0.12, 0.2), Vector3(0.06, 0.06, 0.47), Vector3(0.28, 0.1, 0.1)][i]
+		piece.mesh = block
+		piece.position.z = [-0.12, 0.0, 0.25, 0.48][i]
+		piece.material_override = kit.mats[look]["Cedar" if i == 0 else "Bronze"]
+		(bracket if i < 2 else arm).add_child(piece)
+
+
+func pulled(i: int) -> bool:
+	return (int(snap.get("mine", {}).get("levers", 0)) & (1 << i)) != 0
+
+
+func pull(i: int) -> void:
+	if snap.get("mine", {}).get("books", []).size() < 3:
+		quest.say("LOCKED_VOLUMES")
+		return
+	quest.do("pull_lever", {"lever": i})
+
+
+func set_handles(animate: bool) -> void:
+	if not parts.get("stone"):
+		return
+	for i: int in handles:
+		var arm: Node3D = handles[i]
+		var angle := 0.84 if pulled(i) else -0.84
+		if is_equal_approx(angle, arm.rotation.x):
+			continue
+		if animate and not quest.calm():
+			create_tween().tween_property(arm, "rotation:x", angle, 0.32)
+		else:
+			arm.rotation.x = angle
+	var unlocked_now: bool = snap.get("mine", {}).get("levers", 0) == 15 or snap.get("id", "") != ""
+	parts.stone.visible = unlocked_now
+	if animate and unlocked_now and not revealed:
+		quest.play("right", quest.place("tablet"))
+		create_tween().tween_property(parts.cover, "position:x", spot("tablet").x + 1.8, 0.1 if quest.calm() else 1.5)
+	elif not animate or not unlocked_now:
+		parts.cover.position.x = spot("tablet").x + (1.8 if unlocked_now else 0.0)
+	revealed = unlocked_now
+
+
 func azhara() -> void:
 	var h := house("house_a", spot("archivist_house"))
-	var d := Transform3D(Basis(Vector3.UP, turned("tablet")), spot("tablet"))
+	var d := Transform3D(Basis(Vector3.UP, turned("desk")), spot("desk"))
 	jobs.append(
 		func() -> void:
 			parts.door = set_("Sun_Door", h, Vector3(0.9, 0.0, 2.88), 0.0, true, 0.9, 0.0)
 			parts.leaf = parts.door.get_node("Swing") if parts.door else null
 	)
-	for side in [3, 4]:
-		var key := "PICTURE_NAME" if side == 3 else "COUNT_NAME"
-		var anchor := Vector3(-2.45 if side == 3 else 2.45, 1.55, 2.82)
-		later("Sun_Banner", h, anchor, 180.0, false, 1.0, 30.0)
-		offer(h * anchor, key, 2.1, inspect_wall.bind(side, key))
+	church()
 	later("Sun_Banner", h, Vector3(-1.15, 0.75, 2.94), 0.0, false, 1.0, 0.0)
 	later("Pierced_Lantern", h, Vector3(2.2, 0.0, 3.25), 20.0, false, 1.0)
 	jobs.append(
 		func() -> void:
-			put("Archivist_Desk", d.origin, rad_to_deg(turned("tablet")), true, 0.6)
-			put("Coordinate_Tablet", d.origin + Vector3.UP * TABLET, rad_to_deg(turned("tablet")), false, 0.7)
+			put("Archivist_Desk", d.origin, rad_to_deg(turned("desk")), true, 0.6)
+
 	)
 	later("Village_Map", d, Vector3(-0.52, TABLET, 0.18), 8.0, false, 0.7)
 	later("Beeswax_Candles", d, Vector3(0.72, TABLET, -0.2), 0.0, false, 0.7)
@@ -223,24 +361,19 @@ func azhara() -> void:
 	later("Floor_Cushion", h, Vector3(-2.3, 0.0, 1.5), 15.0)
 	later("Teal_Amphora", h, Vector3(2.9, 0.0, -2.1), 40.0)
 	main.dune.more([d * Vector3(0.72, TABLET + 0.42, -0.2), h * Vector3(-2.2, 1.3, 0.2)], h.origin)
-	for i in 3:
-		var pos := Vector3(-2.12 + i * 0.52, SHELF[1], -2.23)
-		later("Bound_Folio", h, pos, i * 9.0, false, 0.45)
-		offer(h * pos, "VOLUME_" + str(i + 1), 1.9, open_volume.bind(str(i + 1), false))
 	books(h, Vector3(-3.05, 0.0, -0.9), 90.0, 3)
 	offer(h * Vector3(0.9, 1.15, 2.9), "DO_OPEN", 2.6, unlock, func() -> bool: return not unlocked)
-	offer(spot("tablet") + Vector3.UP * (TABLET + 0.26), "DO_READ", 2.4, examine)
 	offer(
 		d * Vector3(-0.52, TABLET + 0.05, 0.18),
 		"DO_LOOK",
 		2.2,
-		func() -> void: quest.read("MAP_TITLE", "", "MAP_NOTE", quest.place("tablet"), quest.vision.map())
+		func() -> void: quest.read("MAP_TITLE", "", "MAP_NOTE", quest.place("desk"), quest.vision.map())
 	)
 	offer(
 		d * Vector3(0.62, TABLET + 0.05, 0.30),
 		"DO_READ",
 		2.0,
-		func() -> void: quest.read("SCROLL_TITLE", "", "SCROLL_NOTE", quest.place("tablet"))
+		func() -> void: quest.read("SCROLL_TITLE", "", "SCROLL_NOTE", quest.place("desk"))
 	)
 
 
@@ -889,6 +1022,7 @@ func slope() -> void:  # a foot that comes down on an edge would catch: what one
 
 func follow(s: Dictionary) -> void:
 	snap = s
+	set_handles(not quest.warming)
 	show_back()
 	if snap.get("id", "") != run:  # another journey: what only this player had done begins anew too
 		run = snap.get("id", "")

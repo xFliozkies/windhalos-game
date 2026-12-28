@@ -98,6 +98,11 @@ func at(t: String, place: String) -> void:
 
 
 func act(t: String, action: String, args := {}, place := "") -> String:
+	if action == "examine_tablet" and place == "tablet" and q.run_of(t).is_empty():
+		for i in 3:
+			act(t, "read_volume", {"volume": str(i + 1)}, "library")
+		for i in [2, 0, 3, 1]:
+			act(t, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
 	if place != "":
 		at(t, place)
 	var r := q.apply(t, action, args, here)
@@ -177,7 +182,7 @@ func true_slot(t: String) -> int:  # found the way a player finds it: by what is
 func test_alone_from_the_first_to_the_last_stage() -> void:
 	same("no remote books", act(A, "read_volume", {"volume": "1"}, "oasis"), "too_far")
 	for book in ["3", "2", "1", "2"]:
-		same("read a volume", act(A, "read_volume", {"volume": book}, "archivist_house"), "ok")
+		same("read a volume", act(A, "read_volume", {"volume": book}, "library"), "ok")
 	same("one copy per volume", see(A).mine.books, ["3", "2", "1"])
 	same("the tablet can be read", act(A, "examine_tablet", {}, "tablet"), "ok")
 	same("then the way is known", [see(A).stage, see(A).mine.clues], ["tablet", ["coord_147w_032n"]])
@@ -448,10 +453,28 @@ func test_the_true_shard_is_a_secret() -> void:
 	var seen := {}
 	for i in 700:
 		var s := State.new()
+		s._me(A).levers = 15
 		s.apply(A, "examine_tablet", {}, {A: {"id": 1, "at": State.place("tablet")}})
 		var k: int = s.run_of(A).true_pedestal
 		seen[k] = seen.get(k, 0) + 1
 	same("every place can be the true one", range(7).all(func(k: int) -> bool: return seen.get(k, 0) > 50 and seen[k] < 160), true)
+
+
+func test_sealed_tablet() -> void:
+	at(A, "tablet")
+	same("sealed", act(A, "examine_tablet"), "too_early")
+	same("books needed", act(A, "pull_lever", {"lever": 0}, "lever_1"), "too_early")
+	for i in 3:
+		act(A, "read_volume", {"volume": str(i + 1)}, "library")
+	same("cannot pull from library", act(A, "pull_lever", {"lever": 3}), "too_far")
+	for i in [2, 0, 2, 3]:
+		act(A, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
+	at(A, "tablet")
+	same("one missing", act(A, "examine_tablet"), "too_early")
+	q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	act(A, "pull_lever", {"lever": 1}, "lever_2")
+	at(A, "tablet")
+	same("revealed after reload", act(A, "examine_tablet"), "ok")
 
 
 func test_refused() -> void:
@@ -522,6 +545,7 @@ func test_a_snapshot_fits_into_one_message() -> void:
 	for i in 60:
 		var t := "%032x" % i
 		here[t] = {"id": 1000000 + i, "at": State.place("tablet")}
+		q._me(t).levers = 15
 		q.apply(t, "examine_tablet", {}, here)
 	var first := "%032x" % 0
 	here[first].at = State.place("shards")
@@ -623,7 +647,7 @@ func test_many_strangers_do_not_fill_the_file() -> void:
 	for i in 80:
 		var t := "%032x" % i
 		here[t] = {"id": 2, "at": State.place("tablet")}
-		act(t, "examine_tablet")
+		act(t, "examine_tablet", {}, "tablet")
 		gone(t)
 	same("the oldest runs make room, not the own one", [q.runs.size(), q.players.size(), see(A).id], [64, 64, mine])
 	var s := Store.new(file())
@@ -708,6 +732,7 @@ func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-2
 	one.state.runs[run].stage = "oasis"
 	same("the first writes", one.save(), true)
 	two.state._put(two.state._me(A).clues, "time_1730")
+	two.state._me(B).levers = 15
 	two.state.apply(B, "examine_tablet", {}, {B: {"id": 2, "at": State.place("tablet")}})
 	two.save_soon()
 	two.finish()

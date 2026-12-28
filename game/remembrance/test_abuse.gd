@@ -46,6 +46,7 @@ func machine(stage: String) -> State:  # two players of one run at this stage
 	for t: String in here:
 		q.apply(t, "hello", {}, here)
 		if stage != "idle":
+			q._me(t).levers = 15
 			q.apply(t, "examine_tablet", {}, here)
 	if stage != "idle":
 		var run := q.run_of(A)

@@ -286,14 +286,24 @@ static func beginning(token: String, to: String) -> RefCounted:
 				act.call("leave_echo", {"plate": p}, "plate_" + p)
 		state.tick(q.hold_seconds + 0.1, {token: {"id": 1, "at": rules.place("plate_" + q.plates[-1])}})
 	var steps := {
-		"tablet": func() -> void: act.call("examine_tablet", {}, "tablet"),
+		"tablet":
+		func() -> void:
+			for i in 3:
+				act.call("read_volume", {"volume": str(i + 1)}, "library")
+			for i in 4:
+				act.call("pull_lever", {"lever": i}, "lever_" + str(i + 1))
+			act.call("examine_tablet", {}, "tablet"),
 		"veyrath": func() -> void: act.call("take_fragment", {"fragment": "left"}, "fragment_left"),
 		"dunes":
 		func() -> void:
 			for f: String in q.fragments:
 				act.call("take_fragment", {"fragment": f}, "fragment_" + f)
 				act.call("place_fragment", {"fragment": f, "slot": f}, "elder_table"),
-		"oasis": func() -> void: act.call("inspect_oasis", {}, "oasis"),
+		"oasis":
+		func() -> void:
+			state.run_of(token).picture = rules.Slides.pack(rules.Slides.solved(3))
+			act.call("inspect_oasis", {}, "oasis")
+			state.run_of(token).inscription = rules.Slides.pack(rules.Slides.solved(4)),
 		"seal":
 		func() -> void:
 			for o: String in q.obelisks.order:

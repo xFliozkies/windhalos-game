@@ -56,7 +56,7 @@ func test_the_house_of_the_archivist() -> void:
 	await go(in_(h, 0.9, 4.6))
 	await use("it asks to be opened", main.DESERT + h * Vector3(0.9, 1.15, 2.9), "DO_OPEN")
 	ok("one walks in", await go(in_(h, 0.6, 0.5)) and await go(in_(h, 0.55, -0.72)))
-	var desk := Transform3D(Basis(Vector3.UP, part.turned("tablet")), part.spot("tablet"))
+	var desk := Transform3D(Basis(Vector3.UP, part.turned("desk")), part.spot("desk"))
 	await use("the map", main.DESERT + desk * Vector3(-0.52, 0.86, 0.18), "DO_LOOK")
 	ok("its page says where the counting begins", said("MAP_NOTE"))
 	ok("and it is drawn", quest.hud.card.find_children("*", "Control", true, false).any(func(c: Node) -> bool: return c is Vision.Map))
@@ -67,6 +67,8 @@ func test_the_house_of_the_archivist() -> void:
 	ok("is read", said("SCROLL_NOTE"))
 	await tap(KEY_E)
 	same("nothing has begun yet", quest.snap.stage, "idle")
+	await church()
+	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
 	await use("the tablet", quest.place("tablet") + Vector3.UP * 1.09, "DO_READ")
 	ok("begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	ok("the archivist speaks", await until(func() -> bool: return said("ARCHIVIST_1")))
@@ -192,6 +194,8 @@ func test_a_new_journey_begins_from_the_beginning() -> void:
 	quest.leave_run()
 	await until(func() -> bool: return quest.snap.id == "")
 	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
+	await church()
+	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
 	quest.do("examine_tablet")
 	ok("begins", await until(func() -> bool: return quest.snap.stage == "tablet"))
 	same(
@@ -270,6 +274,12 @@ func test_moon_star_sun() -> void:
 	await look_at_(quest.place("oasis") + Vector3(-30, 6, 0))
 	same("nothing in the sky", quest.offered, {})
 	await use("one looks into the water", quest.place("oasis") + Vector3(-10, 0, 1), "DO_LOOK")
+	ok("the image opens", quest.journal.visible)
+	var path := []
+	quest.State.Slides.scramble(3, 18, path)
+	for index in path:
+		quest.journal.push_tile(index)
+		await frames(3)
 	ok("it answers", await until(func() -> bool: return quest.vision.t >= 0.0))
 	var heard := []
 	var note := func(line: String) -> void: heard.append(line)

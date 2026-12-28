@@ -122,6 +122,10 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
         d = np.hypot(x - v["x"], z - v["z"]) + 5 * grad(x / 26, z / 26, 63)
         w = 1 - smooth(v["r"] * 0.86, v["r"] * 1.55, d)
         h = h * (1 - w) + (v["level"] + 0.30 * grad(x / 15, z / 15, 64) + 0.10 * grad(x / 5, z / 5, 65)) * w
+    cx, cz = P.CHURCH
+    apron = np.hypot(np.maximum(abs(x - cx) - 9, 0), np.maximum(abs(z - cz) - 11, 0))
+    blend = smooth(0, 16, apron)
+    h = h * blend + 9.0 * (1 - blend)
     e = shore(x, z)
     p = P.POND
     bed = p["level"] - 1.5 + 1.62 * smooth(0.35, 1.03, e) + 0.9 * smooth(1.0, 2.6, e)

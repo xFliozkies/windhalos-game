@@ -157,6 +157,7 @@ def scatter(land):
     r = np.random.default_rng(90)
     size = {s[1]: np.array(s[3]) for s in SHAPES if s[0] == "rock"}
     clear = [(*P.STAND, 14.0), (P.GATE["x"], P.GATE["z"], 15.0), (P.POND["x"], P.POND["z"], 20.0)]
+    clear.append((*P.CHURCH, 17))
     clear += [(v["x"], v["z"], v["r"] + 6) for v in P.VILLAGES.values()]
     ways = np.concatenate(P.WAYS)
     big, small = [], []

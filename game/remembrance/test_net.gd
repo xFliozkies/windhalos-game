@@ -102,6 +102,11 @@ func go(p: Player, place: String) -> void:  # and wait until the host knows it
 
 
 func act(p: Player, action: String, args := {}, place := "") -> String:
+	if action == "examine_tablet" and place == "tablet":
+		for i in 3:
+			await act(p, "read_volume", {"volume": str(i + 1)}, "library")
+		for i in 4:
+			await act(p, "pull_lever", {"lever": i}, "lever_" + str(i + 1))
 	if place != "":
 		await go(p, place)
 	var n := p.answers.size()

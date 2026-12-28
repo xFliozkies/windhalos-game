@@ -164,12 +164,34 @@ class Tour:
 	func door(x: float, z: float) -> Vector3:
 		return quest.place("archivist_house") + Vector3(x, 0, z).rotated(Vector3.UP, deg_to_rad(-14.0))
 
+	func church_tour() -> void:
+		await stand(quest.place("church") + Vector3(0, 0.1, 21), 0, 8)
+		await shot("church-front")
+		await stand(quest.place("church") + Vector3(0, 0.1, 8), 0)
+		await shot("church-inside")
+		await stand(quest.place("library") + Vector3(2, -0.95, 0), 90)
+		await look_at_(quest.place("library"))
+		await shot("church-library")
+		for i in 3:
+			quest.do("read_volume", {"volume": str(i + 1)})
+			await wait(0.2)
+		for i in 4:
+			var pos: Vector3 = quest.place("lever_" + str(i + 1))
+			await stand(pos + [Vector3(1.6, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, 1.6), Vector3(-1.6, 0, 0)][i], 0)
+			await look_at_(pos)
+			await shot("church-lever-" + str(i))
+			quest.do("pull_lever", {"lever": i})
+			await wait(0.5)
+		await stand(quest.place("tablet") + Vector3(0, 0.1, 1.7), 0)
+		await wait(1.5)
+
 	func desert() -> void:
 		tell("clues at the beginning: %s" % [quest.snap.get("mine", {}).get("clues")])
 		await stand(door(0.9, 6.0), -14.0)
 		await shot("1-house")
 		slow = 0.0
 		await go(door(0.9, 0.0))
+		await church_tour()
 		await look_at_(quest.place("tablet") + Vector3.UP * 1.05)
 		fresh("into the house")
 		await shot("2-prompt")
@@ -222,17 +244,18 @@ class Tour:
 		await wait(1.6)
 		await shot("a3-open")
 		await go(door(0.4, 0.9))
-		await look_at_(quest.place("tablet") + Vector3.UP * 0.8)
+		await look_at_(quest.place("desk") + Vector3.UP * 0.8)
 		await shot("a4-desk")
 		await stand(door(2.9, 1.9), 0.0)
 		await look_at_(door(-2.4, -1.8) + Vector3.UP * 0.9)
 		await shot("a5-room")
 		await stand(door(0.4, -0.75), 0.0)
-		await look_at_(quest.place("tablet") + Vector3(-0.52, 0.86, 0.18).rotated(Vector3.UP, deg_to_rad(-14.0)))
+		await look_at_(quest.place("desk") + Vector3(-0.52, 0.86, 0.18).rotated(Vector3.UP, deg_to_rad(-14.0)))
 		await shot("a6-map-on-desk")
 		await tap(KEY_E)
 		await shot("a7-map")
 		await tap(KEY_E)
+		await church_tour()
 		await look_at_(quest.place("tablet") + Vector3.UP * 1.05)
 		await tap(KEY_E)
 		await wait(1.2)
@@ -1015,6 +1038,18 @@ func test_one_can_leave_while_it_loads() -> void:  # whoever waits for a thread 
 	ok("at four moments, and soon (%.1f s at most)" % (longest / 1000.0), longest < 8000)
 
 
+func church() -> void:
+	await stand(quest.place("library") + Vector3(1, -0.95, 0))
+	for i in 3:
+		quest.do("read_volume", {"volume": str(i + 1)})
+		await frames(6)
+	for i in 4:
+		await stand(quest.place("lever_" + str(i + 1)) + Vector3(0, -1.15, 1))
+		quest.do("pull_lever", {"lever": i})
+		await frames(6)
+	ok("the tablet appears", await until(func() -> bool: return quest.parts[0].revealed))
+
+
 func test_walk_to_the_tablet_and_read_it() -> void:
 	await begin("own.json")
 	print(
@@ -1038,6 +1073,9 @@ func test_walk_to_the_tablet_and_read_it() -> void:
 	same("it can be opened", quest.offered.get("text"), "DO_OPEN")
 	await tap(KEY_E)
 	ok("one gets in by the door", await go(room(0.9, 0.0)))
+	await look_at_(tablet)
+	await church()
+	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.7))
 	await look_at_(tablet)
 	ok("before the tablet one can read it", "Read" in texts(quest.hud))
 	walker.turn += PI

@@ -122,6 +122,10 @@ def places(x, z, h):  # level ground where people live, and the hollow of the oa
         d = np.hypot(x - v["x"], z - v["z"]) + 5 * grad(x / 26, z / 26, 63)
         w = 1 - smooth(v["r"] * 0.86, v["r"] * 1.55, d)
         h = h * (1 - w) + (v["level"] + 0.30 * grad(x / 15, z / 15, 64) + 0.10 * grad(x / 5, z / 5, 65)) * w
+    # The wind trail crosses a low saddle. Ease its banks beyond the last house.
+    lane = abs(z - (190 - 0.04 * x))
+    flat = (1 - smooth(4, 30, lane)) * smooth(65, 120, -x) * (1 - smooth(798, 812, -x))
+    h = h * (1 - flat) + (8 + 1.4 * np.sin(x / 29)) * flat
     cx, cz = P.CHURCH
     apron = np.hypot(np.maximum(abs(x - cx) - 9, 0), np.maximum(abs(z - cz) - 11, 0))
     blend = smooth(0, 16, apron)

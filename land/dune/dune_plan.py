@@ -45,7 +45,7 @@ LOW = [
 QUIET = [(0, 300), (-60, 210), (-146, 236), (92, 150), (190, 40), (322, -64)]
 # Villages: middle, turn, height of the ground there; the houses stand in dune_village.py
 VILLAGES = dict(
-    oasis=dict(x=-146.0, z=236.0, r=39.0, level=7.4),  # the large one, a short way from the water
+    oasis=dict(x=-846.0, z=236.0, r=39.0, level=7.4),  # Veyrath, west of the oasis
     well=dict(x=322.0, z=-64.0, r=26.0, level=9.0),  # the small one, far out behind the arch
 )
 
@@ -71,7 +71,7 @@ VILLAGES.update(settlements())
 # The ways people walk between them, only a little trodden
 WAYS = [
     spline([(4, 322), (3, 306), (-4, 286), (-20, 262), (-34, 236), (-38, 214), (-44, 201)], 1.0),
-    spline([(-34, 236), (-60, 230), (-88, 232), (-112, 236), (-146, 236)], 1.0),
+    spline([(-34, 236), (-52, 192), (-210, 198), (-360, 204), (-510, 210), (-660, 216), (-808, 222), (-846, 236)], 1.0),
     spline([(-38, 214), (-8, 206), (28, 186), (60, 166), (84, 146), (96, 128), (128, 92), (176, 44), (226, 2), (276, -36), (300, -54), (322, -64)], 1.0),
 ]  # fmt: skip
 

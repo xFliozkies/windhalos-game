@@ -15,7 +15,7 @@
 		"MEMORY_ECHO": "Memory Echo",
 
 		"STAGE_IDLE": "The house of the archivist",
-		"STAGE_TABLET": "147 west, 32 north",
+		"STAGE_TABLET": "847 west, 32 north",
 		"STAGE_VEYRATH": "Veyrath, the empty village",
 		"STAGE_DUNES": "The whispering dunes",
 		"STAGE_OASIS": "The oasis of memories",
@@ -78,7 +78,7 @@
 		"KEYS_DIAL": "A D  turn",
 
 		"TABLET_TITLE": "Coordinate tablet",
-		"TABLET_INSCRIPTION": "147 W / 032 N",
+		"TABLET_INSCRIPTION": "847 W / 032 N",
 		"TABLET_NOTE": "Counted from the survey stone. One step is one metre.",
 		"MAP_NOTE": "The survey stone stands by the road before the gate. All ways of the old kingdom are counted from there, one metre to a step.",
 		"MAP_TITLE": "The map of the archivist",
@@ -113,7 +113,7 @@
 		"LEAVE_YES": "Leave it",
 		"LEAVE_NO": "Stay",
 
-		"CLUE_COORD_147W_032N": "147 W / 032 N. From the survey stone 147 steps to the west and 32 to the north.",
+		"CLUE_COORD_147W_032N": "847 W / 032 N. From the survey stone 847 steps to the west and 32 to the north.",
 		"CLUE_TIME_1730": "17:30. The sun looks through the great arch.",
 		"CLUE_ORDER_MOON_STAR_SUN": "Only the water remembers: moon, then star, then sun.",
 		"CLUE_KINGDOM_REMEMBERED": "The kingdom is gone. The shard has kept it.",
@@ -123,7 +123,7 @@
 		"HINT_IDLE_1": "Seek the tall church north of the archivist's house in Azhara.",
 		"HINT_IDLE_2": "Read the three volumes on the west shelves. Four handles guard the stone.",
 		"HINT_TABLET_1": "The map on the desk shows where the counting begins.",
-		"HINT_TABLET_2": "Go from the survey stone 147 metres to the west and 32 to the north.",
+		"HINT_TABLET_2": "Go from the survey stone 847 metres to the west and 32 to the north.",
 		"HINT_VEYRATH_1": "Three houses of Veyrath each keep a piece of a tablet.",
 		"HINT_VEYRATH_2": "The pieces belong together on the table of the elder.",
 		"HINT_DUNES_1": "Follow the wind markers. A gust uncovers what the sand hides.",

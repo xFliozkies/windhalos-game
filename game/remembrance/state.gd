@@ -526,6 +526,8 @@ func _oasis(run: Dictionary, token: String, here: Dictionary) -> String:
 		return "too_far"
 	if run.oasis_seen:
 		return "again"
+	if run.picture != Slides.pack(Slides.solved(3)):
+		return "too_early"
 	run.oasis_seen = true
 	_rise(run, "oasis")
 	_learn(run, "order_moon_star_sun")
@@ -542,6 +544,8 @@ func _turn(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -
 		return "bad_args"
 	if not _near(token, here, "adjust_obelisk", ["obelisk_" + w]):
 		return "too_far"
+	if run.stage == "oasis" and run.inscription != Slides.pack(Slides.solved(4)):
+		return "too_early"
 	var o: Dictionary = run.obelisks[w]
 	if o.latched:
 		return "again"

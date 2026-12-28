@@ -167,7 +167,16 @@ func story() -> void:
 		await act(pieces[f], "take_fragment", {"fragment": f}, "fragment_" + f)
 	for f: String in pieces:
 		await act(a, "place_fragment", {"fragment": f, "slot": f}, "elder_table")
-	await act(b, "inspect_oasis", {}, "oasis")
+	for side in [3, 4]:
+		var path := []
+		State.Slides.scramble(side, 18 if side == 3 else 36, path)
+		var where := "oasis" if side == 3 else "sun_dial"
+		var key := "picture" if side == 3 else "inscription"
+		await go(host, where)
+		for index in path:
+			same("a shared tile", await act(host, "slide", {"side": side, "before": host.quest.snap[key], "index": index}), "ok")
+		if side == 3:
+			await act(b, "inspect_oasis", {}, "oasis")
 	await act(a, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon")
 	await act(b, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star")
 	await act(c, "adjust_obelisk", {"which": "sun", "yaw": 286, "pitch": 1}, "obelisk_sun")

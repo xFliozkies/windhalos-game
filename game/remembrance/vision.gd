@@ -323,8 +323,8 @@ class Card:
 class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 	extends Control
 	const SIZE := Vector2(760, 480)
-	const MIDDLE := Vector2(85, 127)  # of the desert, in the middle of the sheet
-	const SCALE := 1.10
+	const MIDDLE := Vector2(-265, 127)  # of the desert, in the middle of the sheet
+	const SCALE := 0.56
 	const INK := Color(0.23, 0.15, 0.09)
 	var main: Node3D
 
@@ -385,9 +385,9 @@ class Map:  # north is up. Only what the archivist knew: no arrow, no distance
 		words(arch + Vector2(-46, 24), "PLACE_ARCH", 18, 0.8)
 		for i in 9:
 			draw_circle(
-				at(-150, 238) + Vector2(sin(i * 2.4) * 22.0, cos(i * 3.1) * 13.0), 15.0 + 7.0 * sin(i * 1.9), Color(0.20, 0.16, 0.15, 0.30)
+				at(-846, 236) + Vector2(sin(i * 2.4) * 22.0, cos(i * 3.1) * 13.0), 15.0 + 7.0 * sin(i * 1.9), Color(0.20, 0.16, 0.15, 0.30)
 			)
-		words(at(-150, 238) + Vector2(-66, 52), "MAP_LOST", 17, 0.7)
+		words(at(-846, 236) + Vector2(-66, 52), "MAP_LOST", 17, 0.7)
 		# the rose: north is up, and the sun comes out of the east
 		var rose := Vector2(672, 392)
 		draw_colored_polygon(Vision.star(rose, 36.0, 4, 0.22), Color(INK, 0.85))

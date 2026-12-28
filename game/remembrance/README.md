@@ -5,12 +5,12 @@ The quest of the desert. This page is the contract between its parts; change it 
 | Place | Is | At |
 |---|---|---|
 | Azhara, lived in | the village `well` in `../../land/dune/dune_plan.py` | 322, -64 |
-| Veyrath, abandoned | the village `oasis` there | -146, 236 |
+| Veyrath, abandoned | the village `oasis` there | -846, 236 |
 | Oasis of Memories | `POND` | -30, 186 |
 | Three obelisks, sundial, solar seal | beside the great `ARCH` | near 92, 150 (arch turned -30 degrees) |
 | Survey stone, the origin of all coordinates | on the way before the gate | 1, 268 |
 
-**147 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 147 = -146 and 268 - 32 = 236, the middle of Veyrath. No settlement was moved for it. The map in the archivist's house says where the stone stands and how long a step is.
+**847 W / 032 N** counts from the survey stone, one step is one metre, west is -x, north is -z: 1 - 847 = -846 and 268 - 32 = 236, the middle of Veyrath. The original clue ID remains valid for existing saves. The three books and four levers are in the church at (326, -96). The map in the archivist's house says where the stone stands and how long a step is.
 
 ## Rules
 - **One authority.** All progress is decided in one state machine without nodes, so that it runs in a test without a picture. Alone the player's own game holds it; together the host does. Guests send only what they want to do; the host checks membership, stage, distance and action. Doing a thing twice changes nothing.

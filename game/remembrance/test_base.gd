@@ -271,7 +271,7 @@ class Tour:
 		await begin("tablet")
 		await stand(main.DESERT + Vector3(-103, 0, 237.5), 90.0, 2.0)
 		await shot("b1-arch-far")
-		await stand(main.DESERT + Vector3(-110.5, 0, 236.8), 90.0, 6.0)
+		await stand(main.DESERT + Vector3(-810.5, 0, 236.8), 90.0, 6.0)
 		await shot("b1-arch")
 		for f: String in ["left", "center", "right"]:
 			var ways: Array = quest.parts[0].ways[f]
@@ -1088,7 +1088,7 @@ func test_walk_to_the_tablet_and_read_it() -> void:
 	main.menu.typing = false
 	await tap(KEY_E)
 	ok("E begins the journey", await until(func() -> bool: return quest.snap.stage == "tablet"))
-	ok("one sees what stands there", "147 W / 032 N" in texts(quest.hud))
+	ok("one sees what stands there", "847 W / 032 N" in texts(quest.hud))
 	same("the clue is one's own", quest.snap.mine.clues, ["coord_147w_032n"])
 
 

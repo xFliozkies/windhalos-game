@@ -494,6 +494,16 @@ def scatter(land, rocks):
                         pz,
                         r.uniform(0.7, 1.4),
                     )
+    # Small islands of shade. Keep the sand between them bare.
+    for _ in range(90):
+        x, z = r.uniform(-950, 950, 2)
+        if max(abs(x), abs(z)) < 410 or not free(x, z, 3.0) or land.look(land.steep, x, z) > 0.20:
+            continue
+        put("acacia", x, z, r.uniform(0.65, 1.1))
+        for _ in range(5):
+            px, pz = (x, z) + r.normal(0, 3, 2)
+            if free(px, pz, 0.6):
+                put(r.choice(["scrub1", "scrub2", "grass1"]), px, pz, r.uniform(0.65, 1.15))
     for v in P.VILLAGES.values():  # palms between the houses
         for a, k in ((0.4, 0.62), (2.2, 0.58), (3.9, 0.66), (5.2, 0.95), (1.35, 1.02), (3.1, 1.05)):
             x, z = v["x"] + np.cos(a) * k * v["r"], v["z"] + np.sin(a) * k * v["r"]

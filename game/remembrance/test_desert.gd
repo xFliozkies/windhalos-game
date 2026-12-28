@@ -67,6 +67,7 @@ func test_the_house_of_the_archivist() -> void:
 	ok("is read", said("SCROLL_NOTE"))
 	await tap(KEY_E)
 	same("nothing has begun yet", quest.snap.stage, "idle")
+	ok("and out again", await go(in_(h, 0.9, 1.0)) and await go(in_(h, 0.9, 6.0)))
 	await church()
 	await stand(quest.place("tablet") + Vector3(0, 0.05, 1.3))
 	await use("the tablet", quest.place("tablet") + Vector3.UP * 1.09, "DO_READ")
@@ -75,7 +76,7 @@ func test_the_house_of_the_archivist() -> void:
 	ok("one line after the other", await until(func() -> bool: return said("ARCHIVIST_3"), 12.0))
 	await tap(KEY_E)
 	ok("both stand in the journal", quest.kept.has("KEPT_MAP") and quest.kept.has("VOICE_ARCHIVIST"))
-	ok("and out again", await go(in_(h, 0.9, 1.0)) and await go(in_(h, 0.9, 6.0)))
+	ok("leave through the church doors", await go(quest.place("church") + Vector3(0, 0.05, 11)))
 
 
 func test_it_stays_open_after_a_new_start() -> void:
@@ -95,8 +96,8 @@ func test_the_children() -> void:
 	var heard := []
 	var note := func(line: String) -> void: heard.append(line)
 	quest.audio.sounded.connect(note)
-	await stand(at(-108, 236.4), PI / 2.0)
-	ok("one walks through the broken arch", await go(at(-124, 236.4)))
+	await stand(at(-808, 236.4), PI / 2.0)
+	ok("one walks through the broken arch", await go(at(-824, 236.4)))
 	ok("a bell tells of it", "SOUND_BELL" in heard)
 	quest.audio.sounded.disconnect(note)
 	await stand(main.DESERT + part.ways.left[1] + (part.ways.left[1] - part.ways.left[3]).normalized() * 9.0 + Vector3.UP * 0.1)
@@ -224,7 +225,7 @@ func test_from_marker_to_marker() -> void:
 		if i == 0:
 			await stand(at(before.x - main.DESERT.x, before.z - main.DESERT.z))
 		else:
-			ok("on foot to marker %d" % i, await go(before, 0.4, 14.0))
+			ok("on foot to marker %d" % i, await go(before, 0.4, 55.0))
 		await use("it calls the wind", a + Vector3.UP * 0.95, "DO_GUST")
 		ok("one reads of it", await until(func() -> bool: return said("SOUND_GUST")))
 		ok("steps come out of the sand", await until(func() -> bool: return part.trail[i].w > 1.0))

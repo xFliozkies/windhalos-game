@@ -262,6 +262,10 @@ def scatter(land):
         x, z = r.uniform(-1000, 1000, 2)
         if land.look(land.wash, x, z) > r.uniform(0.25, 1.0):
             crumbs(x, z, 1.5, int(r.integers(1, 5)))
+    for _ in range(52):
+        x, z = r.uniform(-940, 940, 2)
+        if max(abs(x), abs(z)) > 430 and free(x, z, 12):
+            group(x, z, r.uniform(0.75, 1.5), int(r.integers(3, 7)))
     return big, small
 
 

@@ -146,7 +146,9 @@ func to_dunes(t: String) -> void:
 
 func to_hall(t: String) -> void:
 	to_dunes(t)
+	q.run_of(t).picture = State.Slides.pack(State.Slides.solved(3))
 	act(t, "inspect_oasis", {}, "oasis")
+	q.run_of(t).inscription = State.Slides.pack(State.Slides.solved(4))
 	act(t, "adjust_obelisk", {"which": "moon", "yaw": 344.8, "pitch": 4.1}, "obelisk_moon")
 	act(t, "adjust_obelisk", {"which": "star", "yaw": 312.1, "pitch": 0.5}, "obelisk_star")
 	act(t, "adjust_obelisk", {"which": "sun", "yaw": 285.9, "pitch": 0.8}, "obelisk_sun")
@@ -193,8 +195,12 @@ func test_alone_from_the_first_to_the_last_stage() -> void:
 		same("the piece %s fits" % f, act(A, "place_fragment", {"fragment": f, "slot": f}, "elder_table"), "ok")
 	same("the tablet is whole", [see(A).stage, see(A).mine.clues[-1]], ["dunes", "time_1730"])
 	same("a gust can be asked for", act(A, "request_gust", {"marker": 5}, "marker_5"), "ok")
+	same("the picture is required", act(A, "inspect_oasis", {}, "oasis"), "too_early")
+	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	same("the oasis shows its picture", act(A, "inspect_oasis", {}, "oasis"), "ok")
 	same("the order is known", [see(A).stage, see(A).mine.clues[-1]], ["oasis", "order_moon_star_sun"])
+	same("the count is required", act(A, "adjust_obelisk", {"which": "moon", "yaw": 344.0, "pitch": 4}, "obelisk_moon"), "too_early")
+	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	same("moon", act(A, "adjust_obelisk", {"which": "moon", "yaw": 344.0, "pitch": 4}, "obelisk_moon"), "ok")
 	same("star", act(A, "adjust_obelisk", {"which": "star", "yaw": -48.0, "pitch": 1}, "obelisk_star"), "ok")
 	same("sun", act(A, "adjust_obelisk", {"which": "sun", "yaw": 286.0, "pitch": 1}, "obelisk_sun"), "ok")
@@ -236,7 +242,9 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 
 	fresh([A])
 	to_dunes(A)
+	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	act(A, "inspect_oasis", {}, "oasis")
+	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	same("a mirror turned past", act(A, "adjust_obelisk", {"which": "moon", "yaw": 300, "pitch": 4}, "obelisk_moon"), "not_aligned")
 	same("it stays where it was turned to", see(A).obelisks.moon, {"yaw": 300.0, "pitch": 4.0, "latched": false})
 	same("the star before the moon", act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star"), "wrong_order")
@@ -250,7 +258,9 @@ func test_wrong_answers_teach_and_take_nothing() -> void:
 
 	fresh([A])
 	to_dunes(A)
+	q.run_of(A).picture = State.Slides.pack(State.Slides.solved(3))
 	act(A, "inspect_oasis", {}, "oasis")
+	q.run_of(A).inscription = State.Slides.pack(State.Slides.solved(4))
 	act(A, "set_sundial", {"minutes": 1050}, "sun_dial")
 	act(A, "adjust_obelisk", {"which": "moon", "yaw": 345, "pitch": 4}, "obelisk_moon")
 	act(A, "adjust_obelisk", {"which": "star", "yaw": 312, "pitch": 1}, "obelisk_star")
@@ -830,7 +840,7 @@ func test_every_word_is_there() -> void:
 		need.append("SAY_" + c.to_upper())
 	same("in English", need.filter(func(k: String) -> bool: return str(words.en.get(k, "")) == ""), [])
 	var all := "\n".join(words.en.values())
-	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "147 W / 032 N", "17:30"]:
+	for t: String in ["Even the brightest light can deceive you. Look beneath it.", "847 W / 032 N", "17:30"]:
 		ok(t, all.contains(t))
 	same("every stage has a hint", State.quest.stages.filter(func(s: String) -> bool: return not State.quest.hints.has(s)), [])
 

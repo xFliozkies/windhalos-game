@@ -413,7 +413,7 @@ func examine() -> void:
 # ---- Veyrath
 func veyrath() -> void:
 	# the way in: a broken arch on two sunken columns, with a bell
-	var gate := Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(-116.0, sand(-116.0, 236.2), 236.2))
+	var gate := Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(-816.0, sand(-816.0, 236.2), 236.2))
 	later("Sanctuary_Column", gate, Vector3(-1.72, -2.25, 0.0), 0.0, true, 1.0, 0.0, Vector3(0, 0, 0.035))
 	later("Sanctuary_Column", gate, Vector3(1.72, -2.45, 0.0), 40.0, true, 1.0, 0.0, Vector3(0.03, 0, -0.03))
 	later("Vaulted_Arch", gate, Vector3(0.0, 1.62, 0.0), 0.0, true, 1.0, 0.0, Vector3(0, 0, -0.045))
@@ -1196,9 +1196,9 @@ func tick(dt: float) -> void:
 		by_candle(q)
 		pieces(dt)
 		children(dt)
-		if not rang and is_near(Vector3(-116.0, 7.5, 236.2), 16.0):
+		if not rang and is_near(Vector3(-816.0, 7.5, 236.2), 16.0):
 			rang = true
-			quest.play("bell_wind", main.DESERT + Vector3(-116.0, 10.0, 236.2))
+			quest.play("bell_wind", main.DESERT + Vector3(-816.0, 10.0, 236.2))
 	blow(dt)
 	if q.x > 60.0 and q.x < 190.0:
 		mirrors_(dt)

@@ -47,6 +47,7 @@ The village and oasis are 818 metres apart. The marker heights follow the built 
 | `trial.gd` | stage 8, the Trial of Mirages: seven stones and one answer in the water. It keeps the true shard and the rings for the scene that follows |
 | `gift.gd` | stage 9, the Guardian's Gift: the scene, taking the shard, skipping, how all rooms look afterwards, and the door to the kingdom |
 | `guardian.gd` | the guardian itself, made by script on threads, with its five poses. **Stand-in:** what a sculpted one would take stands in `quest.json`, `script_made`; its top says what a real one must answer to |
+| church.gd | Timber church, belfry, vaults and altar on the summit of Azhara. Built on a worker thread and placed by desert.gd. |
 | `kingdom.gd` | stage 10, the Kingdom Remembered: `enter()` and `back()`, the ground (`height()`, `deck()`), and `Mason`, which cuts all of the city on a thread while the game loads. No houses of a modeller yet: **stand-ins**, see `script_made` in quest.json |
 | `threads.gd` | work on threads beside the game, and how to wait for its end. **Never load the file of a shader on a thread, and never wait for one in any other way:** its top says why the game would stand still for good |
 | `hud.gd` | the prompt, the lines for sounds and voices, the page of a thing one reads |

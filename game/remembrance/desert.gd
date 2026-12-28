@@ -223,8 +223,60 @@ func wall_image(at: Vector3, side: int) -> void:
 	shell.add_child(slab)
 
 
+const Church := preload("res://remembrance/church.gd")
+var church_task := -1
+var church_parts := []
+
+
+func cut_church() -> void:
+	church_parts = Church.new().build()
+
+
+func _exit_tree() -> void:
+	if church_task >= 0:
+		preload("threads.gd").finish(church_task)
+		church_task = -1
+
+
+func finish_church() -> void:
+	if not WorkerThreadPool.is_task_completed(church_task):
+		jobs.append(finish_church)
+		return
+	WorkerThreadPool.wait_for_task_completion(church_task)
+	church_task = -1
+	for part: Dictionary in church_parts:
+		jobs.append(hang_church.bind(part))
+	church_parts.clear()
+
+
+func hang_church(part: Dictionary) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = part.name
+	instance.mesh = part.mesh
+	instance.position = spot("church")
+	for i in part.made.size():
+		instance.set_surface_override_material(i, quest.kit.mats[look][part.made[i]])
+	shell.add_child(instance)
+
+
 func church() -> void:
+	church_task = WorkerThreadPool.add_task(cut_church)
+	jobs.append(finish_church)
 	var h := Transform3D(Basis.IDENTITY, spot("church"))
+	var body := StaticBody3D.new()
+	body.collision_layer = main.ROCK
+	body.transform = h
+	shell.add_child(body)
+	for side: float in [-1.0, 1.0]:
+		var cheek := BoxShape3D.new()
+		cheek.size = Vector3(0.24, 4.5, 3.2)
+		shape(body, cheek, Transform3D(Basis.IDENTITY, Vector3(side * 3.2, 2.25, 11.8)))
+		var post := BoxShape3D.new()
+		post.size = Vector3(1.2, 4.5, 0.35)
+		shape(body, post, Transform3D(Basis.IDENTITY, Vector3(side * 2.7, 2.25, 13.3)))
+		var roof := BoxShape3D.new()
+		roof.size = Vector3(11.75, 0.25, 22)
+		shape(body, roof, Transform3D(Basis(Vector3.BACK, -side * atan(0.85)), Vector3(side * 4.475, 9.65, 0)))
 	for sign_ in [-1, 1]:
 		for z in range(-8, 10, 4):
 			jobs.append(put.bind("Plaster_Wall_2m", h * Vector3(8 * sign_, 0, z), -90 * sign_, true, 1.0, 0.0, 2.0))
@@ -237,32 +289,19 @@ func church() -> void:
 		for z in [-8, -4, 0, 4, 8]:
 			for x in [2, 6]:
 				jobs.append(put.bind("Flagstone_2m", h * Vector3(x * sign_, 0.018, z), 0.0, false, 0.65, 80.0, 2.0))
-				jobs.append(put.bind("Flagstone_2m", h * Vector3(x * sign_, 6.2, z), 0.0, true, 1.0, 0.0, 2.0))
 		for z in [-6, -2, 2, 6]:
 			later("Pierced_Lantern", h, Vector3(6.9 * sign_, 0, z), 0, false)
-		later("Sanctuary_Column", h, Vector3(1.8 * sign_, 0, 10))
-		later("Sun_Banner", h, Vector3(4 * sign_, 2.6, 10.18))
 		later("Pierced_Lantern", h, Vector3(2.7 * sign_, 0, 10.8))
 		var n := 3 if sign_ < 0 else 4
 		var key := "PICTURE_NAME" if n == 3 else "COUNT_NAME"
 		var anchor := Vector3(5 * sign_, 1.5, -9.50)
 		jobs.append(wall_image.bind(h * (anchor + Vector3.UP), n))
 		offer(h * (anchor + Vector3.UP), key, 3.0, inspect_wall.bind(n, key))
-	later("Vaulted_Arch", h, Vector3(0, 4, 10))
-	later("Hanging_Bell", h, Vector3(0, 4, 10))
-	for i in [-1, 1]:
-		for z in [7.2, 10.0]:
-			for x in [4.6, 7.4]:
-				later("Sanctuary_Column", h, Vector3(x * i, 6.2, z), 0, false, 1.0, 0.0)
-			later("Vaulted_Arch", h, Vector3(6 * i, 10.2, z), 0, false, 1.0, 0.0)
-		later("Hanging_Bell", h, Vector3(6 * i, 10.4, 8.6), 0, false, 1.0, 0.0)
-		later("Flagstone_2m", h, Vector3(6 * i, 12.28, 8.6), 0, false, 1.0, 0.0, Vector3.ZERO, 2.2)
 	for z in [-5, -2, 1, 4, 7]:
 		later("Indigo_Carpet", h, Vector3(0, 0.055, z), 0, false)
 	for x in [-2.7, 2.7]:
-		for z in [-1.5, 1.5, 4.5]:
+		for z in [-3.8, -2.25, -0.7, 0.85, 2.4, 3.95, 5.5, 7.05]:
 			later("Village_Bench", h, Vector3(x, 0, z), 180)
-		later("Sanctuary_Column", h, Vector3(x, 0, -8))
 		later("Beeswax_Candles", h, Vector3(x * 0.45, 0, -7.2), 0, false)
 	for i in 3:
 		var pos := Vector3(-7.58, 0, 1.4 + i * 1.6)
@@ -357,11 +396,7 @@ func azhara() -> void:
 	church()
 	later("Sun_Banner", h, Vector3(-1.15, 0.75, 2.94), 0.0, false, 1.0, 0.0)
 	later("Pierced_Lantern", h, Vector3(2.2, 0.0, 3.25), 20.0, false, 1.0)
-	jobs.append(
-		func() -> void:
-			put("Archivist_Desk", d.origin, rad_to_deg(turned("desk")), true, 0.6)
-
-	)
+	jobs.append(func() -> void: put("Archivist_Desk", d.origin, rad_to_deg(turned("desk")), true, 0.6))
 	later("Village_Map", d, Vector3(-0.52, TABLET, 0.18), 8.0, false, 0.7)
 	later("Beeswax_Candles", d, Vector3(0.72, TABLET, -0.2), 0.0, false, 0.7)
 	later("Reed_Inkwell", d, Vector3(0.44, TABLET, 0.12), 25.0, false, 0.7)

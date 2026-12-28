@@ -49,6 +49,19 @@ func said(key: String) -> bool:
 # ---- Azhara
 func test_the_house_of_the_archivist() -> void:
 	await open_("azhara.json")
+	var known: Dictionary = main.read("res://materials/materials.json").materials
+	var made: Dictionary = quest.State.quest.script_made
+	for piece in ["walls", "roof", "tower", "porch", "vault", "trims", "altar"]:
+		var key := "church_" + str(piece)
+		var mesh := part.shell.get_node_or_null(key) as MeshInstance3D
+		ok(key + " is visible", mesh != null and mesh.mesh != null and mesh.mesh.get_surface_count() > 0)
+		var recipe: Dictionary = made.get(key, {})
+		var costs: Dictionary = recipe.get("made_of", {})
+		ok(key + " has a craft", not recipe.get("craft", {}).is_empty())
+		ok(
+			key + " uses known materials",
+			not costs.is_empty() and costs.keys().all(func(k: String) -> bool: return known.has(k) and costs[k] > 0)
+		)
 	var h: Transform3D = part.house("house_a", part.spot("archivist_house"))
 	await stand(in_(h, 0.9, 9.0), h.basis.get_euler().y)
 	await go(in_(h, 0.9, 1.0), 0.25, 5.0)

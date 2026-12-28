@@ -124,6 +124,13 @@
 	"plates": ["moon", "star", "sun", "water"],
 	"echoes_each": 3,
 	"script_made": {
+		"church_walls": {"what": "timber siding, stone footings and glazed windows", "made_of": {"cedar board": 1390, "cedar beam": 80, "limestone slab": 70, "glass": 620, "bronze": 14}, "craft": {"at": "carpenters_bench", "work": ["saw", "plane", "hammer"]}},
+		"church_roof": {"what": "rafters and overlapping wooden shingles", "made_of": {"cedar board": 1480, "cedar beam": 110}, "craft": {"at": "carpenters_bench", "work": ["saw", "plane", "hammer"]}},
+		"church_tower": {"what": "bell tower, bronze bell and finial", "made_of": {"cedar board": 170, "cedar beam": 32, "bronze": 24, "gold leaf": 12}, "craft": {"at": "carpenters_bench", "work": ["saw", "plane", "hammer"]}},
+		"church_porch": {"what": "gabled entry and arched doorway", "made_of": {"cedar board": 190, "cedar beam": 18, "limestone slab": 10}, "craft": {"at": "carpenters_bench", "work": ["saw", "plane", "hammer"]}},
+		"church_vault": {"what": "plastered arches and ribbed vaults", "made_of": {"limestone slab": 860, "desert plaster": 470, "gold leaf": 120, "lapis glaze": 18}, "craft": {"at": "carpenters_bench", "work": ["hammer"]}},
+		"church_trims": {"what": "wall tiles and carved cornices", "made_of": {"glazed tile": 1100, "limestone slab": 74, "gold leaf": 60, "turquoise glaze": 10}, "craft": {"at": "carpenters_bench", "work": ["hammer"]}},
+		"church_altar": {"what": "gilded niches, spiral columns and sunburst", "made_of": {"limestone slab": 48, "cedar board": 56, "gold leaf": 260, "lapis glaze": 15, "bronze": 6}, "craft": {"at": "carpenters_bench", "work": ["saw", "plane", "hammer"]}},
 		"church_lever": {"what": "bracket, axle, arm and grip", "made_of": {"cedar board": 1, "bronze": 2}, "craft": {"at":"carpenters_bench","work":["saw","plane","hammer"]}},
 		"statue": {"what": "statue without a name in the hall, four of them; STAND-IN: the figure of the game in limestone", "made_of": {"limestone slab": 24}},
 		"guardian": {"what": "the guardian of the sanctuary, five metres; STAND-IN", "made_of": {"pale limestone": 120, "bronze": 40}},

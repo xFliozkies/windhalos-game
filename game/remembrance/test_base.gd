@@ -165,10 +165,30 @@ class Tour:
 		return quest.place("archivist_house") + Vector3(x, 0, z).rotated(Vector3.UP, deg_to_rad(-14.0))
 
 	func church_tour() -> void:
-		await stand(quest.place("church") + Vector3(-9, 0.1, 24), -28, 18)
+		await stand(quest.place("church") + Vector3(0, 0, 57), 0, 20)
+		await shot("church-ascent")
+		await stand(quest.place("church") + Vector3(0, 0, 24), 0, 26)
 		await shot("church-front")
+		# The ground below these views is occupied by houses.
+		var overview := Camera3D.new()
+		main.add_child(overview)
+		overview.make_current()
+		overview.fov = 61
+		overview.global_position = quest.place("church") + Vector3(-19, 7, 24)
+		overview.look_at(quest.place("church") + Vector3(0, 9.5, 4))
+		await wait(0.5)
+		await shot("church-porch")
+		overview.fov = 39
+		overview.global_position = quest.place("church") + Vector3(-65, 9, 150)
+		overview.look_at(quest.place("church") + Vector3(0, -8, 52))
+		await wait(0.5)
+		await shot("azhara-hill")
+		walker.cam.make_current()
+		overview.queue_free()
 		await stand(quest.place("church") + Vector3(0, 0.1, 8), 0)
 		await shot("church-inside")
+		await stand(quest.place("church") + Vector3(0, 0, 5), 0, 19)
+		await shot("church-vault")
 		for x in [-5, 5]:
 			await stand(quest.place("church") + Vector3(x, 0, -6.8), 0, 16)
 			await shot("church-wall-" + str(x))

@@ -145,6 +145,10 @@ WANT = {
     "shout": dict(
         wrist=[0.120, -0.120, -0.590], elbow=[0.27, -0.30, -0.28], fing=[0.10, 0.97, 0.12], back=[0.10, -0.14, 0.98],
         at=F([-22, -4, 5, 5], [-5, -12, 10, 6], [-6, -3, 8, 5], [-4, 7, 10, 6], [-1, 17, 13, 8]), cup=1, touch=[], mirror=True),
+    # or, as it is thrown since 2026-12-28: both palms strike it into the ground
+    "slam": dict(
+        wrist=[0.125, -0.320, -0.600], elbow=[0.30, -0.40, -0.26], fing=[-0.12, 0.05, -0.99], back=[0.04, 0.99, 0.05],
+        at=F([-26, -4, 4, 4], [-5, -13, 7, 4], [-6, -4, 6, 4], [-5, 7, 7, 4], [-3, 18, 9, 5]), cup=0, touch=[], mirror=True),
     # "rin rag", wake, Wrath! Three seals of its own. The clouds over the earth, and between them the light
     "sky": dict(
         wrist=[0.095, -0.055, -0.43], elbow=[0.34, -0.25, -0.24], fing=[-0.96, 0.10, -0.18], back=[0.08, 0.95, 0.30],

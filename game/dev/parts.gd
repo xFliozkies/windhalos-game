@@ -549,11 +549,11 @@ func _partner(dt: float) -> void:
 		_partner_hurt(main.life.BURNS * dt, main.words.fire.alight[PARTNER].by)
 	elif p.rest > main.life.RESTS:
 		p.life = minf(p.life + main.life.HEALS * dt, 100.0)
-	var under: float = main.ground_at(p.at.x, p.at.z)
+	var under: float = main.craft._floor(p.at.x, p.at.z, p.at.y)
 	if p.speed != Vector3.ZERO:
 		p.speed.y -= 13.0 * dt
 		p.at += p.speed * dt
-		under = main.ground_at(p.at.x, p.at.z)
+		under = main.craft._floor(p.at.x, p.at.z, p.at.y)
 		if p.at.y <= under and p.speed.y < 0.0:
 			p.speed = p.speed.move_toward(Vector3.ZERO, 34.0 * dt) * Vector3(1, 0, 1)
 	p.at.y = maxf(p.at.y, under)
@@ -577,6 +577,8 @@ func _partner(dt: float) -> void:
 				var end := from + (to + Vector3.UP * (chest.y - from.y) / away) * minf(away + 1.0, 24.0)
 				var hit: Array = main.words.meets(from, end, main.walker.position)
 				main.net.thrown.emit(PARTNER, hit[0] if hit else goal, hit[1] if hit else Vector3.UP, 0.7)
+		elif x < 5.0:  # the word stays in the hands, as with a player
+			now = Gestures.READY
 	elif p.does == "walks":
 		var off: Vector3 = (main.walker.position - p.at) * Vector3(1, 0, 1)
 		p.turn = atan2(-off.x, -off.z)
@@ -646,6 +648,8 @@ func _partner(dt: float) -> void:
 			if not p.did:
 				p.did = true
 				main.net.waked.emit(PARTNER, [18, p.at, p.turn, 12.0, main.time])
+		elif x < 6.4:
+			now = Gestures.READY
 	elif p.does == "taki":
 		if x < Gestures.SEALED:
 			now = Gestures.LATER + maxf(x, 0.01)

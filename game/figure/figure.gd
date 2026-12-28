@@ -15,7 +15,11 @@ const MOVES := {"Idle": [0.00, 1], "Walk": [1.17, 1], "Jog": [4.20, 1], "Run": [
 const DULL := {"coat": 0.30, "cuffs": 0.50, "wrap": 0.25, "trousers": 0.30, "stole": 0.45, "hat": 0.60, "hands": 0.9, "boots": 0.85}
 # Values for the shader that are not the same for all
 const MORE := {
-	"stole": {"crisp": 0.7}, "hat": {"bright": 1.4}, "coat": {"fluff": 0.05}, "wrap": {"fluff": 0.05}, "trousers": {"fluff": 0.05}
+	"stole": {"crisp": 0.7, "nearer": 0.04},
+	"hat": {"bright": 1.4},
+	"coat": {"fluff": 0.05},
+	"wrap": {"fluff": 0.05},
+	"trousers": {"fluff": 0.05}
 }
 const SOFT := 0.3  # seconds from one movement to the next
 const FOREARM := ["LowerArm", "LowerArmTwist", "Hand"]
@@ -44,6 +48,7 @@ func _ready() -> void:
 
 # Reads the file without Godot's import and does by itself what that would do: smaller versions of the pictures for the distance, movements that go round
 func read(path: String, shader: Shader) -> bool:
+	Arms.Casts.learn()  # here, beside the loading, or the first word of a friend would hold up a picture
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_DISCARD_TEXTURES  # or every picture goes to the card once, unpacked, for nothing
@@ -291,6 +296,27 @@ func bows(deep: float, works: bool, dt: float) -> void:
 	if works or arms.much == 0.0:
 		arms.real = 1.0 if works else 0.0
 	arms.grown = 1.0 / skeleton.global_basis.get_scale().x
+
+
+func throws(word: float, dt: float) -> void:  # a friend with a word in the hands: the whole body works. word: _cast() in gestures.gd, 0: none. Every picture
+	if arms.casts == null:
+		if word <= 0.0:
+			return
+		arms.casts = Arms.Casts.new()
+		_stands_still(arms.casts)
+	arms.casts.hears(word, dt)
+
+
+func _stands_still(c: Arms.Casts) -> void:
+	var a := player.get_animation("Idle")
+	for t in a.get_track_count():
+		var n := String(a.track_get_path(t).get_concatenated_subnames())
+		if "Coat" in n or n.begins_with("Stole"):
+			continue
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			c.still[n] = a.rotation_track_interpolate(t, 0.0)
+		elif a.track_get_type(t) == Animation.TYPE_POSITION_3D and n == "Hips":
+			c.still_hips = a.position_track_interpolate(t, 0.0)
 
 
 # the arms take up a gesture, or let go of it. eyes: in the world

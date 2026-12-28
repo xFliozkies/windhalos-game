@@ -25,6 +25,8 @@ func run(m: Node3D) -> void:
 		await loud()
 	if "voice" in part:
 		await voices()
+	if "kneels" in part:
+		await kneels()
 	if "crossed" in part:
 		await crossed()
 	if "flame" in part:
@@ -830,6 +832,92 @@ func voices() -> void:  # "ren" with a real mouse: seal, breath, shout, the ring
 	click(MOUSE_BUTTON_LEFT, false)
 	await wait(0.6)
 	main.words.forget()
+
+
+func kneels() -> void:  # a partner strikes "ren" into even ground, into hillsides and into the floor of a house: do the palms meet it? With a picture of each
+	var d: Node = main.dev.parts
+	var places := [["even", Vector3(-2.7, 0, -4.3), PI]]
+	for steep: float in [0.2, 0.4, 0.6]:  # metres up for each metre ahead
+		var best := [9.0]
+		for i in 4000:
+			var p := Vector3(fposmod(i * 0.754877, 1.0) * 160.0 - 80.0, 0, fposmod(i * 0.569840, 1.0) * 160.0 - 80.0)
+			var h: float = main.ground_at(p.x, p.z)
+			var up := Vector2(main.ground_at(p.x + 0.5, p.z) - h, main.ground_at(p.x, p.z + 0.5) - h) * 2.0
+			var back := Vector2(h - main.ground_at(p.x - 0.5, p.z), h - main.ground_at(p.x, p.z - 0.5)) * 2.0
+			var off := absf(up.length() - steep) + up.distance_to(back)
+			if off < best[0] and main.depth_at(p.x, p.z) <= 0.0 and absf(main.craft._floor(p.x, p.z, h) - h) < 0.05:
+				best = [off, p, atan2(-up.x, -up.y)]
+		for q: Array in [["up", 0.0], ["down", PI], ["across", PI * 0.5]]:
+			places.append(["%s_%d" % [q[0], roundi(steep * 100.0)], best[1], best[2] + q[1]])
+	main.town.finish()
+	for one: Dictionary in main.town.standing:
+		if one.name != "cottage" or places[-1][0] == "house":
+			continue
+		var rooms: RefCounted = main.town.made[one.name].rooms
+		for i in 400:  # a free place in a room
+			var l := Vector3(fposmod(i * 0.754877, 1.0) * 10.0 - 5.0, 0.6, fposmod(i * 0.569840, 1.0) * 10.0 - 5.0)
+			if not rooms.indoors(l) or not rooms.indoors(l + Vector3(0, 0, 1.6)) or not rooms.indoors(l - Vector3(0, 0, 1.6)):
+				continue
+			var p: Vector3 = one.at * l
+			var h: float = main.craft._floor(p.x, p.z, p.y)
+			var free := true
+			for k in 25:
+				var v := p + Vector3(k % 5 - 2, 0, k / 5 - 2) * 0.5
+				free = free and absf(main.craft._floor(v.x, v.z, p.y) - h) < 0.04
+			if free:
+				places.append(["house", Vector3(p.x, h, p.z), one.at.basis.get_euler().y])
+				print("WORDS the floor of the house lies %.2f m over the land" % (h - main.ground_at(p.x, p.z)))
+				break
+	ok("a house was found", places[-1][0] == "house")
+	var cam := Camera3D.new()
+	cam.near = 0.05
+	cam.fov = 40.0
+	main.add_child(cam)
+	for q: Array in places:
+		var at: Vector3 = q[1]
+		var side := Vector3(cos(q[2]), 0, -sin(q[2]))
+		var ahead := Vector3(-sin(q[2]), 0, -cos(q[2]))
+		if q[0] != "house":
+			at.y = main.ground_at(at.x, at.z)
+		var far: float = 1.7 if q[0] == "house" else 2.8
+		put(at.x - ahead.x * 5.0, at.z - ahead.z * 5.0, rad_to_deg(q[2]))
+		if q[0] == "house":  # not above the roof
+			main.walker.position = at - ahead * 1.4
+		d.act_partner("goes")
+		await wait(1.0)
+		d.act_partner("stands")
+		var p: Dictionary = d.partner
+		p.at = at
+		p.home = at
+		p.turn = q[2]
+		p.speed = Vector3.ZERO
+		await wait(0.8)
+		d.act_partner("ren")
+		var eye := at + side * far + ahead * far * 0.5
+		eye.y = maxf(at.y, main.craft._floor(eye.x, eye.z, at.y + 1.0)) + 1.1
+		cam.look_at_from_position(eye, at + ahead * 0.35 + Vector3.UP * 0.45)
+		cam.make_current()
+		var b: Node3D = main.friends.all[d.PARTNER].figure
+		var s: Skeleton3D = b.skeleton
+		while p.since < 3.25:
+			await main.get_tree().process_frame
+			cam.make_current()
+		await b.arms.modification_processed  # only now the joints are where one sees them
+		var text := ""
+		var worst := 0.0
+		for n: String in ["LeftHand", "RightHand"]:
+			var v: Vector3 = b.global_transform * b.joint(n)
+			var off: float = v.y - main.craft._floor(v.x, v.z, at.y) - 0.056 * s.global_basis.get_scale().y
+			worst = maxf(worst, absf(off))
+			text += "%s %+.3f  " % [n, off]
+		for n: String in ["LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]:
+			var v: Vector3 = b.global_transform * b.joint(n)
+			text += "%s %.2f  " % [n, v.y - main.craft._floor(v.x, v.z, at.y)]
+		ok("%s: palms off the ground by %s" % [q[0], text], worst < 0.04)
+		await shot("kneels-" + q[0])
+	d.act_partner("goes")
+	cam.queue_free()
+	main.walker.cam.make_current()
 
 
 func loud() -> void:  # what the shout of "ren" costs on the card, seen by whoever shouts and by whoever stands before them

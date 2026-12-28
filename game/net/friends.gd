@@ -1,5 +1,6 @@
 extends Node3D
 # The other players: the figure in the black coat (figure/figure.gd), the name above, and beside it the microphone: crossed out while it is off, white while it is on, golden with waves while the player speaks.
+const STEEP := 0.6  # radians: more a body does not lean with the hillside (_leans)
 const HEAD := 1.62
 const SIZE := 48
 var main: Node3D
@@ -218,6 +219,27 @@ func _process(dt: float) -> void:
 		s.offset = Vector2((wide * 0.5 + 46.0) / (0.80 * big), 0.0)
 
 
+func _floor(p: Vector3, foot: float) -> float:
+	return main.craft._floor(p.x, p.z, foot) if main.craft else main.ground_at(p.x, p.z)
+
+
+# A body that throws goes down in a movement made for even ground. The lower it is, the more all of it leans with the hillside, or knee and hands would hang in the air
+func _leans(f: Dictionary) -> Basis:
+	var b: Node3D = f.figure
+	var w: float = smoothstep(0.08, 0.40, -b.arms.casts.row[1]) * b.arms.stands
+	var at: Vector3 = f.node.global_position
+	if w <= 0.0 or absf(_floor(at, at.y) - main.ground_at(at.x, at.z)) > 0.05:  # the floor of a house is even
+		return Basis.IDENTITY
+	var up := Vector3(
+		main.ground_at(at.x - 0.4, at.z) - main.ground_at(at.x + 0.4, at.z),
+		0.8,
+		main.ground_at(at.x, at.z - 0.4) - main.ground_at(at.x, at.z + 0.4)
+	)
+	up = (f.node.global_basis.orthonormalized().inverse() * up).normalized()
+	var turns := minf(Vector3.UP.angle_to(up), STEEP) * w
+	return Basis(Vector3.UP.cross(up).normalized(), turns) if turns > 0.002 else Basis.IDENTITY
+
+
 func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps, and makes the gestures of the ritual with the arms
 	var b: Node3D = f.figure
 	b.move(f.way.rotated(Vector3.UP, -f.node.rotation.y - PI), air, dt)
@@ -225,6 +247,16 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		return
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
+	b.throws(0.0 if busy or f.tool.x > 0.0 else f.word, dt)  # in the ritual only the hands move: the director wants it so
+	var leans := Basis.IDENTITY
+	if b.arms.casts:
+		leans = _leans(f)
+		b.basis = leans * Basis(Vector3.UP, PI) * Basis.from_scale(b.scale)
+		if b.arms.casts.row[25] > 0.0:  # palms on the ground, as it lies there
+			for k in 2:
+				var p: Vector3 = b.skeleton.global_transform * (b.arms.casts.palm(k).origin * Vector3(1, 0, 1))
+				var off: float = _floor(p, f.node.global_position.y) - p.y
+				b.arms.casts.low[k] = off / b.skeleton.global_basis.get_scale().y if absf(off) < 0.35 else 0.0  # at a ledge the arms do not reach
 	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
 		f.stony = true
 		b.turn_to_stone(main.words.wake.stone_of(id))
@@ -239,7 +271,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)
 		var sees := Transform3D(
-			f.node.global_basis.scaled_local(b.scale), f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07)
+			f.node.global_basis * leans.scaled_local(b.scale),
+			f.node.global_position + f.node.global_basis * leans * Vector3(0, 1.46, -0.07)
 		)
 		b.gesture(sees, f.word > 0.0, dt)
 		var hollows: Array[Vector3] = [b.skeleton.global_transform * b.arms.hollow(-1), b.skeleton.global_transform * b.arms.hollow(1)]

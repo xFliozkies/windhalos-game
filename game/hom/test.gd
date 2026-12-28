@@ -1024,6 +1024,11 @@ func arms_reach() -> void:  # do the arms of a friend at work reach what they ho
 	d.act_partner("goes")
 
 
+const THROWS := {
+	"tak": 5.6, "ren": 7.0, "take": 5.6, "taki": 5.6, "taku": 7.0, "gar": 6.0, "rin_rag": 12.6, "tak_mor": 9.4, "rag_mulu": 9.6
+}  # seconds of each word in a film
+
+
 # Films with sound: what a friend sees who stands beside somebody at work, and one's own view. ../tools/craft/film.py starts it with the movie writer of the engine and cuts it.
 # --shots chop,stone_axe,cord_coil,pick,pull,own_axe,own_chop
 func films() -> void:
@@ -1035,6 +1040,9 @@ func films() -> void:
 	cam.far = main.walker.cam.far
 	main.add_child(cam)
 	for n: String in (main.args.get("shots", "chop") as String).split(","):
+		if n.trim_suffix("_side") == "mul":
+			await _ritual_film(cam, n)
+			continue
 		if n.begins_with("own"):
 			if d.partner:
 				d.act_partner("goes")
@@ -1058,6 +1066,30 @@ func films() -> void:
 			p.at = Vector3(l.eyes.origin.x, main.ground_at(l.eyes.origin.x, l.eyes.origin.z), l.eyes.origin.z)
 			p.turn = l.eyes.basis.get_euler().y
 			way = [1.25, 0.55, 2.7, 1.25, 1.6, 44.0]
+		elif n.trim_suffix("_side") in THROWS:  # the whole body throws a word: from ahead, then from the side. A long one in two films
+			var name_ := n.trim_suffix("_side")
+			p.at = Vector3(-2.7, main.ground_at(-2.7, -4.3), -4.3)  # on the path, where no grass hides the feet
+			p.turn = PI
+			p.home = p.at
+			var high := 1.0 if name_ == "rin_rag" else 0.0  # there the sky belongs to it
+			way = [PI - 0.65, PI - 0.35, 3.9 + 1.6 * high, 0.98 + 0.5 * high, 1.65 - 0.6 * high, 36.0 + 12.0 * high]
+			var side := way.duplicate()
+			side[0] = PI - 1.65
+			side[1] = PI - 1.35
+			if name_ == "gar":  # its fire would stand between them and a friend ahead: from behind the shoulder
+				way[0] = 0.95
+				way[1] = 0.6
+			var lasts: float = THROWS[name_]
+			await _goes_round(cam, p, side if n != name_ else way, 1.2, 0.0)
+			d.act_partner(name_.replace("_", " "))
+			var begins := Engine.get_frames_drawn()
+			await _goes_round(cam, p, side if n != name_ else way, lasts, 1.0)
+			if lasts <= 7.0:
+				d.act_partner("stands")
+				d.act_partner(name_)
+				await _goes_round(cam, p, side, lasts, 1.0)
+			print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
+			continue
 		else:
 			p.at = Vector3(1.2, main.ground_at(1.2, 8.6), 8.6)
 			p.turn = 0.0
@@ -1074,6 +1106,58 @@ func films() -> void:
 	main.walker.cam.make_current()
 
 
+func _ritual_film(cam: Camera3D, n: String) -> void:  # a friend who is only made of messages takes the light out of the God Shard, as in ../ritual/test.gd
+	const G := preload("res://figure/gestures.gd")
+	if main.dev.parts.partner:
+		main.dev.parts.act_partner("goes")
+	main.ritual.again()
+	main.ritual.holds = 0
+	var h: Vector3 = main.storm.heart
+	var at := Vector3(h.x, main.ground_at(h.x, h.z + 6.6), h.z + 6.6)
+	var rest := {G.SEALS: 0.4, G.HELD: 0.7, G.STANDS: 0.8}  # there they wait
+	var t := -2.0
+	var begins := 0
+	while t < 18.6:
+		var next: float = t + main.get_process_delta_time()
+		if t < 0.0 and next >= 0.0:
+			begins = Engine.get_frames_drawn()
+		for at_: float in rest:
+			if next >= at_ and rest[at_] > 0.0:
+				rest[at_] -= next - t
+				next = at_
+				break
+		t = next
+		var a := (
+			lerpf(PI - 1.75, PI - 1.25, clampf(t / 18.0, 0.0, 1.0))
+			if n == "mul_side"
+			else lerpf(PI - 0.95, PI - 0.6, clampf(t / 18.0, 0.0, 1.0))
+		)
+		var from := at + Vector3(sin(a), 0, cos(a)) * 4.2 + Vector3.UP * 1.6
+		put(at.x + sin(a) * 8.0, at.z + cos(a) * 8.0, rad_to_deg(a))
+		cam.fov = 36.0
+		cam.look_at_from_position(from, at + Vector3.UP * 1.0)
+		cam.make_current()
+		main.friends.moved(2, Time.get_ticks_msec(), at, 0.0, 0.0, 0, Vector3(maxf(t, 0.0), 0.0, 0))
+		_bare()
+		await main.get_tree().process_frame
+	print("FILM %s %d %d" % [n, begins, Engine.get_frames_drawn()])
+	main.friends.drop(2)
+
+
+var _layers: Array[Node] = []
+
+
+func _bare() -> void:  # no name over the head, no writing
+	for f: Dictionary in main.friends.all.values():
+		f.label.layers = 0
+		f.mic.layers = 0
+	if not _layers:  # looked for once: the world is large
+		_layers = main.find_children("*", "CanvasLayer", true, false)
+	for l: Node in _layers:
+		if is_instance_valid(l):
+			l.visible = false
+
+
 func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: float) -> void:
 	var t := 0.0
 	while t < secs:
@@ -1082,17 +1166,14 @@ func _goes_round(cam: Camera3D, p: Dictionary, way: Array, secs: float, much: fl
 		var far: float = way[2] + 1.3 * kneels
 		put(p.at.x + sin(a) * (way[2] + 4.0), p.at.z + cos(a) * (way[2] + 4.0), rad_to_deg(a))  # the own body is not to stand in the picture
 		cam.fov = way[5]
-		cam.look_at_from_position(
-			p.at + Vector3(sin(a) * far, way[4] + 0.4 * kneels, cos(a) * far), p.at + Vector3.UP * (way[3] + 0.45 * kneels)
-		)
+		var eyes: Vector3 = p.at + Vector3(sin(a) * far, way[4] + 0.4 * kneels, cos(a) * far)
+		if way[3] > 0.9:  # whoever looks at somebody standing has their eyes over the grass, also where the land rises
+			eyes.y = maxf(eyes.y, main.ground_at(eyes.x, eyes.z) + 1.5)
+		cam.look_at_from_position(eyes, p.at + Vector3.UP * (way[3] + 0.45 * kneels))
 		cam.make_current()
 		if main.meadow:
 			main.meadow.camera = cam
-		for f: Dictionary in main.friends.all.values():  # no name over the head
-			f.label.layers = 0
-			f.mic.layers = 0
-		for l: Node in main.find_children("*", "CanvasLayer", true, false):
-			l.visible = false
+		_bare()
 		await main.get_tree().process_frame
 		t += main.get_process_delta_time()
 

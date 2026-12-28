@@ -2,6 +2,7 @@ extends SkeletonModifier3D
 # Runs after the movement and changes it: legs that go another way than the eyes look, and arms that follow a gesture (gestures.gd).
 const Gestures := preload("gestures.gd")
 const Climb := preload("climb.gd")
+const Casts := preload("casts.gd")
 const BACK := 0.96  # so far a wrist bends back, as in gestures.gd
 const TWIST := {"UpperArm": -0.8, "Hand": 0.75}  # share of the turn that the twist bones take away or take over, as in the workshop
 var size := 0.88  # the hands before the eyes are drawn larger than life; on the figure they have the size that fits its body
@@ -34,12 +35,14 @@ var stole: MeshInstance3D  # its second shape "raised": the folds on the shoulde
 static var _stole := {}  # how its front lies while the hands work
 static var _kneels := {}  # how coat and stole lie while one kneels (kneel.json, kneel.bin)
 var climb: Climb  # the whole body climbs (dragon/ride.gd)
+var casts: Casts  # the whole body throws a word, only of friends (net/friends.gd)
 var _own: Array[int] = []  # the bones of coat and stole
 var _rest := 0.0
 var _n := {}
 var _back := 0.0
 var short := [0.0, 0.0]  # the same for the left and the right hand alone: metres an arm is too short
 var gaps: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # and from where the hand should be to where it is, in the space of the skeleton
+var _struck: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # so far the hands go away from their gesture down to the ground (casts.gd)
 var _share := 1.0  # of the arm that is just being moved
 
 
@@ -119,6 +122,8 @@ func _process_modification_with_delta(dt: float) -> void:
 			_bend(s, n, Basis.from_euler(Vector3(c.y, -c.x, c.z) / 3.0))
 		for n: String in ["Neck", "Head"]:
 			_bend(s, n, Basis.from_euler(Vector3(c.y, -c.x, c.z) * -0.3))
+	if casts:
+		casts.pose(s, self)
 	if climb:
 		if climb.much > 0.001:
 			climb.pose(s, self)
@@ -141,6 +146,7 @@ func _process_modification_with_delta(dt: float) -> void:
 			_hips(s, gestures.hips * much * stands, t)
 		_hang(s, hung)
 	if much > 0.001 and gestures and not _laid.is_empty():
+		_strikes()
 		_back = _short(s)
 		for h in gestures.both:
 			_arm(s, h, "Right" if h.s > 0.0 else "Left")
@@ -150,6 +156,8 @@ func _process_modification_with_delta(dt: float) -> void:
 		_cloth(s, dt)
 	else:
 		_rest = 0.0
+		if casts:
+			casts.cloth(s, _pieces(s), stands)
 	if not _laid.is_empty():
 		for side in 2:
 			_hand(s, side)
@@ -159,7 +167,25 @@ func _process_modification_with_delta(dt: float) -> void:
 # But if they hold things that lie in the world, each arm stretches as far as it can for its own (_arm), or the other would leave what it holds
 func _lie(p: Vector3, side := -1) -> Vector3:
 	var back := _back if side < 0 else _back * (1.0 - real)
-	return eyes * (p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, back))
+	var to := p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, back)
+	if casts == null or side < 0:
+		return _sees() * to
+	return _sees() * (to + casts.hand(side)) + _struck[side]
+
+
+func _strikes() -> void:
+	_struck = [Vector3.ZERO, Vector3.ZERO]
+	var u := casts.grounds(stands) if casts else 0.0
+	if u <= 0.0:
+		return
+	_back = 0.0
+	for side in 2:
+		var h := gestures.both[side]
+		_struck[side] = (casts.palm(side).origin - _lie(h.place * Vector3(h.s, 1, 1), side)) * u
+
+
+func _sees() -> Transform3D:  # where the gesture lies now: a body that throws takes its hands along
+	return casts.carried * eyes if casts else eyes
 
 
 # Down on both knees, the seat on the heels, bent over what lies before them
@@ -282,9 +308,7 @@ func _point(s: Skeleton3D, n: String, next: String, way: Vector3) -> void:  # th
 func _cloth(s: Skeleton3D, dt: float) -> void:
 	_rest = move_toward(_rest, RESTS if kneel > 0.97 else 0.0, dt * (1.0 if kneel > 0.97 else 4.0))
 	var many: int = _kneels.bones.size()
-	if _own.is_empty():
-		for n: String in _kneels.bones:
-			_own.append(_bone(s, n))
+	_pieces(s)
 	var turns: Array[Quaternion] = _kneels.turns
 	var places: PackedVector3Array = _kneels.places
 	var mix: Array[Array] = []  # [first of one pose, first of another, share of the other], each laid over the ones before by the last number
@@ -329,6 +353,13 @@ func _cloth(s: Skeleton3D, dt: float) -> void:
 		_lies_on(s)
 
 
+func _pieces(s: Skeleton3D) -> Array[int]:  # the bones of coat and stole
+	if _own.is_empty():
+		for n: String in _kneels.bones:
+			_own.append(_bone(s, n))
+	return _own
+
+
 # The simulation knows only even ground: on a hillside what lies on the earth goes up and down with it
 func _lies_on(s: Skeleton3D) -> void:
 	var now := {}  # bone -> where it is on even ground
@@ -352,7 +383,11 @@ func _knelt() -> float:  # so much of coat and stole lies as the simulation has 
 
 
 func _raised() -> float:  # how much of the left arm is up; the stole lies over its shoulder
-	return (much * maxf(gestures.gives, joins) if whole and gestures else much) * (1.0 - _knelt())
+	return (
+		(much * maxf(gestures.gives, joins) if whole and gestures else much)
+		* (1.0 - _knelt())
+		* (1.0 - (casts.covers(stands) if casts else 0.0))
+	)
 
 
 func _stand() -> Transform3D:  # the space of a movement of the whole body: a figure looks to +z, a movement to -z. Turned about the shoulders by how high it aims
@@ -384,11 +419,11 @@ func swings(on: bool) -> void:  # the right arm goes over from the space of the 
 
 
 func tip(finger: int) -> Vector3:
-	return _lie(gestures.tip(finger))
+	return _lie(gestures.tip(finger), 1)
 
 
 func hollow(side: int) -> Vector3:  # where held light lies, in the space of the skeleton
-	return _lie(gestures.hollow(side))
+	return _lie(gestures.hollow(side), 1 if side > 0 else 0)
 
 
 # Arms too short for a gesture: metres by which both hands come nearer to the eyes, together, so that they stay as they are to each other
@@ -408,15 +443,18 @@ func _short(s: Skeleton3D) -> float:
 			+ _binds[side + "LowerArm"].origin.distance_to(_binds[side + "Hand"].origin)
 			- 0.005
 		)
-		var to: Vector3 = _lie(h.place * Vector3(h.s, 1, 1)) - s.get_bone_global_pose(s.get_bone_parent(u)) * s.get_bone_pose_position(u)
-		var ahead := -to.dot(eyes.basis.z)
+		var to: Vector3 = (
+			_lie(h.place * Vector3(h.s, 1, 1), 1 if h.s > 0.0 else 0)
+			- s.get_bone_global_pose(s.get_bone_parent(u)) * s.get_bone_pose_position(u)
+		)
+		var ahead := -to.dot(_sees().basis.z)
 		var over := to.length_squared() - reach * reach
 		tight = maxf(tight, to.length() - reach * EASY)
 		if over > 0.0:
 			short[1 if h.s > 0.0 else 0] = to.length() - reach
 			gaps[1 if h.s > 0.0 else 0] = to.normalized() * (reach - to.length())
 			back = maxf(back, ahead - sqrt(maxf(ahead * ahead - over, 0.0)))
-	return back
+	return back * (1.0 - (casts.grounds(stands) if casts else 0.0))
 
 
 # The hands hang on bones of their own (hands.gd): they take the turns of the figure's bones, whatever moves these, a step or a gesture
@@ -552,6 +590,7 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 		_share = much * maxf(gestures.gives, joins)
 		if _share < 0.001:
 			return
+	var sees := _sees().basis
 	var u := _bone(s, side + "UpperArm")
 	var l := _bone(s, side + "LowerArm")
 	var f := _bone(s, side + "Hand")
@@ -562,14 +601,14 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 	var b := pl.distance_to(ph)
 	var base := s.get_bone_global_pose(s.get_bone_parent(u))
 	var from := base * s.get_bone_pose_position(u)
-	var space := _stand() if own else Transform3D(eyes.basis, Vector3.ZERO)
+	var space := _stand() if own else Transform3D(sees, Vector3.ZERO)
 	var to := (space * (h.place * Vector3(h.s, 1, 1)) if own else _lie(h.place * Vector3(h.s, 1, 1), 1 if h.s > 0.0 else 0)) - from
 	var far := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.004)
 	var way := to.normalized()
 	var out := (space * (h.elbow * Vector3(h.s, 1, 1)) if own else _lie(h.elbow * Vector3(h.s, 1, 1), 1 if h.s > 0.0 else 0)) - from
 	out = (out - way * out.dot(way)).normalized()
-	var ahead := -(eyes.basis * h.bones[1].basis.z).normalized()  # where the hand points: the forearm comes from the other side
-	var side_ := eyes.basis.x * h.s
+	var ahead := -(sees * h.bones[1].basis.z).normalized()  # where the hand points: the forearm comes from the other side
+	var side_ := sees.x * h.s
 	if not own:
 		out = (out * (1.0 - bent) - (ahead - way * ahead.dot(way)) * bent + (side_ - way * side_.dot(way)) * wide).normalized()
 	var along := (a * a + far * far - b * b) / (2.0 * far)
@@ -580,6 +619,9 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 	var upper: Basis = _axes(elbow, hinge) * _axes(pl - pu, hinge0).transposed() * _binds[side + "UpperArm"].basis
 	var lower: Basis = _axes(way * far - elbow, hinge) * _axes(ph - pl, hinge0).transposed() * _binds[side + "LowerArm"].basis
 	var palm := space.basis * h.bones[1].basis
+	if casts and casts.grounds(stands) > 0.0:
+		var flat := casts.palm(1 if h.s > 0.0 else 0).basis.get_rotation_quaternion()
+		palm = Basis(palm.get_rotation_quaternion().slerp(flat, casts.grounds(stands))) * Basis.from_scale(palm.get_scale())
 	var from_arm := palm.inverse() * (way * far - elbow)
 	var over := atan2(from_arm.y, -from_arm.z) + BACK
 	if over < 0.0:  # the short arms of the figure would break the wrist: the hand gives way

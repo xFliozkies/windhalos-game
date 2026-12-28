@@ -22,8 +22,14 @@ static func of(i: Image) -> RefCounted:  # any thread may do this
 		for x in m.across:
 			var one := Image.create(WIDE, WIDE, false, Image.FORMAT_RGBA8)
 			one.blit_rect(all, Rect2i(x * WIDE, y * WIDE, WIDE, WIDE), Vector2i.ZERO)
-			m.squares.append(one.get_data().compress(FileAccess.COMPRESSION_ZSTD))
+			m.squares.append(small(one.get_data()))
 	return m
+
+
+static func small(b: PackedByteArray) -> PackedByteArray:  # packed. The engine leaves the result as much room as it could have needed at worst; only a part of it is cut to size
+	var c := b.compress(FileAccess.COMPRESSION_ZSTD)
+	c.append(0)
+	return c.slice(0, c.size() - 1)
 
 
 static func read(path: String) -> RefCounted:

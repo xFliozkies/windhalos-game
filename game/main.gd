@@ -6,6 +6,7 @@ const ISLAND := "res://data/red/"
 const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
 const Pictures := preload("pictures.gd")
 const Spots := preload("spots.gd")
+const Firm := preload("firm.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -1100,6 +1101,9 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
+var firm := []  # what one cannot walk through of it (firm.gd)
+
+
 func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), and the range outside (land/red/range.py)
 	await stone(ISLAND + "isle.res", inner)
 	await stone(LAND + "range.res", ranges)
@@ -1108,6 +1112,13 @@ func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), an
 func stone(file: String, into: Node3D) -> void:
 	var r: Resource = await bring(file)
 	var names: Array = r.get_meta("names")
+	if not picturing:
+		var works := []
+		for i in names.size():
+			var faces: PackedVector3Array = r.get_meta("solid")[i]
+			if not names[i].begins_with("root") and not faces.is_empty():
+				works.append(Firm.pack.bind(faces, r.get_meta("pieces")[i].get_aabb(), into.position))
+		firm.append_array(await asides(works))
 	for i in names.size():
 		await breathe()
 		var e := MeshInstance3D.new()
@@ -1120,8 +1131,6 @@ func stone(file: String, into: Node3D) -> void:
 			var c := e.mesh.get_aabb().get_center() + into.position
 			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
-		elif not picturing:
-			e.set_meta("solid", r.get_meta("solid")[i])
 		into.add_child(e)
 
 

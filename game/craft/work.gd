@@ -27,7 +27,8 @@ func _ready() -> void:
 	var many := int(book.moments)
 	var all := FileAccess.get_file_as_bytes(FOLDER + what + ".bin").to_float32_array()
 	craft.main.me.hands.gestures.works[what] = all.slice(0, many * 62)
-	moments = all.slice(many * 62)
+	moments = all.slice(many * 62, many * (62 + wide))
+	craft.main.me.hands.gestures.chests[what] = all.slice(many * (62 + wide))
 	rope.mesh = strand
 	rope.top_level = true
 	rope.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)

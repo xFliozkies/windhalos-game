@@ -15,7 +15,9 @@ from scipy.spatial.transform import Rotation
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hands"), str(HERE.parent / "goods")]
+import borrow  # noqa: E402
 import grass  # noqa: E402
+import rhythm  # noqa: E402
 import stone_axe as sa  # noqa: E402
 from model import unit  # noqa: E402
 from pull import rim  # noqa: E402
@@ -28,6 +30,8 @@ TAKES = 0.75  # both hands have the ends of the grass
 WORK = 1.75
 TURN = 0.52  # seconds for each turn of the fingers
 TURNS = 13
+GAPS = 1.15, 0.88, 0.84, 1.22, 0.95, 0.80, 0.90, 1.28, 0.92, 0.82, 1.20, 0.90, 1.14  # so long is each of them against the others
+FEEDS = 3, 7, 10  # after these the fingers take hold farther along the grass, and the left hand draws the cord tight
 DONE = WORK + TURNS * TURN
 TIGHT = DONE + 0.10  # drawn tight once more
 DOWN = TIGHT + 1.05  # the end is laid to the coil
@@ -61,6 +65,9 @@ def movement():
     hold = lambda side, r, p: (r, np.array(p) - r @ tip[side])  # noqa: E731   the hand whose fingertips are there
     k = lambda x: np.clip(x / TURN, 0, TURNS)  # noqa: E731
 
+    def feeds(x):  # 0, and 1 when the right hand is farthest out
+        return sum(np.exp(-(((x / TURN - j - 0.82) / 0.24) ** 2)) for j in FEEDS)
+
     def right(x):  # rolls away from the body, lets go a little, comes back
         q = k(x)
         u = q - np.floor(q) if q < TURNS else 0.0
@@ -68,7 +75,8 @@ def movement():
         a = go - back
         f = unit(np.array([-0.78, 0.30, -0.55]))
         r = Rotation.from_rotvec(np.radians(-30 + 58 * a) * np.array([-1.0, 0.1, 0])).as_matrix() @ basis(f, [0.45, 0.82, -0.35])
-        orbit = np.array([0.006 * np.sin(np.pi * u), 0.011 * np.sin(2 * np.pi * u), -0.012 * a])
+        orbit = np.array([0.008 * np.sin(np.pi * u), 0.016 * np.sin(2 * np.pi * u), -0.020 * a])
+        orbit = orbit + np.array([0.050, -0.010, 0.012]) * feeds(x)
         return hold(1, r, RIGHT + orbit + [0.004 * np.sin(x * 1.3), 0, 0])
 
     def left(x):  # draws the cord on, a finger's width with each turn
@@ -77,7 +85,11 @@ def movement():
         draw = ease((u - 0.60) / 0.30) - ease(u / 0.55) if q >= 1 else -ease(u / 0.55) + ease((u - 0.60) / 0.30)
         f = unit(np.array([0.80, 0.24, -0.50]))
         r = Rotation.from_rotvec(np.radians(9 * np.sin(2 * np.pi * u)) * np.array([1.0, 0, 0])).as_matrix() @ basis(f, [-0.42, 0.84, -0.33])
-        return hold(-1, r, LEFT + [-0.010 * draw, 0.004 * np.sin(2 * np.pi * u), 0])
+        return hold(
+            -1,
+            r,
+            LEFT + [-0.012 * draw - 0.026 * feeds(x - 0.05), 0.006 * np.sin(2 * np.pi * u) + 0.006 * feeds(x), 0.004 * np.sin(x * 1.1)],
+        )
 
     end = TURNS * TURN
     pull = lambda x: ease(x / 0.16) * (1 - ease((x - 0.24) / 0.22))  # noqa: E731
@@ -109,15 +121,19 @@ def movement():
     )
     row = np.r_[np.array(PINCH, float).ravel(), 4.0]
     loose = np.r_[sa.LOOSE.ravel(), 4.0]
-    keys = [(0, loose), (TAKES - 0.18, 0.4 * row + 0.6 * loose), (TAKES, row)]
-    m.FL = m.fingers([*keys, (DOWN + 0.02, row), (DOWN + 0.25, loose), (END, loose)])
-    m.FR = m.fingers([*keys, (TIGHT + 0.46, row), (TIGHT + 0.70, loose), (END, loose)])
+    keys = [(0, loose), (TAKES - 0.18, 0.4 * row + 0.6 * loose), (TAKES + 0.03, row, "pinch")]
+    m.FL = m.fingers([*keys, (DOWN + 0.02, row), (DOWN + 0.27, loose, "drop"), (END, loose)])
+    m.FR = m.fingers([*keys, (TIGHT + 0.46, row), (TIGHT + 0.72, loose, "drop"), (END, loose)])
     for i, s in enumerate(t):  # the thumb and the first finger rub against each other
         if WORK < s < DONE:
             u = (s - WORK) / TURN % 1
             a = ease(u / 0.58) - ease((u - 0.62) / 0.38)
             m.FR[i, 4] += 11 * (a - 0.5) * min((s - WORK) / 0.2, 1) * min((DONE - s) / 0.2, 1)  # the first finger bends and stretches
             m.FR[i, 6] -= 14 * (a - 0.5) * min((s - WORK) / 0.2, 1) * min((DONE - s) / 0.2, 1)
+
+        k = ease((s - TAKES - 0.2) / 0.3) * (1 - ease((s - TIGHT) / 0.3))  # and the others are never quite still
+        m.FR[i, 8:20] += k * 0.9 * borrow.life("rub", s)[8:20]
+        m.FL[i, 8:20] += k * 0.8 * borrow.life("rub", s * 0.85 + 1.3)[8:20]
 
     def rests(a, i):  # what lies on the ground stays there while the eyes come nearer
         d = m.lean[i] - LEANS
@@ -202,6 +218,9 @@ def shot(a):
 def main():
     m = movement()
     rows, th = m.rows(), things_(m)
+    when = rhythm.Rhythm(END, rhythm.gaps(WORK, DONE, GAPS))
+    rows = when.of(rows.reshape(len(rows), -1), RATE, rhythm.HANDS).reshape(rows.shape)
+    th = when.of(th, RATE, [3 + 7 * j for j in range(MANY)])
     if sys.argv[1] == "look":
         from draw import sheet
 
@@ -215,7 +234,9 @@ def main():
     with open(OUT / "cord_coil.bin", "wb") as f:
         f.write(rows.reshape(len(rows), -1).astype("<f4").tobytes())
         f.write(th.astype("<f4").tobytes())
-    says = [["take", TAKES], ["tight", TIGHT + 0.10], ["lay", DOWN]] + [["twist", WORK + i * TURN + 0.04] for i in range(TURNS)]
+        f.write(rhythm.back(rows.reshape(len(rows), -1), RATE).tobytes())
+    says = [["take", TAKES], ["tight", TIGHT + 0.10], ["lay", DOWN]] + [["twist", when(WORK + i * TURN + 0.04)] for i in range(TURNS)]
+    says += [["cord", when(WORK + i * TURN + 0.20)] for i in (3, 7, 10)]  # drawn tight
     about = {
         "makes": "cord_coil",
         "says": "cord",

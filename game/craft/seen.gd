@@ -21,6 +21,7 @@ var now := ""
 var have: Array[Goods.Good] = []  # what they took for it. It lies there unseen until it is made, or given up
 var carry := MeshInstance3D.new()  # what they have just torn off, until it is a thing of the world
 var limb: RefCounted  # the branch they are bending
+var gaps: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # metres from where a hand should be to where their arm brings it, left and right: what it holds goes along
 var tears := 0.0  # the second of that, 0: they do not
 
 

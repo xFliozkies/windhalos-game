@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hands"), str(HERE.parent / "goods")]
 import grass  # noqa: E402
 from model import unit  # noqa: E402
+import rhythm  # noqa: E402
 from pull import sleeve_end  # noqa: E402
 
 GAME = HERE.parents[1] / "game"
@@ -59,13 +60,41 @@ def grips():
     (HERE / "pick_grips.json").write_text(json.dumps(out) + "\n", newline="\n")
 
 
+FIRST = 0.98  # the first tug: it holds
+GIVES = SNAP - 0.16  # the roots begin to give
+
+
+def bump(x, wide):
+    return np.exp(-((x / wide) ** 2))
+
+
+def tugs(s):  # how hard the arm pulls, 0 to 1: once, not enough; grips again; and with the whole body until it tears
+    from stone_axe import ease
+
+    first = ease((s - HOLDS - 0.12) / 0.20) * (1 - 0.65 * ease((s - FIRST - 0.03) / 0.16))
+    second = 0.80 * ease((s - FIRST - 0.17) / (SNAP - FIRST - 0.17))
+    return min(first * 0.75 + second, 1.0) if s < SNAP else 0.0
+
+
 def look_(s):  # radians the eyes look up; below 0 down
     from stone_axe import ease
 
-    return np.radians(-34 + 12 * ease((s - SNAP) / 0.45) - 14 * ease((s - LETS - 0.22) / 0.33))
+    x = s - SNAP
+    recoil = 17 * ease(x / 0.17) - 5 * ease((x - 0.17) / 0.38)  # it lets go, and one is thrown back a little
+    return np.radians(-34 - 1.2 * tugs(s) + recoil - 14 * ease((s - LETS - 0.22) / 0.33))
+
+
+def throws(t):  # degrees: how the back of the figure pulls, and is thrown back when it tears
+    from stone_axe import ease
+
+    tug = np.array([tugs(s) for s in t])
+    x = t - SNAP
+    back = np.where(x > 0, ease(x / 0.12) * np.exp(-np.maximum(x - 0.12, 0) / 0.28), 0)
+    return np.stack([9 * tug + 13 * back, -5 * tug - 17 * back, 3 * tug + 4 * back], 1)
 
 
 def movement():
+    import borrow
     import stone_axe as sa
 
     g = json.loads((HERE / "pick_grips.json").read_text())
@@ -73,26 +102,43 @@ def movement():
     ease = sa.ease
     m = object.__new__(sa.Movement)
     m.t = np.arange(int(round(END * RATE)) + 1) / RATE
-    m.elbow = lambda i, side, p: p + unit(np.array([side * 0.55, -0.56, 0.12]) - p) * 0.27  # the arm comes down from the shoulder
     m.look = np.array([look_(s) for s in m.t])
+
+    def elbow(
+        i, side, p
+    ):  # the arm comes from the shoulder, but the wrist stays nearly straight: where the hand comes from, there the forearm is
+        way = np.array([side * 0.55, -0.56, 0.12]) - p
+        if side > 0:
+            on = ease((m.t[i] - HOLDS + 0.35) / 0.3) * (1 - ease((m.t[i] - LETS + 0.32) / 0.4))
+            way = unit(way) * (1 - 0.62 * on) + m.R[i][0][:, 2] * 0.62 * on
+        return p + unit(way) * 0.27
+
+    m.elbow = elbow
     arm = grip[0].T @ [0, 0, 1.0]  # where the forearm goes, seen from the stalks
-    face = Rotation.from_euler("y", np.arctan2(0.62, 0.78) - np.arctan2(arm[0], arm[2])).as_matrix()  # to the right and back
+    face = Rotation.from_euler("y", np.arctan2(0.52, 0.85) - np.arctan2(arm[0], arm[2])).as_matrix()  # to the right and back
 
     def pose(s):  # of the handful
-        turn = 28 * ease((s - HOLDS - 0.08) / 0.40)
-        pull = 0.020 * ease((s - HOLDS - 0.30) / 0.45) + 0.002 * np.sin(s * 60) * ease((s - HOLDS - 0.35) / 0.2) * (s < SNAP)
+        tug = tugs(s)
+        turn = 9 * ease((s - HOLDS - 0.05) / 0.25) + 11 * ease(
+            (s - FIRST - 0.05) / 0.22
+        )  # it winds round the fist, before each tug a little more
+        give = 0.016 * ease((s - GIVES) / (SNAP - GIVES)) if s < SNAP else 0.016
+        pull = 0.014 * tug + give + 0.0016 * np.sin(s * 75) * max(tug - 0.6, 0) / 0.4  # the arm trembles
         x = s - SNAP
-        jerk = ease(x / 0.20)
-        calm = ease((x - 0.12) / 0.55)
+        jerk = ease(x / 0.15)
+        calm = ease((x - 0.13) / 0.60)
         down = ease((s - LETS + 0.35) / 0.40)
-        back = Rotation.from_euler("x", -7 * ease((s - HOLDS - 0.25) / 0.5) * (1 - jerk) + 6 * jerk - 4 * calm, degrees=True)
-        lay = Rotation.from_euler("z", 26 * calm + 12 * down, degrees=True)
+        swing = 4.5 * np.exp(-max(x, 0) / 0.22) * np.sin(max(x, 0) * 21)  # the long stalks swing after it
+        back = Rotation.from_euler("x", (-8 * tug if x < 0 else -8 * (1 - jerk)) + 9 * jerk - 7 * calm + swing, degrees=True)
+        lay = Rotation.from_euler("z", 22 * calm + 14 * down - 0.6 * swing, degrees=True)
         r = lay.as_matrix() @ back.as_matrix() @ Rotation.from_euler("y", turn * (1 - calm), degrees=True).as_matrix() @ face
+        shake = 0.010 * bump(x - 0.62, 0.05) - 0.012 * bump(x - 0.72, 0.05)  # once shaken: the earth falls off
         p = (
             PLACE
-            + [0, pull, 0.010 * ease((s - HOLDS - 0.25) / 0.5)]
-            + np.array([0.01, 0.17, 0.0]) * jerk
-            + np.array([0.03, -0.01, -0.05]) * calm
+            + [0.004 * tug, pull, 0.014 * tug]
+            + np.array([0.02, 0.19, 0.035]) * jerk
+            + np.array([0.02, -0.035, -0.065]) * calm
+            + np.array([0, shake, 0])
             + np.array([0, -0.07, -0.03]) * down
         )
         return r, p
@@ -129,8 +175,17 @@ def movement():
     q = np.r_[np.array(g["at"]).ravel(), g["cup"]]
     loose = np.r_[sa.LOOSE.ravel(), 4.0]
     around = np.r_[np.vstack([[30, -40, 0, 4], sa.LOOSE[1:] * 0.6]).ravel(), 4.0]
-    m.FR = m.fingers([(0, loose), (HOLDS - 0.16, around), (HOLDS + 0.05, q), (LETS, q), (LETS + 0.16, around), (END, loose)])
+    m.FR = m.fingers(
+        [(0, loose), (HOLDS - 0.16, around), (HOLDS + 0.10, q, "close"), (LETS, q), (LETS + 0.20, around, "leave"), (END, loose)]
+    )
+    for i, s in enumerate(m.t):  # they grip anew between the tugs, and loosen when nothing pulls any more
+        much = 0.9 * bump(s - FIRST - 0.12, 0.06) + 0.55 * ease((s - SNAP - 0.25) / 0.3) * (1 - ease((s - LETS + 0.2) / 0.2))
+        much *= HOLDS + 0.12 < s < LETS
+        each = np.minimum(borrow.life("rolls", s * 0.8), 0)
+        opens = np.repeat([0.0, 0.9, 0.5, 0.35, 0.7], 4) * np.tile([-3.0, 0, -6, -3], 5)
+        m.FR[i, :20] += much * (opens + 0.4 * each[:20] * np.r_[np.zeros(4), np.tile([1, 0, 1, 1], 4)])
     m.FL = m.fingers([(0, loose), (END, loose)])
+    m.FL[:, :20] += np.array([borrow.life("rest", s) for s in m.t])[:, :20] * 0.5
     return sa, m
 
 
@@ -189,6 +244,7 @@ def main():
     with open(GAME / "craft/pick.bin", "wb") as f:
         f.write(rows.reshape(len(rows), -1).astype("<f4").tobytes())
         f.write(th.astype("<f4").tobytes())
+        f.write(rhythm.back(rows.reshape(len(rows), -1), RATE, throws(m.t)).tobytes())
     about = {
         "moments": len(rows),
         "columns": th.shape[1],
@@ -199,7 +255,7 @@ def main():
         "holds": HOLDS,
         "snap": SNAP,
         "lets": LETS + 0.12,
-        "sounds": [["rustle", HOLDS - 0.12], ["rip", SNAP - 0.30]],
+        "sounds": [["rustle", HOLDS - 0.12], ["rip", SNAP - 0.30], ["crumbs", 2.04]],
     }
     text = "{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in about.items()) + "\n}\n"
     (GAME / "craft/pick.json").write_text(text, newline="\n")

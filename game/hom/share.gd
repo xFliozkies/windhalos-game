@@ -4,7 +4,7 @@ extends Node
 # A thing falls and rolls at the player who touched it last (`owner`); the others only see it move. So nobody feels the way over the network in their own hands.
 # What the land gives has a name of its own: ["finds", 3], ["pull", 0], ["pick", 17]. It is there until the host says that somebody has it, and again when the host says so.
 const Goods := preload("goods.gd")
-enum { PUT, TAKE, USED, CLAIM, REST, LAND, GROWN, BLOW, FELL, ALL, MANY }
+enum { PUT, TAKE, USED, CLAIM, REST, LAND, GROWN, BLOW, FELL, ALL, MANY, COUNT }
 const ROW := 24  # bytes of a thing that moves: number, place, turn
 const TICK := 0.1  # seconds between two messages about what moves
 const CLAIMS := 0.5  # seconds one keeps a thing before somebody else can take it over by touching it
@@ -131,6 +131,11 @@ func fell(p: Vector3, who: int) -> void:  # that was the last blow: only the hos
 	if net.state == "hosting":
 		fells.append(p)
 		net.tells([FELL, who, p])
+
+
+func counts(left: Dictionary) -> void:  # how far the axe has come, for everybody who stands there (craft/tally.gd)
+	if net.state == "hosting":
+		net.tells([COUNT, left.at, left.blows, left.need, left.whole])
 
 
 func may_grow(at: Vector3, far: float) -> bool:  # nobody sees it come back. In the world of somebody else the host decides
@@ -304,6 +309,10 @@ func _told(v: Array) -> void:
 		FELL:
 			if net.state == "visiting":
 				main.craft.cut.falls(v[2], v[1], false)
+		COUNT:
+			if net.state == "visiting" and v.size() == 5 and v[1] is Vector3 and v[2] is int and v[3] is int and v[4] is bool:
+				if v[1].is_finite() and v[3] > 0 and v[3] <= 40:
+					main.craft.cut.left = {"at": v[1], "blows": clampi(v[2], 0, v[3]), "need": v[3], "whole": v[4]}
 		ALL:  # a guest has just come in
 			for q: Array in v[1]:
 				if q[0] == "finds":
@@ -450,6 +459,9 @@ func _joined(who: int) -> void:  # the host tells a newcomer everything
 		return
 	_tell_born()
 	net.tells([ALL, gone.keys(), PackedVector3Array(fells)], who)
+	var left: Dictionary = main.craft.cut.left
+	if not left.is_empty() and left.blows < left.need:
+		net.tells([COUNT, left.at, left.blows, left.need, left.whole], who)
 	var some := []
 	for n: int in things:
 		var g: Goods.Good = things[n]

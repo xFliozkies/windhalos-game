@@ -14,6 +14,7 @@ var wood := Timber.new()
 var cut: Timber.Cut  # where the axe is at work
 var from := Vector3.INF  # its first blow
 var blows := 0
+var left := {}  # how far it is, for tally.gd: at (in the space of the tree), blows, need, whole. The host tells the others
 var todo := []  # blows and cuts that wait until the last one is worked out
 var done: Array[Vector3] = []  # where it was cut, in this order
 var job := -1  # on another thread
@@ -124,9 +125,17 @@ func _next(q: Array) -> void:
 		if blows >= cut.need:
 			main.hom.share.fell(from, q[1])
 			_becomes(q[1], false)
+		else:
+			_counts()
 	else:
 		blows = 1
-		_work_out(p, Callable())
+		left = {}
+		_work_out(p, _counts)
+
+
+func _counts() -> void:
+	left = {"at": from, "blows": blows, "need": cut.need, "whole": cut.whole}
+	main.hom.share.counts(left)
 
 
 func _work_out(p: Vector3, after: Callable) -> void:
@@ -157,6 +166,7 @@ func _same(p: Vector3) -> bool:
 
 func _becomes(who: int, quiet: bool) -> void:  # who struck: at them the pieces fall
 	var a := cut.after
+	left = {} if quiet else {"at": from, "blows": cut.need, "need": cut.need, "whole": cut.whole}
 	done.append(from)
 	var at := tree.transform
 	_show(a.bytes, a.cells, a.shape)
@@ -240,6 +250,7 @@ func clear() -> void:
 	_wait()
 	todo.clear()
 	done.clear()
+	left = {}
 	cut = null
 	if gone < 0.0:
 		return

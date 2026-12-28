@@ -1,10 +1,13 @@
 extends "work.gd"
 # The stone axe under the hands: pebble, branch, cord and the stone one strikes with (../tools/craft/stone_axe.py). The only thing with a movement of its own (director, 2026-12-27).
+const Chips := preload("chips.gd")
 enum { HEAD = 0, HAFT = 7, HAM = 14, PINCH = 21, BLOWS = 24, GROUND, BARE, BARE2, GAP, JOINED, CORD, INHAND, LEAN, COIL }  # columns of a moment
 var skins: Array[ShaderMaterial] = []
 var lines := []  # the middle of the cord on the axe, and of the coil
 var chips := CPUParticles3D.new()
 var bark := CPUParticles3D.new()
+var dust := CPUParticles3D.new()  # blown off the ground edge
+var flakes: Array[Chips] = []  # the larger pieces of each blow. They stay on the ground for a while
 
 
 func _starts() -> void:
@@ -54,6 +57,16 @@ func _starts() -> void:
 	add_child(chips)
 	add_child(bark)
 	scatter(chips, "fieldstone", Vector3(0.007, 0.0022, 0.005), 14, 0.9)
+	add_child(dust)
+	scatter(dust, "fieldstone", Vector3(0.0016, 0.0010, 0.0014), 60, 1.1)
+	dust.explosiveness = 0.5
+	dust.spread = 14.0
+	dust.gravity = Vector3(0, -2.0, 0)
+	for i in 6:
+		var f_ := Chips.new(craft.main, "fieldstone", Vector3(0.017, 0.0036, 0.011), 5)
+		f_.lives = 14.0
+		add_child(f_)
+		flakes.append(f_)
 	scatter(bark, "young-bark", Vector3(0.012, 0.0014, 0.004), 22, 0.5)
 	bark.one_shot = false
 	bark.explosiveness = 0.0
@@ -71,7 +84,12 @@ func wanted(m: PackedFloat32Array, eye: Transform3D) -> Array[Transform3D]:  # w
 func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 	var all := wanted(m, eye)
 	var there := smoothstep(0.0, 1.0, craft.flow)
+	var pinched: Vector3 = craft.gaps[0]
+	var l: Vector3 = craft.gaps[0] * _in_hand(book.holds.head)
+	var r: Vector3 = craft.gaps[1] * _in_hand(book.holds.haft)
+	var goes := [l + r * float(craft.s >= book.holds.head[1]), r, r, Vector3.ZERO, craft.gaps[1] * _in_hand(book.holds.ham)]
 	for i in all.size():
+		all[i].origin += goes[i]
 		all[i] = craft.from[i].interpolate_with(all[i], there)
 		if not craft.leaving:
 			all[i].origin += craft.foot.basis.y * 0.05 * sin(PI * there)
@@ -96,7 +114,9 @@ func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 		skins[i].set_shader_parameter(&"joined", m[JOINED])
 	strand.clear_surfaces()
 	if m[INHAND] > 0.5 and not done:
-		var pinch: Vector3 = (craft.foot * Vector3(-0.12, 0.015, -0.55)).lerp(eye * Vector3(m[PINCH], m[PINCH + 1], m[PINCH + 2]), there)
+		var pinch: Vector3 = (craft.foot * Vector3(-0.12, 0.015, -0.55)).lerp(
+			eye * Vector3(m[PINCH], m[PINCH + 1], m[PINCH + 2]) + pinched, there
+		)
 		var end := all[3] * _along(lines[1], left) as Vector3
 		end = end.lerp(pinch, smoothstep(0.16, 0.0, left) * 0.97)
 		var way := PackedVector3Array()
@@ -113,13 +133,18 @@ func show_(m: PackedFloat32Array, eye: Transform3D, done: bool) -> void:
 	var tip: Vector3 = all[0] * Vector3(0, 0, book.edge)
 	var strokes: Array = book.scrapes
 	bark.global_position = tip
-	bark.emitting = (
-		edge != null
-		and craft.pace > 0.1
-		and craft.s > strokes[0]
-		and craft.s < strokes[1]
-		and fposmod(craft.s - strokes[0], strokes[2]) < strokes[2] * 0.6
-	)
+	bark.emitting = (edge != null and craft.pace > 0.1 and _peels(strokes))
+
+
+func _in_hand(when: Array) -> float:  # from, to
+	return smoothstep(when[0], when[0] + 0.2, craft.s) * (1.0 - smoothstep(when[1] - 0.2, when[1], craft.s))
+
+
+func _peels(when: Array) -> bool:  # the stone runs along the wood, not back
+	for i in when.size() - 1:
+		if craft.s > when[i] and craft.s < lerpf(when[i], when[i + 1], 0.6):
+			return true
+	return false
 
 
 func _small() -> Vector3:  # a big stone that strikes: the small one has the same shape, so under the hands it is only drawn smaller
@@ -150,16 +175,24 @@ func quiet() -> void:
 
 
 func hears(was: float) -> void:
-	for q: Array in book.chips:
+	if was < book.puff and craft.s >= book.puff:
+		var eye: Transform3D = craft._eyes(craft._moment()[LEAN])
+		dust.global_position = eye * _lies(craft._moment(), HEAD) * Vector3(0, 0, book.edge)
+		dust.direction = (-eye.basis.z + craft.foot.basis.y * 0.2).normalized()
+		dust.restart()
+	for i: int in book.chips.size():
+		var q: Array = book.chips[i]
 		if was < q[0] and craft.s >= q[0]:
 			var m: PackedFloat32Array = craft._moment()
 			chips.global_position = craft._eyes(m[LEAN]) * _lies(m, HEAD) * Vector3(q[1], q[2], q[3])
 			chips.restart()
+			flakes[i].fly(chips.global_position, craft.foot.basis * Vector3(0.35, 0.10, -0.35), 1.1)
 
 
 func warm(ahead: Vector3) -> void:
 	super(ahead)
-	for p: CPUParticles3D in [chips, bark]:
+	flakes[0].fly(ahead, Vector3.UP, 0.5)
+	for p: CPUParticles3D in [chips, bark, dust]:
 		p.global_position = ahead
 		p.restart()
 

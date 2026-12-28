@@ -15,6 +15,7 @@ from scipy.spatial.transform import Rotation
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hands"), str(HERE.parent / "goods")]
+import rhythm  # noqa: E402
 from things import unit  # noqa: E402
 
 GAME = HERE.parents[1] / "game"
@@ -95,6 +96,15 @@ def grips():
     (HERE / "pull_grips.json").write_text(text, newline="\n")
 
 
+def throws(m):  # degrees: how the back of the figure bends the branch, and is thrown back when it breaks
+    from stone_axe import ease
+
+    x = m.t - SNAP
+    bends = np.where(x < 0, np.clip(m.much / MOST, 0, 1), 0)
+    back = np.where(x > 0, ease(x / 0.12) * np.exp(-np.maximum(x - 0.12, 0) / 0.30), 0)
+    return np.stack([-3 * bends, 9 * bends - 15 * back, 2 * bends], 1)
+
+
 def movement():
     import stone_axe as sa
 
@@ -166,7 +176,7 @@ def movement():
         q = np.r_[np.array(g["left" if side < 0 else "right"]["at"]).ravel(), g["left" if side < 0 else "right"]["cup"]]
         loose = np.r_[sa.LOOSE.ravel(), 4.0]
         around = np.r_[np.vstack([[30, -40, 0, 4], sa.LOOSE[1:]]).ravel(), 4.0]
-        keys = [(0, loose), (HOLDS - 0.12, around), (HOLDS + 0.06, q), (LETS, q), (LETS + 0.17, around), (END, loose)]
+        keys = [(0, loose), (HOLDS - 0.12, around), (HOLDS + 0.08, q, "wrap"), (LETS, q), (LETS + 0.19, around, "leave"), (END, loose)]
         setattr(m, "FL" if side < 0 else "FR", m.fingers(keys))
     return sa, m
 
@@ -266,6 +276,7 @@ def main():
     with open(GAME / "craft/pull.bin", "wb") as f:
         f.write(rows.reshape(len(rows), -1).astype("<f4").tobytes())
         f.write(th.astype("<f4").tobytes())
+        f.write(rhythm.back(rows.reshape(len(rows), -1), RATE, throws(m)).tobytes())
     about = {
         "moments": len(rows),
         "columns": th.shape[1],

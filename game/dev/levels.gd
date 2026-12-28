@@ -22,13 +22,18 @@ func run(m: Node3D) -> void:
 	var bad := 0
 	var first: Image
 	await main.get_tree().create_timer(2.0).timeout
-	for l: String in ["high", "low", "medium", "high", "low", "high"]:
+	for l: String in ["high", "low", "medium", "high", "low", "high", "again", "high"]:
 		var began := Time.get_ticks_msec()
+		if l == "again":  # somebody who cannot decide: changes it while the pictures still change
+			for i in 60:
+				main.quality(["low", "high", "medium"][i % 3])
+				await main.get_tree().create_timer(0.03 + 0.11 * (i % 5)).timeout
+			continue
 		if l != main.level:
 			main.quality(l)
 		var worst := 0.0
 		var since := Time.get_ticks_usec()
-		while not Pictures.queue.is_empty() and Time.get_ticks_msec() - began < 60000:
+		while Pictures.busy() and Time.get_ticks_msec() - began < 60000:
 			await main.get_tree().process_frame
 			var now := Time.get_ticks_usec()
 			worst = maxf(worst, (now - since) / 1000.0)

@@ -20,6 +20,7 @@ static func packed(path: String) -> String:  # where the packed one lies
 static var less := 0  # how many sizes are left out
 static var known: Array[Dictionary] = []  # who: the picture (weak), from: where it was read, less: what was left out
 static var queue: Array[Dictionary] = []
+static var now := {}  # the one that is being changed. It is no longer in the queue, and is always finished, even if the setting changes meanwhile
 static var task := -1
 static var got := {}
 
@@ -34,31 +35,40 @@ static func fewer(n: int) -> void:  # quality.gd
 		return
 	less = n
 	known = known.filter(func(k: Dictionary) -> bool: return k.who.get_ref() != null)
-	queue = known.filter(func(k: Dictionary) -> bool: return k.less != less)
+	queue = known.filter(func(k: Dictionary) -> bool: return k.less != less and not is_same(k, now))
 
 
 static func tick() -> void:  # every frame: one picture, or one layer of many
-	if task < 0:
+	if task >= 0:
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			task = -1
+			if change(now, got):
+				if now.who.get_ref() != null and now.less != less:  # somebody has changed the setting again
+					queue.append(now)
+				now = {}
+			got = {}
+		return
+	if now.is_empty():
 		if queue.is_empty():
 			return
-		var k: Dictionary = queue[0]
-		if k.who.get_ref() == null or k.less == less and not k.has("card"):
-			queue.pop_front()
+		now = queue.pop_front()
+		if now.who.get_ref() == null or now.less == less:
+			now = {}
 			return
-		got = {}
-		task = WorkerThreadPool.add_task(fetch.bind(k, got))
-	elif WorkerThreadPool.is_task_completed(task):
-		WorkerThreadPool.wait_for_task_completion(task)
-		task = -1
-		change(queue[0], got)
-		got = {}
+	got = {}
+	task = WorkerThreadPool.add_task(fetch.bind(now, got, less))
 
 
-static func fetch(k: Dictionary, into: Dictionary) -> void:  # any thread
+static func busy() -> bool:
+	return not (queue.is_empty() and now.is_empty())
+
+
+static func fetch(k: Dictionary, into: Dictionary, off: int) -> void:  # any thread
 	if k.from is Array:
 		into.layer = layer(k.from[k.get("at", 0)])
 		return
-	into.less = less
+	into.less = off
 	var i := image(k.from)
 	if i == null:
 		i = Image.load_from_file(ProjectSettings.globalize_path(k.from))
@@ -66,13 +76,12 @@ static func fetch(k: Dictionary, into: Dictionary) -> void:  # any thread
 	into.image = i
 
 
-static func change(k: Dictionary, new: Dictionary) -> void:
+static func change(k: Dictionary, new: Dictionary) -> bool:  # -> is it finished?
 	var t: Texture = k.who.get_ref()
 	if t == null:
 		if k.has("card"):
 			RenderingServer.get_rendering_device().free_rid(k.card)
-		queue.pop_front()
-		return
+		return true
 	if k.from is Array:  # layer by layer, and only the finished one is shown
 		var rd := RenderingServer.get_rendering_device()
 		if not k.has("card"):
@@ -82,7 +91,7 @@ static func change(k: Dictionary, new: Dictionary) -> void:
 		rd.texture_update(k.card, k.at, cut(new.layer.data, Image.FORMAT_BPTC_RGBA, new.layer.wide, new.layer.wide, k.to))
 		k.at += 1
 		if k.at < k.from.size():
-			return
+			return false
 		swap(t, k.card)
 		k.less = k.to
 		k.erase("card")
@@ -99,8 +108,7 @@ static func change(k: Dictionary, new: Dictionary) -> void:
 				i.shrink_x2()
 			(t as ImageTexture).set_image(i)
 		k.less = new.less
-	if k.less == less:
-		queue.pop_front()
+	return true
 
 
 static func swap(t: Texture, card: RID) -> void:

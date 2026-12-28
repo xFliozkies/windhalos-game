@@ -73,6 +73,66 @@ func gap(into: Control, high: float) -> void:
 	into.add_child(c)
 
 
+const Slides := preload("res://remembrance/slides.gd")
+var board: Control
+var side := 0
+var frame: CenterContainer
+var last := "-"
+var viewing := false
+
+
+func puzzle(n: int, reference := false) -> void:
+	if visible:
+		close()
+	open()
+	page.hide()
+	side = n
+	viewing = reference
+	frame = main.menu.full(CenterContainer.new())
+	add_child(frame)
+	var panel := PanelContainer.new()
+	frame.add_child(panel)
+	var column := VBoxContainer.new()
+	panel.add_child(column)
+	column.add_child(text(tr("PICTURE_NAME" if n == 3 else "COUNT_NAME"), 26, main.menu.GOLD))
+	board = preload("res://remembrance/slider.gd").new()
+	board.calm = quest.calm()
+	column.add_child(board)
+	if reference:
+		board.setup(n, [], true)
+	else:
+		board.moved.connect(push_tile)
+		column.add_child(button(tr("RESET_STONES"), push_tile.bind(-1), 21))
+	column.add_child(button(tr("DO_CLOSE"), close, 21))
+	refresh_board()
+	if not reference and board:
+		board.grab_focus()
+
+
+func push_tile(index: int) -> void:
+	quest.do("slide", {"side": side, "before": last, "index": index, "reset": index == -1})
+	if board:
+		board.grab_focus()
+
+
+func refresh_board() -> void:
+	if viewing or not board:
+		return
+	var key := "picture" if side == 3 else "inscription"
+	var encoded: String = quest.snap.get(key, "")
+	if encoded == last:
+		return
+	last = encoded
+	var cells := Slides.initial(side) if encoded == "" else Slides.unpack(encoded, side)
+	board.setup(side, cells, false)
+	if cells == Slides.solved(side):
+		var water := side == 3
+		close()
+		quest.play("right", null, false)
+		if water:
+			quest.do.call_deferred("inspect_oasis")
+
+
 func open() -> void:
 	visible = true
 	sure = false
@@ -87,6 +147,12 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
+	if frame:
+		frame.queue_free()
+		frame = null
+		board = null
+		last = "-"
+		page.show()
 	visible = false
 	main.menu.typing = false
 	if not main.menu.testing and not main.menu.open and not main.walker.held:
@@ -99,7 +165,10 @@ func ask() -> void:  # one more hint, the gentlest first
 	fresh()
 
 
-func fresh() -> void:  # writes everything anew
+func fresh() -> void:
+	if frame:
+		refresh_board()
+		return
 	if not visible:
 		return
 	for box: Control in [left, right, foot]:

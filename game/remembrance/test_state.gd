@@ -12,6 +12,28 @@ var here := {}  # who is in the world, and where
 var heard := []  # all events
 
 
+func test_saved_boards() -> void:
+	to_dunes(A)
+	for side in [3, 4]:
+		var path := []
+		var key := "picture" if side == 3 else "inscription"
+		var where := "oasis" if side == 3 else "sun_dial"
+		State.Slides.scramble(side, 18 if side == 3 else 36, path)
+		var first := true
+		for index in path:
+			var args := {"side": side, "before": see(A)[key], "index": index}
+			same("slide", act(A, "slide", args, where), "ok")
+			if first:
+				same("stale move", act(A, "slide", args, where), "bad_args")
+				var saved: String = see(A)[key]
+				q = State.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+				same("saved board", see(A)[key], saved)
+				first = false
+		same("restored board", see(A)[key], State.Slides.pack(State.Slides.solved(side)))
+		if side == 3:
+			act(A, "inspect_oasis", {}, "oasis")
+
+
 func test_slides() -> void:
 	var slides := preload("res://remembrance/slides.gd")
 	for side in [3, 4]:

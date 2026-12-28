@@ -29,6 +29,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 |---|---|
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
 | `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis, the arch with the seal and its stair. Its top lists them and explains how one gets below a land that has no hole |
+| `slider.gd`, `slides.gd` | The lost city and the sacred count. Select a neighbouring tile or push with the arrow keys. The party shares each board. The journal can reopen a reference after inspection. |
 | `vision.gd` | what the oasis shows: the old kingdom, painted once by a small shader and mirrored in the water, and the three signs. Also the drawings on pages: map, sketch, the vision in the journal |
 | `people.gd` | the echoes one meets: two children with a hoop, and who goes ahead over the dunes. **Stand-ins:** the game's own figure in the look of a memory |
 | `sanctuary.gd` | the part below: the vestibule, and class `Room`, what all rooms below share: walls, columns, doors, candles, water, who is sent outside |

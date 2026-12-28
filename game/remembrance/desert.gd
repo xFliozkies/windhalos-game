@@ -199,6 +199,11 @@ func azhara() -> void:
 			parts.door = set_("Sun_Door", h, Vector3(0.9, 0.0, 2.88), 0.0, true, 0.9, 0.0)
 			parts.leaf = parts.door.get_node("Swing") if parts.door else null
 	)
+	for side in [3, 4]:
+		var key := "PICTURE_NAME" if side == 3 else "COUNT_NAME"
+		var anchor := Vector3(-2.45 if side == 3 else 2.45, 1.55, 2.82)
+		later("Sun_Banner", h, anchor, 180.0, false, 1.0, 30.0)
+		offer(h * anchor, key, 2.1, inspect_wall.bind(side, key))
 	later("Sun_Banner", h, Vector3(-1.15, 0.75, 2.94), 0.0, false, 1.0, 0.0)
 	later("Pierced_Lantern", h, Vector3(2.2, 0.0, 3.25), 20.0, false, 1.0)
 	jobs.append(
@@ -595,7 +600,15 @@ func near(eye: Vector3, way: Vector3) -> Dictionary:
 	return {"at": hit, "text": "DO_LOOK" if not snap.get("oasis_seen", false) else "DO_SHOW_AGAIN", "use": look_in, "reach": 26.0}
 
 
+func needs_board(n: int) -> bool:
+	var key := "picture" if n == 3 else "inscription"
+	return snap.get(key, "") != quest.State.Slides.pack(quest.State.Slides.solved(n))
+
+
 func look_in() -> void:
+	if stage_in(["dunes"]) and needs_board(3):
+		quest.journal.puzzle(3)
+		return
 	if snap.get("oasis_seen", false):
 		quest.vision.begin()
 	else:
@@ -649,6 +662,9 @@ func latched(w: String) -> bool:
 
 
 func hold_mirror(w: String) -> void:
+	if stage_in(["oasis"]) and needs_board(4):
+		quest.journal.puzzle(4)
+		return
 	if not stage_in(["oasis", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
@@ -665,6 +681,9 @@ func hold_mirror(w: String) -> void:
 
 
 func hold_dial() -> void:
+	if stage_in(["oasis"]) and needs_board(4):
+		quest.journal.puzzle(4)
+		return
 	if not stage_in(["oasis", "seal"]):
 		quest.say("SAY_TOO_EARLY" if snap.get("id", "") != "" else "SAY_NO_RUN")
 		return
@@ -896,6 +915,11 @@ func follow(s: Dictionary) -> void:
 	for w: String in mirrors:
 		kit.tell(mirrors[w].of, &"woken", Color(1.0, 0.78, 0.42, 0.7 if latched(w) else 0.0))
 	keeps()
+
+
+func inspect_wall(side: int, key: String) -> void:
+	quest.keep(key, quest.journal.puzzle.bind(side, true))
+	quest.journal.puzzle(side, true)
 
 
 func open_volume(volume: String, recall: bool) -> void:

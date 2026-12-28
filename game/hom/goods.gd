@@ -1,5 +1,6 @@
 extends Node3D
 # Things that lie in the world, fall, roll, get kicked, and can be stored in the void (hom.gd). Models: assets/goods (tools/goods/pack.py). Physics: the Jolt of the engine; whatever lies still costs next to nothing.
+const Pictures := preload("res://pictures.gd")
 const FOLDER := "res://assets/goods/"
 const LAYER := 4  # collision: 1 the ground, 2 rock (main.ROCK), 4 things
 const LIGHT := 3.0  # kg: what is lighter does not stop anybody, it is kicked away
@@ -107,9 +108,7 @@ static func _skin(n: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://hom/goods.gdshader")
 		for k: String in ["base", "relief"]:
-			var i := Image.load_from_file(ProjectSettings.globalize_path(FOLDER + "%s_%s.jpg" % [n, k]))
-			i.generate_mipmaps()
-			m.set_shader_parameter(k, ImageTexture.create_from_image(i))
+			m.set_shader_parameter(k, Pictures.read(FOLDER + "%s_%s.jpg" % [n, k]))
 		m.set_shader_parameter(&"metal", 1.0 if n == "iron-forged" else 0.0)
 		m.set_shader_parameter(&"grass", 1.0 if n == "long-grass" else 0.0)
 		skins[n] = m

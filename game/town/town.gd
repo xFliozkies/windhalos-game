@@ -2,6 +2,9 @@ extends Node3D
 # Houses in the land. Which houses: town/houses/*.json, where they stand: put(). Three levels, one melts into the next, dot by dot; the lists of pieces are joined beside the game.
 # The rooms are shapes of their own and only drawn when somebody can see them: from near through the glass, or through an open door.
 const Kit := preload("kit.gd")
+const Pictures := preload("res://pictures.gd")
+const Layered := preload("layered.gd")
+const AHEAD := 6
 const Leaves := preload("leaves.gd")
 const Reached := preload("reached.gd")
 const REACH := [13.0, 44.0]  # metres at which a level hands over to the next, on the highest setting: the first measured to each section of a house, the second to its heart
@@ -72,16 +75,28 @@ func paint() -> ShaderMaterial:  # one for each plan: it holds the light of its 
 	return look
 
 
-static func layers(names: Array) -> Texture2DArray:  # packed for the card by tools/town/press.py. A card that cannot read them gets them unpacked, by the engine
+static func layers(names: Array) -> TextureLayered:  # packed for the card by tools/town/press.py. A card that cannot read them gets them unpacked, by the engine
+	var wide := FileAccess.open(Kit.FOLDER + "pictures/%s.bc7" % names[0], FileAccess.READ).get_32()
+	var some := {}  # read ahead on threads, a few at a time: all of them are 0.4 GB
+	var read := func(i: int, into: Array, first: int) -> void:
+		var b := FileAccess.get_file_as_bytes(Kit.FOLDER + "pictures/%s.bc7" % names[first + i])
+		into[i] = b.slice(8).decompress(b.decode_u32(4), FileAccess.COMPRESSION_ZSTD)
+	var next := func(i: int) -> PackedByteArray:
+		if i % AHEAD == 0:
+			var into := []
+			into.resize(mini(AHEAD, names.size() - i))
+			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(read.bind(into, i), into.size(), -1, true))
+			some.now = into
+		return some.now[i % AHEAD]
+	var card := Pictures.to_card(Image.FORMAT_BPTC_RGBA, wide, wide, names.size(), next)
+	if card.is_valid():
+		var one := Layered.new()
+		one.card = card
+		one.texture_rd_rid = card
+		return one
 	var all: Array[Image] = []
-	all.resize(names.size())
-	var read := func(i: int) -> void:
-		var b := FileAccess.get_file_as_bytes(Kit.FOLDER + "pictures/%s.bc7" % names[i])
-		var wide := b.decode_u32(0)
-		all[i] = Image.create_from_data(
-			wide, wide, true, Image.FORMAT_BPTC_RGBA, b.slice(8).decompress(b.decode_u32(4), FileAccess.COMPRESSION_ZSTD)
-		)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(read, all.size(), 4, true))
+	for i in names.size():
+		all.append(Image.create_from_data(wide, wide, true, Image.FORMAT_BPTC_RGBA, next.call(i)))
 	var t := Texture2DArray.new()
 	t.create_from_images(all)
 	return t
@@ -127,12 +142,16 @@ func put(n: String, at: Transform3D, number := 0, wash := "", home := {}) -> Dic
 	standing.append(one)
 	waiting.append(one)
 	if not made.has(n) and not jobs.has(n):
-		jobs[n] = WorkerThreadPool.add_task(work.bind(n, h))
-	one.job = WorkerThreadPool.add_task(func() -> void: one.front = prepared(kit.build_yard(one.yard)))
+		results[n] = {}
+		jobs[n] = WorkerThreadPool.add_task(work.bind(n, h, results[n]))
+	# A thread writes only into a box of its own. If it put something new into the house itself while the game reads the house, the game would not find what it reads
+	var box := {}
+	one.brings = box
+	one.job = WorkerThreadPool.add_task(func() -> void: box.front = prepared(kit.build_yard(before.pieces)))
 	return one
 
 
-func work(n: String, h: Dictionary) -> void:
+func work(n: String, h: Dictionary, box: Dictionary) -> void:
 	var b := kit.build(h)
 	if not main.args.has("whole-shadows") and not Reached.only(n, b):
 		push_warning("%s has changed: its shadow is drawn with everything, until somebody runs play.py town --reached 1" % n)
@@ -156,7 +175,7 @@ func work(n: String, h: Dictionary) -> void:
 			kit.thing(l.leaf)
 	for l: Dictionary in b.shutters:
 		kit.thing(l.leaf, Kit.LEVELS)
-	results[n] = b
+	box.house = b
 
 
 static func prepared(b: Dictionary) -> Dictionary:
@@ -178,7 +197,7 @@ static func middles(shells: Array) -> Array:  # of each section
 func finish() -> void:  # waits until all houses are up: behind the loading picture, in tests
 	for n: String in jobs:
 		WorkerThreadPool.wait_for_task_completion(jobs[n])
-		made[n] = results[n]
+		made[n] = results[n].house
 		complete(n)
 	jobs.clear()
 	for one in waiting:
@@ -229,6 +248,7 @@ func body(all: Array, into: CollisionObject3D) -> void:
 
 
 func erect(one: Dictionary) -> void:
+	one.front = one.brings.front
 	var b: Dictionary = made[one.name]
 	var at: Transform3D = one.at
 	var look: ShaderMaterial = b.look
@@ -605,7 +625,7 @@ func collect() -> void:  # what the threads have finished; one house a frame
 		if WorkerThreadPool.is_task_completed(jobs[n]):
 			WorkerThreadPool.wait_for_task_completion(jobs[n])
 			jobs.erase(n)
-			made[n] = results[n]
+			made[n] = results[n].house
 			complete(n)
 			return
 	for one in waiting:

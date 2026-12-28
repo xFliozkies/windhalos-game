@@ -1,6 +1,7 @@
 extends Node3D
 # The dragon, 17 m long, 8 m high. Sculpted in the workshop (creature-dragon), its skeleton made there too (src/rig.py). How it moves: walk.gd. When it is there at all: visits.gd.
 # prepare() reads the model beside everything else, setup() puts it on the ground. Its three pictures of 4096 are packed for the card there: 0.13 GB instead of 0.8.
+const Pictures := preload("res://pictures.gd")
 const Walk := preload("walk.gd")
 const Fly := preload("fly.gd")
 const Ride := preload("ride.gd")
@@ -59,17 +60,8 @@ func prepare() -> void:
 		push_error("The dragon cannot be read: " + FILE)
 		return
 	var json: Dictionary = state.json
-	var data := state.glb_data
-	var jobs := []  # material, name in the shader, which picture, what it holds
 	for m: Dictionary in json.materials:
-		var p: Dictionary = m.pbrMetallicRoughness
-		skins[m.name] = {}
-		if not p.has("baseColorTexture"):
-			skins[m.name] = _mouth()
-			continue
-		jobs.append([m.name, "base", p.baseColorTexture.index, Image.COMPRESS_SOURCE_SRGB])
-		jobs.append([m.name, "orm", p.metallicRoughnessTexture.index, Image.COMPRESS_SOURCE_GENERIC])
-		jobs.append([m.name, "bumps", m.normalTexture.index, Image.COMPRESS_SOURCE_NORMAL])
+		skins[m.name] = {} if m.pbrMetallicRoughness.has("baseColorTexture") else _mouth()
 	var number := {}
 	for b: int in json.skins[0].joints:
 		number[b] = bones.size()
@@ -78,19 +70,15 @@ func prepare() -> void:
 	for b: int in number:
 		for c: int in json.nodes[b].get("children", []):
 			bones[number[c]][1] = number[b]
-	var made := []
-	made.resize(jobs.size())
-	var pack := func(i: int) -> void:
-		var v: Dictionary = json.bufferViews[json.images[json.textures[jobs[i][2]].source].bufferView]
-		var from := int(v.get("byteOffset", 0))
-		var picture := Image.new()
-		picture.load_jpg_from_buffer(data.slice(from, from + int(v.byteLength)))
-		picture.generate_mipmaps(jobs[i][3] == Image.COMPRESS_SOURCE_NORMAL)
-		picture.compress(Image.COMPRESS_S3TC, jobs[i][3])
-		made[i] = picture
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(pack, jobs.size()))
-	for i in jobs.size():
-		skins[jobs[i][0]][jobs[i][1]] = ImageTexture.create_from_image(made[i])
+	# One after the other, not as a group of jobs: this function is itself a job on a thread, and compress() starts more of them and waits.
+	# Jobs that wait for jobs fill all threads of a computer with six or fewer, and then the loading never ends
+	for q: Array in Pictures.inside(state):
+		var i := Pictures.image("%s~%s~%s" % [FILE, q[0], q[1]])
+		if i == null:  # the build has not packed it
+			i = Pictures.out_of(state, q[2])
+			i.generate_mipmaps(q[1] == "bumps")
+			i.compress(Image.COMPRESS_S3TC, Image.COMPRESS_SOURCE_NORMAL if q[1] == "bumps" else Image.COMPRESS_SOURCE_GENERIC)
+		skins[q[0]][q[1]] = i
 	for i in state.meshes.size():
 		var raw: ImporterMesh = state.meshes[i].mesh
 		var whole := ImporterMesh.new()
@@ -120,11 +108,7 @@ func _mouth() -> Dictionary:  # flesh, tongue and teeth: beside each other what 
 			orm.set_pixel(x, y, Color(lerpf(0.95, 0.35, y / 31.0), 0.32, 0.0))
 	var flat_ := Image.create(4, 4, false, Image.FORMAT_RGB8)
 	flat_.fill(Color(0.5, 0.5, 1.0))
-	return {
-		"base": ImageTexture.create_from_image(base),
-		"orm": ImageTexture.create_from_image(orm),
-		"bumps": ImageTexture.create_from_image(flat_)
-	}
+	return {"base": base, "orm": orm, "bumps": flat_}
 
 
 func setup() -> void:
@@ -144,10 +128,11 @@ func setup() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/dragon.gdshader")
 		for k: String in skins[n]:
-			m.set_shader_parameter(k, skins[n][k])
+			m.set_shader_parameter(k, Pictures.send(skins[n][k]))
 		for k: String in SKIN.get(n, {}):
 			m.set_shader_parameter(k, SKIN[n][k])
 		looks[n] = m
+	skins.clear()
 	visits = Visits.new(main, self)
 	scent = Scent.new(main)
 	scent.friend = main.args.has("ride") and main.args.ride not in ["visits", "scent"]

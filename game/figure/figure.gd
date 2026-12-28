@@ -5,6 +5,7 @@ extends Node3D
 #     var f := pattern.copy()    # one for each player; add it to the scene
 #     f.move(way, air, dt)    # every frame
 # The workshop: character-body (before it: character-black-coat). A new movement comes from there.
+const Pictures := preload("res://pictures.gd")
 const Arms := preload("arms.gd")
 const Gestures := preload("gestures.gd")
 const Hands := preload("hands.gd")
@@ -18,6 +19,7 @@ const MORE := {
 }
 const SOFT := 0.3  # seconds from one movement to the next
 const FOREARM := ["LowerArm", "LowerArmTwist", "Hand"]
+var pictures := []  # material, name in the shader, picture: what dress() still has to send
 var skeleton: Skeleton3D
 var player: AnimationPlayer
 var arms: Arms
@@ -44,6 +46,7 @@ func _ready() -> void:
 func read(path: String, shader: Shader) -> bool:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
+	state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_DISCARD_TEXTURES  # or every picture goes to the card once, unpacked, for nothing
 	if doc.append_from_file(path, state) != OK:
 		push_error("The figure cannot be read: " + path)
 		return false
@@ -73,10 +76,6 @@ func read(path: String, shader: Shader) -> bool:
 		if not done.has(o.resource_name):
 			var m := ShaderMaterial.new()
 			m.shader = shader
-			m.set_shader_parameter("base", _smaller(o.albedo_texture))
-			# the shader reads only two of the colors of these: half the memory
-			m.set_shader_parameter("bumps", _smaller(o.normal_texture, true, Image.FORMAT_RG8))
-			m.set_shader_parameter("orm", _smaller(o.roughness_texture, false, Image.FORMAT_RG8))
 			if o.resource_name == "hands":
 				Hands.inked(m)
 			m.set_shader_parameter("shine", DULL.get(o.resource_name, 1.0))
@@ -85,15 +84,25 @@ func read(path: String, shader: Shader) -> bool:
 			done[o.resource_name] = m
 		i.material_override = done[o.resource_name]
 		i.mesh.surface_set_material(0, null)
+	for q: Array in Pictures.inside(state):
+		if not done.has(q[0]):
+			continue
+		var i := Pictures.image("%s~%s~%s" % [path, q[0], q[1]])
+		if i == null:  # the build has not packed it
+			i = Pictures.out_of(state, q[2])
+			i.generate_mipmaps(q[1] == "bumps")
+			i.convert(Image.FORMAT_RGB8 if q[1] == "base" else Image.FORMAT_RG8)  # the shader reads only two of the colors of these: half the memory
+		pictures.append([done[q[0]], q[1], i])
 	add_child(n)
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		dress()
 	return true
 
 
-static func _smaller(t: Texture2D, normal := false, format := Image.FORMAT_RGB8) -> Texture2D:
-	var i := t.get_image()
-	i.generate_mipmaps(normal)
-	i.convert(format)
-	return ImageTexture.create_from_image(i)
+func dress() -> void:  # gives the shaders their pictures. On the main thread, after read(): see send() in pictures.gd
+	for q: Array in pictures:
+		q[0].set_shader_parameter(q[1], Pictures.send(q[2]))
+	pictures.clear()
 
 
 static func bone_of(skin: Skin, s: Skeleton3D, i: int) -> String:

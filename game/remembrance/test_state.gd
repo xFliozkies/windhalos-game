@@ -15,7 +15,12 @@ var heard := []  # all events
 func test_slides() -> void:
 	var slides := preload("res://remembrance/slides.gd")
 	for side in [3, 4]:
-		var cells: Array = slides.scramble(side, 32)
+		var path := []
+		var cells: Array = slides.scramble(side, 32, path)
+		var replay := slides.unpack(slides.pack(cells), side)
+		for move in path:
+			slides.shift(replay, side, move)
+		same("legal path to solution", replay, slides.solved(side))
 		same("shuffled", cells != slides.solved(side), true)
 		same("fixed seed", cells, slides.scramble(side, 32))
 		var copy := cells.duplicate()
@@ -502,6 +507,7 @@ func test_a_snapshot_fits_into_one_message() -> void:
 	for p: String in q.run_of(first).plates:
 		q.run_of(first).plates[p] = {"live": here.keys(), "echo": first}
 	q.players[first].clues = State.quest.clues.duplicate()
+	q.players[first].books = ["1", "2", "3"]
 	var s := q.snapshot(first, here)
 	var events := []
 	for i in 3:

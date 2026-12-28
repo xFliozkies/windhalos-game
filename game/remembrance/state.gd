@@ -11,6 +11,7 @@ extends RefCounted
 const VERSION := 1
 const MOST_RUNS := 64
 const MOST_PLAYERS := 1000  # when a new one comes, the oldest one who is away and in no run makes room
+const Slides := preload("res://remembrance/slides.gd")
 const MOST_NAMED := 32  # so many players of a run are named in a snapshot, or it would not fit into one message (session.gd, QUEST_MOST)
 const CLUE_REST := 3.0
 # from which stage of the run on a clue may be shown to the others: whoever knows it from an earlier journey does not give it away
@@ -24,6 +25,7 @@ const FROM := {
 	"take_fragment": "tablet",
 	"place_fragment": "tablet",
 	"request_gust": "dunes",
+	"slide": "dunes",
 	"inspect_oasis": "dunes",
 	"adjust_obelisk": "oasis",
 	"set_sundial": "oasis",
@@ -42,6 +44,8 @@ const SHOWN: Array[String] = [
 	"id",
 	"stage",
 	"fragments",
+	"picture",
+	"inscription",
 	"oasis_seen",
 	"obelisks",
 	"dial_minutes",
@@ -196,6 +200,8 @@ static func _blank() -> Dictionary:
 		"members": [],
 		"stage": "tablet",
 		"fragments": {"left": "hidden", "center": "hidden", "right": "hidden"},  # then found, then placed
+		"picture": "",
+		"inscription": "",
 		"oasis_seen": false,
 		"obelisks": o,
 		"dial_minutes": int(quest.dial.start),
@@ -335,6 +341,8 @@ func _do(token: String, action: String, args: Dictionary, here: Dictionary) -> S
 				return "too_far"
 			_event(run, "gust", token, here, {"marker": m})
 			return "ok"
+		"slide":
+			return _slide(run, token, args, here)
 		"inspect_oasis":
 			return _oasis(run, token, here)
 		"adjust_obelisk":
@@ -465,6 +473,34 @@ func _place(run: Dictionary, token: String, args: Dictionary, here: Dictionary) 
 		_rise(run, "dunes")
 		_learn(run, "time_1730")
 		_event(run, "tablet_whole", token, here)
+	return "ok"
+
+
+func _slide(run: Dictionary, token: String, args: Dictionary, here: Dictionary) -> String:
+	var side := _whole(args, "side", 5)
+	if side not in [3, 4]:
+		return "bad_args"
+	var key := "picture" if side == 3 else "inscription"
+	if side == 3:
+		var at: Variant = here[token].get("at")
+		if not (at is Vector3 and to_shore(at) <= quest.reach.inspect_oasis):
+			return "too_far"
+	else:
+		if not run.oasis_seen:
+			return "too_early"
+		if not _near(token, here, "adjust_obelisk", ["sun_dial", "obelisk_moon", "obelisk_star", "obelisk_sun"]):
+			return "too_far"
+	if run[key] == Slides.pack(Slides.solved(side)):
+		return "again"
+	if args.get("before") != run[key]:
+		return "bad_args"
+	var cells := Slides.initial(side) if run[key] == "" else Slides.unpack(run[key], side)
+	if args.get("reset") is bool and args.reset:
+		cells = Slides.initial(side)
+	elif not Slides.shift(cells, side, _whole(args, "index", side * side)):
+		return "bad_args"
+	run[key] = Slides.pack(cells)
+	_touch(run)
 	return "ok"
 
 
@@ -746,6 +782,15 @@ func snapshot(token: String, here: Dictionary) -> Dictionary:
 		if _sees_trial(run, token, here):
 			out.reflect_mask = 1 << int(run.true_pedestal)
 	out.mine = {"books": me.books, "clues": me.clues, "rewarded": quest.shard in me.shards, "finished": not run.is_empty() and run.id in me.finished}
+	# A journey past the seal needs neither board on the wire.
+	if out.stage not in ["dunes", "oasis"]:
+		out.erase("picture")
+		out.erase("inscription")
+	if me.books.is_empty():
+		out.mine.erase("books")
+	if out.has("members") and out.members.size() > 8:
+		var excess := maxi(0, var_to_bytes(out).size() - 1512)
+		out.members = out.members.slice(0, maxi(8, out.members.size() - ceili(excess / 4.0)))
 	return out.duplicate(true)
 
 
@@ -814,6 +859,8 @@ static func _in_order(run: Dictionary) -> bool:
 	all.sort()
 	return (
 		m == all
+		and (run.picture == "" or not Slides.unpack(run.picture, 3).is_empty())
+		and (run.inscription == "" or not Slides.unpack(run.inscription, 4).is_empty())
 		and run.stage in quest.stages
 		and run.echo_step >= 0
 		and run.echo_step <= quest.plates.size()

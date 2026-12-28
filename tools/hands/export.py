@@ -21,6 +21,7 @@ LOOSE = {
     "lash": (260, 240),
     "breath": (90, 130),
     "shout": (300, 260),
+    "slam": (520, 260),
 }  # stiffness of arm and fingers, 1/s2
 
 

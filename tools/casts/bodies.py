@@ -27,6 +27,7 @@ COLUMNS = [
     "left foot place 3, turn, heel 2",
     "right foot 5",
     "left and right hand ahead 2",
+    "both hands up, how far they are on the ground 2",
 ]
 # name: take, times of the charge [(charged, picture)], times after letting go [(second, picture)], and how much of the take is used
 WORDS = {
@@ -46,21 +47,56 @@ WORDS = {
         hands=[(0, 0, 0), (0.05, -0.04, 0.07), (0.12, -0.09, 0.19), (0.30, -0.08, 0.17), (0.6, 0, 0.03), (0.9, 0, 0)],
         turns=0.18,  # so much of its turn and its lean the head takes along: the eyes stay on the goal
     ),
-    "ren": dict(
-        take="cast_ren",
-        winds=[(0, 66), (0.45, 92), (1, 110)],
-        goes=[(0, 112), (0.15, 124), (0.21, 170), (0.27, 192), (0.35, 212), (0.62, 222), (0.95, 244), (1.25, 253), (1.75, 304), (2.1, 330)],
-        ends=2.3,
-        back=1.0,
-        fore=1.0,
-        lean=0.95,
-        wide=0.86,
-        ahead=[(0, 0), (0.14, -0.03), (0.28, 0.13), (0.6, 0.10), (1.0, 0.0)],
-        bends=[(0, 0), (0.14, 6), (0.27, -15), (0.6, -13), (1.0, 0)],
-        nods=-6.0,
-        still=[12, 17],
-        hands=[(0, 0, 0), (0.16, -0.02, -0.02), (0.27, 0.10, 0.10), (0.55, 0.08, 0.08), (0.9, 0, 0)],
-        turns=0.42,
+    "ren": dict(  # both palms strike the word into the ground, 0.22 s after it was let go (GASP in words/voice.gd)
+        take="cast_slam",
+        winds=[(0, 6), (1, 44)],
+        goes=[
+            (0, 44),
+            (0.07, 47),
+            (0.12, 60),
+            (0.17, 72),
+            (0.22, 82),
+            (0.40, 85),
+            (0.70, 84),
+            (0.95, 74),
+            (1.25, 62),
+            (1.6, 50),
+            (1.9, 44),
+        ],
+        ends=2.2,
+        back=0.5,
+        fore=0.5,
+        lean=1.0,
+        wide=1.0,
+        ahead=[(0, 0), (0.22, 0.04), (0.66, 0.04), (1.2, 0.0)],
+        sinks=[(0, 0), (0.08, 0.02), (0.22, -0.14), (0.68, -0.14), (1.2, 0.0)],  # metres the hips are higher besides
+        steps=[
+            (0, 0),
+            (0.07, 0),
+            (0.20, -0.03),
+            (0.80, -0.03),
+            (1.25, -0.02),
+            (1.6, 0),
+        ],  # and the right foot goes ahead: the knee comes to the ground
+        leans=[
+            (0, -12),
+            (0.07, -16),
+            (0.14, 14),
+            (0.22, 68),
+            (0.30, 63),
+            (0.66, 61),
+            (1.0, 40),
+            (1.4, 14),
+            (1.8, 2),
+        ],  # the back, by itself: so far over its turns cannot be read from the take
+        toes=[(0, 0), (0.12, 0), (0.21, -0.065), (0.85, -0.065), (1.1, 0)],  # metres it is higher: its toes are on the ground
+        arches=[(0, 2), (1, -12)],  # with leans: degrees the chest leans back while it charges
+        nods=0.0,
+        still=[12],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        lifts=[(0, 0.0), (1, 0.10)],  # metres both hands go up, by charge
+        grounds=[(0, 0), (0.08, 0), (0.15, 0.55), (0.21, 1), (0.66, 1), (0.95, 0)],
+        turns=0.30,
     ),
 }
 
@@ -112,12 +148,25 @@ def main():
         s = np.arange(int(w["ends"] * RATE) + 1) / RATE
         winds, goes = read(curve(w["winds"])(np.linspace(0, 1, WINDS))), read(curve(w["goes"])(s))
         goes[:, 2] += curve(w["ahead"])(s)
-        goes[:, 7] += curve(w["bends"])(s)
+        goes[:, 1] += curve(w.get("sinks", [(0, 0), (1, 0)]))(s)
+        goes[:, 19] += curve(w.get("steps", [(0, 0), (1, 0)]))(s)
+        goes[:, 18] += curve(w.get("toes", [(0, 0), (1, 0)]))(s)
+        if "leans" in w:
+            goes[:, [6, 8]] = goes[:, [3, 5]] * 0.5
+            winds[:, [6, 8]] = winds[:, [3, 5]] * 0.5
+            goes[:, 7], winds[:, 7] = curve(w["leans"])(s), 0
+        else:
+            goes[:, 7] += curve(w["bends"])(s)
         u = np.clip((s - s[-1] + 0.6) / 0.6, 0, 1)
         u = (u * u * (3 - 2 * u))[:, None]
         hands = np.array(w["hands"], float)
-        winds = np.concatenate([winds, winds[:, :2] * 0], 1)
-        goes = np.concatenate([goes, np.stack([curve(hands[:, [0, k]])(s) for k in (1, 2)], 1)], 1)
+        charge = np.linspace(0, 1, WINDS)
+        up = curve(w.get("lifts", [(0, 0), (1, 0)]))
+        winds[:, 7] += curve(w.get("arches", [(0, 0), (1, 0)]))(charge)
+        winds = np.concatenate([winds, winds[:, :2] * 0, up(charge)[:, None], winds[:, :1] * 0], 1)
+        grounds = curve(w.get("grounds", [(0, 0), (1, 0)]))(s)
+        lifted = up(1.0) * np.clip(1 - s / 0.15, 0, 1)
+        goes = np.concatenate([goes, np.stack([curve(hands[:, [0, k]])(s) for k in (1, 2)] + [lifted, grounds], 1)], 1)
         goes = goes * (1 - u) + winds[:1] * u  # and so one stands ready again
         for q in (winds, goes):
             q[:, 9:12] = q[:, 6:9] * w["turns"]

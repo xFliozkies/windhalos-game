@@ -20,6 +20,7 @@ BEGINS, WINDS, FULL, GOES = 0.5, 2.0, 3.8, 4.4  # seconds, as in record.gd
 ROWS = 25  # from empty to full
 RATE = 30
 COMES = 36  # rows of the step into the stance
+CLOTH = {"ren": dict(arms=False, holds=1.28)}  # what motion/src/cloth.py must know besides: the palms strike the ground, and the body drops
 
 
 def body(word):
@@ -42,7 +43,7 @@ def body(word):
         if p >= 0:
             R[:, i] = np.swapaxes(G[:, p], 1, 2) @ G[:, i]
             t[:, i] = np.einsum("fji,fj->fi", G[:, p], P[:, i] - P[:, p])
-    np.savez(f"work/body/game-{word}.npz", R=R, t=t, loop=False, speed=0.0, source="game")
+    np.savez(f"work/body/game-{word}.npz", R=R, t=t, loop=False, speed=0.0, source="game", **CLOTH.get(word, {}))
     print("BODY", word, len(R))
 
 

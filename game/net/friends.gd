@@ -226,6 +226,11 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
 	b.throws(0.0 if busy or f.tool.x > 0.0 else f.word, dt)
+	if b.arms.casts and b.arms.casts.row[25] > 0.0:  # palms on the ground, as it lies there
+		for k in 2:
+			var p: Vector3 = b.skeleton.global_transform * (b.arms.casts.palm(k).origin * Vector3(1, 0, 1))
+			var off: float = main.ground_at(p.x, p.z) - f.node.global_position.y
+			b.arms.casts.low[k] = off / b.skeleton.global_basis.get_scale().y if absf(off) < 0.35 else 0.0  # in a house the floor lies elsewhere than the land
 	if main.words and (main.words.wake.tired.has(id) or f.has("stony")):
 		f.stony = true
 		b.turn_to_stone(main.words.wake.stone_of(id))

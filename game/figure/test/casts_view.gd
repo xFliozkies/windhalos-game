@@ -1,13 +1,13 @@
 extends SceneTree
 # The whole body of a friend who throws a word, in plain light, without the land:
-#   GODOT --path game --script res://figure/test/casts_view.gd -- DIR [tak|ren] [walks]     DIR/WORD-front.png, -side, -back: one row of moments each; and in numbers: do standing feet slide, does cloth jump
+#   GODOT --path game --script res://figure/test/casts_view.gd -- DIR [tak|ren] [walks]     with --headless only the numbers. DIR/WORD-front.png, -side, -back: one row of moments each; and in numbers: do standing feet slide, does cloth jump
 const Figure := preload("res://figure/figure.gd")
 const Gestures := preload("res://figure/gestures.gd")
 const SIZE := Vector2i(330, 520)
 const FROM := {"front": Vector3(1.0, 1.35, 3.0), "side": Vector3(-3.1, 1.3, 0.5), "back": Vector3(1.6, 1.7, -2.6)}
 const TIMES := {
 	"tak": [0.0, 0.35, 0.7, 1.4, 2.3, 2.44, 2.5, 2.56, 2.66, 2.8, 3.0, 3.3, 4.2, 4.9],
-	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.92, 3.0, 3.06, 3.14, 3.3, 3.6, 4.0, 4.6, 5.6]
+	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6]
 }
 
 
@@ -87,8 +87,13 @@ func run() -> void:
 	var jumps := 0.0
 	var where := 0.0
 	var seen := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	var palms := [0.0, 0.0, 0.0]
+	var touches := [9.0, -9.0, 9.0]
 	b.arms.modification_processed.connect(
 		func() -> void:
+			palms[0] = b.joint("LeftHand").y
+			palms[1] = b.joint("RightHand").y
+			palms[2] = minf(b.joint("LeftLowerLeg").y, b.joint("RightLowerLeg").y)
 			for k in 3:
 				seen[k] = b.joint(["LeftFoot", "RightFoot", "RightHand"][k])
 	)
@@ -111,7 +116,14 @@ func run() -> void:
 			jumps = seen[2].distance_to(last[2])
 			where = x
 		last[2] = seen[2]
+		if b.arms.casts and b.arms.casts.grounds(1.0) > 0.99:  # palms on the ground: does the skin meet it, and is a knee under it?
+			touches[0] = minf(touches[0], minf(palms[0], palms[1]))
+			touches[1] = maxf(touches[1], maxf(palms[0], palms[1]))
+			touches[2] = minf(touches[2], palms[2])
 		if x < times[i]:
+			continue
+		if DisplayServer.get_name() == "headless":  # only the numbers
+			i += 1
 			continue
 		for n: String in FROM:
 			cam.look_at_from_position(FROM[n], Vector3(0, 0.95, 0.1))
@@ -130,4 +142,11 @@ func run() -> void:
 			% [what, slides[0], slides[1], jumps * 60.0, where]
 		)
 	)
+	if touches[0] < 9.0:
+		print(
+			(
+				"CASTS %s: on the ground the wrists are %.3f to %.3f m high (0.05), the lower knee %.3f (at least 0.06)"
+				% [what, touches[0], touches[1], touches[2]]
+			)
+		)
 	quit()

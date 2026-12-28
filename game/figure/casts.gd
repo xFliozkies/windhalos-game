@@ -2,7 +2,8 @@ extends RefCounted
 # The whole body throws a word, as friends see it: feet, hips, back and head (casts.json, made by ../tools/casts/bodies.py). The hands stay what they are (gestures.gd): they go along with the chest.
 # It has a clock of its own: the word has left long before the body has come to rest. The own body does not do this, or the chest would swing before the eyes.
 const Gestures := preload("gestures.gd")
-const WIDE := 24  # numbers of one row, COLUMNS in the tool
+const WIDE := 26  # numbers of one row, COLUMNS in the tool
+const PALMS := Vector3(0.13, 0.055, 0.42)  # where a palm strikes the ground: the wrist, metres from between the feet
 const STEPS := 0.075  # metres a foot is lifted that goes somewhere else
 const WALKS := 0.55  # so much of it the back still does while the legs walk
 const CARRIES := 0.45  # so much of the turn of the chest the hands take along
@@ -31,6 +32,7 @@ var _lay_at := PackedVector3Array()
 var still := {}  # bone -> how it is turned at the beginning of standing: the cloth knows the body only so, without the sway of standing (figure.gd)
 var still_hips := Vector3.ZERO
 var _comes := false  # out of rest into the stance
+var low := PackedFloat32Array([0.0, 0.0])  # so much higher than the feet the ground is there, under the left and the right palm (net/friends.gd)
 var bare := false  # for the workshop, which makes the cloth: without it, and nothing trembles
 
 
@@ -174,7 +176,16 @@ static func _turned(v: Vector3) -> Basis:  # degrees: to its left, forward, over
 
 
 func hand(side: int) -> Vector3:  # so much farther ahead, in the space of the eyes. 0 left, 1 right
-	return Vector3(0, 0, -row[22 + side])
+	return Vector3(0, row[24], -row[22 + side])
+
+
+func grounds(firm: float) -> float:  # 1: the palms are on the ground. Only of feet that stand still
+	return row[25] * firm
+
+
+func palm(side: int) -> Transform3D:  # there, in the space of the skeleton: flat, the fingers ahead and a little inward
+	var m := 1.0 if side == 0 else -1.0
+	return Transform3D(Basis(Vector3.UP, PI - 0.16 * m), Vector3(PALMS.x * m, PALMS.y + low[side], PALMS.z))
 
 
 func pose(s: Skeleton3D, a: SkeletonModifier3D) -> void:  # before the arms are moved
@@ -189,11 +200,13 @@ func pose(s: Skeleton3D, a: SkeletonModifier3D) -> void:  # before the arms are 
 		_calms(s, a, covers(firm))
 	var much := lerpf(WALKS, 1.0, firm)
 	var before := s.get_bone_global_pose(chest)
+	var loose := covers(firm) < 1.0  # else every bone of coat and stole is set in cloth() anyway
 	var hung := {}
-	for n: String in a._stole.bones:
-		hung[n] = s.get_bone_global_pose(a._bone(s, n)).orthonormalized()
+	if loose:
+		for n: String in a._stole.bones:
+			hung[n] = s.get_bone_global_pose(a._bone(s, n)).orthonormalized()
 	if firm > 0.0:
-		_legs(s, a, firm)
+		_legs(s, a, firm, loose)
 	var hips := _turned(_three(3) * firm)
 	var back := _turned(_three(6) * much)
 	var by := (back * hips.inverse()).get_rotation_quaternion()
@@ -202,7 +215,8 @@ func pose(s: Skeleton3D, a: SkeletonModifier3D) -> void:  # before the arms are 
 	by = (_turned(_three(9) * much) * back.inverse()).get_rotation_quaternion()
 	for n: String in ["Neck", "Head"]:
 		a._bend(s, n, Basis(Quaternion.IDENTITY.slerp(by, 0.5)))
-	a._hang(s, hung)
+	if loose:
+		a._hang(s, hung)
 	var after := s.get_bone_global_pose(chest)
 	var up := Vector3(0, 0.12, 0)  # between the shoulders
 	var turn := Basis(Quaternion.IDENTITY.slerp((after.basis * before.basis.inverse()).get_rotation_quaternion(), CARRIES))
@@ -220,14 +234,14 @@ func _calms(s: Skeleton3D, a: SkeletonModifier3D, much: float) -> void:
 	s.set_bone_pose_position(hips, s.get_bone_pose_position(hips).lerp(still_hips, much))
 
 
-func _legs(s: Skeleton3D, a: SkeletonModifier3D, firm: float) -> void:
+func _legs(s: Skeleton3D, a: SkeletonModifier3D, firm: float, loose: bool) -> void:
 	var feet := {}
 	var thighs := {}
 	var coat := {}
 	for side: String in ["Left", "Right"]:
 		feet[side] = s.get_bone_global_pose(a._bone(s, side + "Foot"))
 		thighs[side] = s.get_bone_global_pose(a._bone(s, side + "UpperLeg")).basis.get_rotation_quaternion()
-		for c: String in a.COATS:
+		for c: String in a.COATS if loose else {}:
 			var n: String = side + "Coat" + c + "1"
 			coat[n] = s.get_bone_global_pose(a._bone(s, n)).basis.get_rotation_quaternion()
 	var i: int = a._bone(s, "Hips")
@@ -244,6 +258,8 @@ func _legs(s: Skeleton3D, a: SkeletonModifier3D, firm: float) -> void:
 		var f: int = a._bone(s, side + "Foot")
 		var over := s.get_bone_global_pose(s.get_bone_parent(f)).basis.get_rotation_quaternion()
 		s.set_bone_pose_rotation(f, over.inverse() * turn.get_rotation_quaternion() * foot.basis.get_rotation_quaternion())
+		if not loose:
+			continue
 		var was: Quaternion = thighs[side]
 		var swung := s.get_bone_global_pose(a._bone(s, side + "UpperLeg")).basis.get_rotation_quaternion() * was.inverse()
 		var up := s.get_bone_global_pose(i).basis.get_rotation_quaternion().inverse()
@@ -287,6 +303,15 @@ func cloth(s: Skeleton3D, bones: Array[int], firm: float) -> void:  # after the 
 		_lies_at.resize(many)
 	var mixes := _share_from > 0.001 and _lay.size() == many and u < 1.0
 	var much := _share * firm
+	if has and not mixes and much >= 1.0:  # nearly always: nothing of the movement is left in it
+		for j in many:
+			var q := _turns[from + j].slerp(_turns[from + many + j], w)
+			var p := _places[from + j].lerp(_places[from + many + j], w)
+			_lies[j] = q
+			_lies_at[j] = p
+			s.set_bone_pose_rotation(bones[j], q)
+			s.set_bone_pose_position(bones[j], p)
+		return
 	for j in many:
 		if has:
 			var q := _turns[from + j].slerp(_turns[from + many + j], w)

@@ -42,6 +42,7 @@ var _n := {}
 var _back := 0.0
 var short := [0.0, 0.0]  # the same for the left and the right hand alone: metres an arm is too short
 var gaps: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # and from where the hand should be to where it is, in the space of the skeleton
+var _struck: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # so far the hands go away from their gesture down to the ground (casts.gd)
 var _share := 1.0  # of the arm that is just being moved
 
 
@@ -145,6 +146,7 @@ func _process_modification_with_delta(dt: float) -> void:
 			_hips(s, gestures.hips * much * stands, t)
 		_hang(s, hung)
 	if much > 0.001 and gestures and not _laid.is_empty():
+		_strikes()
 		_back = _short(s)
 		for h in gestures.both:
 			_arm(s, h, "Right" if h.s > 0.0 else "Left")
@@ -166,7 +168,20 @@ func _process_modification_with_delta(dt: float) -> void:
 func _lie(p: Vector3, side := -1) -> Vector3:
 	var back := _back if side < 0 else _back * (1.0 - real)
 	var to := p * lerpf(size, grown, real) + near * (1.0 - real) + Vector3(0, 0, back)
-	return _sees() * (to + casts.hand(side) if casts and side >= 0 else to)
+	if casts == null or side < 0:
+		return _sees() * to
+	return _sees() * (to + casts.hand(side)) + _struck[side]
+
+
+func _strikes() -> void:
+	_struck = [Vector3.ZERO, Vector3.ZERO]
+	var u := casts.grounds(stands) if casts else 0.0
+	if u <= 0.0:
+		return
+	_back = 0.0
+	for side in 2:
+		var h := gestures.both[side]
+		_struck[side] = (casts.palm(side).origin - _lie(h.place * Vector3(h.s, 1, 1), side)) * u
 
 
 func _sees() -> Transform3D:  # where the gesture lies now: a body that throws takes its hands along
@@ -439,7 +454,7 @@ func _short(s: Skeleton3D) -> float:
 			short[1 if h.s > 0.0 else 0] = to.length() - reach
 			gaps[1 if h.s > 0.0 else 0] = to.normalized() * (reach - to.length())
 			back = maxf(back, ahead - sqrt(maxf(ahead * ahead - over, 0.0)))
-	return back
+	return back * (1.0 - (casts.grounds(stands) if casts else 0.0))
 
 
 # The hands hang on bones of their own (hands.gd): they take the turns of the figure's bones, whatever moves these, a step or a gesture
@@ -604,6 +619,9 @@ func _arm(s: Skeleton3D, h: Gestures.Hand, side: String) -> void:
 	var upper: Basis = _axes(elbow, hinge) * _axes(pl - pu, hinge0).transposed() * _binds[side + "UpperArm"].basis
 	var lower: Basis = _axes(way * far - elbow, hinge) * _axes(ph - pl, hinge0).transposed() * _binds[side + "LowerArm"].basis
 	var palm := space.basis * h.bones[1].basis
+	if casts and casts.grounds(stands) > 0.0:
+		var flat := casts.palm(1 if h.s > 0.0 else 0).basis.get_rotation_quaternion()
+		palm = Basis(palm.get_rotation_quaternion().slerp(flat, casts.grounds(stands))) * Basis.from_scale(palm.get_scale())
 	var from_arm := palm.inverse() * (way * far - elbow)
 	var over := atan2(from_arm.y, -from_arm.z) + BACK
 	if over < 0.0:  # the short arms of the figure would break the wrist: the hand gives way

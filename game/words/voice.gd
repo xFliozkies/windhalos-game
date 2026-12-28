@@ -1,7 +1,7 @@
 extends Node3D
 # "ren", speak! The light word of Wrath against everybody round the player: a voice, and no more. Its seal: both hands are cupped to an open mouth.
-# Hold the left mouse button: the hands are drawn back to the chest with the word, a breath gets deeper and deeper, and a line on the ground runs outward: so far they will be heard.
-# Let go: everything falls silent for a blink, then both palms push the voice out. A ring of bent air rolls over the land on all sides (voice_ring.gdshader), and the word rides on it, burning, WORDS times.
+# Hold the left mouse button: the hands lift the word, a breath gets deeper and deeper, and a line on the ground runs outward: so far they will be heard.
+# Let go: everything falls silent for a blink, then both palms strike the word into the ground, and there it burns (MARK). A ring of bent air rolls over the land on all sides (voice_ring.gdshader), and the word rides on it, burning, WORDS times.
 # Grass and heather are pressed down where it passes (shouted() in shaders/place.gdshaderinc), dust rises, and whoever it reaches is thrown back, the nearer the harder; what they were charging goes out.
 # The answers: be further away, stand behind a rock, or hold "taku" toward the voice. It sets off "taki" too.
 # Told is only where, how far and when (net/session.gd, WAKE): everything follows from that, and each computer asks only for the feet of its own player.
@@ -17,12 +17,16 @@ const POOL := 5
 const WORDS := 12
 const HIGH := 2.4  # metres, the ring
 const LEAST := 4.5  # metres a second, at the end of its way
+const MARK := 1.35  # metres: the word in the ground
+const AHEAD := 0.86  # metres before the feet its middle lies: the palms (PALMS in figure/casts.gd) strike its foot, and the body does not hide it
+const STOOPS := 1.0  # metres the own eyes go down with the blow, before walker.gd makes it less
 const HARMS := 5.0  # health in the middle of it (life/life.gd)
 const MOST := 10.0
 static var band: ArrayMesh
 var main: Node3D
 var held := {}  # player: the word in their hands
 var all: Array[Shout] = []
+var palms_at := {}  # player: the middle between their hands, now
 var line := MeshInstance3D.new()  # so far it will be heard
 
 
@@ -41,8 +45,10 @@ class Shout:
 	var ring: MeshInstance3D
 	var veil: MeshInstance3D
 	var dust: MeshInstance3D
+	var mark: MeshInstance3D  # the word where it was struck into the ground
 	var says := AudioStreamPlayer3D.new()
 	var passes := AudioStreamPlayer3D.new()
+	var strikes := AudioStreamPlayer3D.new()  # the word meets the ground, as "tak" does
 
 	func when(d: float) -> float:  # seconds after the shout at which it is so far out
 		return ROLLS * (1.0 - sqrt(maxf(1.0 - d / full, 0.0)))
@@ -98,13 +104,14 @@ func _shout() -> Shout:
 	for i in WORDS:
 		q.words.append(_part(square, paint))
 		q.tall.append(1.0 + 0.22 * sin(i * 2.4 + 0.5))
+	q.mark = _part(square, paint)
 	q.ring = _part(band, Cast.look("voice_ring", 2))
 	q.ring.custom_aabb = AABB(Vector3(-17, -14, -17), Vector3(34, 30, 34))
 	q.veil = _part(BoxMesh.new(), Cast.look("ward_veil", 0))
 	q.veil.scale = Vector3.ONE * 44.0
 	q.dust = _part(Cast.chips, Cast.look("chips", 3))
 	q.dust.custom_aabb = AABB(Vector3.ONE * -12.0, Vector3.ONE * 24.0)
-	for p: AudioStreamPlayer3D in [q.says, q.passes]:
+	for p: AudioStreamPlayer3D in [q.says, q.passes, q.strikes]:
 		p.top_level = true
 		p.max_db = 0.0
 		p.attenuation_filter_db = -8.0
@@ -113,6 +120,10 @@ func _shout() -> Shout:
 		add_child(p)
 	q.says.unit_size = 9.0
 	q.says.max_distance = 260.0
+	q.strikes.unit_size = 7.0
+	q.strikes.max_distance = 90.0
+	q.strikes.volume_db = -7.0
+	q.strikes.pitch_scale = 0.82
 	q.passes.unit_size = 6.0
 	q.passes.max_distance = 40.0
 	return q
@@ -185,6 +196,7 @@ func _says(p: AudioStreamPlayer3D, file: String, at: Vector3, from: float) -> vo
 func shows(id: int, now: float, shaky: float, palms: Array[Vector3], eye: Vector3, dt: float) -> Array:
 	var x := now - Gestures.VOICES
 	var middle := (palms[0] + palms[1]) * 0.5 + Vector3.UP * 0.035
+	palms_at[id] = middle
 	var c: Cast = held.get(id)
 	if c == null:
 		if x < 0.0 and now != Gestures.READY or x >= 2.4:
@@ -231,14 +243,16 @@ func _process(_dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("shouts", Projection(press[0], press[1], press[2], press[3]))
 
 
-func _draws_in(q: Shout, t: float) -> void:  # the last gasp: the word goes small and white into the breath
+func _draws_in(q: Shout, t: float) -> void:  # the last gasp: the word grows white and goes down with the hands
 	var c := q.falls
 	if c == null:
 		return
 	var u := clampf(t / GASP, 0.0, 1.0)
 	c.age += get_process_delta_time()
 	var to := c.from
-	to.basis = to.basis.scaled(Vector3.ONE * lerpf(1.0, 0.45, u * u))
+	if palms_at.has(q.id):
+		to.origin = palms_at[q.id]
+	to.basis = to.basis.scaled(Vector3.ONE * lerpf(1.0, 0.7, u * u))
 	c._shows(0, to, 1.0, 1.3 + 0.8 * u)
 	c.words[0].set_instance_shader_parameter(&"flare", 0.5 + 1.0 * u)
 	c._lights(to.origin, 0.30 * c._zoom(), 1.0 + 0.4 * u, 0.0)
@@ -256,7 +270,10 @@ func _rolls(q: Shout, s: float) -> void:
 		q.dust.set_instance_shader_parameter(&"red", main.share_at(q.at.x, q.at.z))
 		q.ring.global_position = q.at
 		q.ring.set_instance_shader_parameter(&"red", main.share_at(q.at.x, q.at.z))
-		q.veil.global_position = q.at + Vector3.UP * 0.8
+		q.veil.global_position = q.at + Vector3.UP * 0.25
+		_strikes(q)
+		if s < 0.3 and is_processing():
+			_says(q.strikes, "tak_breaks", q.at, 0.0)
 	var u := clampf(s / ROLLS, 0.0, 1.0)
 	var r := q.radius(s)
 	var fades := 1.0 - smoothstep(0.55, 1.0, u)
@@ -279,7 +296,7 @@ func _rolls(q: Shout, s: float) -> void:
 		var out := Vector3(-sin(q.turn + a), 0, -cos(q.turn + a))
 		var tall := (0.55 + 1.35 * smoothstep(0.0, 9.0, r)) * q.tall[i]
 		var p := q.at + out * r
-		p.y = lerpf(q.at.y + 1.25, main.ground_at(p.x, p.z) + 0.25 + tall * 0.5, smoothstep(0.5, 4.0, r))
+		p.y = lerpf(q.at.y + 0.1 + tall * 0.5, main.ground_at(p.x, p.z) + 0.25 + tall * 0.5, smoothstep(0.5, 4.0, r))
 		var face := out if (eye - p).dot(out) > 0.0 else -out  # one can read it from both sides
 		var side := Vector3.UP.cross(face)
 		var wide := tall * 140.0 / 240.0 * (1.0 + 0.35 * u)  # the ring pulls it apart
@@ -289,12 +306,32 @@ func _rolls(q: Shout, s: float) -> void:
 		n.set_instance_shader_parameter(&"moment", s + i * 0.37)
 		n.set_instance_shader_parameter(&"flare", 0.5 + 0.8 * exp(-s / 0.15))
 		n.set_instance_shader_parameter(&"melts", 0.75 * smoothstep(0.35, 1.0, u))
+	q.mark.visible = s < LASTS - 0.2
+	q.mark.set_instance_shader_parameter(&"strength", 1.5 * smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(1.2, LASTS - 0.3, s)))
+	q.mark.set_instance_shader_parameter(&"moment", s)
+	q.mark.set_instance_shader_parameter(&"flare", 1.3 * exp(-s / 0.22))
+	q.mark.set_instance_shader_parameter(&"melts", smoothstep(0.5, LASTS - 0.4, s))
 	var d := ((eye - q.at) * Vector3(1, 0, 1)).length()
 	if not q.heard and d < q.full and s >= q.when(d) - Cast.LEAD:
 		q.heard = true
 		if q.id != 0 and s < q.when(d) + 0.3:  # it goes over the own ears
 			q.passes.volume_db = lerpf(0.0, -8.0, d / q.full)
 			_says(q.passes, "ren_passes_%d" % (1 + int(q.born * 3.0) % 3), eye + (q.at - eye).normalized(), 0.0)
+
+
+func _strikes(q: Shout) -> void:  # the word lies on the ground as the ground lies there, readable for whoever struck it
+	var ahead := Vector3(-sin(q.turn), 0, -cos(q.turn))
+	var p := q.at + ahead * AHEAD
+	var on := func(v: Vector3) -> Vector3:
+		var h: float = main.ground_at(v.x, v.z)
+		return Vector3(v.x, h if absf(h - q.at.y) < 0.5 else q.at.y, v.z)  # in a house the floor lies elsewhere than the land
+	var side := ahead.cross(Vector3.UP)
+	var up: Vector3 = (on.call(p + ahead * 0.5) - on.call(p - ahead * 0.5)).normalized()
+	var right: Vector3 = (on.call(p + side * 0.5) - on.call(p - side * 0.5)).normalized()
+	var out := right.cross(up).normalized()
+	p = on.call(p)
+	q.mark.global_transform = Transform3D(Basis(up.cross(out) * MARK * 140.0 / 240.0, up * MARK, out), p + out * 0.05)
+	q.mark.set_instance_shader_parameter(&"written", 1.0)
 
 
 # Whether the ring has come to these feet: this player's own, and those of the partner of the developer tool
@@ -343,6 +380,11 @@ func shakes() -> Vector3:
 	var out := Vector3.ZERO
 	for q in all:
 		var d: float = main.walker.position.distance_to(q.at)
+		if q.id == 0 and q.born >= 0.0:  # the own body goes down with the blow, and comes up again
+			var t: float = main.time - q.born
+			out.y -= (
+				STOOPS * (0.3 if main.menu.wants("calm") else 1.0) * smoothstep(0.06, GASP, t) * (1.0 - smoothstep(GASP + 0.12, 0.85, t))
+			)
 		var s: float = main.time - q.born - GASP
 		if q.born < 0.0 or s < 0.0 or d > q.full + 6.0:
 			continue
@@ -356,7 +398,7 @@ func shakes() -> Vector3:
 # ---- the end
 func _ends(q: Shout) -> void:
 	q.born = -1.0
-	for n: MeshInstance3D in q.words + ([q.ring, q.veil, q.dust] as Array[MeshInstance3D]):
+	for n: MeshInstance3D in q.words + ([q.ring, q.veil, q.dust, q.mark] as Array[MeshInstance3D]):
 		n.visible = false
 	if q.falls:
 		q.falls.stop()
@@ -368,13 +410,16 @@ func forget() -> void:
 		_ends(q)
 		q.says.stop()
 		q.passes.stop()
+		q.strikes.stop()
 	line.visible = false
 	for id: int in held.keys():
 		held[id].stop()
 	held.clear()
+	palms_at.clear()
 
 
 func drop(id: int) -> void:
+	palms_at.erase(id)
 	if held.has(id):
 		held[id].stop()
 		held.erase(id)

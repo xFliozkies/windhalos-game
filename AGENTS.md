@@ -16,7 +16,7 @@ A game about exploring endless highlands shaped by the shards of a broken God. G
 - If the user asks for a change and you stand on `main`, make the copy yourself and say so. Do not ask them to do it.
 - Several agents at once: each gets its own copy. Never two in one folder.
 - Never switch off or go around `tools/hooks`, never force-push, never delete a copy or branch that you did not make in this task.
-- The way back: commit, push your branch, open a pull request to `main`. Merge only when the owner of the repository says so. If `land/` has changed, first `uv run play.py share` in the copy (owner only): then nobody else has to build the land.
+- The way back: commit, push your branch, open a pull request to `main`. Merge only when the owner of the repository says so. **A merge is a release: see the first rule.** If `land/` has changed, first `uv run play.py share` in the copy (owner only): then nobody else has to build the land.
 
 ## Where things are
 | Path | Holds | Read first |
@@ -45,6 +45,11 @@ Without a graphics chip (cloud) there are no pictures. Say then that nobody has 
 Report faults first. Say what you did not test.
 
 ## Rules
+- **Every merge into `main` goes out to the players** (since 2026-12-28). When GitHub's checks have passed, the launcher offers it to everybody who has the game; each player decides whether to take it. So:
+  - Merge only what is finished and may be played by strangers today. Half-done work stays on its branch.
+  - The title of the pull request is what players read under "What is new". Write it for them: "Ven Tur, the dragon", not "Fix visits.gd".
+  - If `land/` has changed, `play.py share` comes before the merge. Without it nothing is published and players keep the old version.
+  - After the merge, see that the job `publish` on GitHub is green. How it all works: `launcher/README.md`.
 - One world: highland, red land, the island behind the crack and the desert behind the arch hang together (`game/README.md`). A change for one region must not change how the other looks: compare pictures of all.
 - **Everything people made must be reproducible** (director, 2026-12-26). Players build this world, so every made thing they see says in `made_of` what it is made of and how much; every material stands in `game/materials/materials.json` with its source in the land. If the source has no model yet, it is listed as `missing`, never left out. New models go into `game/materials/assets.json` in the same commit. The hook before each commit and GitHub refuse anything else.
 - **Everything people made must be craftable by hands one can see** (director, 2026-12-27). Before you make or order any model of a tool, a workplace, furniture, a house part, food or clothes, read `game/materials/CRAFTING.md`: the thing says in `craft` at which place and by which work it is made, tools and moving parts stay separate, and the model is built from the parts it is put together from. The same check refuses a thing without it.

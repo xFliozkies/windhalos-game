@@ -71,10 +71,11 @@ func _init(m: CanvasLayer) -> void:
 		words = menu.label("Preparing the land for the first time. This takes a little longer.", 22, Vector2.ZERO, Color(INK, 0.8))
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(words)
+	add_child(wind)
+	add_child(gust)
 	if not menu.testing:
 		for a: Array in [[wind, "wind"], [gust, "gust"]]:
 			a[0].stream = AudioStreamOggVorbis.load_from_file("res://sound/loading/%s.ogg" % a[1])
-			add_child(a[0])
 		wind.stream.loop = true
 		wind.volume_linear = 0.0
 

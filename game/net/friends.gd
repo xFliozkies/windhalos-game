@@ -247,7 +247,12 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		return
 	var now: Vector3 = f.now
 	var busy: bool = now.x > 0.0 or now.y > 0.0
-	b.throws(0.0 if busy or f.tool.x > 0.0 else f.word, dt)
+	var body: float = f.word
+	if busy:  # the ritual; when it is over, only the hands bring the own God Shard to the heart
+		body = b.arms.Gestures.SLEEPS + now.x if now.x > 0.0 else 0.0
+		if now.x > main.ritual.LIGHT and now.z > 0.5:  # a further shard: everything after this comes SKIPS earlier
+			body += b.arms.Gestures.SKIPS * smoothstep(0.0, 0.35, now.x - main.ritual.LIGHT)
+	b.throws(0.0 if f.tool.x > 0.0 else body, dt)
 	var leans := Basis.IDENTITY
 	if b.arms.casts:
 		leans = _leans(f)

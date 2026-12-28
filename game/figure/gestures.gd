@@ -23,6 +23,7 @@ const RATE := 120.0  # stored moments of the series in a second
 const ARC := 0.022  # metres before and behind the wrist where its bend begins and ends, as in tools/hands/model.py
 const ROW := 31  # numbers of one hand at one moment: place 3, turn 4, elbow 3, five times four degrees, cup
 const WALL := 0.013  # metres from the middle to the nearest joint or fingertip: more than half a finger is thick
+const SLEEPS := 100.0  # for the body of a friend (casts.gd): from here the seconds of the ritual
 # The struggle with the light, in seconds t of the first ritual (ritual_light.gd; a further shard is SKIPS earlier, ritual_sound.gd has the same moments)
 const SKIPS := 1.3
 const BREAKS_OUT := 1.15  # the splinter comes through the skin of the stone

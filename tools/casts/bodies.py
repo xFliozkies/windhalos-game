@@ -186,6 +186,147 @@ WORDS = {
         raises=[(0, 0), (2.50, 0), (2.70, 0.10), (3.10, 0.08), (3.6, 0)],
         turns=0.45,
     ),
+    "take": dict(  # drawn across to the left, then the arm sweeps out to the right: 0.36 s (_many() in figure/gestures.gd)
+        take="cast_take",
+        winds=[(0, 6), (0.5, 26), (1, 41)],
+        goes=[(0, 41), (0.05, 48), (0.12, 60), (0.20, 71), (0.32, 80), (0.60, 83), (0.95, 89), (1.35, 95)],
+        ends=1.6,
+        back=0.62,
+        fore=1.15,
+        lean=1.0,
+        wide=0.85,
+        ahead=[(0, 0), (0.06, -0.02), (0.20, 0.08), (0.40, 0.08), (0.9, 0)],
+        bends=[(0, 0), (0.12, 5), (0.30, 7), (0.9, 0)],
+        sinks=[(0, 0), (0.14, -0.05), (0.40, -0.04), (1.0, 0)],
+        nods=0.0,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        turns=0.18,
+    ),
+    "taki": dict(  # the palm holds the land down, sinks with the whole body, and presses the word in at 0.16 s (_later())
+        take="cast_taki",
+        winds=[(0, 0), (0.4, 40), (1, 60)],
+        goes=[(0, 60), (0.08, 64), (0.18, 80), (0.46, 82), (0.75, 66), (1.05, 48), (1.4, 24), (1.7, 4)],
+        ends=1.9,
+        back=0.4,
+        fore=0.4,
+        lean=0.8,
+        wide=1.0,
+        ahead=[(0, 0), (0.18, 0.03), (0.46, 0.03), (1.0, 0)],
+        leans=[(0, 26), (0.08, 28), (0.18, 48), (0.46, 46), (0.8, 32), (1.2, 14), (1.7, 2)],
+        arches=[(0, 2), (0.4, 14), (1, 26)],
+        nods=0.0,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        turns=0.35,
+    ),
+    "gar": dict(  # wound up to the right, then a step into the lash; there they stay while they lead the fire (GUIDES in figure/gestures.gd)
+        take="cast_gar",
+        winds=[(0, 8), (1, 24)],
+        goes=[(0, 24), (0.06, 32), (0.13, 43), (0.22, 54), (0.34, 64), (0.42, 66), (0.60, 222), (0.80, 234), (1.05, 248), (1.4, 270)],
+        ends=1.7,
+        back=0.8,
+        fore=0.8,
+        lean=1.0,
+        wide=0.8,
+        ahead=[(0, 0), (0.05, -0.04), (0.22, 0.03), (0.42, 0.03), (0.8, 0)],
+        bends=[(0, 0), (0.06, -3), (0.22, 6), (0.42, 5), (0.8, 0)],
+        sinks=[(0, 0), (0.22, -0.05), (0.42, -0.05), (0.9, 0)],
+        coils=[(0, 0), (1, -24)],  # degrees the chest is turned to the right besides, by charge: the take has no swing of its own
+        uncoils=[(0, 1), (0.05, 1.1), (0.20, 0)],  # and how much of that is left after letting go
+        nods=0.0,
+        still=[12],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        turns=0.18,
+    ),
+    "taku": dict(  # braced and low behind crossed forearms; let go, the chest opens with the arms, 0.09 to 0.40 s (_keeps())
+        take="cast_taku",
+        winds=[(0, 288), (1, 260)],
+        goes=[(0, 260), (1.2, 288)],
+        ends=1.4,
+        back=0.6,
+        fore=0.6,
+        lean=1.0,
+        wide=0.72,
+        downs=[(0, 0.05), (0.4, 0.0), (1, -0.05)],  # metres the hips are higher, by charge
+        ahead=[(0, 0), (0.07, -0.03), (0.17, 0.09), (0.40, 0.07), (1.0, 0)],
+        bends=[(0, 0), (0.07, 7), (0.18, -27), (0.40, -23), (1.0, 0)],
+        sinks=[(0, -0.05), (0.07, -0.08), (0.18, 0.02), (0.40, 0.02), (1.0, 0.04)],
+        nods=0.0,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        turns=0.18,
+    ),
+    "mul": dict(  # the ritual, by its own clock: the seconds are those of figure/gestures.gd (SERIES, PUSHES, STRIKES, LIGHT + SURGES, PRESSES, RESISTS, ONE)
+        take="cast_mul",  # how one pulls something heavy: stance, and how far hips and back lean
+        winds=[(0, 8), (1, 8)],
+        goes=[(0, 8), (19, 8)],
+        ends=19.0,
+        back=0.6,
+        fore=0.6,
+        lean=1.0,
+        wide=1.15,
+        ahead=[(0, 0), (1, 0)],
+        leans=[
+            *[(0, 3), (0.45, 7), (0.8, 4), (1.1, 8), (1.45, 4), (1.7, 8), (2.0, 4), (2.25, 9), (2.5, 5), (2.75, 10)],  # five seals
+            *[
+                (3.05, 2),
+                (3.3, 5),
+                (3.6, 6),
+                (4.2, 0),
+                (4.6, -9),
+                (4.78, -12),
+                (5.0, 10),
+                (5.17, 26),
+                (5.45, 22),
+                (5.7, 12),
+            ],  # torn apart, held, thrown
+            *[
+                (5.95, 14),
+                (6.6, 22),
+                (7.1, 30),
+                (7.25, 18),
+                (8.2, -4),
+                (9.4, -12),
+                (10.03, -9),
+                (10.2, 14),
+            ],  # the light comes, they pull, it drags them back
+            *[(10.9, -6), (11.5, -14), (11.83, -12), (12.0, 16), (12.6, -4), (13.1, -15), (13.33, -12), (13.5, 17)],
+            *[
+                (14.05, 12),
+                (14.6, 24),
+                (14.78, 14),
+                (15.2, 25),
+                (15.38, 27),
+                (15.55, 15),
+                (15.9, 28),
+                (16.03, 30),
+                (16.2, 17),
+            ],  # pressed together, and pushed apart
+            *[(16.58, 31), (17.0, 36), (17.47, 34), (17.62, -18), (18.1, -12), (18.6, 0), (19, 3)],  # it is one: a blow
+        ],
+        follows=0.5,  # so much of it is in the hips
+        drags=0.0038,  # metres the weight goes ahead for each degree
+        sinks=[
+            (0, 0),
+            (3.6, 0),
+            (4.6, -0.05),
+            (5.17, -0.07),
+            (5.7, -0.02),
+            (7.1, -0.05),
+            (9.4, -0.10),
+            (13.1, -0.11),
+            (14.05, -0.09),
+            (17.0, -0.17),
+            (17.47, -0.17),
+            (17.65, 0.0),
+            (19, 0),
+        ],
+        nods=0.0,
+        still=[12, 17],
+        hands=[(0, 0, 0), (1, 0, 0)],
+        turns=0.25,
+    ),
 }
 
 
@@ -254,6 +395,8 @@ def main():
             goes[:, [6, 8]] = goes[:, [3, 5]] * 0.5
             winds[:, [6, 8]] = winds[:, [3, 5]] * 0.5
             goes[:, 7], winds[:, 7] = curve(w["leans"])(s), 0
+            goes[:, 4] += goes[:, 7] * w.get("follows", 0)
+            goes[:, 2] += goes[:, 7] * w.get("drags", 0)
         else:
             goes[:, 7] += curve(w["bends"])(s)
         u = np.clip((s - s[-1] + 0.6) / 0.6, 0, 1)
@@ -262,6 +405,11 @@ def main():
         charge = np.linspace(0, 1, WINDS)
         up = curve(w.get("lifts", [(0, 0), (1, 0)]))
         winds[:, 1] += curve(w.get("downs", [(0, 0), (1, 0)]))(charge)  # metres the hips are higher, by charge
+        coil = curve(w.get("coils", [(0, 0), (1, 0)]))
+        left = curve(w.get("uncoils", [(0, 1), (0.2, 0)]))(s)
+        for c, part in ((3, 0.4), (6, 1.0)):
+            winds[:, c] += coil(charge) * part
+            goes[:, c] += coil(1.0) * left * part
         winds[:, 7] += curve(w.get("arches", [(0, 0), (1, 0)]))(charge)
         winds = np.concatenate([winds, winds[:, :2] * 0, up(charge)[:, None], winds[:, :1] * 0], 1)
         grounds = curve(w.get("grounds", [(0, 0), (1, 0)]))(s)

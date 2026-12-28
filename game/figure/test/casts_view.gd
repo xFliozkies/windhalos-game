@@ -10,9 +10,15 @@ const TIMES := {
 	"ren": [0.0, 0.35, 0.7, 1.4, 2.7, 2.88, 2.93, 2.97, 3.03, 3.15, 3.4, 3.65, 3.95, 5.6],
 	"rin_rag": [0.5, 1.2, 1.98, 2.06, 2.12, 2.3, 3.0, 3.8, 4.3, 4.8, 5.3, 5.52, 5.62, 5.8, 6.3],
 	"tak_mor": [0.5, 1.2, 1.98, 2.06, 2.12, 2.4, 2.9, 3.2, 3.6, 3.9, 4.03, 4.1, 4.4, 4.8, 5.3],
-	"rag_mulu": [0.5, 1.2, 1.98, 2.06, 2.12, 2.4, 2.9, 3.4, 3.7, 3.95, 4.05, 4.5, 4.7, 5.0, 5.5]
+	"rag_mulu": [0.5, 1.2, 1.98, 2.06, 2.12, 2.4, 2.9, 3.4, 3.7, 3.95, 4.05, 4.5, 4.7, 5.0, 5.5],
+	"mul": [0.0, 0.5, 1.8, 3.6, 4.75, 5.2, 7.1, 9.4, 10.2, 11.5, 13.5, 16.9, 17.65, 20.0],
+	"take": [0.0, 0.35, 0.7, 1.4, 2.7, 2.86, 2.92, 3.0, 3.12, 3.3, 3.6, 4.0, 4.4, 5.6],
+	"taki": [0.0, 0.35, 0.7, 1.4, 2.0, 2.7, 2.88, 2.98, 3.15, 3.4, 3.7, 4.0, 4.4, 5.6],
+	"taku": [0.0, 0.35, 0.7, 1.4, 2.0, 2.7, 2.86, 2.92, 3.0, 3.15, 3.35, 3.7, 4.2, 5.6],
+	"gar": [0.0, 0.35, 0.7, 1.4, 2.7, 2.86, 2.93, 3.02, 3.15, 3.35, 3.55, 3.8, 4.2, 5.6]
 }
 const GRAVE := {"rin_rag": [Gestures.CALLS, Gestures.DONE], "tak_mor": [Gestures.RIFTS, 3.5], "rag_mulu": [Gestures.WARDS, 3.7]}
+const LIGHT := {"take": Gestures.MANY, "taki": Gestures.LATER, "taku": Gestures.KEEPS, "gar": Gestures.FIRES, "ren": Gestures.VOICES}
 
 
 func _initialize() -> void:
@@ -29,6 +35,8 @@ static func number(what: String, x: float) -> float:  # as the partner of the de
 		if x < 2.0:
 			return g[0] + Gestures.SPEAKS + x - 1.0
 		return g[0] + Gestures.RISES + x - 2.0 if x - 2.0 < g[1] else 0.0
+	if what == "mul":
+		return Gestures.SLEEPS + x if x < 19.0 else 0.0
 	if what == "tak":
 		if x < Gestures.SEALED:
 			return Gestures.GATHERS + x
@@ -38,12 +46,12 @@ static func number(what: String, x: float) -> float:  # as the partner of the de
 			return clampf((x - 1.0) / 1.5, 0.02, 1.0)
 		return 1.0 + x - 2.4 if x < 2.86 else (Gestures.READY if x < 4.3 else 0.0)
 	if x < Gestures.SEALED:
-		return Gestures.VOICES + x
+		return LIGHT[what] + x
 	if x < 1.0:
 		return Gestures.READY
 	if x < 2.8:
-		return Gestures.VOICES + 1.0 + clampf((x - 1.0) / 1.8, 0.02, 0.99)
-	return Gestures.VOICES + 2.5 + x - 2.8 if x < 2.8 + Gestures.SPOKEN else (Gestures.READY if x < 5.0 else 0.0)
+		return LIGHT[what] + 1.0 + clampf((x - 1.0) / 1.8, 0.02, 0.99)
+	return LIGHT[what] + 2.5 + x - 2.8 if x < 2.8 + (Gestures.SPOKEN if what == "ren" else 0.62) else (Gestures.READY if x < 5.0 else 0.0)
 
 
 func run() -> void:
@@ -115,7 +123,11 @@ func run() -> void:
 		b.player.advance(1.0 / 60.0)
 		var now := number(what, x)
 		b.throws(now, 1.0 / 60.0)
-		b.arms.gestures.follow("cast" if now > 0.0 else "away", now)
+		var hands := "cast" if now > 0.0 else "away"
+		if what == "mul" and now > 0.0:
+			now -= Gestures.SLEEPS
+			hands = "seals" if now < Gestures.LIGHT else "draw"
+		b.arms.gestures.follow(hands, now, 1)
 		b.gesture(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.46, 0.07)), now > 0.0, 1.0 / 60.0)
 		await b.arms.modification_processed
 		for k in 2:

@@ -21,7 +21,7 @@ ROWS = 25  # from empty to full
 RATE = 30
 COMES = 36  # rows of the step into the stance
 CLOTH = {
-    w: dict(arms=False, holds=1.28) for w in ("ren", "rin_rag", "tak_mor", "rag_mulu")
+    w: dict(arms=False, holds=1.28) for w in ("ren", "taki", "rin_rag", "tak_mor", "rag_mulu")
 }  # what motion/src/cloth.py must know besides: the hands go through the coat's room, and the body drops
 CLOTH["tak_mor"]["holds"] = 1.12  # so quick a squat throws the end of the stole over the arm
 
@@ -96,7 +96,8 @@ def out(words):
             min(s * RATE, len(rows) - 1)
         )
         many = int(np.ceil((len(book["words"][w]["goes"]) - 1) / book["rate"] * RATE)) + 1
-        goes = np.stack([read(GOES + i / RATE) for i in range(many)])
+        rite = w == "mul"  # the whole ritual is one movement, from its first seal on
+        goes = np.stack([read((BEGINS if rite else GOES) + i / RATE) for i in range(many)])
         still = read(WINDS)  # ready; after the word the cloth would lie otherwise each time
         c = np.linspace(0, 1, ROWS)
         winds = np.stack([read(WINDS + x * (FULL - WINDS)) for x in c])
@@ -104,10 +105,12 @@ def out(words):
         winds = mixed(winds, goes[0], np.clip(e * 3 - 2, 0, 1), above)
         back = min(0.4, 0.88 * RATE / (many - 1))  # only at the end, also of a long word, or the legs come through
         u = np.clip((np.arange(many) / (many - 1) - 1 + back) / back, 0, 1)[:, None, None]
-        goes = mixed(goes, still, u, above)
+        goes = goes if rite else mixed(goes, still, u, above)
         comes = np.stack([read(BEGINS + 1 / 60 + i / RATE) for i in range(COMES)])
         u = np.clip((np.arange(COMES) / (COMES - 1) - 0.6) * 2.5, 0, 1)[:, None, None]
         comes = mixed(comes, still, u, above)
+        if rite:  # it knows neither a charge nor a step into the stance
+            winds, comes = np.repeat(goes[:1], ROWS, 0), np.repeat(goes[:1], COMES, 0)
         both = np.concatenate([winds, goes, comes])
         both[:, :, :4] /= np.linalg.norm(both[:, :, :4], axis=2, keepdims=True)
         book["words"][w]["cloth"] = [at, ROWS, many, COMES]

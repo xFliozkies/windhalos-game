@@ -13,6 +13,7 @@ const LIGHT := Gestures.LIGHT
 const BACK := 3.2  # let go: it runs back so many times as fast
 const REACH := 8.5  # metres to the middle of the stone
 const STAYS := 25.0  # seconds the word stands in the stone without the second click. Meanwhile nobody else can take its light
+const FILLS := 3.0  # seconds until the stone is full again after somebody else has taken its light: everybody takes it once for themselves
 const WRATH := {
 	"pale": Color(1.0, 0.86, 0.80), "gold": Color(1.0, 0.33, 0.25), "deep": Color(0.70, 0.035, 0.06), "glow_color": Color(1.0, 0.22, 0.15)
 }
@@ -82,6 +83,7 @@ var told := 0.0
 var shown := 0.0
 var cut := 0.0  # of the word in the stone
 var hot := 0.0
+var empty := 0.0  # how gray the stone was a moment ago
 var calm := 0.0  # how strongly the stone sleeps while the word stands in it
 var hushed := 0.0  # dB by which the world is quieter
 var _crust: TriangleMesh
@@ -136,6 +138,7 @@ func again() -> void:  # a new world: its stone is full of light. What the playe
 	t = 0.0
 	s = 0.0
 	taker = false
+	empty = 0.0
 	main.net.gray = false
 	if main.words:
 		main.words.away()
@@ -205,7 +208,7 @@ func tick(dt: float) -> void:  # after the walker and the body
 			s = RitualLight.WAKES
 		if t == long and not taker:
 			taker = true
-			main.net.take_light()
+			main.net.gray = true
 	if s > 0.0:
 		if hold:
 			s = minf(s + dt * 1.2, RitualLight.OWN)
@@ -276,6 +279,8 @@ func _stone_shows(dt: float) -> void:  # the light it still has: what the one wh
 	now.x = maxf(now.x - LIGHT, 0.0)
 	if now.x > 0.0:
 		gone = maxf(gone, RitualLight.drained(now.x, int(now.z)))
+	empty = maxf(gone, empty - dt / FILLS)  # a friend has taken the light for themselves: for me it comes back
+	gone = empty
 	stone.set_instance_shader_parameter("drain", gone)
 	stone.set_instance_shader_parameter("life", RitualLight.shown(now.x, int(now.z)) * (1.0 + 0.6 * flare) * (1.0 - 0.17 * held))
 	stone.set_instance_shader_parameter(

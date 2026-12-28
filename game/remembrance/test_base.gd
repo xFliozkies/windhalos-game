@@ -165,10 +165,13 @@ class Tour:
 		return quest.place("archivist_house") + Vector3(x, 0, z).rotated(Vector3.UP, deg_to_rad(-14.0))
 
 	func church_tour() -> void:
-		await stand(quest.place("church") + Vector3(0, 0.1, 21), 0, 8)
+		await stand(quest.place("church") + Vector3(-9, 0.1, 24), -28, 18)
 		await shot("church-front")
 		await stand(quest.place("church") + Vector3(0, 0.1, 8), 0)
 		await shot("church-inside")
+		for x in [-5, 5]:
+			await stand(quest.place("church") + Vector3(x, 0, -6.8), 0, 16)
+			await shot("church-wall-" + str(x))
 		await stand(quest.place("library") + Vector3(2, -0.95, 0), 90)
 		await look_at_(quest.place("library"))
 		await shot("church-library")
@@ -1039,13 +1042,24 @@ func test_one_can_leave_while_it_loads() -> void:  # whoever waits for a thread 
 
 
 func church() -> void:
-	await stand(quest.place("library") + Vector3(1, -0.95, 0))
 	for i in 3:
-		quest.do("read_volume", {"volume": str(i + 1)})
-		await frames(6)
+		var book: Vector3 = quest.place("library") + Vector3(0, 0, 1.6 * (i - 1))
+		await stand(book + Vector3(1.45, -0.95, 0))
+		await look_at_(book)
+		same("volume in reach", quest.offered.get("text"), "VOLUME_" + str(i + 1))
+		await tap(KEY_E)
+		ok("book opens", quest.hud.card.visible)
+		if i == 2:
+			await tap(KEY_RIGHT)
+			same("turn the page", quest.hud.leaf, 1)
+		await tap(KEY_E)
 	for i in 4:
-		await stand(quest.place("lever_" + str(i + 1)) + Vector3(0, -1.15, 1))
-		quest.do("pull_lever", {"lever": i})
+		var handle: Vector3 = quest.place("lever_" + str(i + 1))
+		var offset: Vector3 = [Vector3.RIGHT, Vector3.BACK, Vector3.BACK, Vector3.LEFT][i]
+		await stand(handle + offset * 1.45 - Vector3.UP * 1.15)
+		await look_at_(handle)
+		same("lever in reach", quest.offered.get("text"), "PULL")
+		await tap(KEY_E)
 		await frames(6)
 	ok("the tablet appears", await until(func() -> bool: return quest.parts[0].revealed))
 

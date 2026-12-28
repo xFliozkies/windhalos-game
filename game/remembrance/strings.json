@@ -26,7 +26,9 @@
 		"STAGE_GUARDIAN": "The gift of the guardian",
 		"STAGE_KINGDOM": "The kingdom remembered",
 
-		"GOAL_IDLE": "In Azhara somebody has left their work behind.",
+		"GOAL_IDLE": "Follow the Pilgrim's Testament through the church.",
+		"CHURCH_PROGRESS": "Volumes  %d / 3      Levers  %d / 4",
+		"CHURCH_STONE": "Something moved behind the altar.",
 		"GOAL_TABLET": "A tablet names a place in the desert. Find out what lies there.",
 		"GOAL_VEYRATH": "The houses are empty, and something in them is broken. Make it whole.",
 		"GOAL_DUNES": "The wind covers a trail and uncovers it. Find out where it ends.",

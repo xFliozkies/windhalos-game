@@ -129,8 +129,9 @@ func show_leaf(index: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not card.visible or leaves.size() < 2 or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.keycode in [KEY_LEFT, KEY_RIGHT]:
-		show_leaf(wrapi(leaf + (1 if event.keycode == KEY_RIGHT else -1), 0, leaves.size()))
+	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if key in [KEY_LEFT, KEY_RIGHT]:
+		show_leaf(wrapi(leaf + (1 if key == KEY_RIGHT else -1), 0, leaves.size()))
 		get_viewport().set_input_as_handled()
 
 

@@ -186,6 +186,13 @@ func fresh() -> void:
 	if travels:
 		left.add_child(text(tr("STAGE_" + stage.to_upper()), 30, menu.GOLD))
 		left.add_child(text(tr("GOAL_" + stage.to_upper()), 24, menu.INK, menu.thin))
+	elif quest.snap.get("mine", {}).get("books", []).size() > 0:
+		var found: int = quest.snap.mine.books.size()
+		var count := 0
+		for i in 4:
+			count += (int(quest.snap.mine.get("levers", 0)) >> i) & 1
+		left.add_child(text(tr("CHURCH_PROGRESS") % [found, count], 24, menu.GOLD))
+		left.add_child(text(tr("CHURCH_STONE" if count == 4 else "GOAL_IDLE"), 24, soft, menu.thin))
 	elif clues.is_empty():
 		left.add_child(text(tr("JOURNAL_EMPTY"), 24, soft, menu.thin))
 	if quest.snap.get("mine", {}).get("rewarded", false):

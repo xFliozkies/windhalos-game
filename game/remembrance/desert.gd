@@ -191,6 +191,7 @@ func survey() -> void:
 
 
 # ---- Azhara
+var volumes := {}
 var handles := {}
 var revealed := false
 
@@ -235,6 +236,7 @@ func church() -> void:
 			jobs.append(put.bind("Sanctuary_Column", h * Vector3(4 * sign_, 0, z), 0.0, true, 1.0, 0.0, 1.5))
 		for z in [-8, -4, 0, 4, 8]:
 			for x in [2, 6]:
+				jobs.append(put.bind("Flagstone_2m", h * Vector3(x * sign_, 0.018, z), 0.0, false, 0.65, 80.0, 2.0))
 				jobs.append(put.bind("Flagstone_2m", h * Vector3(x * sign_, 6.2, z), 0.0, true, 1.0, 0.0, 2.0))
 		for z in [-6, -2, 2, 6]:
 			later("Pierced_Lantern", h, Vector3(6.9 * sign_, 0, z), 0, false)
@@ -243,13 +245,20 @@ func church() -> void:
 		later("Pierced_Lantern", h, Vector3(2.7 * sign_, 0, 10.8))
 		var n := 3 if sign_ < 0 else 4
 		var key := "PICTURE_NAME" if n == 3 else "COUNT_NAME"
-		var anchor := Vector3(5 * sign_, 0.8, -9.7)
+		var anchor := Vector3(5 * sign_, 1.5, -9.50)
 		jobs.append(wall_image.bind(h * (anchor + Vector3.UP), n))
 		offer(h * (anchor + Vector3.UP), key, 3.0, inspect_wall.bind(n, key))
 	later("Vaulted_Arch", h, Vector3(0, 4, 10))
 	later("Hanging_Bell", h, Vector3(0, 4, 10))
+	for i in [-1, 1]:
+		for z in [7.2, 10.0]:
+			for x in [4.6, 7.4]:
+				later("Sanctuary_Column", h, Vector3(x * i, 6.2, z), 0, false, 1.0, 0.0)
+			later("Vaulted_Arch", h, Vector3(6 * i, 10.2, z), 0, false, 1.0, 0.0)
+		later("Hanging_Bell", h, Vector3(6 * i, 10.4, 8.6), 0, false, 1.0, 0.0)
+		later("Flagstone_2m", h, Vector3(6 * i, 12.28, 8.6), 0, false, 1.0, 0.0, Vector3.ZERO, 2.2)
 	for z in [-5, -2, 1, 4, 7]:
-		later("Indigo_Carpet", h, Vector3(0, 0.03, z), 0, false)
+		later("Indigo_Carpet", h, Vector3(0, 0.055, z), 0, false)
 	for x in [-2.7, 2.7]:
 		for z in [-1.5, 1.5, 4.5]:
 			later("Village_Bench", h, Vector3(x, 0, z), 180)
@@ -260,7 +269,9 @@ func church() -> void:
 		later("Archive_Shelves", h, pos, 90)
 		books(h, pos, 90, 1)
 		var book := pos + Vector3(0.15, SHELF[1], 0)
-		later("Bound_Folio", h, book, 90, false, 0.9)
+		jobs.append(place_volume.bind(str(i + 1), h, book))
+		later("Sealed_Scroll", h, pos + Vector3(0, SHELF[2], -0.24), 26, false, 0.7)
+		later("Ink_Vase", h, pos + Vector3(0, SHELF[2], 0.28), 0, false, 0.7)
 		offer(h * book, "VOLUME_" + str(i + 1), 2.3, open_volume.bind(str(i + 1), false))
 	for i in 4:
 		var pos := spot("lever_" + str(i + 1))
@@ -308,6 +319,7 @@ func pull(i: int) -> void:
 	if snap.get("mine", {}).get("books", []).size() < 3:
 		quest.say("LOCKED_VOLUMES")
 		return
+	quest.play("mirror", quest.place("lever_" + str(i + 1)))
 	quest.do("pull_lever", {"lever": i})
 
 
@@ -324,7 +336,8 @@ func set_handles(animate: bool) -> void:
 		else:
 			arm.rotation.x = angle
 	var unlocked_now: bool = snap.get("mine", {}).get("levers", 0) == 15 or snap.get("id", "") != ""
-	parts.stone.visible = unlocked_now
+	if not unlocked_now or not revealed or not animate:
+		parts.stone.visible = unlocked_now and snap.get("id", "") == ""
 	if animate and unlocked_now and not revealed:
 		quest.play("right", quest.place("tablet"))
 		create_tween().tween_property(parts.cover, "position:x", spot("tablet").x + 1.8, 0.1 if quest.calm() else 1.5)
@@ -407,6 +420,8 @@ func unlock() -> void:
 
 func examine() -> void:
 	quest.read("TABLET_TITLE", "TABLET_INSCRIPTION", "TABLET_NOTE", quest.place("tablet"))
+	if not snap.get("id", ""):
+		collect_lift(parts.stone, Vector3(0, 0.36, 0.25))
 	quest.do("examine_tablet")
 
 
@@ -1056,11 +1071,34 @@ func inspect_wall(side: int, key: String) -> void:
 	quest.journal.puzzle(side, true)
 
 
+func place_volume(id: String, h: Transform3D, at: Vector3) -> void:
+	var book := set_("Bound_Folio", h, at, 90, false, 0.9)
+	if book:
+		volumes[id] = book
+		book.visible = not id in snap.get("mine", {}).get("books", [])
+
+
+func collect_lift(item: Node3D, offset: Vector3) -> void:
+	if not item or not item.visible:
+		return
+	var start := item.position
+	if quest.calm():
+		item.hide()
+		return
+	var motion := item.create_tween()
+	motion.tween_property(item, "position", start + offset, 0.42).set_trans(Tween.TRANS_SINE)
+	motion.tween_callback(item.hide)
+	motion.tween_property(item, "position", start, 0.0)
+
+
 func open_volume(volume: String, recall: bool) -> void:
 	if recall:
 		quest.journal.close()
 		quest.hud.card.visible = false
 	else:
+		if not quest.hud.card.visible and volume not in snap.get("mine", {}).get("books", []):
+			collect_lift(volumes.get(volume), Vector3(0.46, 0.21, 0))
+			quest.play("right", null, false)
 		quest.do("read_volume", {"volume": volume})
 	quest.hud.volume(volume)
 

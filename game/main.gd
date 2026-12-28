@@ -826,9 +826,7 @@ func _ready() -> void:
 		await warm()
 		weigh("ready")
 		if args.has("memory"):
-			for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS]:
-				print("PIPELINES ", k, " ", RenderingServer.get_rendering_info(k))
-			print("NODES ", get_tree().get_node_count(), " objects ", Performance.get_monitor(Performance.OBJECT_COUNT), " resources ", Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT))
+			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
 			load("res://dev/holds.gd").new().tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0

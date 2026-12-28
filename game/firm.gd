@@ -88,6 +88,8 @@ var room: RID  # an empty space: a question asked in it makes the engine build t
 var asks: PhysicsDirectSpaceState3D
 var turn := 0
 var busy := 0  # pieces on their way
+var last := ""  # and for which
+var waited := 0  # how often the game stood still for a piece (dev/ground.gd)
 var was := Vector3.INF
 var lie: Array[Vector3] = []  # where loose things lie: nothing falls through a rock because the player has gone
 
@@ -161,8 +163,7 @@ static func put(shape: Shape3D, body: StaticBody3D) -> void:  # not by a Collisi
 
 
 func all() -> void:  # the checks walk everywhere at the same time
-	for p in pieces:
-		at_once(p)
+	at_once(pieces)
 
 
 func _physics_process(_dt: float) -> void:
@@ -170,7 +171,7 @@ func _physics_process(_dt: float) -> void:
 		return
 	var here: Vector3 = main.walker.position
 	var eyes: Array[Vector3] = [here, main.walker.cam.global_position]
-	# and where the crack or an arch would lead them
+	# and where the crack or an arch would lead them; for that nobody waits
 	if main.within(here):
 		eyes.append(here + main.OUT - main.IN)
 	else:
@@ -183,21 +184,25 @@ func _physics_process(_dt: float) -> void:
 	turn = (turn + 1) % TURNS
 	if turn == 0:
 		look_for_things()
+	var now: Array[Piece] = []
 	for i in range(0 if jumped else turn, pieces.size(), 1 if jumped else TURNS):
 		var p := pieces[i]
 		var far := INF
 		for e in eyes:
 			far = minf(far, e.distance_to(e.clamp(p.box.position, p.box.end)))
-		if far > AT_ONCE:
+		var close := here.distance_to(here.clamp(p.box.position, p.box.end)) < AT_ONCE
+		if not close:
 			for e in lie:
 				far = minf(far, e.distance_to(e.clamp(p.box.position, p.box.end)) + NEAR - 60.0)
 		if p.step == 3:
 			if far > LEAVE:
 				away(p)
-		elif far < AT_ONCE:
-			at_once(p)
-		elif p.step > 0 or far < NEAR and busy < 3:
+		elif close:
+			now.append(p)
+		elif p.step > 0 or far < NEAR and busy < (8 if far < 120.0 else 3):
 			further(p)
+	if now:
+		at_once(now)
 
 
 func gate(i: int) -> Vector3:
@@ -246,18 +251,20 @@ func stand(p: Piece) -> void:
 	p.step = 3
 
 
-func at_once(p: Piece) -> void:
-	if p.step == 3:
-		return
-	if p.task >= 0:
-		WorkerThreadPool.wait_for_task_completion(p.task)
-		p.task = -1
-		busy -= 1
-	if p.step == 0:
-		p.fetch()
-	if p.step < 2:
-		p.form()
-	stand(p)
+func at_once(all_: Array[Piece]) -> void:  # all of them side by side
+	waited += all_.size()
+	last = ""
+	for p in all_:
+		last += "%s at %s, step %d, %d on their way; " % ["rock" if p is Rock else "ground", p.box.get_center().round(), p.step, busy]
+	for p in all_:
+		if p.step == 0:
+			further(p)
+	while not all_.all(func(p: Piece) -> bool: return p.step == 3):
+		for p in all_:
+			if p.step < 3:
+				if not WorkerThreadPool.is_task_completed(p.task):
+					OS.delay_usec(200)
+				further(p)
 
 
 func away(p: Piece) -> void:

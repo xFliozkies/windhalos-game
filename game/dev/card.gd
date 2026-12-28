@@ -131,4 +131,6 @@ func picture(t: Texture, at: String, called: String) -> void:
 		bits = 64
 	var bytes := int(f.width * f.height * maxi(f.depth, 1) * maxi(f.array_layers, 1) * bits / 8.0 * (4.0 / 3.0 if f.mipmaps > 1 else 1.0))
 	add(at, "pictures of materials", bytes)
-	pictures.append([bytes, "%s %d x %d x %d, format %s, %d levels, %s" % [called, f.width, f.height, f.array_layers, name_, f.mipmaps, at]])
+	pictures.append(
+		[bytes, "%s %d x %d x %d, format %s, %d levels, %s" % [called, f.width, f.height, f.array_layers, name_, f.mipmaps, at]]
+	)

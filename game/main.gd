@@ -7,6 +7,7 @@ const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
 const Pictures := preload("pictures.gd")
 const Spots := preload("spots.gd")
 const Firm := preload("firm.gd")
+const Lands := preload("lands.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -701,6 +702,7 @@ func _ready() -> void:
 	add_child(sheet)
 	for i in 2:
 		await step("ground")
+		var grounds := []
 		for piece: Mesh in (await bring([LAND, ISLAND][i] + "ground.res")).get_meta("pieces"):
 			await breathe()
 			var e := MeshInstance3D.new()
@@ -708,6 +710,8 @@ func _ready() -> void:
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
+			grounds.append(e)
+		lands.add(i, [LAND, ISLAND][i] + "ground.res", grounds)
 	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
@@ -828,6 +832,10 @@ func _ready() -> void:
 		await step("warm")
 		end_loading()
 		await warm()
+		lands.begin()
+		if args.has("memory"):
+			for i in 60:
+				await get_tree().process_frame
 		weigh("ready")
 		if args.has("memory"):
 			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
@@ -1108,6 +1116,7 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
+var lands := Lands.new(self)  # what of the lands lies on the graphics card
 var firm := []  # what one cannot walk through of it (firm.gd)
 
 
@@ -1126,9 +1135,11 @@ func stone(file: String, into: Node3D) -> void:
 			if not names[i].begins_with("root") and not faces.is_empty():
 				works.append(Firm.pack.bind(faces, r.get_meta("pieces")[i].get_aabb(), into.position))
 		firm.append_array(await asides(works))
+	var rocks := []
 	for i in names.size():
 		await breathe()
 		var e := MeshInstance3D.new()
+		rocks.append(e)
 		e.name = "crag_" + names[i]
 		e.mesh = r.get_meta("pieces")[i]
 		e.material_override = mats.crag
@@ -1139,6 +1150,7 @@ func stone(file: String, into: Node3D) -> void:
 			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
 		into.add_child(e)
+	lands.add(1 if into == inner else 0, file, rocks)
 
 
 # ---- the four spaces: the land outside, the island in the clouds, the desert, and the sanctuary beneath its sand. They lie in one and the same world, far apart; one never sees or meets the other.
@@ -1282,6 +1294,7 @@ func enter_space(eye: Vector3, now := false) -> void:
 			RenderingServer.global_shader_parameter_set("fine_map", open_land() if golden else spread(sands.fine))
 		return
 	space = k
+	lands.now(k)
 	golden = bright
 	var i := k == 1
 	inside = i
@@ -1377,6 +1390,7 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 
 
 func _process(dt: float) -> void:
+	lands.tick()
 	# T: time runs faster, to see the day go by
 	time += 0.0 if picturing else dt
 	if walker and day and walker.key(KEY_T) > 0.0 and (net == null or net.state != "visiting"):

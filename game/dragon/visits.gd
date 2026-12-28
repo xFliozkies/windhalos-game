@@ -59,9 +59,16 @@ func planned(piece: int) -> Dictionary:  # the same on every computer
 	}
 
 
+var next := {}  # its next flight by itself: only read, never changed
+var next_piece := 0
+
+
 func _looks_at_the_clock() -> void:
 	var piece := int(main.time / EVERY)
-	var c := planned(piece)
+	if next.is_empty() or next_piece != piece:
+		next = planned(piece)
+		next_piece = piece
+	var c := next
 	var s: float = (main.time - c.begins) * PACE
 	if s < -LONG or s > LONG + _ring(c):
 		return

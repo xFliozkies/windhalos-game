@@ -18,6 +18,8 @@ func run(m: Node3D) -> void:
 			await looks(d)
 		"run":
 			await load("res://dev/run.gd").new().run(main)
+		"hide":
+			await load("res://dev/hide.gd").new().run(main)
 		"cost":
 			await load("res://dev/cost.gd").new().run(main)
 		_:

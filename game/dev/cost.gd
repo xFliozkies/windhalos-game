@@ -9,8 +9,14 @@ class Mark:  # tells when its turn comes: one stands before all others, one behi
 	var scripts := 0
 	var steps := 0
 
+	var settled := 0  # by then all deferred calls of the scripts are done
+
 	func _process(_dt: float) -> void:
 		scripts = Time.get_ticks_usec()
+		settle.call_deferred()
+
+	func settle() -> void:
+		settled = Time.get_ticks_usec()
 
 	func _physics_process(_dt: float) -> void:
 		steps = Time.get_ticks_usec()
@@ -22,6 +28,14 @@ static func full_size(w: Window) -> void:
 	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	w.content_scale_size = Vector2i(1920, 1080)
 	w.size = Vector2i(320, 180)
+	await w.get_tree().create_timer(5.0).timeout  # until then the loading picture still parts
+	for c: Dictionary in w.size_changed.get_connections():  # the menu makes everything smaller for a small window (menu.gd, fit)
+		if c.callable.get_method() == &"fit":
+			w.size_changed.disconnect(c.callable)
+	w.content_scale_factor = 1.0
+	await w.get_tree().create_timer(0.3).timeout
+	print("draws %s" % w.get_texture().get_size())
+	Engine.max_fps = 100  # a card without a pause begins a frame while it still draws the last one, and its clock counts both
 
 
 var main: Node3D
@@ -31,7 +45,7 @@ var last := Mark.new()
 
 func run(m: Node3D) -> void:
 	main = m
-	full_size(main.get_window())
+	await full_size(main.get_window())
 	first.process_priority = -100000
 	first.process_physics_priority = -100000
 	last.process_priority = 100000

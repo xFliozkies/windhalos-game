@@ -302,7 +302,7 @@ func grown(file: String, level: Callable, with: ShaderMaterial, how: Callable, s
 				GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if dark else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			)
 			add_child(e)
-			kind.draw.append([e, (170.0 if steps == TREES else shade) if dark else fade[3]])
+			kind.draw.append([e, (170.0 if steps == TREES else shade) if dark else fade[3], []])
 		kinds.append(kind)
 
 
@@ -318,22 +318,29 @@ func near(p: Vector2) -> void:  # p: from the middle of the desert
 			away[here] = Vector2(here - c).length() * CELL
 		for q: Array in kind.draw:
 			var far: float = q[1] + CELL * 1.42
-			var got := PackedByteArray()
+			var which: Array[Vector2i] = []
 			for here: Vector2i in away:
 				if away[here] < far:
-					got.append_array(kind.cells[here])
+					which.append(here)
 			var e: MultiMeshInstance3D = q[0]
-			var many := got.size() / 48
-			e.visible = many > 0
-			if many == 0:
+			e.visible = not which.is_empty()
+			if e.visible:
+				e.custom_aabb = AABB(Vector3(middle.x - far - 12, -5, middle.y - far - 12), Vector3(2 * far + 24, 100, 2 * far + 24))
+			if which == q[2]:  # the same plants as before: the card has them
 				continue
+			q[2] = which
+			if which.is_empty():
+				continue
+			var got := PackedByteArray()
+			for here in which:
+				got.append_array(kind.cells[here])
+			var many := got.size() / 48
 			var mm := e.multimesh
 			if mm.instance_count < many:
 				mm.instance_count = many + 32
 			got.resize(mm.instance_count * 48)
 			mm.buffer = got.to_float32_array()
 			mm.visible_instance_count = many
-			e.custom_aabb = AABB(Vector3(middle.x - far - 12, -5, middle.y - far - 12), Vector3(2 * far + 24, 100, 2 * far + 24))
 
 
 func spot(p: Dictionary) -> Transform3D:

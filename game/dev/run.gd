@@ -1,7 +1,7 @@
 extends Node
 # Runs through the live game, looks round, and tells which frames came late and why: uv run play.py --devtest DIR --part run [--legs "town,town_street;2395-2660"] [--limit 5.5]
 # A leg is a row of views (VIEWS in main.gd) to run to one after the other, or a piece of the way (--tour --walk). At its end one turns round once.
-# work: what the processor does for a frame, without waiting for card and screen. card: what the graphics card does. Both must stay under 6.9 ms for 144 FPS.
+# work: what the processor does for a frame, without waiting for card and screen, and without the step of the physics engine itself (about 0.1 ms). card: what the graphics card does. Both must stay under 6.9 ms for 144 FPS.
 const LEGS := "start,tree,pond;town,town_street,town_green,town_lane;red_way,red_gate;2395-2660;red_plain,red_foot;dune_main,dune_square"
 const Cost := preload("res://dev/cost.gd")
 
@@ -13,14 +13,13 @@ var all := []  # a frame: work, card, scripts, physics, rest, draw, x, z, pipeli
 var done := 0
 var ticks := 0
 var ticked := 0
-var ended := 0
 var core := 0.0
 var stat: FileAccess
 
 
 func run(m: Node3D) -> void:
 	main = m
-	Cost.full_size(main.get_window())
+	await Cost.full_size(main.get_window())
 	first.process_priority = -100000
 	first.process_physics_priority = -100000
 	last.process_priority = 100000
@@ -58,7 +57,7 @@ func go(leg: String) -> void:
 	w.reset_physics_interpolation()
 	await main.get_tree().create_timer(2.0).timeout
 	all.clear()
-	ended = Time.get_ticks_usec()
+	ticked = ticks
 	var i := 1
 	var began := Time.get_ticks_msec()
 	press(true)
@@ -108,19 +107,19 @@ func frame() -> void:
 	ticked = ticks
 	all.append(
 		[
-			(before - ended + draw) / 1000.0,
+			(before - first.scripts + (last.steps - first.steps) * n + draw) / 1000.0,
 			RenderingServer.viewport_get_measured_render_time_gpu(id),
 			(last.scripts - first.scripts) / 1000.0,
 			(last.steps - first.steps) / 1000.0 * n,
-			(before - last.scripts) / 1000.0,
+			(before - last.settled) / 1000.0,
 			draw / 1000.0,
 			main.walker.position.x,
 			main.walker.position.z,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW),
-			waited()
+			waited(),
+			(last.settled - last.scripts) / 1000.0
 		]
 	)
-	ended = Time.get_ticks_usec()
 
 
 func tell(leg: String, walked: int, there: bool) -> void:
@@ -128,7 +127,9 @@ func tell(leg: String, walked: int, there: bool) -> void:
 	print("RUN %s%s, %d frames" % [leg, "" if there else " (did not get there)", all.size()])
 	for part: Array in [["running", 0, walked], ["turning", walked, all.size()]]:
 		var line := "    %-8s" % part[0]
-		for k: Array in [["work", 0], ["card", 1], ["scripts", 2], ["physics", 3], ["rest", 4], ["draw", 5], ["waited", 9]]:
+		for k: Array in [
+			["work", 0], ["card", 1], ["scripts", 2], ["physics", 3], ["rest", 4], ["draw", 5], ["waited", 9], ["deferred", 10]
+		]:
 			var v := all.slice(part[1], part[2]).map(func(f: Array) -> float: return f[k[1]])
 			v.sort()
 			if v.is_empty():
@@ -147,8 +148,8 @@ func tell(leg: String, walked: int, there: bool) -> void:
 		var at := all.find(f)
 		print(
 			(
-				"      frame %d: work %.1f card %.1f | scripts %.1f physics %.1f rest %.1f draw %.1f | waited for a core %.1f | new pipelines %d | at %.0f, %.0f"
-				% [at, f[0], f[1], f[2], f[3], f[4], f[5], f[9], f[8] - all[maxi(at - 1, 0)][8], f[6], f[7]]
+				"      frame %d: work %.1f card %.1f | scripts %.1f physics %.1f rest %.1f draw %.1f | waited for a core %.1f deferred %.1f | new pipelines %d | at %.0f, %.0f"
+				% [at, f[0], f[1], f[2], f[3], f[4], f[5], f[9], f[10], f[8] - all[maxi(at - 1, 0)][8], f[6], f[7]]
 			)
 		)
 

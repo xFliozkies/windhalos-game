@@ -350,14 +350,18 @@ static func away(nodes: Array) -> void:
 	nodes.clear()
 
 
-func clear_out(one: Dictionary, all := true) -> void:  # its things, or only those one cannot see from outside
+func clear_out(one: Dictionary, all := true, until := 0) -> void:  # its things, or only those one cannot see from outside. until: then it stops and goes on in the next frame, a whole house at once takes 5 ms
+	one.leaving = false
 	for i: int in one.goods.keys():
 		if all or not made[one.name].things[i][3]:
+			if until > 0 and Time.get_ticks_usec() > until:
+				one.leaving = true
+				break
 			for e: Node3D in one.goods[i]:
 				e.free()
 			one.goods.erase(i)
 	one.leaves = one.leaves.filter(func(d: Dictionary) -> bool: return is_instance_valid(d.node))
-	one.set_up = 0
+	one.set_up = 1 if one.leaving and not all else 0  # what stands outside is still there; whoever comes back meanwhile finds the rest set up again
 
 
 func flames(list: Array, at: Transform3D) -> Array:  # [place, how large: 0 a candle].  # the hearth, and the candles that burn in the evening
@@ -542,10 +546,10 @@ func look_in(eye: Vector3, at_once := false) -> void:
 						break
 			if Time.get_ticks_usec() <= until or at_once:
 				one.set_up = want
-		elif one.set_up == 2 and d > CLOSE * 1.3 and one.ajar == 0.0 and d <= FURNISH:
-			clear_out(one, false)
+		elif (one.set_up == 2 or one.get("leaving", false)) and d > CLOSE * 1.3 and one.ajar == 0.0 and d <= FURNISH:
+			clear_out(one, false, 0 if at_once else until)
 		elif d > FURNISH * 1.4 and not one.goods.is_empty():
-			clear_out(one)
+			clear_out(one, true, 0 if at_once else until)
 	if at_once:
 		adapt(eye, -1.0)
 

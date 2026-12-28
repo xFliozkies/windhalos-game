@@ -448,7 +448,7 @@ func _theirs(id: int, dt: float) -> void:
 	var at: Vector3 = bones.global_transform * leads * bones.get_bone_global_pose(bones.find_bone("UpperChest")).origin
 	var frame := bones.global_basis.orthonormalized()
 	var turned: Basis = (
-		frame * leads.basis.orthonormalized() * frame.inverse() * f.node.global_basis.orthonormalized() * Basis(Vector3.UP, PI + 0.5)
+		frame * leads.basis.orthonormalized() * frame.inverse() * f.figure.global_basis.orthonormalized() * Basis(Vector3.UP, 0.5)
 	)
 	if c.died < 0.0:
 		c.position = at  # breaking, it stays where it was

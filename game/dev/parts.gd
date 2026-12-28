@@ -550,11 +550,11 @@ func _partner(dt: float) -> void:
 		_partner_hurt(main.life.BURNS * dt, main.words.fire.alight[PARTNER].by)
 	elif p.rest > main.life.RESTS:
 		p.life = minf(p.life + main.life.HEALS * dt, 100.0)
-	var under: float = main.ground_at(p.at.x, p.at.z)
+	var under: float = main.craft._floor(p.at.x, p.at.z, p.at.y)
 	if p.speed != Vector3.ZERO:
 		p.speed.y -= 13.0 * dt
 		p.at += p.speed * dt
-		under = main.ground_at(p.at.x, p.at.z)
+		under = main.craft._floor(p.at.x, p.at.z, p.at.y)
 		if p.at.y <= under and p.speed.y < 0.0:
 			p.speed = p.speed.move_toward(Vector3.ZERO, 34.0 * dt) * Vector3(1, 0, 1)
 	p.at.y = maxf(p.at.y, under)

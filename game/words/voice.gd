@@ -323,8 +323,8 @@ func _strikes(q: Shout) -> void:  # the word lies on the ground as the ground li
 	var ahead := Vector3(-sin(q.turn), 0, -cos(q.turn))
 	var p := q.at + ahead * AHEAD
 	var on := func(v: Vector3) -> Vector3:
-		var h: float = main.ground_at(v.x, v.z)
-		return Vector3(v.x, h if absf(h - q.at.y) < 0.5 else q.at.y, v.z)  # in a house the floor lies elsewhere than the land
+		var h: float = main.craft._floor(v.x, v.z, q.at.y) if main.craft else main.ground_at(v.x, v.z)  # in a house the floor
+		return Vector3(v.x, h if absf(h - q.at.y) < 0.5 else q.at.y, v.z)
 	var side := ahead.cross(Vector3.UP)
 	var up: Vector3 = (on.call(p + ahead * 0.5) - on.call(p - ahead * 0.5)).normalized()
 	var right: Vector3 = (on.call(p + side * 0.5) - on.call(p - side * 0.5)).normalized()

@@ -100,7 +100,7 @@ const ROWS := [
 		"eruption",
 		""
 	],
-	["Fissure", "tak mor", "chop", "Advance a fracture along the ground.", 12, 0, 2, 32, 2, 16, 16, "direction", "cracks", ""],
+	["Fissure", "mor vem", "chop", "Advance a fracture along the ground.", 12, 0, 2, 32, 2, 16, 16, "direction", "cracks", ""],
 	["Scorching Sands", "gar mor", "rub_palms", "Burn enemies on heated sand.", 14, 0, 5, 30, 4, 0, 4, "ground", "embers", "burn"],
 	["Sand Lance", "nim kir", "pinch_thrust", "Pierce distinct enemies.", 7, 0, 1, 42, 0.2, 42, 16, "direction", "sand-lance", ""],
 	["Rockfall", "gore tur", "three_taps", "Drop three boulders.", 18, 0, 4.3, 36, 3, 0, 14, "ground", "crater", ""],

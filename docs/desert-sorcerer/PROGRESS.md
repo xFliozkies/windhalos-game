@@ -112,7 +112,7 @@ The game creates `main.skills` after the hands, life, crafting and storage syste
 ### Integration contract
 
 1. The host owns an Execution instance per caster. Only the local instance is wired today. Bind availability to equipped skills, unlocks and costs before enabling any input. The adapter declines casts by default.
-2. Call `begin(id, request)` with an increasing request number per session. Zero means rejected. The returned token identifies this cast within the caster's timeline. Use the ID for dispatch. Fissure and Rift share the words `tak mor`.
+2. Call `begin(id, request)` with an increasing request number per session. Zero means rejected. The returned token identifies this cast within the caster's timeline. Use the ID for dispatch. Fissure shared the words `tak mor` with Rift then; since 2026-12-29 it is `mor vem`.
 3. Use the adapter's `confirm(token)` during physics processing. Release charged casts explicitly. Listen for `changed` to start and stop presentation. Animation, voice and glyph playback must never extend a deadline.
 4. The host supplies validated targets for scheduled warnings. A missing target skips that slot. Leviathan locks at 0, 3, 6 and 9 seconds and hits at 2, 5, 8 and 11. Keep the last dive alive for another 2/1.5 seconds.
 5. During an `effect` callback, the host tests geometry and calls `hit(token, target)` for each contact. Every sweep of one projectile shares a hit record. Ticks and eruptions have independent records. The callback reserves even a blocked contact before invoking the resolver. Never accept a client-provided hit or damage value.

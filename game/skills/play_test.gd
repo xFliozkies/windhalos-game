@@ -180,8 +180,16 @@ func keys() -> void:
 	await shot("keys-0-hint")
 	await tap(KEY_K)
 	ok("nor the list", not s.hud.is_open())
+	main.words.known = false
+	main.ritual.told = 10.0
+	await wait(0.6)
+	ok("whoever never turned the wheel is told of it", main.ritual.shown > 0.9 and "wheel" in main.ritual.hint.text)
 	await word(s.SHARD)
 	await wait(0.6)
+	main.words.known = false  # also when it was not the wheel that brought it
+	main.ritual.told = 10.0
+	await wait(0.6)
+	ok("with the shard in the hand nobody is told to turn it", main.ritual.shown == 0.0)
 	ok(
 		"the wheel brings the God Shard of Memory, and the bar",
 		main.words.chosen == s.SHARD and s.hud.bar.visible and s.judge.of(1).holds and s.show_.gems.has(1) and s.show_.gems[1].visible
@@ -1034,14 +1042,18 @@ func domes() -> void:  # the partner dies in it, the caster dies in it, the worl
 		var p: Dictionary = main.dev.parts.partner
 		p.home = p.at + Vector3(20, 0, 0)
 		var home: Vector3 = main.walker.position
+		var stood_still: Array = [main.lands.waited, main.things.firm.waited]
 		await use(16)
 		await until_(func() -> bool: return s.arena.inside(), 4.0)
 		await wait(1.5)
+		ok("the land outside stays on the card, and no other is read", main.lands.lands[0].step == 0 and main.lands.lands[2].step in [1, 2])
 		if how == "partner":
 			p.life = 0.0
 			p.rest = 0.0
 			ok("somebody dies in it: it closes", await until_(func() -> bool: return main.space == 0, 3.0))
 			ok("whoever lives is home", main.walker.position.distance_to(home) < 0.1)
+			await wait(0.3)
+			ok("and nothing had to be fetched for it", [main.lands.waited, main.things.firm.waited] == stood_still)
 			await wait(5.0)
 			ok("whoever died wakes where the dead wake", p.life > 0.0 and p.at.distance_to(p.home) < 0.5)
 		elif how == "caster":

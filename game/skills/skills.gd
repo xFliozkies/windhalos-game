@@ -214,6 +214,19 @@ func say(text: String) -> void:
 
 
 # ---- what the judge asks about the world
+func needs_firm() -> Array[Vector3]:  # where the land must be solid though this player is not there (firm.gd): where they come back to from an arena, and round the guests whose skills this host judges
+	var out: Array[Vector3] = []
+	if not arena.mine.is_empty():
+		out.append(arena.mine.home[0])
+	if main.net.state == "hosting":
+		for who: int in judge.casters:
+			if who != main.net.me and judge.casters[who].holds:
+				var at: Variant = feet(who)
+				if at != null and main.space_at(at) < 3:
+					out.append(at)
+	return out
+
+
 func feet(who: int) -> Variant:  # where they stand. null: dead, or not here
 	if who == main.net.me:
 		return null if main.life.dead() or main.menu.at_home else main.walker.position

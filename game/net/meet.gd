@@ -18,9 +18,13 @@ func run(main: Node3D) -> void:
 		e.pressed = on
 		Input.parse_input_event(e)
 	var stop: Callable = main.get_tree().quit
-	main.get_tree().create_timer(70.0).timeout.connect(stop)
+	main.get_tree().create_timer(200.0 if main.args.has("part") else 70.0).timeout.connect(stop)
 	main.menu.who.text = "Mara" if host else "Ilo"
 	main.menu.show_home()
+	if main.args.get("part") == "commands":
+		await load("res://dev/pair.gd").new().run(main, host, dir)
+		stop.call()
+		return
 	if main.args.get("as") == "list":
 		await list(main, wait, press)
 		stop.call()

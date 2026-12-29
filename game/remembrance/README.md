@@ -48,7 +48,7 @@ The quest of the desert. This page is the contract between its parts; change it 
 | `test_kingdom.gd` | stage 10 by keys: the whole way, out and in again, 22 ways across, against each edge, through the water |
 | `test_journey.gd` | from one stage into the next: the gift, the gate, the city, the arch, the oasis, and the same on another day |
 | `tour_journey.gd` | pictures of these ways: `--quest-tour DIR --part journey` |
-| `tour_kingdom.gd` | its pictures and its cost: `--quest-tour DIR --part kingdom --quest kingdom [--only 01,08 or cost or ways]` |
+| `tour_kingdom.gd` | its pictures and its cost: `--quest-tour DIR --part kingdom --quest kingdom [--only 01,08 or cost or ways or asleep]`. `ways` and `asleep` (without `--quest`) also ask whether its people sleep while nobody is there |
 | `tour_gift.gd` | its pictures and its cost: `--quest-tour DIR --part gift --gift poses,scene,flow,rooms,cost` |
 
 

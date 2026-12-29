@@ -170,11 +170,10 @@ func look() -> void:
 	rects.clear()
 	var y := 0.0
 	var wide := (WIDE - 2.0 * SIDE - GAP * (ACROSS - 1)) / ACROSS
-	var tall := 0.0
+	var tall := (PICTURE + 38.0) if items.any(func(i: Dictionary) -> bool: return i.has("picture")) else SIGN
 	for n in items.size():
 		var i: Dictionary = items[n]
 		if cards:
-			tall = (PICTURE + 38.0) if i.has("picture") else SIGN
 			rects.append(Rect2(SIDE + (n % ACROSS) * (wide + GAP), 8 + (n / ACROSS) * (tall + GAP), wide, tall))
 			y = rects[-1].end.y + 14.0
 		else:
@@ -224,7 +223,7 @@ func take(n: int, by_hand := false) -> void:
 			line.grab_focus()
 		"dial":
 			if main.net.state == "visiting":
-				tell("This world belongs to somebody else")
+				tell("Write the number behind it: hour 21" if main.net.may else "This world belongs to somebody else")
 				return
 			dev.tune(i.dial)
 		_:
@@ -241,11 +240,11 @@ func enter() -> void:
 	var t := line.text.trim_prefix("/").strip_edges()
 	if t == "" and items.is_empty():
 		return
-	if not "," in t and items:
+	if not "," in t and items and not items[at].has("typed"):
 		take(at)
 		return
 	var said: String = dev.typed(t)
-	if not "," in t and dev.wrong:  # one stays and corrects it
+	if dev.wrong and dev.apart(t).size() == 1:  # one stays and corrects it
 		dev.past.erase(t)
 		tell(said)
 		return

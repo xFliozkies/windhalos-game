@@ -4,6 +4,10 @@ extends Node3D
 const LAND := "res://data/highland/"
 const ISLAND := "res://data/red/"
 const SANDS := "res://data/dune/"  # the desert behind the arch full of dust
+const Pictures := preload("pictures.gd")
+const Spots := preload("spots.gd")
+const Firm := preload("firm.gd")
+const Lands := preload("lands.gd")
 const Meadow := preload("grass.gd")
 const Things := preload("things.gd")
 const Walker := preload("walker.gd")
@@ -34,6 +38,7 @@ const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
 const Craft := preload("craft/craft.gd")
 const Panel_ := preload("net/panel.gd")
+const Bans := preload("net/bans.gd")
 const Dev := preload("dev/tool.gd")
 const Voice := preload("net/voice.gd")
 const VIEWS := {  # x, z, eye above the ground, turn (degrees, + = left), tilt (+ = up)
@@ -143,6 +148,7 @@ var net: Session
 var friends: Friends
 var voice: Voice
 var panel: Panel_
+var bans: Bans  # whom the host has sent away for good
 var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
@@ -299,10 +305,8 @@ func read(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
-func picture(path: String) -> ImageTexture:
-	var i := Image.load_from_file(ProjectSettings.globalize_path(path))
-	i.generate_mipmaps()
-	return ImageTexture.create_from_image(i)
+func picture(path: String) -> Texture2D:
+	return Pictures.read(path)
 
 
 func grid(z: float) -> Dictionary:
@@ -372,10 +376,21 @@ var maps := {}
 func value(n: String, x: float, z: float) -> Color:
 	var from := ISLAND if z < LINE else SANDS if z > BORDER else LAND
 	if not maps.has(from + n):
-		maps[from + n] = Image.load_from_file(ProjectSettings.globalize_path(from + n + ".png"))
+		maps[from + n] = Spots.read(from + n + ".png")
 	var g := grid(z)
-	var i: Image = maps[from + n]
-	return i.get_pixel(clampi(roundi((x - g.x) / g.s), 0, i.get_width() - 1), clampi(roundi((z - g.z) / g.s), 0, i.get_height() - 1))
+	var i: Spots = maps[from + n]
+	return i.at(clampi(roundi((x - g.x) / g.s), 0, i.wide - 1), clampi(roundi((z - g.z) / g.s), 0, i.high - 1))
+
+
+func read_maps() -> void:  # behind the loading picture, each on another core: later the first step into a land would stand still for them
+	var names := []
+	for from: String in [LAND, ISLAND, SANDS]:
+		for n: String in ["fine_grows", "fine_more"]:
+			if not maps.has(from + n):
+				names.append(from + n)
+	var got: Array = await asides(names.map(func(n: String) -> Callable: return Spots.read.bind(n + ".png")))
+	for i in names.size():
+		maps[names[i]] = got[i]
 
 
 # metres of water
@@ -528,6 +543,14 @@ func bring(path: String) -> Resource:  # a large file
 	return ResourceLoader.load_threaded_get(path)
 
 
+func pieces_of(space_: int, file: String, small: String) -> Array:  # as many empty ones, if nobody is in that land yet: then lands.gd reads them later
+	if lands.at_start(space_):
+		return (await bring(file)).get_meta("pieces")
+	var none := []
+	none.resize(load(file.replace(".res", small + ".res")).get_meta("boxes").size())
+	return none
+
+
 func begin_loading() -> void:
 	loading = true
 	get_tree().auto_accept_quit = false  # leave() ends the game
@@ -539,14 +562,22 @@ func begin_loading() -> void:
 	Engine.max_fps = 60  # while only the other cores work, the card must not race
 	PhysicsServer3D.set_active(false)  # nothing moves yet; it would sort the whole land anew at every picture
 	get_viewport().disable_3d = true
-	get_tree().node_added.connect(added.append)
-	for f: String in [LAND + "ground.res", ISLAND + "ground.res", ISLAND + "isle.res", LAND + "range.res", SANDS + "ground.res"]:
+	get_tree().node_added.connect(came)
+	for f: String in [ISLAND + "isle_solid.res", LAND + "range_solid.res"]:
 		ResourceLoader.load_threaded_request(f)
+	for i in 3:
+		for f: String in [[LAND + "ground.res", LAND + "range.res"], [ISLAND + "ground.res", ISLAND + "isle.res"], [SANDS + "ground.res"]][i]:
+			if lands.at_start(i):
+				ResourceLoader.load_threaded_request(f)
+
+
+func came(n: Node) -> void:  # a function of its own: "added.append" would not be found again once the list has changed, and would go on collecting forever
+	added.append(n)
 
 
 func end_loading() -> void:
 	loading = false
-	get_tree().node_added.disconnect(added.append)
+	get_tree().node_added.disconnect(came)
 	added.clear()
 	for n in held:
 		if is_instance_valid(n):
@@ -559,7 +590,26 @@ func end_loading() -> void:
 	get_viewport().disable_3d = false
 
 
+func weigh(n: String) -> void:  # --memory 1: how much memory the game holds before each step of the loading, in MB
+	if not args.has("memory"):
+		return
+	# Linux tells of what kind it is. File: mostly a view of the card's own memory, which is not taken from the computer. Shmem: what the driver keeps
+	var kinds := ""
+	if FileAccess.file_exists("/proc/self/status"):
+		var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+		while f and not f.eof_reached():
+			var l := f.get_line()
+			if l.begins_with("VmRSS") or l.begins_with("Rss"):
+				kinds += "%s %d  " % [l.get_slice(":", 0), l.get_slice(":", 1).strip_edges().to_int() / 1000]
+			if l.begins_with("RssShmem"):
+				break
+	var rd := RenderingServer.get_rendering_device()
+	var card := rd.get_memory_usage(RenderingDevice.MEMORY_TOTAL) / 1e6 if rd else 0.0
+	print("MEMORY %-12s at %5d ms  engine %5.0f  card %5.0f  %s" % [n, Time.get_ticks_msec(), OS.get_static_memory_usage() / 1e6, card, kinds])
+
+
 func step(n: String) -> void:
+	weigh(n)
 	if menu and menu.cover:
 		menu.cover.step(n)
 	await breathe()
@@ -586,6 +636,7 @@ func _ready() -> void:
 			if i == 2 and args.has("tour"):
 				get_viewport().get_texture().get_image().save_png(args.tour + "/cover.png")
 		begin_loading()
+	Pictures.less = Quality.LEVELS[args.get("quality", menu.level() if menu else "high")].get("less", 0)  # so nothing is read twice
 	var t := Time.get_ticks_msec()
 	var body := -1
 	if not picturing:  # beside everything else
@@ -669,13 +720,16 @@ func _ready() -> void:
 	add_child(sheet)
 	for i in 2:
 		await step("ground")
-		for piece: Mesh in (await bring([LAND, ISLAND][i] + "ground.res")).get_meta("pieces"):
+		var grounds := []
+		for piece: Mesh in await pieces_of(i, [LAND, ISLAND][i] + "ground.res", "_where"):
 			await breathe()
 			var e := MeshInstance3D.new()
 			e.mesh = piece
 			e.material_override = mats.ground
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			[outer, inner][i].add_child(e)
+			grounds.append(e)
+		lands.add(i, [LAND, ISLAND][i] + "ground.res", grounds)
 	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom") or args.has("skills"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
@@ -711,6 +765,7 @@ func _ready() -> void:
 	inner.add_child(flora)
 	await breathe()
 	flora.setup()
+	weigh("dragon")
 	await breathe()
 	while loading and not WorkerThreadPool.is_task_completed(beast):
 		await frame()
@@ -718,14 +773,18 @@ func _ready() -> void:
 	outer.add_child(dragon)
 	await breathe()
 	dragon.setup()
+	weigh("town finish")
 	await breathe()
 	if town:
 		town.finish()
+		town.kit.put_away()
+	weigh("dune")
 	await breathe()
 	dune = Dune.new(self)
 	desert.add_child(dune)
 	await breathe()
 	await dune.setup()
+	weigh("dune done")
 	await breathe()
 	apply(look, look_red)
 	print("place ready in %d ms" % (Time.get_ticks_msec() - t))
@@ -741,11 +800,14 @@ func _ready() -> void:
 		await breathe()
 		quality(args.get("quality", menu.level()))
 		await step("solids")
+		await read_maps()
 		await things.solids()
+		weigh("solids done")
 		await step("walker")
 		walker = Walker.new()
 		add_child(walker)
 		walker.setup(self, Vector3(0, ground_at(0, 0) + 0.05, 0))
+		weigh("walker done")
 		walker.stepped.connect(dune.step)
 		if meadow:
 			meadow.camera = walker.cam
@@ -757,14 +819,17 @@ func _ready() -> void:
 		while not WorkerThreadPool.is_task_completed(body):
 			await frame()
 		WorkerThreadPool.wait_for_task_completion(body)
+		pattern.dress()
 		await breathe()
 		together()
 		me = Me.new(walker, pattern)
+		weigh("me done")
 		walker.add_child(me)
 		while not WorkerThreadPool.is_task_completed(rest_):
 			await frame()
 		WorkerThreadPool.wait_for_task_completion(rest_)
 		ritual = Ritual.new(self)
+		weigh("ritual")
 		add_child(ritual)
 		await breathe()
 		words = Words.new(self)
@@ -782,10 +847,24 @@ func _ready() -> void:
 		add_child(skills)
 		await breathe()
 		quest()
+		weigh("quest done")
 		var b := Time.get_ticks_msec()
 		await step("warm")
 		end_loading()
 		await warm()
+		lands.begin()
+		if args.has("memory"):
+			for i in 60:
+				await get_tree().process_frame
+		weigh("ready")
+		if args.has("memory"):
+			print("NODES %d, objects %d" % [get_tree().get_node_count(), Performance.get_monitor(Performance.OBJECT_COUNT)])
+			load("res://dev/holds.gd").new().tell(get_tree().root)
+			var card: RefCounted = load("res://dev/card.gd").new()
+			for d: Dictionary in sheets:
+				for n: String in d:
+					card.picture(d[n], "maps of the lands", n)
+			card.tell(get_tree().root)
 		print("ready to walk after %d ms more, once round %d ms" % [b - a, Time.get_ticks_msec() - b])
 		time = 0.0
 		if args.has("loading"):
@@ -825,7 +904,7 @@ func _ready() -> void:
 			menu.show_home()
 			if args.has("dev"):
 				play()
-				if args.dev != "1":
+				if args.dev != "1" and dev.allowed:
 					dev.many(args.dev)
 		set_meta("home", true)
 
@@ -871,6 +950,7 @@ func quest() -> void:  # whatever is wrong with it, the rest of the game stays w
 		return
 	remembrance = made.new(self, args.get("quest-save", ""), args.get("quest", ""))
 	add_child(remembrance)
+	bans.listen()
 
 
 func together() -> void:  # everything for playing with others, see net/session.gd
@@ -881,6 +961,7 @@ func together() -> void:  # everything for playing with others, see net/session.
 	add_child(friends)
 	voice = Voice.new(net, friends, func() -> Vector3: return walker.cam.position)
 	add_child(voice)
+	bans = Bans.new(self)
 	panel = Panel_.new(self, net, friends, voice)
 	add_child(panel)
 	net.clock = func() -> Array: return [time, day.ahead]
@@ -1061,29 +1142,44 @@ func rock_of(n: String) -> Material:  # slabs: the great stones that lean away f
 	return mats.crag_wall if n.begins_with("slab") else mats.cliff_small if n == "knob" else mats.cliff
 
 
+var lands := Lands.new(self)  # what of the lands lies on the graphics card
+var firm := []  # what one cannot walk through of it (firm.gd)
+
+
 func stones() -> void:  # the sculpted rock: the island (land/red/sculpt.py), and the range outside (land/red/range.py)
 	await stone(ISLAND + "isle.res", inner)
 	await stone(LAND + "range.res", ranges)
 
 
 func stone(file: String, into: Node3D) -> void:
-	var r: Resource = await bring(file)
+	var r: Resource = await bring(file.replace(".res", "_solid.res"))
 	var names: Array = r.get_meta("names")
+	var boxes: Array = r.get_meta("boxes")
+	var pieces := await pieces_of(1 if into == inner else 0, file, "_solid")
+	if not picturing:
+		var works := []
+		var solid: Array = r.get_meta("solid")
+		for i in names.size():
+			var faces: PackedVector3Array = solid[i]
+			if not names[i].begins_with("root") and not faces.is_empty():
+				works.append(Firm.pack.bind(faces, boxes[i], into.position))
+		firm.append_array(await asides(works))
+	var rocks := []
 	for i in names.size():
 		await breathe()
 		var e := MeshInstance3D.new()
+		rocks.append(e)
 		e.name = "crag_" + names[i]
-		e.mesh = r.get_meta("pieces")[i]
+		e.mesh = pieces[i]
 		e.material_override = mats.crag
 		e.lod_bias = 0.33  # with more, most triangles of the red rock are smaller than a pixel: 0.4 ms for nothing one can see
 		if names[i].begins_with("root"):
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var c := e.mesh.get_aabb().get_center() + into.position
+			var c: Vector3 = boxes[i].get_center() + into.position
 			if Vector2(c.x - red.isle.middle[0], c.z - red.isle.middle[1]).length() < 440.0:
 				deep_down.append(e)
-		elif not picturing:
-			e.set_meta("solid", r.get_meta("solid")[i])
 		into.add_child(e)
+	lands.add(1 if into == inner else 0, file, rocks)
 
 
 # ---- the four spaces: the land outside, the island in the clouds, the desert, and the sanctuary beneath its sand. They lie in one and the same world, far apart; one never sees or meets the other.
@@ -1239,6 +1335,7 @@ func enter_space(eye: Vector3, now := false) -> void:
 			RenderingServer.global_shader_parameter_set("fine_map", open_land() if golden else spread(sands.fine))
 		return
 	space = k
+	lands.now(k)
 	golden = bright
 	var i := k == 1
 	inside = i
@@ -1334,6 +1431,8 @@ func quality(n: String, v: Viewport = get_viewport()) -> void:
 
 
 func _process(dt: float) -> void:
+	lands.tick()
+	Pictures.tick()
 	# T: time runs faster, to see the day go by
 	time += 0.0 if picturing else dt
 	if walker and day and walker.key(KEY_T) > 0.0 and (net == null or net.state != "visiting"):

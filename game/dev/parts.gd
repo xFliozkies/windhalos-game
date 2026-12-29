@@ -1,23 +1,25 @@
 extends Node
 # What the developer tool can do, group by group (tool.gd). A new command: one call in the function of its group, and a line in SHOWN.
 const Gestures := preload("../figure/gestures.gd")
+const Others := preload("others.gd")
 const LOOKS := ["res://look.json", "res://look_red.json"]
 const PARTNER := 99
 # what one needs most stands there before anything is written, in this order
-const FIRST := ["go", "give", "hour", "fly", "partner", "fps"]
+const FIRST := ["tp", "give", "hour", "fly", "partner", "fps"]
 # the headings of the rest, and the drawing of a command that has none of its own (palette.gd, ICONS)
 const GROUPS := {
 	"Moving": "pin",
 	"Time and wind": "clock",
 	"Skills": "shard",
 	"Health": "shard",
+	"Players": "person",
 	"Crafting": "copy",
 	"Colors and light": "drop",
 	"Sound": "sound",
 	"Testing": "curve"
 }
 const SHOWN := {  # command: title, drawing, other words somebody might write for it
-	"go": ["Go to a place", "pin", "teleport tp travel place map position move"],
+	"tp": ["Go to a place or a player", "pin", "teleport go travel place map position move bring"],
 	"fly": ["Fly", "wing", "noclip ghost creative freecam"],
 	"fly speed": ["Speed of flying", "wing", "faster"],
 	"copy place": ["Copy where I stand", "copy", "position coordinates location"],
@@ -28,7 +30,7 @@ const SHOWN := {  # command: title, drawing, other words somebody might write fo
 	"hold the sun": ["Stop the sun", "sun", "freeze time pause"],
 	"speed": ["Speed of the game", "clock", "slow motion timescale fast"],
 	"wind": ["Wind", "wind", "storm grass sway"],
-	"give": ["Give me a skill", "shard", "spell word ability unlock"],
+	"give": ["Give a skill or a thing", "shard", "spell word ability unlock store item inventory materials spawn void"],
 	"clear": ["Take the skills back", "back", "remove reset"],
 	"word": ["Hold a word at once", "spark", "skill spell instant cast"],
 	"storm": ["Call the storm", "bolt", "lightning ultimate wrath"],
@@ -36,7 +38,11 @@ const SHOWN := {  # command: title, drawing, other words somebody might write fo
 	"shards": ["God Shards I hold", "shard", "absorb"],
 	"fill the shard": ["Fill the God Shard with light", "shard", "refill again"],
 	"make": ["Make a thing by hand", "copy", "craft crafting stone axe tool build recipe"],
-	"store": ["Put a thing into the void", "save", "item inventory materials give spawn"],
+	"op": ["Let a player use commands", "spark", "permission allow admin operator rights trust"],
+	"deop": ["No more commands for a player", "back", "permission forbid admin rights"],
+	"kick": ["Send a player out", "stop", "remove throw out"],
+	"ban": ["Ban a player", "warn", "block forbid"],
+	"unban": ["Let a banned player in again", "back", "pardon allow forgive"],
 	"dragon": ["Ven Tur, the dragon", "wing", "beast creature fly ride summon spawn monster"],
 	"partner": ["A partner to try things on", "person", "enemy dummy npc player bot friend"],
 	"look": ["Colors and light", "drop", "sky fog sun grass tune edit"],
@@ -111,6 +117,7 @@ var hidden := {}
 var partner := {}  # {at, speed, turn, does, since}: a made-up second player, to try things on
 var changed := {}  # look file: {section: {key: value}}, not saved yet
 var times := PackedFloat32Array()  # milliseconds of the last frames
+var others: Others  # give, tp, kick, ban: whatever is about players
 var speaker := AudioStreamPlayer.new()
 
 
@@ -124,6 +131,7 @@ func _ready() -> void:
 	add_child(speaker)
 	speaker.bus = "Sounds" if AudioServer.get_bus_index("Sounds") >= 0 else "Master"
 	main.words.struck.connect(_struck)
+	others = Others.new(self)
 	_go()
 	_sky()
 	_words()
@@ -146,7 +154,7 @@ func _ready() -> void:
 
 # ---- Go: places, flying, pictures
 func _go() -> void:
-	dev.pick("Moving", "go", "photographs of all of them", PLACES.keys(), go)
+	dev.words("Moving", "tp", "photographs of all places. Also:  tp NAME,  tp NAME me,  tp NAME pond", others.tp, others.ways)
 	dev.toggle("Moving", "fly", "Space goes up, Shift is faster", func() -> bool: return flies, fly)
 	dev.number("Moving", "fly speed", "compared with running", 0.2, 60.0, func() -> float: return haste, func(v: float) -> void: haste = v)
 	dev.pick("Moving", "dragon", "he flies over, or lands", DRAGON.keys(), dragon)
@@ -170,14 +178,19 @@ func dragon(does: String) -> String:
 	return "The dragon: %s" % ", ".join(DRAGON.keys())
 
 
-func go(where: String) -> String:
-	var v: Array
+func sight(where: String) -> Array:  # a place by its name, or x:z:height:turn:tilt -> the same as numbers, or nothing
+	where = where.replace(" ", "_")
 	if where == "shard":
 		var h: Vector3 = main.storm.heart
-		v = [h.x, h.z + 14.0, 1.7, 0.0, 0.0]
-	elif main.VIEWS.has(where) or where.count(":") == 4:
-		v = main.view(where)
-	else:
+		return [h.x, h.z + 14.0, 1.7, 0.0, 0.0]
+	if main.VIEWS.has(where) or where.count(":") == 4:
+		return main.view(where)
+	return []
+
+
+func go(where: String) -> String:
+	var v := sight(where)
+	if v.is_empty():
 		return "No place: %s" % where
 	var w: CharacterBody3D = main.walker
 	var high: float = v[2] - 1.7
@@ -189,7 +202,7 @@ func go(where: String) -> String:
 	w.turn = deg_to_rad(v[3])
 	w.tilt = deg_to_rad(v[4])
 	w.reset_physics_interpolation()
-	return "go " + where
+	return "tp " + where
 
 
 func fly(on: bool) -> void:
@@ -310,12 +323,12 @@ func _words() -> void:
 		func() -> float: return main.ritual.holds,
 		func(v: float) -> void: main.ritual.holds = int(v)
 	)
-	dev.pick("Skills", "give", "without absorbing a God Shard", ["all"] + skills(), give)
-	dev.act("Skills", "clear", "only what I have won stays", take_back)
+	dev.words("Skills", "give", "to me or another player:  give NAME tak mor", others.give, others.gifts)
+	dev.words("Skills", "clear", "only what was won stays", others.clear, others.cleared)
 	dev.pick("Skills", "word", "without the hand seals", main.words.LIST.keys(), word)
 	dev.act("Skills", "storm", "rin rag stands in the sky, I aim the lightning", storm)
 	dev.act("Skills", "calm", "and hands of stone are hands again", func() -> void: main.words.forget())
-	dev.act("Skills", "fill the shard", "so that it can be absorbed again", func() -> void: main.ritual.again())
+	dev.act("Skills", "fill the shard", "so that I can absorb it again", func() -> void: main.ritual.again())
 	dev.pick(
 		"Skills",
 		"partner",
@@ -362,15 +375,19 @@ func _life() -> void:
 
 
 func _crafts() -> void:
-	dev.pick("Crafting", "make", "with everything it needs, here on the ground", _spoken(main.craft.book), make)
-	dev.pick("Crafting", "store", "one more of it", ["all"] + _spoken(main.hom.Goods.list), store)
+	dev.pick("Crafting", "make", "with everything it needs, here on the ground", spoken(main.craft.book), make)
+	dev.words("Players", "op", "until they leave: give, clear, tp, kick, ban, unban, hour, fights", others.op, others.guests_to.bind("op"))
+	dev.words("Players", "deop", "takes it back", others.deop, others.guests_to.bind("deop"))
+	dev.words("Players", "kick", "they can come back. A reason may follow the name", others.kick, others.guests_to.bind("kick"))
+	dev.words("Players", "ban", "they cannot come back into my worlds", others.ban, others.guests_to.bind("ban"))
+	dev.words("Players", "unban", "with an invite they can come in again", others.unban, others.banned_ones)
 
 
-func _spoken(names: Dictionary) -> Array:  # as one says it, without the marks of the files
+func spoken(names: Dictionary) -> Array:  # as one says it, without the marks of the files
 	return names.keys().map(func(n: String) -> String: return n.trim_suffix("_a").replace("_", " "))
 
 
-func _name(names: Dictionary, said_: String) -> String:
+func name_of(names: Dictionary, said_: String) -> String:
 	for n: String in names:
 		if n.trim_suffix("_a").replace("_", " ") == said_:
 			return n
@@ -378,7 +395,7 @@ func _name(names: Dictionary, said_: String) -> String:
 
 
 func make(said_: String) -> String:
-	var n := _name(main.craft.book, said_)
+	var n := name_of(main.craft.book, said_)
 	if n == "":
 		return "Nobody knows how to make this: " + said_
 	if main.craft.on():
@@ -389,26 +406,8 @@ func make(said_: String) -> String:
 	return "Hold the left mouse button" if why == "" else why
 
 
-func store(said_: String) -> String:
-	var list: Dictionary = main.hom.Goods.list
-	var n := _name(list, said_)
-	if n == "" and said_ != "all":
-		return "No such thing: " + said_
-	for one: String in list if said_ == "all" else [n]:
-		main.hom.inside[one] = main.hom.inside.get(one, 0) + 1
-	return "It floats in the void: hold F"
-
-
 func skills() -> Array:  # those that must be won
 	return main.words.LIST.keys().filter(func(n: String) -> bool: return main.words.LIST[n][1] > 0)
-
-
-func give(n: String) -> String:
-	if n != "all" and not n in skills():
-		return "No skill: %s   (%s)" % [n, ", ".join(["all"] + skills())]
-	for one: String in skills() if n == "all" else [n]:
-		main.words.given[one] = true
-	return "%s: turn the mouse wheel" % (", ".join(skills()) if n == "all" else n)
 
 
 func take_back() -> String:
@@ -562,14 +561,14 @@ func _partner(dt: float) -> void:
 		_partner_hurt(main.life.BURNS * dt, main.words.fire.alight[PARTNER].by)
 	elif p.rest > main.life.RESTS:
 		p.life = minf(p.life + main.life.HEALS * dt, 100.0)
-	var under: float = main.ground_at(p.at.x, p.at.z)
+	var under: float = main.craft._floor(p.at.x, p.at.z, p.at.y)
 	if p.get("hangs", 0.0) > 0.0 and p.speed.y <= 0.0 and p.at.y > under:
 		p.hangs -= dt
 		p.speed = Vector3.DOWN * 0.01
 	elif p.speed != Vector3.ZERO:
 		p.speed.y -= 13.0 * dt
 		p.at += p.speed * dt
-		under = main.ground_at(p.at.x, p.at.z)
+		under = main.craft._floor(p.at.x, p.at.z, p.at.y)
 		if p.at.y <= under and p.speed.y < 0.0:
 			p.speed = p.speed.move_toward(Vector3.ZERO, 34.0 * dt) * Vector3(1, 0, 1)
 	p.at.y = maxf(p.at.y, under)
@@ -593,6 +592,8 @@ func _partner(dt: float) -> void:
 				var end := from + (to + Vector3.UP * (chest.y - from.y) / away) * minf(away + 1.0, 24.0)
 				var hit: Array = main.words.meets(from, end, main.walker.position)
 				main.net.thrown.emit(PARTNER, hit[0] if hit else goal, hit[1] if hit else Vector3.UP, 0.7)
+		elif x < 5.0:  # the word stays in the hands, as with a player
+			now = Gestures.READY
 	elif p.does == "walks":
 		var off: Vector3 = (main.walker.position - p.at) * Vector3(1, 0, 1)
 		p.turn = atan2(-off.x, -off.z)
@@ -662,6 +663,8 @@ func _partner(dt: float) -> void:
 			if not p.did:
 				p.did = true
 				main.net.waked.emit(PARTNER, [18, p.at, p.turn, 12.0, main.time])
+		elif x < 6.4:
+			now = Gestures.READY
 	elif p.does == "taki":
 		if x < Gestures.SEALED:
 			now = Gestures.LATER + maxf(x, 0.01)
@@ -1117,13 +1120,10 @@ func said(n: String, v: float) -> String:  # a value as one reads it
 func option(n: String, o: String) -> Dictionary:  # one choice of a command
 	var i := {"line": n + " " + o, "title": o.capitalize(), "help": "", "icon": dev.commands[n].icon, "does": "run"}
 	match n:
-		"go":
-			i.title = PLACES[o]
-			i.picture = "res://dev/places/%s.jpg" % o
-		"give", "word":
-			i.sign = "" if o == "all" else o
-			i.title = "Every skill" if o == "all" else o
-			i.help = "all at once" if o == "all" else _means(o)
+		"word":
+			i.sign = o
+			i.title = o
+			i.help = means(o)
 			i.icon = "spark"
 		"dragon":
 			i.title = DRAGON[o][0]
@@ -1140,7 +1140,7 @@ func option(n: String, o: String) -> Dictionary:  # one choice of a command
 	return i
 
 
-func _means(n: String) -> String:
+func means(n: String) -> String:
 	var t: String = main.words.LIST[n][0].trim_prefix(n).trim_prefix(",").get_slice("  ", 0).strip_edges()
 	return t.left(1).to_upper() + t.substr(1)
 

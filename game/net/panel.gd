@@ -50,8 +50,13 @@ func _ready() -> void:
 	dress(line)
 	line.text_submitted.connect(
 		func(t: String) -> void:
-			net.say(t)
 			shut()
+			if t.begins_with("/") and main.dev.allowed:  # a command, as in the palette
+				var answer: String = main.dev.typed(t)
+				if answer:
+					tell(answer)
+			else:
+				net.say(t)
 	)
 	left.add_child(line)
 	mic.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)

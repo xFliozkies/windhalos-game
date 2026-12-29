@@ -123,10 +123,16 @@ def meaning(path: Path) -> bytes:
     return "\n".join(lines[n - 1] for n in sorted(code)).encode()
 
 
+def packing() -> list[Path]:
+    """What the packed pictures are made from: the script, the list, and the pictures themselves as far as they do not come from the land."""
+    listed = (GAME / "packed.txt").read_text(encoding="utf-8").split()
+    return [GAME / "pack.gd", GAME / "packed.txt", *(GAME / name for name in listed if not name.startswith("data/"))]
+
+
 def fingerprint() -> str:
     """Changes when a script that builds the land changes, so the land is built again after a git pull. Comments do not count."""
     h = hashlib.sha256()
-    files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd"]}
+    files = {f.relative_to(ROOT).as_posix(): f for f in [*LAND.rglob("*.py"), *LAND.rglob("*.c"), GAME / "build.gd", *packing()]}
     for name, f in sorted(files.items()):
         h.update(name.encode() + b"\0" + meaning(f) + b"\0")
     return h.hexdigest()
@@ -222,6 +228,8 @@ def make(job: str) -> bool:
         return False
     name, *args = job.split()
     began = time.time()
+    if job == "engine pictures":
+        return pack_pictures(job, began)
     if name == "engine":
         return make_meshes(job, args[0], began)
     land = "dune" if name.startswith("dune/") else "red" if name.startswith("red/") and name != "red/range" else "highland"
@@ -248,9 +256,17 @@ def make(job: str) -> bool:
 
 
 MESHES = {  # what build.gd makes for the engine: from which files, which files
-    "highland": (("ground.bin", "range.bin"), ("ground.res", "range.res"), ()),
-    "red": (("ground.bin", "isle.bin"), ("ground.res", "isle.res", "buildings.res", "flora.res"), ("wrath", "flora")),
-    "dune": (("ground.bin", "rocks.bin", "houses.bin", "plants.bin"), ("ground.res", "rocks.res", "houses.res", "plants.res"), ()),
+    "highland": (("ground.bin", "range.bin"), ("ground.res", "ground_where.res", "range.res", "range_solid.res"), ()),
+    "red": (
+        ("ground.bin", "isle.bin"),
+        ("ground.res", "ground_where.res", "isle.res", "isle_solid.res", "buildings.res", "flora.res"),
+        ("wrath", "flora"),
+    ),
+    "dune": (
+        ("ground.bin", "rocks.bin", "houses.bin", "plants.bin"),
+        ("ground.res", "ground_where.res", "rocks.res", "houses.res", "plants.res"),
+        (),
+    ),
 }
 
 
@@ -270,6 +286,24 @@ def make_meshes(job: str, land: str, began: float) -> bool:
     reads = ["game/build.gd", *(folder + f for f in sources)]
     reads += [f.relative_to(ROOT).as_posix() for a in assets for f in sorted((GAME / "assets" / a).glob("*.glb"))]
     keep(job, reads, [folder + f for f in results], began)
+    return True
+
+
+def pack_pictures(job: str, began: float) -> bool:
+    """The engine packs the large pictures (game/packed.txt) for the graphics card: there they take a quarter of the memory."""
+    r = subprocess.run(
+        [engine(), "--headless", "--path", GAME, "--script", "res://pack.gd"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    made = sorted((GAME / "data" / "packed").glob("*.bin"))
+    if r.returncode or not made:
+        raise RuntimeError("The engine could not pack the pictures:\n" + r.stdout + r.stderr)
+    reads = [f.relative_to(ROOT).as_posix() for f in packing()]
+    reads += ["game/" + n for n in (GAME / "packed.txt").read_text(encoding="utf-8").split() if n.startswith("data/")]
+    keep(job, reads, [f.relative_to(ROOT).as_posix() for f in made], began)
     return True
 
 
@@ -293,6 +327,7 @@ STEPS = {
     "juniper": (),
     "crown": ("places",),
     "rock": ("ground fine", "red/range"),
+    "engine pictures": ("textures",),
     "engine highland": ("mesh", "red/range", "rock"),
     "engine red": ("red/sculpt", "red/isle_mesh"),
     "dune/dune_ground": (),
@@ -337,6 +372,7 @@ def build_land() -> None:
         shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)
     for name in MESHES:
         (data / name).mkdir()
+    (data / "packed").mkdir()
     (data / ".gdignore").touch()
     began = time.time()
     print(
@@ -549,6 +585,10 @@ def run(args: list[str], engine_args: list[str], game: Path) -> None:
     """Starts the game and becomes it."""
     env = dict(os.environ)
     if not WINDOWS:
+        # Linux keeps what a program gives back, for the next time: after the loading that was half a gigabyte nobody uses. So large pieces go back at once
+        env.setdefault("MALLOC_ARENA_MAX", "4")
+        env.setdefault("MALLOC_MMAP_THRESHOLD_", "1048576")
+        env.setdefault("MALLOC_TRIM_THRESHOLD_", "1048576")
         # On a laptop with two graphics chips Linux gives a program the weak one, so the NVIDIA card has to be asked for.
         # Everywhere else, and on Windows, the engine takes the strongest one by itself. CARD=intel: the chip in the processor, for tests
         nvidia = "/usr/share/vulkan/icd.d/nvidia_icd.json"

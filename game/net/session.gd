@@ -17,7 +17,8 @@ signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears 
 signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
 signal skill_asked(who: int, v: Array)  # the host: somebody wants to use a skill, or answers a blow (skills/judge.gd)
 signal skill_told(v: Array)  # the host has decided what happens
-signal emptied  # somebody has taken the light of the God Shard in this world
+signal commanded(id: int, text: String)  # the host hears a command of a guest (dev/others.gd: may they?)
+signal ordered(v: Array)  # the host gives this player something, takes it back or sends them somewhere (dev/others.gd)
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
 signal voiced(id: int, sound: PackedByteArray)
@@ -27,7 +28,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 125
+const PROTOCOL := 126
 enum {
 	HELLO = 1,
 	WELCOME,
@@ -42,7 +43,7 @@ enum {
 	BYE,
 	CHAT,
 	VOICE,
-	TAKEN,
+	ORDER,
 	WORD,
 	WAKE,
 	QUEST_ACT,
@@ -50,6 +51,7 @@ enum {
 	ASK,
 	THINGS,
 	ROLL,
+	COMMAND,
 	SKILL_ASK,
 	SKILL
 }
@@ -101,12 +103,14 @@ var worlds := {}
 var next_shout := 0
 var public := false
 var fights := true  # players can hurt each other. The host decides it, everybody hears it with the clock
-var gray := false  # the God Shard of this world has lost its light. The host knows it, everybody hears it
+var gray := false  # this player has taken the light of the God Shard. Everybody takes it once for themselves: for all others it is still full
 var next_notice := 0
 var post: HTTPRequest
 var seek: HTTPRequest
 var burst := {}
+var may := false  # a guest: the host lets us use commands about players
 var broken := {}
+var leaving := {}  # links of those who were put out: when they are cut. Until then the reason is on its way
 var old: Array[Dictionary] = []
 
 
@@ -280,6 +284,7 @@ func stop() -> void:  # quietly: the others are told, nothing is reported here
 	state = "alone"
 	links.clear()
 	broken.clear()
+	leaving.clear()
 	burst.clear()
 	heard.clear()
 	code = ""
@@ -382,6 +387,7 @@ func gone(way: String, id: int, cut := false) -> void:  # cut: the line may stil
 		links.erase(k)
 		heard.erase(k)
 		broken.erase(k)
+		leaving.erase(k)
 		if way == "w" and invite:
 			invite.remove_link(id)
 		if way == "l" and lan and cut:
@@ -413,7 +419,7 @@ func take(from: String, b: PackedByteArray) -> void:
 	var kind := b[0]
 	var now := Time.get_ticks_msec()
 	if state == "hosting":
-		if not links.has(from) or b.size() > 2048:
+		if not links.has(from) or leaving.has(from) or b.size() > 2048:
 			return
 		var who: int = links[from]
 		heard[from] = now
@@ -436,7 +442,7 @@ func take(from: String, b: PackedByteArray) -> void:
 			next_id += 1
 			links[from] = who
 			players[who] = {"name": free_name(clean(v[1])), "ping": -1}
-			send(from, bytes(WELCOME, [who] + clock.call() + [gray, fights]))
+			send(from, bytes(WELCOME, [who] + clock.call() + [fights]))
 			tell()
 			joined.emit(who)
 			changed.emit()
@@ -465,8 +471,6 @@ func take(from: String, b: PackedByteArray) -> void:
 			VOICE:
 				if b.size() == 1 + SOUND and often(who, "voice", 70):
 					spread(who, b.slice(1))
-			TAKEN:
-				take_light()
 			WORD:
 				var v: Variant = read(b)
 				if a_word(v) and players[who].has("at") and v[0].distance_to(players[who].at) < THROW and often(who, "word", 4):
@@ -498,6 +502,10 @@ func take(from: String, b: PackedByteArray) -> void:
 			ROLL:
 				if (b.size() - 1) % 24 == 0 and players[who].has("at") and often(who, "roll", 45):
 					rolled.emit(who, b.slice(1))
+			COMMAND:
+				var v: Variant = read(b) if b.size() <= 800 and often(who, "command", 5) else null
+				if v is String and v.length() <= LONGEST:
+					commanded.emit(who, v)
 			SKILL_ASK:
 				var v: Variant = read(b)
 				if a_skill(v, ASKS) and often(who, "skill", 60):
@@ -517,10 +525,11 @@ func take(from: String, b: PackedByteArray) -> void:
 	match kind:
 		WELCOME:
 			var v: Variant = read(b)
-			if state == "joining" and v is Array and v.size() == 5:
+			if state == "joining" and v is Array and v.size() == 4:
 				state = "visiting"
-				gray = v[3] == true
-				fights = v[4] == true
+				gray = false
+				may = false
+				fights = v[3] == true
 				me = int(v[0])
 				players = {me: {"name": my_name, "ping": -1}}
 				clocked.emit(float(v[1]), float(v[2]))
@@ -592,10 +601,12 @@ func take(from: String, b: PackedByteArray) -> void:
 			var v: Variant = read(b) if state == "visiting" and b.size() <= QUEST_MOST else null
 			if v is Dictionary:
 				quest_told.emit(v)
-		TAKEN:
-			if state == "visiting" and not gray:
-				gray = true
-				emptied.emit()
+		ORDER:
+			var v: Variant = read(b)
+			if state == "visiting" and an_order(v):
+				if v[0] == "may":
+					may = v[1]
+				ordered.emit(v)
 		BYE:
 			end("The host has closed this world.")
 
@@ -907,15 +918,56 @@ func quest_tell(id: int, news: Dictionary) -> void:  # the host to one guest
 			send(k, b)
 
 
-func take_light() -> void:  # the ritual is done: from now on the stone is gray for everybody
-	if gray:
-		return
-	gray = true
+# ---- the host and one guest (dev/others.gd): ["skill", which or "all"], ["clear"], ["thing", kind, how many], ["tp", where, beside whoever stands there],
+# ["shards", how many God Shards more], ["may", use commands or no longer], ["says", the answer to a command]
+static func an_order(v: Variant) -> bool:
+	if not (v is Array and v.size() > 0 and v[0] is String):
+		return false
+	match v[0]:
+		"skill", "says":
+			return v.size() == 2 and v[1] is String
+		"may":
+			return v.size() == 2 and v[1] is bool
+		"shards":
+			return v.size() == 2 and v[1] is int and v[1] >= 1 and v[1] <= 12
+		"clear":
+			return v.size() == 1
+		"thing":
+			return v.size() == 3 and v[1] is String and v[2] is int and v[2] >= 1 and v[2] <= 64
+		"tp":
+			return v.size() == 3 and v[1] is Vector3 and v[1].is_finite() and v[1].length() < 1e6 and v[2] is bool
+	return false
+
+
+func guests() -> Array:  # host: the numbers of all who are here by a line of their own
+	return links.values().filter(func(id: int) -> bool: return id > 0 and players.has(id)) if state == "hosting" else []
+
+
+func order(id: int, v: Array) -> void:
+	for k: String in links:
+		if state == "hosting" and links[k] == id:
+			send(k, bytes(ORDER, v))
+
+
+func command(text: String) -> void:  # a guest who may
 	if state == "visiting":
-		send(way_out(), bytes(TAKEN, null))
-	elif state == "hosting":
-		everybody(bytes(TAKEN, null))
-	emptied.emit()
+		send(way_out(), bytes(COMMAND, text.left(LONGEST)))
+
+
+func put_out(id: int, why: String) -> void:  # the host sends somebody away. They read why, a moment later the line is cut
+	if state != "hosting" or id == me:
+		return
+	for k: String in links:
+		if links[k] != id:
+			continue
+		send(k, bytes(REFUSED, why))
+		links[k] = 0
+		leaving[k] = Time.get_ticks_msec() + 1000
+		players.erase(id)
+		left.emit(id)
+		tell()
+		changed.emit()
+		return
 
 
 static func tidy(t: String) -> String:
@@ -1053,7 +1105,7 @@ func _process(dt: float) -> void:
 		send(way_out(), m, false)
 		return
 	for k: String in links.keys():
-		if now - heard[k] > QUIET:
+		if now - heard[k] > QUIET or now > leaving.get(k, now):
 			gone(k[0], int(k.substr(1)), true)
 	if not links.is_empty():
 		pass_on()

@@ -1,16 +1,19 @@
 extends RefCounted
 # The graphics settings. High is the look the director approved. The rule for the others (director, 25 Dec 2026): the lowest one still has to look good. A weaker chip gets fewer pictures a second, never an ugly picture.
 # So every setting draws every pixel, with the same light, colors and materials. What shrinks is the number of blades (then a little broader), how far the finest shapes reach, and the shadow map.
-# smooth: MSAA 2 or 4. sharp: anisotropic filter of the textures. lod: pixels a coarser shape may be off. shadow: size of the map, reach in metres. soft: how its edge is smoothed, 0 to 5. dense, ends, joints, bold: the meadow (grass.gd).
+# less: how many of the finest sizes of each picture are left out (pictures.gd). smooth: MSAA 2 or 4. sharp: anisotropic filter of the textures. lod: pixels a coarser shape may be off. shadow: size of the map, reach in metres. soft: how its edge is smoothed, 0 to 5. dense, ends, joints, bold, room: the meadow (grass.gd).
 # heather, juniper: metres at which each level hands over to the next, the last one where they end. tree: metres at which its finest leaves hand over to plain ones, and those to the far crown; never at the starting spot, 26 to 37 m from its boughs. crown: small leaves in the far crown.
+const Pictures := preload("pictures.gd")
 const LEVELS := {
 	"low":
 	{
+		"less": 1,
 		"smooth": 2,
 		"sharp": 2,
 		"lod": 1.5,
 		"shadow": [2048, 110.0],
 		"soft": 1,
+		"room": 0.68,
 		"dense": [430.0, 4.5, 1.55],
 		"ends": [95.0, 140.0],
 		"joints": [3.2, 9.0, 26.0],
@@ -22,11 +25,13 @@ const LEVELS := {
 	},
 	"medium":
 	{
+		"less": 1,
 		"smooth": 2,
 		"sharp": 3,
 		"lod": 1.0,
 		"shadow": [4096, 135.0],
 		"soft": 1,
+		"room": 0.8,
 		"dense": [500.0, 4.4, 1.55],
 		"ends": [108.0, 155.0],
 		"joints": [3.8, 11.0, 30.0],
@@ -43,6 +48,7 @@ const LEVELS := {
 		"lod": 1.0,
 		"shadow": [4096, 160.0],
 		"soft": 1,
+		"room": 1.0,
 		"dense": [640.0, 4.4, 1.55],
 		"ends": [120.0, 168.0],
 		"joints": [4.5, 13.0, 34.0],
@@ -58,6 +64,7 @@ static var soft := 1  # what the level now in use says; finer while one kneels (
 
 
 static func put(main: Node3D, v: Viewport, q: Dictionary) -> void:
+	Pictures.fewer(q.get("less", 0))
 	v.msaa_3d = Viewport.MSAA_4X if q.smooth == 4 else Viewport.MSAA_2X
 	v.anisotropic_filtering_level = int(q.sharp) as Viewport.AnisotropicFiltering
 	v.mesh_lod_threshold = q.lod

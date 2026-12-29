@@ -1005,6 +1005,10 @@ func dome() -> void:  # Dominion with the partner in reach
 	await wait(0.3)
 	await shot(hour + "dome-closes")
 	ok("everybody is home", await until_(func() -> bool: return main.space == 0 and not s.arena.inside(), 3.0))
+	ok(
+		"the land was kept for them: the game waited for it %d times" % main.lands.waited,
+		main.lands.waited == 0 and main.lands.lands[0].step == main.lands.HERE
+	)
 	await wait(0.3)
 	ok("exactly where they stood: %.2f m" % main.walker.position.distance_to(home), main.walker.position.distance_to(home) < 0.1)
 	ok(

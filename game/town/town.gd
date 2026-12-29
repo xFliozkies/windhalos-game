@@ -2,6 +2,9 @@ extends Node3D
 # Houses in the land. Which houses: town/houses/*.json, where they stand: put(). Three levels, one melts into the next, dot by dot; the lists of pieces are joined beside the game.
 # The rooms are shapes of their own and only drawn when somebody can see them: from near through the glass, or through an open door.
 const Kit := preload("kit.gd")
+const Pictures := preload("res://pictures.gd")
+const Layered := preload("layered.gd")
+const AHEAD := 6
 const Leaves := preload("leaves.gd")
 const Reached := preload("reached.gd")
 const REACH := [13.0, 44.0]  # metres at which a level hands over to the next, on the highest setting: the first measured to each section of a house, the second to its heart
@@ -72,16 +75,29 @@ func paint() -> ShaderMaterial:  # one for each plan: it holds the light of its 
 	return look
 
 
-static func layers(names: Array) -> Texture2DArray:  # packed for the card by tools/town/press.py. A card that cannot read them gets them unpacked, by the engine
+static func layers(names: Array) -> TextureLayered:  # packed for the card by tools/town/press.py. A card that cannot read them gets them unpacked, by the engine
+	var wide := FileAccess.open(Kit.FOLDER + "pictures/%s.bc7" % names[0], FileAccess.READ).get_32()
+	var files := names.map(func(n: String) -> String: return Kit.FOLDER + "pictures/%s.bc7" % n)
+	var some := {}  # read ahead on threads, a few at a time: all of them are 0.4 GB
+	var read := func(i: int, into: Array, first: int) -> void:
+		into[i] = Pictures.layer(files[first + i]).data
+	var next := func(i: int) -> PackedByteArray:
+		if i % AHEAD == 0:
+			var into := []
+			into.resize(mini(AHEAD, names.size() - i))
+			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(read.bind(into, i), into.size(), -1, true))
+			some.now = into
+		return some.now[i % AHEAD]
+	var card := Pictures.to_card(Image.FORMAT_BPTC_RGBA, wide, wide, names.size(), next, Pictures.less)
+	if card.is_valid():
+		var one := Layered.new()
+		one.card = card
+		one.texture_rd_rid = card
+		Pictures.remember(one, files)
+		return one
 	var all: Array[Image] = []
-	all.resize(names.size())
-	var read := func(i: int) -> void:
-		var b := FileAccess.get_file_as_bytes(Kit.FOLDER + "pictures/%s.bc7" % names[i])
-		var wide := b.decode_u32(0)
-		all[i] = Image.create_from_data(
-			wide, wide, true, Image.FORMAT_BPTC_RGBA, b.slice(8).decompress(b.decode_u32(4), FileAccess.COMPRESSION_ZSTD)
-		)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(read, all.size(), 4, true))
+	for i in names.size():
+		all.append(Image.create_from_data(wide, wide, true, Image.FORMAT_BPTC_RGBA, next.call(i)))
 	var t := Texture2DArray.new()
 	t.create_from_images(all)
 	return t
@@ -127,12 +143,16 @@ func put(n: String, at: Transform3D, number := 0, wash := "", home := {}) -> Dic
 	standing.append(one)
 	waiting.append(one)
 	if not made.has(n) and not jobs.has(n):
-		jobs[n] = WorkerThreadPool.add_task(work.bind(n, h))
-	one.job = WorkerThreadPool.add_task(func() -> void: one.front = prepared(kit.build_yard(one.yard)))
+		results[n] = {}
+		jobs[n] = WorkerThreadPool.add_task(work.bind(n, h, results[n]))
+	# A thread writes only into a box of its own. If it put something new into the house itself while the game reads the house, the game would not find what it reads
+	var box := {}
+	one.brings = box
+	one.job = WorkerThreadPool.add_task(func() -> void: box.front = prepared(kit.build_yard(before.pieces)))
 	return one
 
 
-func work(n: String, h: Dictionary) -> void:
+func work(n: String, h: Dictionary, box: Dictionary) -> void:
 	var b := kit.build(h)
 	if not main.args.has("whole-shadows") and not Reached.only(n, b):
 		push_warning("%s has changed: its shadow is drawn with everything, until somebody runs play.py town --reached 1" % n)
@@ -156,7 +176,7 @@ func work(n: String, h: Dictionary) -> void:
 			kit.thing(l.leaf)
 	for l: Dictionary in b.shutters:
 		kit.thing(l.leaf, Kit.LEVELS)
-	results[n] = b
+	box.house = b
 
 
 static func prepared(b: Dictionary) -> Dictionary:
@@ -178,7 +198,7 @@ static func middles(shells: Array) -> Array:  # of each section
 func finish() -> void:  # waits until all houses are up: behind the loading picture, in tests
 	for n: String in jobs:
 		WorkerThreadPool.wait_for_task_completion(jobs[n])
-		made[n] = results[n]
+		made[n] = results[n].house
 		complete(n)
 	jobs.clear()
 	for one in waiting:
@@ -229,6 +249,7 @@ func body(all: Array, into: CollisionObject3D) -> void:
 
 
 func erect(one: Dictionary) -> void:
+	one.front = one.brings.front
 	var b: Dictionary = made[one.name]
 	var at: Transform3D = one.at
 	var look: ShaderMaterial = b.look
@@ -350,14 +371,18 @@ static func away(nodes: Array) -> void:
 	nodes.clear()
 
 
-func clear_out(one: Dictionary, all := true) -> void:  # its things, or only those one cannot see from outside
+func clear_out(one: Dictionary, all := true, until := 0) -> void:  # its things, or only those one cannot see from outside. until: then it stops and goes on in the next frame, a whole house at once takes 5 ms
+	one.leaving = false
 	for i: int in one.goods.keys():
 		if all or not made[one.name].things[i][3]:
+			if until > 0 and Time.get_ticks_usec() > until:
+				one.leaving = true
+				break
 			for e: Node3D in one.goods[i]:
 				e.free()
 			one.goods.erase(i)
 	one.leaves = one.leaves.filter(func(d: Dictionary) -> bool: return is_instance_valid(d.node))
-	one.set_up = 0
+	one.set_up = 1 if one.leaving and not all else 0  # what stands outside is still there; whoever comes back meanwhile finds the rest set up again
 
 
 func flames(list: Array, at: Transform3D) -> Array:  # [place, how large: 0 a candle].  # the hearth, and the candles that burn in the evening
@@ -542,10 +567,10 @@ func look_in(eye: Vector3, at_once := false) -> void:
 						break
 			if Time.get_ticks_usec() <= until or at_once:
 				one.set_up = want
-		elif one.set_up == 2 and d > CLOSE * 1.3 and one.ajar == 0.0 and d <= FURNISH:
-			clear_out(one, false)
+		elif (one.set_up == 2 or one.get("leaving", false)) and d > CLOSE * 1.3 and one.ajar == 0.0 and d <= FURNISH:
+			clear_out(one, false, 0 if at_once else until)
 		elif d > FURNISH * 1.4 and not one.goods.is_empty():
-			clear_out(one)
+			clear_out(one, true, 0 if at_once else until)
 	if at_once:
 		adapt(eye, -1.0)
 
@@ -601,7 +626,7 @@ func collect() -> void:  # what the threads have finished; one house a frame
 		if WorkerThreadPool.is_task_completed(jobs[n]):
 			WorkerThreadPool.wait_for_task_completion(jobs[n])
 			jobs.erase(n)
-			made[n] = results[n]
+			made[n] = results[n].house
 			complete(n)
 			return
 	for one in waiting:

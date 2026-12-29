@@ -1,6 +1,12 @@
 # Desert Sorcerer
 
-Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Pushed as a draft pull request, not merged into `main`: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+
+## Together with the newest `main` (2026-12-29)
+
+`PROTOCOL` is 126. `lands.gd` keeps the land on the card while its player is in an arena, and nobody teleports into one (`dev/others.gd`).
+
+On Windows: rules 618, effects 108, `once,keys,hits` 69, `hurt,hangs,domes` 32, `dome,sky` with pictures 20; host and guest `dome` 20 and 23, `blows` 15 and 17; friends, materials, passages, `check` with 190 walkers: no faults. In an earlier run of `blows` every lance of the guest missed the running figures; the test now says so.
 
 ## Cast by a click (2026-12-29)
 

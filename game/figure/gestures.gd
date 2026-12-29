@@ -782,6 +782,7 @@ func _burns(y: float) -> void:
 
 # "ren", speak! (words/voice.gd). The same order as "take"
 const VOICES := 80.0
+const SWINGS := 0.09  # seconds after letting go: from here the hands come down
 const SPOKEN := 0.78  # seconds from letting go until the hands are free again
 
 
@@ -789,27 +790,23 @@ func _voice(y: float) -> void:
 	if y < SEALED:
 		seal(minf(y, 0.45) if y < LIFTS else 0.45 - (y - LIFTS) * UNDONE, "ren")
 		return
-	if y < 2.4:  # the breath: both palms are drawn to the chest, and the chest rises
+	if y < 2.4:  # the breath: both hands lift the word, higher and higher
 		var c := clampf(y - 1.0, 0.0, 1.0)
 		pose("breath")
 		_strain = 0.15 + 0.60 * c * c
 		for h in both:
-			h.push = Vector3(0.012 * c, 0.020 * c, 0.045 * c)
+			h.push = Vector3(0.012 * c, 0.105 * c * c, 0.030 * c)
 		return
 	var s := y - 2.5
-	if s < 0.17:  # the last gasp
+	if s < SWINGS:  # the last gasp, all the way up
 		pose("breath")
 		_strain = 0.8
 		for h in both:
-			h.push = Vector3(0.0, 0.030, 0.075)
+			h.push = Vector3(0.0, 0.20, 0.02)
 		return
-	if s < 0.56:  # and out
-		pose("shout")
-		_strain = 0.5
-		var blow := _blow(s - 0.27, 0.05, 0.13)
-		for h in both:
-			h.push = Vector3(0.012, 0.012, 0.030) * blow
-			h.open = 0.35
+	if s < 0.56:  # and down: both palms strike it into the ground (voice.gd, GASP)
+		pose("slam")
+		_strain = 0.45 * _blow(s - 0.22, 0.03, 0.2)
 		return
 	pose("grasp")
 	_strain = 0.15

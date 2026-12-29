@@ -1,4 +1,5 @@
 extends Control
+# The host can point at a guest there and click Kick or Ban, twice, and below stand those who are banned (net/bans.gd): only then is the mouse free while Tab is held.
 # The list of players, shown while Tab is held (net/panel.gd). Above a small view of the place one stands in, with the sun or moon of this hour
 # (shaders/vista.gdshader), below a line for each player: voice, name, where they are, their shards of light, their connection.
 const Friends := preload("res://net/friends.gd")
@@ -7,6 +8,8 @@ const GOLD := Color("#ffcf6b")
 const MOST := 64
 const HEAD := 104.0
 const MARGIN := 26.0
+const BUTTON := 58.0  # how wide Kick and Ban are
+const BANNED := 5  # so many of the banned are shown, the newest
 const ZOOM := 0.62  # how large the view of the land is drawn
 const TIMES := [
 	[14, "Sunrise"],
@@ -52,6 +55,9 @@ var high := 38.0
 var wide := 600.0
 var shown := 0.0
 var due := 0.0
+var points := false  # the mouse is free and shows on somebody
+var mouse := Vector2(-1, -1)
+var sure := []  # [id, "Kick" or "Ban"]: clicked once
 
 
 func _init(m: Node3D, n: Node, f: Node, v: Node) -> void:
@@ -97,6 +103,7 @@ func show_while(want: bool, dt: float) -> void:
 		due = 0.0
 	shown = move_toward(shown, 1.0 if want else 0.0, dt / (0.16 if want else 0.10))
 	visible = shown > 0.0
+	_point(want and hosts())
 	if not visible:
 		return
 	due -= dt
@@ -108,6 +115,79 @@ func show_while(want: bool, dt: float) -> void:
 	position = Vector2(roundf((get_viewport_rect().size.x - wide) * 0.5), 92.0 - 14.0 * (1.0 - k))
 	paint.set_shader_parameter("now", now())
 	place(dt)
+
+
+func hosts() -> bool:  # is there anybody to send out, or to let in again?
+	return net.state == "hosting" and (net.players.size() > 1 or not main.bans.list.is_empty())
+
+
+func _point(on: bool) -> void:
+	if on == points:
+		return
+	points = on
+	mouse = Vector2(-1, -1)
+	sure = []
+	if main.menu.testing:
+		return
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not main.menu.open and not main.menu.typing and not main.walker.held:  # else the mouse belongs to what has opened
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _input(e: InputEvent) -> void:
+	if not points or not e is InputEventMouse:
+		return
+	mouse = make_input_local(e).position
+	if e is InputEventMouseMotion:
+		var on := under()
+		if sure and (on.is_empty() or on[0] != sure[0]):  # the mouse has left them
+			sure = []
+		for id: int in lines:
+			lines[id].look(lines[id].size)
+		queue_redraw()
+	elif e is InputEventMouseButton and e.pressed and not e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		get_viewport().set_input_as_handled()
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			_click()
+
+
+func under() -> Array:  # [id of the guest the mouse is on, "Kick", "Ban" or ""], or ["again", place among the banned], or nothing
+	for id: int in lines:
+		var l: Line = lines[id]
+		var p := mouse - l.position
+		if id != net.me and net.players.has(id) and l.visible and Rect2(Vector2.ZERO, l.size).has_point(p):
+			var from_right := l.size.x - p.x
+			return [id, "Ban" if from_right < BUTTON + 6.0 else "Kick" if from_right < 2.0 * BUTTON + 10.0 else ""]
+	for n in out().size():
+		if Rect2(wide - 130.0, _below(n), 118.0, 30.0).has_point(mouse):
+			return ["again", out()[n]]
+	return []
+
+
+func out() -> Array:  # places of the newest among the banned
+	var many: int = main.bans.list.size()
+	return range(many - 1, maxi(many - BANNED, 0) - 1, -1) if net.state == "hosting" else []
+
+
+func _below(n: int) -> float:
+	return HEAD + 8.0 + each * high + 62.0 + n * 32.0
+
+
+func _click() -> void:
+	var on := under()
+	if on.is_empty() or on[1] is String and on[1] == "":
+		sure = []
+	elif on[0] is String:
+		main.panel.tell(main.bans.allow(on[1]))
+	elif on == sure:
+		sure = []
+		main.panel.tell(main.bans.kick(on[0]) if on[1] == "Kick" else main.bans.ban(on[0]))
+	else:
+		sure = on
+	gather()
+	for id: int in lines:
+		lines[id].look(lines[id].size)
 
 
 func gather() -> void:  # who is here, how much room that takes, and the light of this hour
@@ -135,7 +215,9 @@ func gather() -> void:  # who is here, how much room that takes, and the light o
 	each = ceili(ids.size() / float(columns))
 	high = 38.0 if each <= 10 else 33.0
 	wide = minf([0.0, 600.0, 940.0, 0.0, 1240.0][columns], get_viewport_rect().size.x - 60.0)
-	size = Vector2(wide, HEAD + 8.0 + each * high + (36.0 if lonely() else 12.0))
+	size = Vector2(
+		wide, HEAD + 8.0 + each * high + (36.0 if lonely() or hosts() else 12.0) + (34.0 + out().size() * 32.0 if out() else 0.0)
+	)
 	plate.size = size + Vector2.ONE * MARGIN * 2.0
 	color()
 	queue_redraw()
@@ -233,6 +315,42 @@ func _draw() -> void:
 	write(self, says, x, 62.0, 17, Color(INK, 0.86), thin)
 	if lonely() and net.state == "alone":
 		write(self, "Esc opens the menu. There you can let others in.", 24.0, size.y - 22.0, 16, Color(INK, 0.72), thin)
+	if hosts() and not lonely():
+		write(self, "Point at a player to kick or ban them", 24.0, HEAD + 8.0 + each * high + 14.0, 16, Color(INK, 0.72), thin)
+	if out():
+		_banned()
+
+
+func _banned() -> void:  # below the players: whom the host has banned, and the way back
+	write(
+		self,
+		"Banned" if out().size() == main.bans.list.size() else "Banned, the last %d of %d" % [BANNED, main.bans.list.size()],
+		24.0,
+		_below(0) - 14.0,
+		16,
+		Color(INK, 0.72),
+		thin
+	)
+	for i in out().size():
+		var y := _below(i)
+		var b: Dictionary = main.bans.list[out()[i]]
+		var on: bool = points and under() == ["again", out()[i]]
+		write(self, fit(b.name, font, 18, wide - 190.0), 40.0, y + 15.0, 18, Color(INK, 0.86), font)
+		button(self, Rect2(wide - 130.0, y + 2.0, 118.0, 26.0), "Let in again", on, false)
+
+
+static func button(on: Control, r: Rect2, says: String, over: bool, gold: bool) -> void:  # with the broken corner of all plates here
+	var c := 6.0
+	var e := r.end
+	on.draw_colored_polygon(
+		PackedVector2Array(
+			[r.position, Vector2(e.x, r.position.y), Vector2(e.x, e.y - c), Vector2(e.x - c, e.y), Vector2(r.position.x, e.y)]
+		),
+		GOLD if gold else Color(INK, 0.34 if over else 0.15)
+	)
+	var f: Font = on.font if on is Control and "font" in on else on.all.font
+	var wide_ := f.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	write(on, says, r.position.x + (r.size.x - wide_) * 0.5, r.get_center().y, 16, Color("#1a2430") if gold else INK, f)
 
 
 func place(dt: float) -> void:  # moves the lines, and asks some of them each frame whether they have something new to show
@@ -269,7 +387,7 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 	var flags := 0
 	var at := Vector2.ZERO
 	var arrow := TextureRect.new()
-	var has := []  # what is drawn: name, own, flags, ping, shards, land, distance, size
+	var has := []  # what is drawn: name, own, flags, ping, shards, land, distance, size, what the mouse is on, what was clicked once
 
 	func _init(list: Control, who: int) -> void:
 		all = list
@@ -328,6 +446,9 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 				arrow.visible = d > 3.0
 		var who: String = all.net.players[id].name if here else main.menu.player_name()
 		var new := [who, mine, flags, all.net.players[id].ping if here else -1, holds, land, far, room]
+		var on: Array = all.under() if all.points else []
+		new.append(on[1] if on and on[0] is int and on[0] == id else null)
+		new.append(all.sure[1] if all.sure and all.sure[0] == id else "")
 		if new != has:
 			has = new
 			size = room
@@ -355,6 +476,15 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 			draw_rect(Rect2(0, 0, 3, e.y), GOLD)
 		var s: Array = Friends.show_sign(flags)
 		draw_texture_rect(Friends.sign_(s[0]), Rect2(11, y - 10, 20, 20), false, s[1])
+		if has[8] != null:  # the host points at them
+			for n in 2:
+				var what: String = ["Ban", "Kick"][n]
+				var again: bool = has[9] == what
+				var r := Rect2(e.x - (BUTTON + 4.0) * (n + 1) - 2.0, 4.0, BUTTON, e.y - 8.0)
+				all.button(self, r, "Sure?" if again else what, has[8] == what, again)
+			arrow.visible = false
+			all.write(self, all.fit(has[0], all.font, letters, e.x - 2.0 * BUTTON - 70.0), 40.0, y, letters, INK, all.font)
+			return
 		# from the right: connection, shards, place; the name takes what is left
 		var x := e.x - 12.0
 		connection(x, y)

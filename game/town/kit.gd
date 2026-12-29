@@ -88,6 +88,7 @@ func bring(name: String) -> void:  # what a set has; its shapes stay packed unti
 	for n: String in all:
 		var p: Dictionary = all[n]
 		p.packed = [bytes, p.levels]
+		p.tucked = false
 		p.levels = []
 		p.blades = p.get("blades", []).map(func(q: Variant) -> Array: return leaves_of(bytes, q))
 		p.solid = (p.solid as Array).map(
@@ -126,13 +127,23 @@ func levels(n: String) -> Array:  # any thread may ask
 		p.levels = mirrored({"levels": raw(p.twin, pieces[p.twin].packed[1]), "blades": [], "solid": []}).levels
 	elif p.levels.is_empty():
 		p.levels = raw(n, p.packed[1])
-	if not p.has("tucked"):
+	if not p.tucked:
 		p.tucked = true
 		for l in range(1, p.levels.size()):
 			if p.levels[l][PANES] and not p.has("twin"):
 				tuck(p.levels[l][PANES])
+	var out: Array = p.levels
 	unpacking.unlock()
-	return p.levels
+	return out
+
+
+func put_away() -> void:  # when the houses are built: whoever needs the shape of a piece later gets it unpacked again
+	unpacking.lock()
+	for p: Dictionary in pieces.values():
+		if p.has("packed"):
+			p.levels = []
+			p.tucked = false
+	unpacking.unlock()
 
 
 const UNDER := 0.012  # metres
@@ -890,8 +901,9 @@ func thing(n: String, many := 2) -> Array:  # any thread may ask
 	gate.lock()
 	if not shapes.has(n):
 		shapes[n] = range(many).map(func(l: int) -> ArrayMesh: return cloth_mesh(n, l) if pieces[n].has("shapes") else piece_mesh(n, l))
+	var out: Array = shapes[n]
 	gate.unlock()
-	return shapes[n]
+	return out
 
 
 func piece_mesh(n: String, l: int, groups := [OUT, IN, PANES]) -> ArrayMesh:  # a door by itself

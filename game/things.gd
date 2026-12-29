@@ -1,5 +1,6 @@
 extends Node3D
 # Everything that stands on the land: stones, the lone tree, heather, the pond. Places come from data/things.json and data/heather_places.bin (make/places.py).
+const Firm := preload("firm.gd")
 const FLOATS := (
 	(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 )
@@ -18,6 +19,7 @@ var trunk: CollisionShape3D  # what one cannot walk through
 var made := {}  # sprays and side shoots: name of the file, its mesh
 var pieces := {}  # number of a cell in back0.json: its MultiMeshes (craft/pull.gd takes a branch out)
 var solid := []
+var firm: Firm  # the land and its rock, solid only near the player
 
 var outer := Node3D.new()  # what stands in the land outside, and what stands on the island
 var inner := Node3D.new()
@@ -564,46 +566,32 @@ func near_places(eye: Vector2) -> Array[Vector4]:
 	return out
 
 
-static func read_solid(path: String, void_: bool) -> PackedFloat32Array:
-	var high := FileAccess.get_file_as_bytes(path).to_float32_array()
-	if void_:
-		for i in high.size():  # nothing at all in the void: there one falls
-			if high[i] < -300.0:
-				high[i] = NAN
-	return high
-
-
 func solids() -> void:  # what one cannot walk through: land, cliffs, stones, the tree
-	var body := StaticBody3D.new()
-	add_child(body)
+	firm = Firm.new(main)
+	add_child(firm)
+	var body: StaticBody3D
 	var one := func(shape: Shape3D, at: Transform3D) -> void:  # into the newest body
 		var c := CollisionShape3D.new()
 		c.shape = shape
 		c.transform = at
 		get_child(-1).add_child(c)
-	var lands := [main.LAND, main.ISLAND, main.SANDS]
-	var highs: Array = await main.asides(
-		lands.map(func(l: String) -> Callable: return read_solid.bind(l + "fine_solid.f32", l == main.ISLAND))
+	var land: PackedFloat32Array = main.height
+	var differs: Dictionary = await main.aside(
+		func() -> Dictionary:
+			return Firm.unlike(land, FileAccess.get_file_as_bytes(main.LAND + "fine_solid.f32").to_float32_array(), int(main.place.fine.nx))
 	)
-	for from: String in lands:
-		var f: Dictionary = main.place.fine if from == main.LAND else main.red.fine if from == main.ISLAND else main.sands.fine
-		var high: PackedFloat32Array = highs[lands.find(from)]
-		var n := int(f.nz)  # the engine wants squares: the land outside is two of them, with one column in common
-		for part in roundi(f.nx / f.nz):
-			var left: int = part * (n - 1)
-			var land := HeightMapShape3D.new()
-			land.map_width = n
-			land.map_depth = n
-			land.map_data = high if f.nx == f.nz else await main.aside(square.bind(high, int(f.nx), left, n))
-			await main.breathe()
-			one.call(land, Transform3D(Basis(), Vector3(f.x + left + (n - 1) * 0.5, 0, f.z + (n - 1) * 0.5)))
-			await main.breathe()
-	# each rock wall is a body of its own: the engine has room for only so many parts in one body, and beyond that it drops all of them, the land too
+	firm.ground(main.place.fine, land, differs, false)
+	firm.ground(main.red.fine, main.height_in, {}, true)
+	firm.ground(main.sands.fine, main.height_dune, {}, false)
+	await main.breathe()
+	# each rock wall is a body of its own: the engine has room for only so many parts in one body, and beyond that it drops all of them
 	for e: MeshInstance3D in main.find_children("cliff_*", "MeshInstance3D", true, false):
 		body = StaticBody3D.new()
 		body.collision_layer = main.ROCK
 		add_child(body)
-		one.call(e.mesh.create_trimesh_shape(), Transform3D())
+		var c: ConcavePolygonShape3D = e.mesh.create_trimesh_shape()
+		await main.aside(firm.build.bind(c))
+		Firm.put(c, body)
 		await main.breathe()
 	for e: MeshInstance3D in main.find_children("crag_*", "MeshInstance3D", true, false):
 		if not e.has_meta("solid") or e.get_meta("solid").is_empty():
@@ -616,6 +604,10 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 		c.set_faces(e.get_meta("solid"))
 		one.call(c, Transform3D())
 		await main.breathe()
+	firm.pieces.append_array(main.firm)
+	main.firm = []
+	if not main.loading:
+		firm.all()
 	for b: StaticBody3D in main.village.solids() + [main.flora.solids()]:
 		b.collision_layer = main.ROCK
 		b.position = main.IN
@@ -651,10 +643,3 @@ func solids() -> void:  # what one cannot walk through: land, cliffs, stones, th
 	one.call(hard, Transform3D())
 	trunk = get_child(-1).get_child(-1)
 	trunk.set_meta("of", "wood")  # what an axe finds there (craft/held.gd)
-
-
-func square(from: PackedFloat32Array, wide: int, left: int, n: int) -> PackedFloat32Array:  # n x n numbers out of a wider map
-	var out := PackedFloat32Array()
-	for z in n:
-		out.append_array(from.slice(z * wide + left, z * wide + left + n))
-	return out

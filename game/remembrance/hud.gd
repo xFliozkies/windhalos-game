@@ -70,7 +70,9 @@ func offer(o: Dictionary, full := 0.0) -> void:  # what one stands at, or {}. Wh
 	if not o.is_empty():
 		does.text = o.words if o.has("words") else tr("DO_CLOSE" if card.visible else o.text)
 	wanted = 0.0 if o.is_empty() else 1.0
-	edge.bg_color = Color(0.05, 0.08, 0.11, 0.72).lerp(Color(main.menu.GOLD, 0.9), clampf(full, 0.0, 1.0))
+	var color := Color(0.05, 0.08, 0.11, 0.72).lerp(Color(main.menu.GOLD, 0.9), clampf(full, 0.0, 1.0))
+	if edge.bg_color != color:  # even the same color makes the engine lay out and draw the key again
+		edge.bg_color = color
 
 
 var wanted := 0.0

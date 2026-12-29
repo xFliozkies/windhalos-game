@@ -5,6 +5,7 @@ extends Node3D
 const Spots := preload("spots.gd")
 const NEAR := 300.0  # metres from the player to the edge of a piece: from here on it is made solid. No word and no blow reaches as far
 const LEAVE := 420.0  # and from here on it is put away again
+const REACH := 100.0  # metres round a guest who holds the God Shard of Memory: the host asks there what stands in the way of a skill
 const AT_ONCE := 40.0  # whoever is suddenly so close to a piece (a command, a fall) waits for it
 const FIELD := 256  # metres: one piece of ground
 const TURNS := 40  # each piece is looked at every so many steps, three times a second
@@ -186,6 +187,9 @@ func _physics_process(_dt: float) -> void:
 		for i in 2:
 			if here.distance_to(gate(i)) < NEAR:
 				eyes.append(gate(1 - i))
+	var others: Array[Vector3] = []  # places from which only the skills of the desert reach out (skills/skills.gd)
+	if main.skills:
+		others = main.skills.needs_firm()
 	for p: Piece in going.duplicate():
 		further(p)
 	var now: Array[Piece] = []
@@ -198,6 +202,8 @@ func _physics_process(_dt: float) -> void:
 		if not close:
 			for e in lie:
 				far = minf(far, e.distance_to(e.clamp(p.box.position, p.box.end)) + NEAR - 60.0)
+			for e in others:
+				far = minf(far, e.distance_to(e.clamp(p.box.position, p.box.end)) + NEAR - REACH)
 		if p.step == 3:
 			if far > LEAVE:
 				away(p)

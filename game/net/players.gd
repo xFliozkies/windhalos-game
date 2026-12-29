@@ -428,7 +428,15 @@ class Line:  # one player. Drawing it from a script is slow, so it is drawn agai
 					else (
 						"Desert"
 						if main.space_at(p) == 2
-						else tr("PLACE_SANCTUARY") if main.space_at(p) == 3 else "Red land" if main.share_at(p.x, p.z) > 0.5 else "Highland"
+						else (
+							"Arena"
+							if main.space_at(p) >= main.ARENA
+							else (
+								tr("PLACE_SANCTUARY")
+								if main.space_at(p) == 3
+								else "Red land" if main.share_at(p.x, p.z) > 0.5 else "Highland"
+							)
+						)
 					)
 				)
 			)

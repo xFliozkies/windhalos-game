@@ -71,6 +71,8 @@ static func flat(a: Vector3, b: Vector3) -> float:
 func tick() -> void:  # every frame
 	if not on or main.walker == null:
 		return
+	if main.space_at(main.walker.position) >= main.ARENA:  # half a minute, then they stand again where they were: everything stays as it is
+		return
 	for i in 3:
 		var l := lands[i]
 		if needed(i, main.walker.position):

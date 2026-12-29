@@ -33,6 +33,7 @@ const Figure := preload("figure/figure.gd")
 const Me := preload("figure/me.gd")
 const Ritual := preload("ritual/ritual.gd")
 const Words := preload("words/words.gd")
+const Skills := preload("skills/skills.gd")
 const Life := preload("life/life.gd")
 const Hom := preload("hom/hom.gd")
 const Craft := preload("craft/craft.gd")
@@ -152,6 +153,7 @@ var pattern: Figure  # the body of every player, once; each one gets a copy
 var me: Me
 var ritual: Ritual
 var words: Words
+var skills: Skills
 var life: Life  # health
 var hom: Hom
 var craft: Craft
@@ -174,6 +176,7 @@ func _init() -> void:
 		or args.has("devtest")
 		or args.has("life")
 		or args.has("hom")
+		or args.has("skills")
 	)
 	if quiet:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -307,7 +310,7 @@ func picture(path: String) -> Texture2D:
 
 
 func grid(z: float) -> Dictionary:
-	return VAULT if z > VAULT_LINE else red.fine if z < LINE else sands.fine if z > BORDER else place.fine
+	return ARENAS if z > ARENA_LINE else VAULT if z > VAULT_LINE else red.fine if z < LINE else sands.fine if z > BORDER else place.fine
 
 
 func heights(z: float) -> PackedFloat32Array:
@@ -613,6 +616,8 @@ func step(n: String) -> void:
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":  # nothing is drawn there, so nobody would ever say that a picture is done. Tests of two games without a window need it (skills/net_test.gd)
+		get_tree().process_frame.connect(func() -> void: RenderingServer.frame_post_draw.emit())
 	if picturing and args.has("views"):  # an unknown one stops the run at once: it would stand idle and hold up everybody else
 		var unknown := Array((args.views as String).split(",")).filter(func(w: String) -> bool: return not has_view(w.get_slice("@", 0)))
 		if not unknown.is_empty():
@@ -725,7 +730,7 @@ func _ready() -> void:
 			[outer, inner][i].add_child(e)
 			grounds.append(e)
 		lands.add(i, [LAND, ISLAND][i] + "ground.res", grounds)
-	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom"):
+	if picturing or args.has("tour") or args.has("rite") or args.has("words") or args.has("quest-tour") or args.has("devtest") or args.has("life") or args.has("hom") or args.has("skills"):
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	if args.get("town", "1") != "0":  # --town 0: the land without its town, to compare
@@ -838,6 +843,8 @@ func _ready() -> void:
 		await breathe()
 		hom = Hom.new(self)
 		add_child(hom)
+		skills = Skills.new(self)
+		add_child(skills)
 		await breathe()
 		quest()
 		weigh("quest done")
@@ -880,6 +887,9 @@ func _ready() -> void:
 			get_meta("test").run(self)
 		elif args.has("hom"):
 			set_meta("test", load("res://hom/share_test.gd" if args.has("as") else "res://hom/test.gd").new())
+			get_meta("test").run(self)
+		elif args.has("skills"):
+			set_meta("test", load("res://skills/play_test.gd").new())
 			get_meta("test").run(self)
 		elif args.has("devtest"):
 			set_meta("test", load("res://dev/test.gd").new())
@@ -1015,6 +1025,8 @@ func stand(id: int) -> void:  # at the starting place, guests round the host. Al
 
 
 func play(id := 1) -> void:
+	if skills:
+		skills.forget()
 	stand(id)
 	if id == 1:
 		time = 0.0
@@ -1083,6 +1095,7 @@ func warm() -> void:
 		await RenderingServer.frame_post_draw
 	ritual.t = 0.0
 	await words.warm()
+	await skills.warm()
 	await life.warm()
 	await hom.warm()
 	await craft.warm()
@@ -1180,6 +1193,9 @@ const BORDER := 2600.0  # greater z: the space of the desert
 const SANCTUARY := Vector3(0, 0, 12288)  # and the rooms of Remembrance (remembrance/sanctuary.gd): no land, no sky, no wind; its floor is at 0. Only the kingdom has a sky, see golden_at()
 const VAULT_LINE := 9000.0  # greater z: the space of the sanctuary
 const VAULT := {"x": -1024.0, "z": 11264.0, "s": 1.0, "nx": 2048.0, "nz": 2048.0}  # how far one could walk there, like the maps of the others
+const ARENA_LINE := 14336.0  # greater z: the arenas of the skill Dominion (skills/arena.gd), one beside the other in x. Each is a space of its own: 4, 5, 6 ...
+const ARENAS := {"x": -4096.0, "z": 14848.0, "s": 1.0, "nx": 8192.0, "nz": 1024.0}
+const ARENA_WIDE := 1024.0  # metres from the middle of one to that of the next
 const DRY := {"x": 0.0, "z": 12288.0, "rx": 1.0, "rz": 1.0, "level": -100.0}
 const ROCK := 2  # collision layer; 1: the ground
 const THINGS := 4  # and this one: what one can carry (hom/goods.gd, LAYER)
@@ -1189,7 +1205,7 @@ var desert := Node3D.new()
 var ranges := Node3D.new()  # the range outside
 var sky: MeshInstance3D
 var inside := false  # on the island
-var space := 0  # where the eye is: 0 outside, 1 on the island, 2 in the desert, 3 in the sanctuary
+var space := 0  # where the eye is: 0 outside, 1 on the island, 2 in the desert, 3 in the sanctuary, from ARENA on in one of the arenas
 var golden := false  # and in the sanctuary: is it in the kingdom remembered? There, and only there, the space has a sky and a day of its own
 
 
@@ -1210,12 +1226,21 @@ func within(p: Vector3) -> bool:
 	return p.z < LINE
 
 
+const ARENA := 4  # the number of the first arena among the spaces
+
+
 func space_at(p: Vector3) -> int:
+	if p.z > ARENA_LINE:
+		return ARENA + clampi(floori((p.x - ARENAS.x) / ARENA_WIDE), 0, int(ARENAS.nx / ARENA_WIDE) - 1)
 	return 1 if p.z < LINE else 3 if p.z > VAULT_LINE else 2 if p.z > BORDER else 0
 
 
+func arena_at(place_: int) -> Vector3:  # the middle of its floor
+	return Vector3(ARENAS.x + ARENA_WIDE * (place_ + 0.5), 0.0, ARENAS.z + ARENAS.nz * 0.5)
+
+
 func golden_at(p: Vector3) -> bool:  # the kingdom remembered (remembrance/kingdom.gd) lies beside the rooms, far off in x
-	return p.z > VAULT_LINE and p.x > SANCTUARY.x + 100.0
+	return p.z > VAULT_LINE and p.z < ARENA_LINE and p.x > SANCTUARY.x + 100.0
 
 
 func city() -> Node3D:  # the part of the quest that knows its ground; null: there is no quest
@@ -1234,7 +1259,7 @@ func felt_at(p: Vector3) -> int:  # the layers a walker feels: the land, what st
 
 func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back. The step happens a little behind the middle, so that nobody is sent back at once
 	var here := space_at(p)
-	if here == 1 or here == 3:
+	if here != 0 and here != 2:
 		return p
 	var g := gates[here / 2]
 	if absf(p.x - g.x) > 9.0 or absf(p.z - g.z) > 9.0 or p.y > g.y + 9.0:
@@ -1251,7 +1276,7 @@ func gate_way(p: Vector3) -> Vector3:  # through the arch of the desert, or back
 func turned(from: Vector3, to: Vector3) -> float:  # how far one is turned by such a step
 	var a := space_at(from)
 	var b := space_at(to)
-	return gates[b / 2].turn - gates[a / 2].turn if a != b and a != 1 and b != 1 and a != 3 and b != 3 else 0.0
+	return gates[b / 2].turn - gates[a / 2].turn if a != b and a in [0, 2] and b in [0, 2] else 0.0
 
 
 func through(p: Vector3) -> Vector3:  # where one is after a step: the same place, or the one that belongs to it in the other space
@@ -1320,20 +1345,20 @@ func enter_space(eye: Vector3, now := false) -> void:
 	if things:
 		things.outer.visible = k == 0
 		things.inner.visible = i
-	sky.visible = k != 3 or golden
+	sky.visible = k < 3 or golden  # an arena has one of its own
 	var set := RenderingServer.global_shader_parameter_set
 	var m: Array = red.isle.middle
 	set.call("isle_set", Vector4(m[0], m[1], 640.0, 1.0 if i else 0.0))
-	var maps_of := mini(k, 2)  # the sanctuary has none of its own
-	var under := 2 if k >= 2 else 0  # the island has names of its own (LAND() in shaders/place.gdshaderinc), so only the desert is laid over the outside
+	var maps_of := mini(k, 2)  # the sanctuary and the arenas have none of their own
+	var under := laid if k >= ARENA else 2 if k >= 2 else 0  # in an arena nothing of the land is seen, so everything stays laid as it is: to and fro costs nothing. The island has names of its own (LAND() in shaders/place.gdshaderinc), so only the desert is laid over the outside
 	if under != laid:  # handing over a map makes the engine look at every material that uses it
 		laid = under
 		for n: String in sheets[under]:
 			set.call(n, sheets[under][n])
 	var g: Dictionary = [place, red, sands][maps_of].fine
 	set.call("fine_map", open_land() if golden else spread(g))
-	var arch: Dictionary = gates[k / 2]
-	set.call("dune_gate", Vector4(arch.x, arch.y + 2.7, arch.z, 0.0 if i or k == 3 else 1.0))
+	var arch: Dictionary = gates[maps_of / 2]
+	set.call("dune_gate", Vector4(arch.x, arch.y + 2.7, arch.z, 0.0 if i or k >= 3 else 1.0))
 	if meadow:
 		meadow.enter(k, g)
 	storm.enter(OUT - IN if not i else Vector3.ZERO)
@@ -1420,6 +1445,8 @@ func _process(dt: float) -> void:
 		behind -= behind * k
 	if day:
 		day.tell(time)
+		if space >= ARENA and skills:
+			skills.arena.lights()
 	var blows: float = look.wind.strength * blow
 	RenderingServer.global_shader_parameter_set("wind", Vector4(look.wind.x, look.wind.z, blows, time))
 	if meadow:

@@ -23,6 +23,8 @@ var graves := []  # the gravest words (session.gd, WAKE)
 var asks := []  # what the host was asked about things (session.gd, ASK), and by whom
 var decided := 0  # guests who know what the host decided
 var rolls := []
+var spells := []  # skills: what the host is asked, and what the guests hear from it
+var tells := 0
 var acts := []  # a quest: what the host hears from the guests, and what a guest hears from the host
 var told := []
 var orders := []  # what the host has given to whom (session.gd, ORDER)
@@ -41,6 +43,7 @@ func _initialize() -> void:
 	host = one("Mara")
 	host.asked.connect(func(id: int, v: Array) -> void: asks.append([id, v]))
 	host.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
+	host.skill_asked.connect(func(id: int, v: Array) -> void: spells.append([id, v]))
 	await process_frame
 	host.host(args.has("code"), 24890)
 	if not args.has("code"):
@@ -90,6 +93,7 @@ func enter(to: String) -> void:
 	s.waked.connect(func(id: int, v: Array) -> void: graves.append([id, v]))
 	s.told.connect(func(v: Array) -> void: decided += 1 if v == [3, 1, 77] else 0)
 	s.rolled.connect(func(id: int, b: PackedByteArray) -> void: rolls.append([id, b.size()]))
+	s.skill_told.connect(func(v: Array) -> void: tells += 1 if v in good_tells() else 100)
 	s.quest_told.connect(func(news: Dictionary) -> void: told.append([s, news]))
 	s.ordered.connect(func(v: Array) -> void: orders.append([s, v]))
 	s.said.connect(func(id: int, text: String) -> void: chats.append([id, text]))
@@ -207,6 +211,69 @@ func bad_wishes() -> Array:  # broken places, wrong kinds of values, something m
 	]
 
 
+func good_spells() -> Array:  # skills, as skills/skills.gd asks for them
+	return [
+		[0, PackedInt32Array([4, 5, 8, 12, 14])],
+		[1, 1, 4, place(1), place(1)],
+		[2, place(1), place(1)],
+		[3, place(1), place(1)],
+		[4],
+		[5, 1, 9.5],
+		[6, 0.5],
+		[7, true],
+		[8],
+		[9, place(1), place(1)]
+	]
+
+
+func good_tells() -> Array:  # and what the host says about them: stacks, an arena, a figure of sand
+	return [
+		[4, 3, 2],
+		[9, 1, 7, 0, 1, 0.5, PackedInt32Array([1, 2, 3])],
+		[9, 1, 7, 7, 2, 0.0, PackedInt32Array([1])],
+		[10, 1, 7, 3, true, Vector3(-3, 20, 7.5), Vector3(4, 21, -2.5), 0.25],
+		[10, 1, 7, 3, false, Vector3(-3, 20, 7.5), Vector3(-3, 20, 7.5), 0.0]
+	]
+
+
+func bad_tells() -> Array:
+	return [
+		[4, 3, "two"],
+		[9, 1, 7, 0, 1, 0.5],
+		[9, 1, 7, 0, 1, 0.5, [1, 2, 3]],
+		[9, 1, 7, 0, 1, NAN, PackedInt32Array([1])],
+		[9, 1, 7, 0, 1, 0.5, PackedInt32Array(range(65))],
+		[10, 1, 7, 3, 1, Vector3(-3, 20, 7.5), Vector3(4, 21, -2.5), 0.25],
+		[10, 1, 7, 3, true, Vector3(INF, 0, 0), Vector3(4, 21, -2.5), 0.25],
+		[10, 1, 7, 3, true, Vector3(-3, 20, 7.5), Vector3(4, 21, -2.5)],
+		[11, 1]
+	]
+
+
+func bad_spells() -> Array:
+	return [
+		[0, [4, 5, 8, 12, 14]],
+		[0, PackedInt32Array([1, 2, 3, 4, 5, 6, 7, 8, 9])],
+		[1, 1, 4, place(1)],
+		[1, 1.0, 4, place(1), place(1)],
+		[1, 1, 4, Vector3(NAN, 0, 0), place(1)],
+		[2, place(1), Vector3(0, INF, 0)],
+		[4, 1],
+		[5, 1, NAN],
+		[6, 1],
+		[7],
+		[7, 1],
+		[8, true],
+		[9],
+		[9, place(1), Vector3(0, NAN, 0)],
+		[10],
+		[-1],
+		["BEGIN"],
+		[],
+		null
+	]
+
+
 func ok(what: String, good: bool) -> void:
 	fails += 0 if good else 1
 	print("%s  %s" % ["pass" if good else "FAIL", what])
@@ -288,6 +355,16 @@ func _process(_dt: float) -> bool:
 		for w: Array in bad_wishes():
 			guests[2].wish(w)
 		host.tells([3, 1, 77])
+		spells.clear()
+		tells = 0
+		for w: Array in good_spells():
+			guests[0].skill_ask(w)
+		for w: Variant in bad_spells():
+			guests[2].send(guests[2].way_out(), Session.bytes(Session.SKILL_ASK, w))
+		guests[1].skill_tell([4, 3, 2])  # only the host says what happens
+		for w: Array in good_tells() + bad_tells():
+			host.skill_tell(w)
+		host.skill_tell([4, 3, 2], guests[1].me)
 		var row := PackedByteArray()
 		row.resize(48)
 		guests[0].roll(row)
@@ -338,6 +415,11 @@ func _process(_dt: float) -> bool:
 			asks.size() == good_wishes().size() and asks.all(func(w: Array) -> bool: return w[0] == threw)
 		)
 		ok("what the host decides reaches all: %d" % decided, decided == many)
+		ok(
+			"skills: the host is asked %d of %d, nothing broken comes through" % [spells.size(), good_spells().size()],
+			spells.size() == good_spells().size() and spells.all(func(w: Array) -> bool: return w[0] == threw)
+		)
+		ok("what the host says about them reaches all, and one alone once more: %d" % tells, tells == many * good_tells().size() + 1)
 		rolls.sort()
 		ok("what moves goes to the host, and from there to one guest: %s" % [rolls], rolls == [[0, 48], [threw, 48]])
 		ok("a voice reaches the %d near ones, not the one far away" % voices.size(), voices.size() == many - 2)

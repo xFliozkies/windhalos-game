@@ -1,6 +1,6 @@
 extends "play_test.gd"
 # Two copies of the game on one computer, also without a picture (--headless): --skills DIR --as host and --skills DIR --as guest, and for both --part blows (Leviathan, blows in both directions, Dust Devil, the figures of the storm)
-# or --part dome (a whole Dominion; whoever is in it dies, leaves, comes late; the host vanishes). Both print where the circles were (SKILLS circle ...): these lines must be the same.
+# --part far (the host judges a guest 700 m away) or --part dome (a whole Dominion; whoever is in it dies, leaves, comes late; the host vanishes). Both print where the circles were (SKILLS circle ...): these lines must be the same.
 const Show := preload("show.gd")
 var circles := 0
 var ends_ := 0
@@ -21,15 +21,20 @@ func run(m: Node3D) -> void:
 	main.menu.who.text = "Mara" if host else "Ilo"
 	main.menu.show_home()
 	var blows: bool = main.args.get("part", "blows") == "blows"
+	var far: bool = main.args.get("part", "blows") == "far"
 	if host:
 		await comes_host()
-		if blows:
+		if far:
+			await host_far()
+		elif blows:
 			await host_blows()
 		else:
 			await host_dome()
 	else:
 		await comes_guest()
-		if blows:
+		if far:
+			await guest_far()
+		elif blows:
 			await guest_blows()
 		else:
 			await guest_dome()
@@ -90,6 +95,32 @@ func comes_guest() -> void:
 	main.life.safe = false
 	put(0.0, -6.0, 180.0)
 	await wait(1.0)
+
+
+func there() -> Vector3:  # the guest, as the host knows them
+	return main.net.players[2].at
+
+
+func meets() -> bool:  # does the host find the land under the guest, though its own player is far away (firm.gd)
+	var p := there()
+	var hit: Variant = s.wall(p + Vector3.UP * 2.0, p + Vector3.DOWN * 4.0)
+	return hit != null and absf(hit.y - p.y) < 0.6
+
+
+func host_far() -> void:
+	var here: Vector3 = main.walker.position
+	ok("the guest is far away", await until_(func() -> bool: return there().distance_to(here) > 600.0, 30.0))
+	ok("and what is solid there stops a skill", await until_(meets, 6.0))
+	ok("they put the shard away", await until_(func() -> bool: return not s.judge.of(2).holds, 30.0))
+	ok("then the land there is put away too", await until_(func() -> bool: return not meets(), 6.0))
+	await wait(2.0)
+
+
+func guest_far() -> void:
+	put(700.0, 200.0, 0.0)
+	await wait(14.0)
+	main.words.away()
+	await wait(12.0)
 
 
 func rested(who: int) -> void:  # the host: everything of theirs is ready again

@@ -1,6 +1,6 @@
 # Assets
 
-The pack lies unchanged in `game/assets/skills/desert-sorcerer/`. It is registered in `game/materials/assets.json`; the source stands in `game/CREDITS.md`. **The license and the right to pass it on are not known.**
+The pack lies unchanged in `game/assets/skills/desert-sorcerer/`. It is registered in `game/materials/assets.json`; the source stands in `game/CREDITS.md`. A member of the team made it for this game with generators and says that it is their own. License: for Windhalos only, `LICENSE.txt` in that folder. Still to be noted: which generators.
 
 Of its pictures only the icons, the cracks and the two rings are still in use. All other effects have shapes of their own, made by code (VFX.md).
 

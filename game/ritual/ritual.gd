@@ -343,7 +343,7 @@ func _say(dt: float, hold: bool, long: float) -> void:
 		text = "This God Shard is empty" if main.net.gray and near_stone() else "Step in front of a God Shard"
 	elif t == 0.0 and s == 0.0 and holds and told < 9.0:
 		text = "Hold E to see your God Shard"
-	elif t == 0.0 and s == 0.0 and holds and told < 30.0 and main.words and not main.words.known:
+	elif t == 0.0 and s == 0.0 and holds and told < 30.0 and main.words and not main.words.known and main.words.chosen == "pan":
 		text = "Turn the mouse wheel: a word of Kirren"
 	if text != "":
 		hint.text = text

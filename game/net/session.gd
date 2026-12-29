@@ -15,11 +15,10 @@ signal told(v: Array)  # the host has decided it
 signal rolled(who: int, rows: PackedByteArray)  # things that move. who: 0 when the host says it
 signal quest_acted(id: int, action: String, args: Dictionary)  # the host hears what a guest wants to do in a quest (remembrance/net_bridge.gd)
 signal quest_told(news: Dictionary)  # a guest hears from the host how a quest stands
-signal commanded(id: int, text: String)  # the host hears a command of a guest (dev/others.gd: may they?)
-signal ordered(v: Array)  # the host gives this player something, takes it back or sends them somewhere (dev/others.gd)
 signal skill_asked(who: int, v: Array)  # the host: somebody wants to use a skill, or answers a blow (skills/judge.gd)
 signal skill_told(v: Array)  # the host has decided what happens
-signal emptied  # somebody has taken the light of the God Shard in this world
+signal commanded(id: int, text: String)  # the host hears a command of a guest (dev/others.gd: may they?)
+signal ordered(v: Array)  # the host gives this player something, takes it back or sends them somewhere (dev/others.gd)
 # chat; 20 ms of voice (voice.gd)
 signal said(id: int, text: String)
 signal voiced(id: int, sound: PackedByteArray)

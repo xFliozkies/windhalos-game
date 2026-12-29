@@ -164,7 +164,10 @@ func host_blows() -> void:
 		rested(2)
 		await wait(0.15)
 	var age: float = s.show_.live.values().reduce(func(m: float, c: Dictionary) -> float: return c.t if c.id == 1 else m, -1.0)
-	ok("the guest breaks one, %.1f s after the storm began" % age, s.show_.clones.stand().size() < 4)
+	ok(
+		"the guest breaks one, %.1f s after the storm began (-1: it was over, every lance has missed)" % age,
+		age >= 0.0 and s.show_.clones.stand().size() < 4
+	)
 	# the lance goes on through the figure: whoever stands behind it is struck too, and only that brings a stack
 	var struck := lost > hurt
 	ok(
@@ -264,7 +267,10 @@ func guest_blows() -> void:
 		await goes()
 		await until_(func() -> bool: return s.show_.clones.stand().size() < 4, 0.6)
 	var age: float = s.show_.live.values().reduce(func(m: float, c: Dictionary) -> float: return c.t if c.id == 1 else m, -1.0)
-	ok("one falls apart, %.1f s after the storm began" % age, s.show_.clones.stand().size() < 4)
+	ok(
+		"one falls apart, %.1f s after the storm began (-1: it was over, every lance has missed)" % age,
+		age >= 0.0 and s.show_.clones.stand().size() < 4
+	)
 	ok(
 		"another one rises, unless the storm ends first",
 		await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 2.5) or age > 4.8

@@ -235,7 +235,7 @@ func turn(by: int) -> void:  # the wheel
 	var mine: Array = LIST.keys().filter(known_to_them)
 	chosen = mine[posmod(mine.find(chosen) + by, mine.size())]
 	turned = 0.0
-	known = known or chosen == "tak"
+	known = known or not chosen in ["pan", "mul"]
 	main.walker.armed = false
 	wheel.show_word(mine, mine.find(chosen), LIST[chosen][0])
 

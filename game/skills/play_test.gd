@@ -180,8 +180,16 @@ func keys() -> void:
 	await shot("keys-0-hint")
 	await tap(KEY_K)
 	ok("nor the list", not s.hud.is_open())
+	main.words.known = false
+	main.ritual.told = 10.0
+	await wait(0.6)
+	ok("whoever never turned the wheel is told of it", main.ritual.shown > 0.9 and "wheel" in main.ritual.hint.text)
 	await word(s.SHARD)
 	await wait(0.6)
+	main.words.known = false  # also when it was not the wheel that brought it
+	main.ritual.told = 10.0
+	await wait(0.6)
+	ok("with the shard in the hand nobody is told to turn it", main.ritual.shown == 0.0)
 	ok(
 		"the wheel brings the God Shard of Memory, and the bar",
 		main.words.chosen == s.SHARD and s.hud.bar.visible and s.judge.of(1).holds and s.show_.gems.has(1) and s.show_.gems[1].visible
@@ -1005,6 +1013,10 @@ func dome() -> void:  # Dominion with the partner in reach
 	await wait(0.3)
 	await shot(hour + "dome-closes")
 	ok("everybody is home", await until_(func() -> bool: return main.space == 0 and not s.arena.inside(), 3.0))
+	ok(
+		"the land was kept for them: the game waited for it %d times" % main.lands.waited,
+		main.lands.waited == 0 and main.lands.lands[0].step == main.lands.HERE
+	)
 	await wait(0.3)
 	ok("exactly where they stood: %.2f m" % main.walker.position.distance_to(home), main.walker.position.distance_to(home) < 0.1)
 	ok(

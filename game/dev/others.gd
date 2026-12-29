@@ -213,8 +213,8 @@ func _spot(text: String) -> Dictionary:  # {at, id: of the player who stands the
 		return {"why": "No word yet from %s about where they are" % called(id)}
 	if main.space_at(there) == 3:  # there everybody meets only those of the own run
 		return {"why": "No way there: %s is in the sanctuary" % called(id)}
-	if main.space_at(there) >= main.ARENA:  # nobody comes in from outside (skills/arena.gd)
-		return {"why": "No way there: %s is in the arena" % called(id)}
+	if main.space_at(there) >= main.ARENA:  # nobody comes in there but by the skill (skills/arena.gd)
+		return {"why": "No way there: %s is in an arena of sand" % called(id)}
 	return {"at": there, "id": id}
 
 

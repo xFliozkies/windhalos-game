@@ -1,6 +1,12 @@
 # Desert Sorcerer
 
-Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Pushed as a draft pull request, not merged into `main`. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+
+## Together with the newest `main` (2026-12-29)
+
+`PROTOCOL` is 126. `lands.gd` keeps the land on the card while its player is in an arena, and nobody teleports into one (`dev/others.gd`).
+
+On Windows: rules 618, effects 108, `once,keys,hits` 69, `hurt,hangs,domes` 32, `dome,sky` with pictures 20; host and guest `dome` 20 and 23, `blows` 15 and 17; friends, materials, passages, `check` with 190 walkers: no faults. In an earlier run of `blows` every lance of the guest missed the running figures; the test now says so.
 
 ## Cast by a click (2026-12-29)
 
@@ -65,7 +71,7 @@ A game reserves 8591 MB without the skills and 8716 MB with them. On the card it
 
 **Not tested then:** host and guest together (`--as host`, `--as guest`). One game reserves 8.7 GB also on Low in a small window, and the second did not fit into the 16 GB of this computer. So over a real line nobody has seen yet: the ritual of the other, the same five circles on both, the refusal without the shard, leaving in Dominion and coming late. The rules of all this and the form of each message are tested without a game. Also not: Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert.
 
-**Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. The license of the pack. A fitted Dominion figure. Sounds and hand movements of its own.
+**Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. It comes at the end of the work on the desert (director, 2026-12-29). A fitted Dominion figure. Sounds and hand movements of its own.
 
 ## Phases 3 to 9: what was tested before the rework
 
@@ -89,7 +95,7 @@ Memory on the card stayed at 4539 MB. Outside of its own store the number of nod
 
 **Not tested:** Linux, two computers, a slow or lossy line, a weak graphics chip (only the setting Low on this card), other players, `check --route 1`, the second desert check (`--at 4,4404`). Four leaked objects at the end of the game were there before the skills showed anything.
 
-**Open:** the license of the pack; final numbers; sounds, hand movements and a fitted Dominion figure of its own (ASSETS.md).
+**Open:** final numbers; sounds, hand movements and a fitted Dominion figure of its own (ASSETS.md).
 
 ## Phase 1 · Shared execution
 
@@ -106,7 +112,7 @@ The game creates `main.skills` after the hands, life, crafting and storage syste
 ### Integration contract
 
 1. The host owns an Execution instance per caster. Only the local instance is wired today. Bind availability to equipped skills, unlocks and costs before enabling any input. The adapter declines casts by default.
-2. Call `begin(id, request)` with an increasing request number per session. Zero means rejected. The returned token identifies this cast within the caster's timeline. Use the ID for dispatch. Fissure and Rift share the words `tak mor`.
+2. Call `begin(id, request)` with an increasing request number per session. Zero means rejected. The returned token identifies this cast within the caster's timeline. Use the ID for dispatch. Fissure shared the words `tak mor` with Rift then; since 2026-12-29 it is `mor vem`.
 3. Use the adapter's `confirm(token)` during physics processing. Release charged casts explicitly. Listen for `changed` to start and stop presentation. Animation, voice and glyph playback must never extend a deadline.
 4. The host supplies validated targets for scheduled warnings. A missing target skips that slot. Leviathan locks at 0, 3, 6 and 9 seconds and hits at 2, 5, 8 and 11. Keep the last dive alive for another 2/1.5 seconds.
 5. During an `effect` callback, the host tests geometry and calls `hit(token, target)` for each contact. Every sweep of one projectile shares a hit record. Ticks and eruptions have independent records. The callback reserves even a blocked contact before invoking the resolver. Never accept a client-provided hit or damage value.

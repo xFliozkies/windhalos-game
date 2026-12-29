@@ -13,7 +13,7 @@ The numbers come from `game/skills/catalog.gd` and are for playtesting. Harm is 
 | 7 | Quicksand | kap mi mor | Slow enemies inside the pool. | 1.7 | 16 | 30 | 5 | 0 | - |
 | 8 | Sandstone Armor | nim goro pan | Reduce damage until the shell breaks. | 1.7 | 22 | 0 | 0 | 0 | - |
 | 9 | Burrowing Strike | tur mi mor | Burrow and strike on emergence. | 1.7 | 15 | 15 | 3 | 20 | - |
-| 10 | Fissure | tak mor | Advance a fracture along the ground. | 1.2 | 12 | 32 | 2 | 16 | branches to both sides between 10 and 24 m |
+| 10 | Fissure | mor vem | Advance a fracture along the ground. | 1.2 | 12 | 32 | 2 | 16 | branches to both sides between 10 and 24 m |
 | 11 | Scorching Sands | gar mor | Burn enemies on heated sand. | 1.2 | 14 | 30 | 4 | 4 | - |
 | 12 | Sand Lance | nim kir | Pierce distinct enemies. | 1.2 | 7 | 42 | 0.2 | 16 | burning trail for 3 s |
 | 13 | Rockfall | gore tur | Drop three boulders. | 1.2 | 18 | 36 | 3 | 14 | four rocks |
@@ -38,6 +38,6 @@ Controls: turn the **wheel** to the shard, **1 to 4** normal skills, **R** the u
 
 **Dominion of the Sands.** After the ritual sand rises and closes for 1.5 s; in that time everybody caught is held and cannot be hurt. Caught is whoever the caster could hurt within 10 m when it begins, but not whoever rides or is in the rooms of Remembrance. With nobody there it opens for the caster alone. Then all stand in an arena of 15 m radius whose wall nobody passes, by no word either; in its middle an hourglass runs for exactly 30 s and stops blows and feet. It ends when the sand has run out, when the caster dies or leaves, or when nobody who was caught is left. Then everybody who lives is back exactly where they stood, looking where they looked. Whoever dies in there wakes where the dead always wake. It cannot be called inside an arena or in the sanctuary, and its caster has no other ultimate during it.
 
-To try them: `uv run play.py --shards 1`, turn the wheel, then F1 for the made-up partner. A skill is chosen by its number, never by its phrase: Fissure and the word Rift are both `tak mor`.
+To try them: `uv run play.py --shards 1`, turn the wheel, then F1 for the made-up partner. A skill is chosen by its number, never by its phrase. No phrase is one of the words that are thrown (`LIST` in `game/words/words.gd`): Fissure is `mor vem`, the land walks.
 
 Desert Resonance: each cast that takes health gives one stack; five make the next damaging cast 1.10 times as strong.

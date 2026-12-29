@@ -272,7 +272,8 @@ func leviathan() -> void:
 	field.at[2] = Vector3(0, 0, -27)
 	told.clear()
 	lasts(10.0)
-	check(hits().is_empty() and beats_("impact").size() == 3, "outside the area nobody is sought")
+	var mids: Array = beats_("impact").map(func(v: Array) -> float: return Vector2(v[6].x, v[6].z).length())
+	check(mids.size() == 3 and mids.max() <= Catalog.EMPTY[1] + 0.01, "outside the area nobody is sought: %s" % [mids])  # chance may take a place beside them, and then its ring reaches them
 
 
 func devil() -> void:  # Dust Devil throws up, and a shield can catch it
@@ -884,7 +885,10 @@ func _initialize() -> void:
 	for id in range(1, 18):
 		var d := Catalog.definition(id)
 		check(d.id == id and d.phrase == d.phrase.to_lower() and not d.phrase.contains("*"), "invocation %d" % id)
-	check(Catalog.definition(10).phrase == "tak mor", "rift phrase")
+	check(Catalog.definition(10).phrase == "mor vem", "the phrase of Fissure")
+	var words: Dictionary = (load("res://words/words.gd") as Script).get_script_constant_map().LIST
+	for id in range(1, 17):
+		check(not words.has(Catalog.definition(id).phrase), "no skill is spoken like a word that is thrown: %d" % id)
 	check(run.begin(4, 1) == 0, "missing host validator")
 	run.validate = func(_id: int, _point: Variant) -> bool: return allowed
 	run.resolve = apply_hit

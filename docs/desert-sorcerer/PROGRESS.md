@@ -1,6 +1,6 @@
 # Desert Sorcerer
 
-Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Pushed as a draft pull request, not merged into `main`: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Pushed as a draft pull request, not merged into `main`. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
 
 ## Together with the newest `main` (2026-12-29)
 
@@ -71,7 +71,7 @@ A game reserves 8591 MB without the skills and 8716 MB with them. On the card it
 
 **Not tested then:** host and guest together (`--as host`, `--as guest`). One game reserves 8.7 GB also on Low in a small window, and the second did not fit into the 16 GB of this computer. So over a real line nobody has seen yet: the ritual of the other, the same five circles on both, the refusal without the shard, leaving in Dominion and coming late. The rules of all this and the form of each message are tested without a game. Also not: Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert.
 
-**Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. The license of the pack. A fitted Dominion figure. Sounds and hand movements of its own.
+**Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. It comes at the end of the work on the desert (director, 2026-12-29). A fitted Dominion figure. Sounds and hand movements of its own.
 
 ## Phases 3 to 9: what was tested before the rework
 
@@ -95,7 +95,7 @@ Memory on the card stayed at 4539 MB. Outside of its own store the number of nod
 
 **Not tested:** Linux, two computers, a slow or lossy line, a weak graphics chip (only the setting Low on this card), other players, `check --route 1`, the second desert check (`--at 4,4404`). Four leaked objects at the end of the game were there before the skills showed anything.
 
-**Open:** the license of the pack; final numbers; sounds, hand movements and a fitted Dominion figure of its own (ASSETS.md).
+**Open:** final numbers; sounds, hand movements and a fitted Dominion figure of its own (ASSETS.md).
 
 ## Phase 1 · Shared execution
 

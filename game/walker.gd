@@ -110,6 +110,8 @@ var armed := false  # the left button went down to throw a word (words/words.gd)
 
 
 func key(a: Key) -> float:
+	if a == KEY_E and main.skills and main.skills.binds():  # the hands perform a skill
+		return 0.0
 	return raw(a) if rides == null else 0.0
 
 

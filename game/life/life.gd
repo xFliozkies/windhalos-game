@@ -229,6 +229,8 @@ func strikes(much: float, by := -1, slowly := false) -> void:
 func hurts(much: float, by := -1, slowly := false) -> void:
 	if much <= 0.0 or safe or dead() or main.walker.held or main.menu.at_home:
 		return
+	if main.skills and main.skills.arena.holds():  # the sand of Dominion closes round them (skills/arena.gd)
+		return
 	if by > 0 and not main.net.fights:
 		return
 	health = maxf(health - much, 0.0)

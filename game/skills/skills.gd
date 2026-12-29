@@ -1,17 +1,19 @@
 extends Node
 # The skills of the Desert Sorcerer, as the player has them. They answer only while the mouse wheel stands on the God Shard of Memory (SHARD, a place in LIST of words/words.gd). 1 2 3 4 choose a normal skill, R the ultimate, K opens the list to put others in their places (hud.gd).
-# A skill that needs a goal shows it on the ground first: left button or the same key once more: cast, right button: leave it. Boulder Hurl charges as long as the left button is held.
-# Then the hands perform its ritual, one seal for each word of Kirren, and only at the end of it something happens. The eyes lead the goal until then; the right button, a blow or the menu break it off, and it costs nothing.
+# One press is one cast: the hands begin its ritual at once, one seal for each word of Kirren, and only at the end of it something happens. Its goal lies on the ground until then and follows the eyes.
+# Whatever else is pressed meanwhile does nothing. Only a stun, death, the menu or the wheel that puts the shard away break it off, and it costs nothing. Boulder Hurl charges as long as its key is held.
 # Who may cast what, and whom it hits, the host decides (judge.gd). Here are the keys, the words to and from the host, and what a blow does to the player of this computer.
 # What one sees and hears: show.gd. What is still missing: ../../docs/desert-sorcerer/
 const Judge := preload("judge.gd")
 const Catalog := preload("catalog.gd")
 const Show := preload("show.gd")
 const Hud := preload("hud.gd")
+const Arena := preload("arena.gd")
 const SHARD := "malo kir"
 const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R]
 const MARK := -7  # the marks of a goal belong to no cast
 const PATIENCE := 0.7  # seconds a skill waits for the hands to be free
+const HANDS := [KEY_E, KEY_F]  # keys that want the hands too
 const WHY := {
 	"not chosen": "This skill is in none of your places",
 	"unknown": "Absorb a God Shard first",
@@ -21,16 +23,20 @@ const WHY := {
 	"dominion": "No other ultimate during Dominion",
 	"too far": "Too far",
 	"blocked": "Something is in the way",
-	"no ground": "There is no ground"
+	"no ground": "There is no ground",
+	"no arena": "The arena cannot open here"
 }
 var main: Node3D
 var judge: Judge
 var show_: Show
 var hud: Hud
+var arena: Arena
 var loadout := PackedInt32Array(Catalog.FIRST)
-var aiming := 0  # the skill that looks for its goal
-var charging := 0.0  # seconds the boulder has been lifted
-var waits := 0.0  # a skill without a goal waits for free hands
+var aiming := 0  # the skill that waits for free hands
+var charging := 0.0  # seconds the key of the boulder has been held
+var lifts := KEY_1  # and which key that is
+var swallowed := {}  # buttons that went down while the hands were bound: nobody hears of them, nor that they are let go
+var waits := 0.0  # seconds it still waits
 var request := 0
 var asked := 0.0  # seconds since the host was asked and has not answered
 var now := 0.0
@@ -43,6 +49,7 @@ var visits := false
 var dug := {}  # Burrowing Strike: {from, to, t, long}
 var under := 0.0
 var soars := {}  # Judgment of the Sun: {from: height of the ground they left, t, ends: "", "sinks" or "falls", pictures: since it ended}
+var whirled := {}  # Dust Devil has thrown them up: {t, hung, falls}
 var tells := false  # what the host knows about the shard in this hand
 var given := false  # without a God Shard: tests
 var free := {}  # skills without cooldown: only the tests
@@ -58,6 +65,8 @@ func _ready() -> void:
 	judge.told.connect(_tell)
 	show_ = Show.new(self)
 	add_child(show_)
+	arena = Arena.new(self)
+	add_child(arena)
 	hud = Hud.new(self)
 	add_child(hud)
 	var kept: Variant = main.menu.kept.get("skills", []) if main.menu else []
@@ -71,6 +80,7 @@ func _ready() -> void:
 	main.net.left.connect(_left)
 	main.net.joined.connect(_joined)
 	main.net.ended.connect(func(_why: String) -> void: forget())
+	main.words.struck.connect(_word)
 
 
 func warm() -> void:  # behind the loading picture
@@ -84,6 +94,7 @@ func _moves_out() -> void:  # a guest has left the world of the host: what they 
 
 
 func forget() -> void:  # another world, or this one begins anew
+	arena.forget()
 	judge.forget()
 	show_.forget()
 	cools.clear()
@@ -92,8 +103,7 @@ func forget() -> void:  # another world, or this one begins anew
 	waits = 0.0
 	stacks = 0
 	shell = 0.0
-	dug = {}
-	soars = {}
+	lands()
 	request = 0
 	tells = false
 	_tell_loadout()
@@ -143,9 +153,28 @@ func choose(slot: int, id: int) -> void:  # another skill in this place. One tha
 	_tell_loadout()
 
 
+func lands() -> void:  # whatever has carried them lets go
+	dug = {}
+	soars = {}
+	whirled = {}
+
+
+func _word(foot: Vector3, reaches: float, _least: float, _most: float, _up: float, by: int, only: int, _harm: float) -> void:  # a word of Kirren breaks the figures of a Sandstorm too
+	if only < 0 and main.net.state in ["alone", "hosting"]:
+		judge.word_strikes(foot, reaches, main.net.me if by == 0 else by)
+
+
 func hears(v: Array) -> void:
 	var me: bool = v[1] == main.net.me
 	match v[0]:
+		Judge.ARENA:
+			var late: float = (
+				maxf(main.net.players.get(main.net.me, {}).get("ping", 0), 0.0) / 2000.0 if main.net.state == "visiting" else 0.0
+			)
+			v = v.duplicate()
+			v[5] += late
+			arena.hears(v)
+			return
 		Judge.CAST:
 			if me:
 				if v[4] == Judge.ACTIVE:
@@ -164,7 +193,6 @@ func hears(v: Array) -> void:
 					shell = 0.0
 				if c.id == 4 and not c.begun:
 					charging = 0.0
-					aiming = 0
 				if c.id == 15 and soars:
 					soars.ends = "sinks" if v[3] == "expired" else "falls"
 		Judge.HIT:
@@ -206,6 +234,22 @@ func enemies(who: int, near: Vector3) -> Array:  # everybody a blow at this plac
 		if p != null and main.space_at(p) == space:
 			out.append(id)
 	return out
+
+
+func outside(p: Vector3) -> bool:  # neither in the rooms of Remembrance nor in an arena
+	return main.space_at(p) < 3
+
+
+func place_of(p: Vector3) -> int:  # the number of the arena, below 0: this place lies in none
+	return maxi(main.space_at(p) - main.ARENA, -1)
+
+
+func hurts(p: Vector3, q: Vector3) -> bool:  # can a blow from here reach there
+	return main.net.fights and main.space_at(p) == main.space_at(q) and main.space_at(p) != 3
+
+
+func may_take(id: int) -> bool:  # into an arena. Whoever sits on the dragon stays there; a guest who does says so themself (arena.gd)
+	return id != main.net.me or main.walker.rides == null and not main.walker.held
 
 
 func knows(who: int) -> bool:  # like the words, they belong to whoever has absorbed a God Shard
@@ -251,7 +295,9 @@ func tunnel(from: Vector3, to: Vector3) -> bool:  # is there a way through the g
 func _struck(v: Array) -> void:  # [HIT, who, skill, victim, number, harm, from where, push, burns, stun]
 	if v[3] != main.net.me:
 		if main.net.state in ["alone", "hosting"] and main.dev and v[3] == main.dev.parts.PARTNER:
-			judge.hears(v[3], [Judge.FELT, v[4], main.dev.parts.takes(v[5], v[7], v[1])])
+			judge.hears(v[3], [Judge.FELT, v[4], main.dev.parts.takes(v[5], v[7], v[1], Catalog.HANGS if v[2] == 3 else 0.0)])
+		return
+	if arena.holds():
 		return
 	var by: int = v[1]
 	var words: Node3D = main.words
@@ -266,6 +312,9 @@ func _struck(v: Array) -> void:  # [HIT, who, skill, victim, number, harm, from 
 	if v[7] != Vector3.ZERO and dug.is_empty():
 		main.walker.velocity = v[7]
 		main.walker.thrown = 0.12
+		if v[2] == 3 and soars.is_empty():
+			main.walker.thrown = 0.0
+			whirled = {"t": 0.0, "hung": 0.0}
 	if v[9] > 0.0:
 		words.stun = maxf(words.stun, v[9])
 		words.charge = 0.0
@@ -291,6 +340,8 @@ func pace() -> float:
 			continue
 		if c.id == 2 and c.who == main.net.me:
 			out *= Catalog.RUSH
+		elif c.id == 16 and c.who == main.net.me:
+			out *= Catalog.DOMINION.speed
 		elif c.id == 7 and c.who != main.net.me and main.net.fights and _in(c, here):
 			out = minf(out, Catalog.SLOW)
 	return out
@@ -317,8 +368,10 @@ func _dives(to: Vector3) -> void:
 
 
 func carries(dt: float) -> bool:  # under the sand and in the air the feet do not walk
+	if arena.carries():
+		return true
 	if dug.is_empty():
-		return _soars(dt)
+		return _hangs(dt) or _soars(dt)
 	var w: CharacterBody3D = main.walker
 	dug.t += dt
 	var k := minf(dug.t / dug.long, 1.0)
@@ -326,6 +379,30 @@ func carries(dt: float) -> bool:  # under the sand and in the air the feet do no
 	w.velocity = Vector3.ZERO
 	if k >= 1.0:
 		dug = {}
+	return true
+
+
+func _hangs(dt: float) -> bool:  # Dust Devil: up, there it holds and turns them, and down again. They can look round, but not steer; and landing costs nothing, for the walker never hears of it
+	if whirled.is_empty():
+		return false
+	var w: CharacterBody3D = main.walker
+	if w.thrown > 0.0 or main.life.dead() or w.held or whirled.t > 8.0:  # another blow has torn them out of it
+		whirled = {}
+		return false
+	whirled.t += dt
+	if w.velocity.y > 0.0 or whirled.hung >= Catalog.HANGS:
+		w.velocity.y -= 13.0 * dt
+	else:
+		whirled.hung += dt
+		w.velocity = Vector3(1.5, 0.0, 0.0).rotated(Vector3.UP, whirled.t * 5.0)
+	var hit := w.move_and_collide(w.velocity * dt)
+	if hit:
+		if hit.get_normal().y > 0.6 and w.velocity.y < 0.0:
+			w.velocity = Vector3.ZERO
+			w.air = 0.0
+			whirled = {}
+		else:
+			w.velocity = w.velocity.slide(hit.get_normal())
 	return true
 
 
@@ -371,8 +448,23 @@ func casting() -> Dictionary:  # the own cast that needs the hands
 	return {}
 
 
-func holds_hands() -> bool:
-	return aiming > 0 or not casting().is_empty() or show_.has(main.net.me, 2) or not dug.is_empty()
+func binds() -> bool:  # the hands perform a skill, or are about to, or the sand of an arena closes round them: whatever else is pressed does nothing
+	return aiming > 0 or asked > 0.0 or arena.holds() or not casting().is_empty()
+
+
+func holds_hands() -> bool:  # they are sand, or under the ground: the wheel cannot put anything away
+	return show_.has(main.net.me, 2) or not dug.is_empty()
+
+
+func _breaks() -> bool:  # the only things that end a ritual before its time
+	return (
+		main.life.dead()
+		or main.walker.held
+		or main.walker.rides != null
+		or main.menu.open
+		or main.words.stun > 0.0
+		or main.words.chosen != SHARD
+	)
 
 
 func _free_hands() -> bool:
@@ -396,12 +488,9 @@ func _awake() -> bool:  # the keys are for the game
 
 
 func pick(id: int) -> void:  # its key
-	var d := Catalog.definition(id)
-	if aiming == id and charging == 0.0:
-		if d.targeting != "charged":
-			_commit()
+	if binds():
 		return
-	leave()
+	var d := Catalog.definition(id)
 	if not knows(main.net.me):
 		say(WHY.unknown)
 	elif not holding():
@@ -410,11 +499,16 @@ func pick(id: int) -> void:  # its key
 		say(WHY.cooldown)
 	elif d.category == "ultimate" and show_.has(main.net.me, 16):
 		say(WHY.dominion)
-	elif not casting().is_empty() or show_.has(main.net.me, 2) or not dug.is_empty() or main.words.stun > 0.0:
+	elif id == 16 and not outside(main.walker.position):
+		say(WHY["no arena"])
+	elif holds_hands() or main.words.stun > 0.0:
 		say(WHY.busy)
 	else:
 		aiming = id
-		waits = PATIENCE if d.targeting == "self" else 0.0
+		waits = PATIENCE
+		lifts = KEYS[loadout.find(id)]
+		if _free_hands():
+			_commit()
 
 
 func left(id: int) -> float:  # seconds until it is ready
@@ -429,28 +523,21 @@ func leave() -> void:  # not now
 	waits = 0.0
 
 
-func _commit() -> bool:
+func _commit() -> void:  # the hands are free: the ritual begins, or one hears why not
 	var d := Catalog.definition(aiming)
-	if not _free_hands():
-		say(WHY.busy)
-		return false
 	var spot := _spot(d)
+	aiming = 0
+	waits = 0.0
 	if spot[1] != "":
 		say(WHY[spot[1]])
-		if waits > 0.0:
-			leave()
-		return false
+		return
 	request += 1
 	if d.targeting == "charged":
 		charging = 0.001
-	else:
-		aiming = 0
-	waits = 0.0
 	asked = 0.001
 	if free:
 		judge.of(main.net.me).run.ready.clear()
 	ask([Judge.BEGIN, request, d.id, main.walker.cam.global_position, spot[0]])
-	return true
 
 
 func _spot(d: Dictionary) -> Array:  # where it would go now. -> goal, why not
@@ -474,10 +561,16 @@ func _spot(d: Dictionary) -> Array:  # where it would go now. -> goal, why not
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and not e.pressed and swallowed.erase(e.button_index):
+		get_viewport().set_input_as_handled()
+		return
 	if hud.is_open():
 		hud.hears(e)
 		return
 	if not _awake() or main.hom.open > 0.0:
+		return
+	if binds() and _is_swallowed(e):
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode in KEYS:
@@ -490,27 +583,24 @@ func _input(e: InputEvent) -> void:
 			else:
 				say(WHY["not held"] if knows(main.net.me) else WHY.unknown)
 			get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and aiming == 0 and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-		if casting().get("stage", Judge.ACTIVE) == Judge.RITE:  # broken off
-			ask([Judge.STOP])
-			get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and aiming > 0 and (main.menu.testing or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
-		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			leave()
-			return
-		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed and waits == 0.0 and charging == 0.0:
-			_commit()
-		elif e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and charging > 0.0:
-			_throws()
-		elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-			leave()
-		get_viewport().set_input_as_handled()
+
+
+func _is_swallowed(e: InputEvent) -> bool:  # what the hands do not do while they are bound
+	if e is InputEventKey:
+		return e.pressed and (e.physical_keycode in KEYS or e.physical_keycode in HANDS or e.physical_keycode == KEY_K)
+	if not e is InputEventMouseButton or not e.pressed:
+		return false
+	if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return false
+	if not main.menu.testing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:  # this click only catches the mouse
+		return false
+	swallowed[e.button_index] = true
+	return true
 
 
 func _throws() -> void:
 	var eye: Vector3 = main.walker.cam.global_position
 	ask([Judge.RELEASE, eye, eye - main.walker.cam.global_basis.z * Catalog.definition(4).range])
-	aiming = 0
 	charging = 0.0
 
 
@@ -537,12 +627,12 @@ func tick(dt: float) -> void:
 				say(WHY.busy)
 	if charging > 0.0:
 		charging += dt
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):  # let go while the window looked away
+		if not Input.is_physical_key_pressed(lifts):
 			_throws()
 	var c := casting()
 	if not c.is_empty():
 		main.walker.rooted = main.walker.rooted or c.id == 15 or Catalog.ultimate(c.id) and c.stage == Judge.RITE
-		if not _free_hands():
+		if _breaks():
 			ask([Judge.STOP])
 	said -= dt
 	if said <= 0.0 and (c.get("id", 0) == 15 or c.get("stage", Judge.ACTIVE) == Judge.RITE or show_.has(main.net.me, 6)):  # these follow the eyes
@@ -552,16 +642,15 @@ func tick(dt: float) -> void:
 			ask([Judge.AIM, main.walker.cam.global_position, spot[0]])
 	under = move_toward(under, 1.0 if dug else 0.0, dt * 7.0)
 	main.walker.cam.position.y -= 1.15 * under
+	arena.tick(dt)
 	_marks()
 	show_.mine(dt)
 
 
 func _marks() -> void:  # the goal on the ground, and how far it can lie
 	var all := []
-	var id := aiming if waits == 0.0 else 0
 	var c := casting()
-	if c and c.stage == Judge.RITE:  # until the ritual is over one can still choose
-		id = c.id
+	var id: int = c.id if c and (c.stage == Judge.RITE or c.id == 4) else 0  # until the ritual is over one can still choose, and a boulder goes where one looks at last
 	var d := Catalog.definition(id)
 	if id and d.targeting != "self":
 		var spot := _spot(d)

@@ -112,6 +112,12 @@ static func _load() -> void:
 				"finger": raw[k].k_fing
 			}
 	poses["void"] = {"hands": [poses.away.hands[0], poses.push.hands[1]], "arm": 170.0, "finger": 190.0}  # one hand alone, so none can touch the other
+	var bowl: PackedFloat32Array = poses.heart.hands[1].duplicate()  # the right palm turned up like a bowl, the God Shard of Memory floats over it (skills/show.gd)
+	var turned := Quaternion(Vector3.UP, 0.35) * Quaternion(Vector3.RIGHT, 0.02) * Quaternion(Vector3.BACK, -2.85)
+	var bears := [0.215, -0.205, -0.42, turned.x, turned.y, turned.z, turned.w, 0.36, -0.46, -0.16]
+	for i in bears.size():
+		bowl[i] = bears[i]
+	poses["bears"] = {"hands": [poses.away.hands[0], bowl], "arm": 70.0, "finger": 90.0}
 
 
 func _init() -> void:

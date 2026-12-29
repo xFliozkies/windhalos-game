@@ -303,7 +303,7 @@ func closed() -> void:  # in the sanctuary: no wind, no birds, no shore, only st
 
 
 func third(n: int, dt: float) -> void:
-	if main.space_at(ear) == 3:
+	if main.space_at(ear) >= 3:
 		closed()
 		if main.golden:  # the kingdom remembered lies under the open sky: a light wind that never grows. Its market and its water are played by the quest
 			air.volume_db = mix.air - 5.

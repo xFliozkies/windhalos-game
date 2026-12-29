@@ -527,13 +527,14 @@ func _struck(foot: Vector3, reaches: float, least: float, most: float, up: float
 		dev.say("The partner is hit, %.1f m from the middle, health %d" % [off.length(), ceili(partner.life)])
 
 
-func takes(harm: float, push: Vector3, by: int) -> float:  # a skill of the desert has struck it (skills/skills.gd). -> health it cost
+func takes(harm: float, push: Vector3, by: int, hangs := 0.0) -> float:  # a skill of the desert has struck it (skills/skills.gd). -> health it cost
 	if partner.is_empty():
 		return 0.0
 	var before: float = partner.life
 	_partner_hurt(harm, by)
 	if push != Vector3.ZERO and partner.life > 0.0:
 		partner.speed = push
+		partner.hangs = hangs  # a whirlwind holds it up there so long
 	dev.say("The partner is hit, health %d" % ceili(partner.life))
 	return before - partner.life
 
@@ -562,7 +563,10 @@ func _partner(dt: float) -> void:
 	elif p.rest > main.life.RESTS:
 		p.life = minf(p.life + main.life.HEALS * dt, 100.0)
 	var under: float = main.ground_at(p.at.x, p.at.z)
-	if p.speed != Vector3.ZERO:
+	if p.get("hangs", 0.0) > 0.0 and p.speed.y <= 0.0 and p.at.y > under:
+		p.hangs -= dt
+		p.speed = Vector3.DOWN * 0.01
+	elif p.speed != Vector3.ZERO:
 		p.speed.y -= 13.0 * dt
 		p.at += p.speed * dt
 		under = main.ground_at(p.at.x, p.at.z)

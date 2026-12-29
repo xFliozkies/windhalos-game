@@ -9,7 +9,9 @@ const SLOTS := 5  # four normal skills, then one ultimate
 const FIRST := [4, 5, 7, 12, 14]  # what one begins with
 const STACKS := 5  # Desert Resonance
 const RESONATES := 1.10  # so much stronger is the cast it empowers
-const DOMINION := {"damage": 1.15, "cooldown": 0.8}
+const DOMINION := {"damage": 1.05, "speed": 1.15, "catches": 10.0, "wide": 15.0, "closes": 1.0, "arrives": 4.0, "rests": 6.0}  # for the caster: damage and speed. Metres round them in which everybody is taken along, metres of the arena, seconds in which it closes, in which the host waits until somebody has come in, and until its place is given to another
+const PLACES := 8  # so many Dominions can stand at the same time
+const CLONES := {"many": 4, "speed": 7.6, "rises": 1.0, "rim": 0.85, "short": 3.0, "long": 9.0}  # Sandstorm: metres a second, seconds until a struck one stands again, how far out they run (1: to the rim), metres they run straight on
 const ARMOR := {"takes": 0.25, "bears": 30.0}  # share of a blow it keeps off, and how much of that until it breaks
 const SLOW := 0.7  # Quicksand
 const RUSH := 1.4  # Shifting Sands
@@ -23,18 +25,34 @@ const SPLASH := 3.0  # metres round a boulder under Dominion
 const BRANCH := {"from": 10.0, "to": 24.0, "turn": 0.5}  # Fissure under Dominion: metres along it, radians to each side
 const SUN := {"summons": 0.5, "high": 5.0}  # seconds until the place on the ground is told; metres the caster floats
 const THROWS := 8.0  # metres a second: so fast Dust Devil throws people up
+const HANGS := 1.3  # seconds it holds them up there, once for each cast
 const EMPTY := [8.0, 24.0]  # Leviathan with nobody there: so far from the middle it comes up
 const SPEAKS := {"normal": [0.5, 0.2], "ultimate": [0.7, 0.6]}  # the ritual before a skill: seconds for each word of Kirren, and for the end of it
 const TRAIL := {"lasts": 3.0, "every": 0.5, "lance": 3.0, "glass": 2.0, "wide": 1.0}  # what a lance or the sun leaves behind; damage each time
 # name, invocation, gesture, description, cooldown, windup, duration, reach, radius, speed, damage, targeting, effect, status
 const ROWS := [
-	["Sandstorm", "rin hal", "spread_palms", "Obscure enemy vision.", 18, 0, 6, 0, 10, 0, 0, "self", "dust", "obscured"],
+	[
+		"Sandstorm",
+		"rin hal",
+		"spread_palms",
+		"Obscure enemy vision. Four figures of sand that look like you run about in it.",
+		18,
+		0,
+		6,
+		0,
+		10,
+		0,
+		0,
+		"self",
+		"dust",
+		"obscured"
+	],
 	["Shifting Sands", "tur mi hal", "slip_wrist", "Leave a decoy and move faster.", 14, 0, 2, 0, 0, 0, 0, "self", "grains", "sand_form"],
 	[
 		"Dust Devil",
 		"nim halo los",
 		"spin_palms",
-		"A whirlwind that runs on and throws people up.",
+		"A whirlwind that runs on, throws people up and holds them in the air.",
 		12,
 		0,
 		4,
@@ -49,7 +67,7 @@ const ROWS := [
 	["Boulder Hurl", "ves gor", "lift_fist", "Charge and throw a boulder.", 8, 0, 2, 40, 1, 24, 20, "charged", "boulder", ""],
 	["Sand Spikes", "ves kire", "snap_up", "Warn, then erupt once.", 10, 1.5, 0, 30, 3, 0, 18, "ground", "sand-spikes", ""],
 	["Stone Barrage", "wor gore", "fan_fingers", "Fire five stones in sequence.", 10, 0, 3.8, 40, 0.3, 30, 6, "direction", "shard-a", ""],
-	["Quicksand", "kap mi mor", "curl_in", "Slow enemies inside the pool.", 16, 0, 5, 30, 4, 0, 0, "ground", "quicksand", "slow"],
+	["Quicksand", "kap mi mor", "curl_in", "Slow enemies inside the pool.", 16, 0, 5, 30, 5, 0, 0, "ground", "quicksand", "slow"],
 	[
 		"Sandstone Armor",
 		"nim goro pan",
@@ -122,10 +140,10 @@ const ROWS := [
 		"Dominion of the Sands",
 		"tol moro hale",
 		"cross_spread",
-		"Become sand: stronger normal skills, and sand wherever you step.",
+		"Take everybody within ten metres into your own arena until the hourglass has run out. There you are quicker, and your skills are stronger.",
 		110,
-		1,
-		12,
+		1.5,
+		30,
 		0,
 		0,
 		0,

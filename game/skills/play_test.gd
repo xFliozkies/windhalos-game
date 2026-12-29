@@ -1,6 +1,7 @@
 extends "../ritual/test.gd"
 # uv run play.py --skills DIR [--part keys,hits,hurt,looks,theirs,cost,page]: a player with real keys and a real mouse uses the skills of the Desert Sorcerer on the partner of the developer tool, and the partner uses them on the player.
-# keys: choosing, aiming, leaving, resting, the list. hits: every skill strikes. hurt: what they do to this player. looks, theirs: pictures into DIR, which must exist. --at-dune 1: in the desert.
+# keys: choosing, leaving, resting, the list. once: one press is one cast, whatever else is pressed. hangs: Dust Devil holds up whoever it throws. dome: a whole Dominion with the partner, its three ends, its pictures. clones: the figures of a Sandstorm.
+# dive: the Leviathan from the side. sky: Judgment from far away. hand: the shard over the open palm. hits: every skill strikes. hurt: what they do to this player. looks, theirs: pictures into DIR, which must exist. --at-dune 1: in the desert.
 # --as host | guest: two copies of the game, see net_test.gd
 const Judge := preload("judge.gd")
 const Catalog := preload("catalog.gd")
@@ -23,6 +24,11 @@ func run(m: Node3D) -> void:
 		main.set_meta("net_test", load("res://skills/net_test.gd").new())
 		main.get_meta("net_test").run(main)
 		return
+	main.get_tree().create_timer(float(main.args.get("most", "240"))).timeout.connect(
+		func() -> void:
+			print("SKILLS FAIL  it hangs, and is ended")
+			main.leave()
+	)
 	main.walker.begin()
 	main.net.state = "alone"
 	main.play(1)
@@ -74,6 +80,7 @@ func partner(far: float, side := 0.0) -> void:
 	at.y = main.ground_at(at.x, at.z)
 	main.dev.parts.partner.at = at
 	main.dev.parts.partner.home = at
+	s.judge.hears(99, [Judge.HOLDS, true])
 	await wait(0.4)
 	look(at + Vector3.UP * 0.9)
 	await wait(0.2)
@@ -89,35 +96,39 @@ func life() -> float:
 	return main.dev.parts.partner.life
 
 
-func shot_(n: String) -> void:
-	await shot(n)
+func shot(n: String) -> void:
+	if DisplayServer.get_name() != "headless":  # there is no picture
+		await super.shot(n)
 
 
 func use(id: int, long := 0.0) -> void:  # with the keys, as a player does
 	await asks(id)
-	if id != 4:
-		click(MOUSE_BUTTON_LEFT, false)
 	await spoken()
 	if id == 4:
 		await wait(maxf(long, 0.05))
-		click(MOUSE_BUTTON_LEFT, false)
-		await frames(2)
+		await lets_go()
 
 
-func asks(id: int) -> void:  # its key and the button: the ritual begins
-	await tap(s.KEYS[s.loadout.find(id)])
+func asks(id: int) -> void:  # its key: the ritual begins. That of the boulder stays down
+	var k: Key = s.KEYS[s.loadout.find(id)]
+	if id == 4:
+		press(k, true)
+	else:
+		await tap(k)
+	await frames(4)
+
+
+func lets_go() -> void:
+	press(s.KEYS[s.loadout.find(4)], false)
 	await frames(2)
-	if Catalog.definition(id).targeting != "self":
-		click(MOUSE_BUTTON_LEFT, true)
-		await wait(0.05)
-	await frames(2)
 
 
-func rite(who := 1) -> bool:
+func rite(who := 0) -> bool:  # 0: this player
+	who = who if who else main.net.me
 	return s.show_.live.values().any(func(c: Dictionary) -> bool: return c.who == who and c.stage == Judge.RITE)
 
 
-func spoken(who := 1) -> void:  # until the ritual is over
+func spoken(who := 0) -> void:  # until the ritual is over
 	var t := 0.0
 	while rite(who) and t < 6.0:
 		await main.get_tree().process_frame
@@ -154,27 +165,35 @@ func keys() -> void:
 		"the wheel brings the God Shard of Memory, and the bar",
 		main.words.chosen == s.SHARD and s.hud.bar.visible and s.judge.of(1).holds and s.show_.gems.has(1) and s.show_.gems[1].visible
 	)
+	main.walker.tilt = 0.9
+	await frames(3)
 	await tap(KEY_3)
-	ok("a key: the goal lies on the ground", s.aiming == 11 and s.show_.shown.any(func(q: Dictionary) -> bool: return q.node != null))
-	await shot("keys-1-aims")
-	await right()
-	ok(
-		"the right button leaves it",
-		s.aiming == 0 and s.left(11) == 0.0 and s.show_.shown.all(func(q: Dictionary) -> bool: return q.node == null)
-	)
-	await tap(KEY_3)
+	await frames(3)
+	ok("up in the sky is no goal, and one hears why: " + s.hud.line.text, not rite() and s.hud.line.text in s.WHY.values())
+	main.walker.tilt = deg_to_rad(-10.0)
+	await frames(3)
 	await tap(KEY_3)
 	await wait(0.6)
-	ok("the same key once more: first the ritual", rite() and not s.show_.has(1, 11) and s.left(11) == 0.0 and s.show_.rites.has(1))
-	await shot("keys-2-ritual")
-	scroll()
+	ok("one press: the ritual", rite() and not s.show_.has(1, 11) and s.left(11) == 0.0 and s.show_.rites.has(1))
+	var lies := func() -> Vector3: return s.show_.shown[0].node.global_position if s.show_.shown and s.show_.shown[0].node else Vector3.INF
+	var lay: Vector3 = lies.call()
+	main.walker.turn += 0.3
 	await frames(3)
-	ok("the wheel waits for it", main.words.chosen == s.SHARD and rite())
+	ok("its goal lies on the ground and follows the eyes", lay.is_finite() and lay.distance_to(lies.call()) > 0.5)
+	await shot("keys-2-ritual")
 	await right()
-	ok("the right button breaks it off, and it costs nothing", s.casting().is_empty() and s.left(11) == 0.0 and not s.show_.has(1, 11))
+	press(KEY_E, true)
+	await tap(KEY_F)
+	await wait(0.2)
+	press(KEY_E, false)
+	ok("the right button and other hands change nothing", rite() and main.ritual.s == 0.0)
+	scroll()
+	await frames(4)
+	ok("the wheel puts the shard away: broken off", main.words.chosen != s.SHARD and s.casting().is_empty() and s.left(11) == 0.0)
 	await wait(0.6)
 	ok("nothing of it is left", s.show_.rites.is_empty() and s.show_.live.is_empty())
-	await tap(KEY_3)
+	await word(s.SHARD)
+	await wait(0.4)
 	await tap(KEY_3)
 	await frames(2)
 	await spoken()
@@ -199,22 +218,25 @@ func keys() -> void:
 	ok("the boulder is lifted", s.casting().get("id", 0) == 4 and main.me.pose == "skill")
 	await shot("keys-4-lifts")
 	await right()
-	click(MOUSE_BUTTON_LEFT, false)
+	ok("the right button does not lay it down", s.casting().get("id", 0) == 4)
+	main.words.stun = 0.5
 	await wait(0.2)
-	ok("and laid down again", s.casting().is_empty() and s.left(4) == 0.0)
+	await lets_go()
+	ok("a blow does", s.casting().is_empty() and s.left(4) == 0.0)
+	main.words.stun = 0.0
 	await asks(4)
 	await wait(0.4)
 	main.words.stun = 0.5
 	await wait(0.2)
-	click(MOUSE_BUTTON_LEFT, false)
-	ok("a blow breaks the ritual off", s.casting().is_empty() and s.left(4) == 0.0)
+	await lets_go()
+	ok("and breaks the ritual off too", s.casting().is_empty() and s.left(4) == 0.0)
 	main.words.stun = 0.0
 	await asks(4)
 	await wait(0.3)
 	main.menu.open = true
 	await wait(0.2)
 	main.menu.open = false
-	click(MOUSE_BUTTON_LEFT, false)
+	await lets_go()
 	ok("so does the menu", s.casting().is_empty() and s.left(4) == 0.0)
 	await wait(0.4)
 	await use(4, 0.6)
@@ -225,7 +247,7 @@ func keys() -> void:
 	s.cools.clear()
 	s.judge.of(1).run.ready.clear()
 	await asks(4)
-	click(MOUSE_BUTTON_LEFT, false)
+	await lets_go()
 	await spoken()
 	await frames(2)
 	var flies: Array = s.show_.live.values().filter(func(c: Dictionary) -> bool: return c.id == 4 and c.begun)
@@ -236,23 +258,21 @@ func keys() -> void:
 	ok("the words still come: %s" % main.words.chosen, main.words.state() == 3.0)
 	await tap(KEY_2)
 	await wait(0.3)
-	ok("with a word in the hands the keys cast nothing", main.words.chosen == "tak" and s.aiming == 0)
+	ok("with a word in the hands the keys cast nothing", main.words.chosen == "tak" and not s.binds())
 	await word(s.SHARD)
 	await wait(1.0)
 	await tap(KEY_2)
 	await wait(0.1)
-	ok("back at the shard they do", s.aiming == 5)
+	ok("back at the shard they do", s.casting().get("id", 0) == 5)
 	scroll()
-	await frames(3)
-	ok("the wheel leaves the skill", s.aiming == 0)
+	await frames(4)
+	ok("the wheel leaves the skill", not s.binds())
 	main.words.chosen = s.SHARD
 	await wait(0.3)
 	press(KEY_E, true)
 	await wait(0.6)
 	await tap(KEY_2)
-	click(MOUSE_BUTTON_LEFT, true)
-	await frames(2)
-	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.8)
 	ok("while they hold their own God Shard the hands cast nothing", s.casting().is_empty() and s.left(5) == 0.0)
 	press(KEY_E, false)
 	s.leave()
@@ -360,8 +380,9 @@ func hits() -> void:
 	ok("one is whole again", main.me.figure.visible and not s.show_.has(1, 2))
 	stand()
 	var hat: MeshInstance3D = main.me.figure.parts().filter(func(i: MeshInstance3D) -> bool: return i.has_meta("kind") and i.get_meta("kind") == "hat")[0]
+	from = main.walker.position
 	await use(16)
-	await wait(2.2)
+	await wait(2.8)
 	var many: int = main.friends.all.size()
 	ok(
 		"Dominion: the sand form",
@@ -373,9 +394,10 @@ func hits() -> void:
 	ok("sand where they stepped: %d" % s.show_.steps.size(), s.show_.steps.size() >= 3)
 	await use(8)
 	await wait(0.5)
-	ok("ready sooner: %.1f s" % s.left(8), absf(s.left(8) - 22.0 * 0.8 + 0.6) < 0.5)
-	await wait(12.0)
+	ok("ready as late as ever: %.1f s" % s.left(8), absf(s.left(8) - 22.0 + 0.6) < 0.5)
+	await wait(29.0)
 	ok("and what was before", hat.visible and s.show_.forms.is_empty() and main.friends.all.size() == many)
+	ok("back where they stood", main.walker.position.distance_to(from) < 0.3 and main.space == main.space_at(from))
 	main.dev.parts.act_partner("goes")
 
 
@@ -395,7 +417,7 @@ func rises(secs: float) -> float:  # how high the partner comes in this time
 
 func hurt() -> void:  # the partner does it to this player
 	if main.args.has("night"):
-		main.day.ahead = 60.0 * 18.0
+		main.dev.parts.hour(0.0)
 	stand()
 	await fresh([4, 5, 8, 12, 14])
 	await partner(10.0)
@@ -490,7 +512,6 @@ func hurt() -> void:  # the partner does it to this player
 		is_equal_approx(main.life.health, 30.0) and s.shell == 0.0 and not s.show_.has(1, 8)
 	)
 	await asks(5)
-	click(MOUSE_BUTTON_LEFT, false)
 	main.life.becomes(0.0)
 	await wait(0.3)
 	ok("death ends the own skills", s.show_.live.keys().all(func(k: Vector2i) -> bool: return k.x != 1) and s.aiming == 0)
@@ -510,7 +531,7 @@ func hurt() -> void:  # the partner does it to this player
 func looks() -> void:  # as the player sees it
 	var hour: String = main.args.get("name", "")
 	if main.args.has("night"):
-		main.day.ahead = 60.0 * 18.0
+		main.dev.parts.hour(0.0)
 	var all := {
 		1: [0.5, 2.0],
 		2: [0.3, 1.2],
@@ -548,14 +569,11 @@ func looks() -> void:  # as the player sees it
 		await asks(id)
 		await wait(Catalog.rite(id) * 0.6)
 		await shot("%s%02d-ritual" % [hour, id])
-		if id != 4:
-			click(MOUSE_BUTTON_LEFT, false)
 		await spoken()
 		if id == 4:
 			await wait(1.8)
 			await shot("%s%02d-0" % [hour, id])
-			click(MOUSE_BUTTON_LEFT, false)
-			await frames(1)
+			await lets_go()
 		if id in [1, 8, 16]:
 			main.walker.tilt = deg_to_rad(-55.0 if id == 8 else -20.0)
 		t0 = s.now
@@ -590,7 +608,7 @@ func theirs() -> void:  # the partner does them, seen from the side
 	}
 	var hour: String = main.args.get("name", "")
 	if main.args.has("night"):
-		main.day.ahead = 60.0 * 18.0
+		main.dev.parts.hour(0.0)
 	stand()
 	await fresh([4, 5, 8, 12, 14])
 	await partner(4.2)
@@ -752,3 +770,375 @@ func page() -> void:  # the settings: does everything fit?
 	await wait(1.5)
 	await shot("settings")
 	await tap(KEY_ESCAPE)
+
+
+func once() -> void:  # one press is one cast: whatever else is pressed meanwhile neither breaks it nor doubles it
+	stand()
+	for id: int in [5, 12, 14, 15]:
+		await fresh([5, 12, 11, 4, id if Catalog.ultimate(id) else 14])
+		await partner(12.0)
+		look(main.dev.parts.partner.at + Vector3.UP * 0.2)
+		await frames(3)
+		var begun := {}
+		var said := []
+		var hears := func(v: Array, _to: int) -> void:
+			if v[0] == Judge.CAST and v[1] == 1 and v[4] == Judge.ACTIVE:
+				begun[v[2]] = v[3]
+			elif v[0] == Judge.NO:
+				said.append(v[2])
+		s.judge.told.connect(hears)
+		await asks(id)
+		var began := rite()
+		s.hud.line.text = ""
+		var text := ""
+		var t := 0.0
+		while t < Catalog.rite(id) + Catalog.definition(id).cast_time + 0.6:
+			var t0: float = s.now
+			for b: int in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				click(b, true)
+				await frames(2)
+				click(b, false)
+				await frames(1)
+			await tap(s.KEYS[s.loadout.find(id)])
+			await tap(KEY_1)
+			t += s.now - t0
+			if begun.is_empty():  # afterwards it rests, and says so
+				text = s.hud.line.text
+		ok(
+			'%s: pressed on and on, it comes, and once: %s, said %s, "%s"' % [Catalog.definition(id).name, begun, said, text],
+			began and begun.values() == [id] and said.is_empty() and not text in s.WHY.values()
+		)
+		s.judge.told.disconnect(hears)
+	main.dev.parts.act_partner("goes")
+
+
+func hour_() -> String:  # --night 1, --quality low: into the names of the pictures
+	if main.args.has("night"):
+		main.dev.parts.hour(0.0)
+	return ("night-" if main.args.has("night") else "") + (main.args.quality + "-" if main.args.has("quality") else "")
+
+
+func until_(what: Callable, most: float) -> bool:
+	var t0: float = s.now
+	while not what.call() and s.now - t0 < most:
+		await main.get_tree().process_frame
+	return what.call()
+
+
+func after(t0: float, t: float) -> void:  # so many seconds after this moment
+	while s.now - t0 < t:
+		await main.get_tree().process_frame
+
+
+func hangs() -> void:  # Dust Devil: up, held there, down again
+	stand()
+	await fresh([3, 5, 8, 12, 14])
+	await partner(10.0)
+	main.life.safe = false
+	var p: Dictionary = main.dev.parts.partner
+	s.judge.of(99).loadout = PackedInt32Array([3, 2, 8, 9, 15])
+	var pushes := []
+	var hears := func(v: Array, _to: int) -> void:
+		if v[0] == Judge.HIT:
+			pushes.append(v[7].y)
+	s.judge.told.connect(hears)
+	s.judge.hears(99, [Judge.BEGIN, 1, 3, p.at + Vector3.UP * 1.7, main.walker.position + Vector3.UP * 1.0])
+	await spoken(99)
+	var ground: float = main.walker.position.y
+	await until_(func() -> bool: return main.walker.position.y > ground + 0.05, 4.0)
+	var t0: float = s.now
+	var top := 0.0
+	var steered: Vector3 = main.walker.position
+	press(KEY_W, true)
+	while s.now - t0 < 6.0 and (s.now - t0 < 0.3 or not s.whirled.is_empty()):
+		await main.get_tree().process_frame
+		top = maxf(top, main.walker.position.y - ground)
+	press(KEY_W, false)
+	var long: float = s.now - t0
+	ok("thrown up %.1f m and held there: %.2f s from ground to ground" % [top, long], absf(long - 2.53) < 0.2 and top > 2.0)
+	ok("they do not steer: %.1f m" % main.walker.position.distance_to(steered), main.walker.position.distance_to(steered) < 3.5)
+	await wait(2.5)
+	ok("thrown once for each cast, struck %d times" % pushes.size(), pushes.filter(func(y: float) -> bool: return y > 0.0).size() == 1)
+	ok("the fall costs nothing: %.0f" % main.life.health, is_equal_approx(main.life.health, 100.0 - 4.0 * pushes.size()))
+	ok("and the feet walk again", s.whirled.is_empty() and main.walker.is_on_floor())
+	# the made-up player
+	await fresh([3, 5, 8, 12, 14])
+	main.life.safe = true
+	stand()
+	await partner(11.0)
+	p = main.dev.parts.partner
+	pushes.clear()
+	await use(3)
+	await until_(func() -> bool: return p.at.y > main.ground_at(p.at.x, p.at.z) + 0.05, 4.0)
+	t0 = s.now
+	await wait(1.0)
+	await shot(hour_() + "hangs")
+	await until_(func() -> bool: return p.at.y < main.ground_at(p.at.x, p.at.z) + 0.02, 4.0)
+	ok("somebody else hangs as long: %.2f s" % (s.now - t0), absf(s.now - t0 - 2.53) < 0.25)
+	s.judge.told.disconnect(hears)
+	main.dev.parts.act_partner("goes")
+
+
+func dome() -> void:  # Dominion with the partner in reach
+	var hour := hour_()
+	stand()
+	await fresh([4, 5, 8, 12, 16])
+	await partner(6.0)
+	main.life.safe = true
+	var p: Dictionary = main.dev.parts.partner
+	var home: Vector3 = main.walker.position
+	var turn: float = main.walker.turn
+	var theirs_: Vector3 = p.at
+	var pose: Array = [main.walker.turn, main.walker.tilt]
+	await asks(16)
+	await spoken()
+	var t0: float = s.now
+	press(KEY_W, true)
+	for q: Array in [[0.35, "1"], [0.75, "2"], [1.15, "3"]]:
+		await after(t0, q[0])
+		await shot(hour + "dome-opens-" + q[1])
+	ok("held while it opens", main.walker.position.distance_to(home) < 0.05 and s.arena.holds())
+	press(KEY_W, false)
+	ok("both are in it", await until_(func() -> bool: return s.arena.inside() and main.space >= main.ARENA, 3.0))
+	var arrived: float = s.now
+	await frames(2)
+	await wait(0.6)
+	await shot(hour + "dome-opens-4")
+	var mid: Vector3 = main.arena_at(main.space - main.ARENA)
+	ok("nine metres from the middle: %.1f" % main.walker.position.distance_to(mid), absf(main.walker.position.distance_to(mid) - 9.0) < 0.3)
+	ok("the other one too", main.space_at(p.at) == main.space and absf(p.at.distance_to(mid) - 9.0) < 0.3)
+	ok("the sky and the grass of the world are not seen", not main.sky.visible and not main.meadow.visible)
+	await after(arrived, 1.6)
+	await shot(hour + "dome-glass-00")
+	# solid, and nobody gets out
+	look(mid + Vector3.UP * 1.5)
+	press(KEY_W, true)
+	press(KEY_SHIFT, true)
+	await wait(0.4)
+	var fast := Vector2(main.walker.velocity.x, main.walker.velocity.z).length()
+	ok("fifteen of a hundred quicker: %.2f m/s" % fast, absf(fast - 7.6 * 1.15) < 0.15)
+	await wait(1.6)
+	var near: float = ((main.walker.position - mid) * Vector3(1, 0, 1)).length()
+	ok("the table stands in the way: %.2f m" % near, near > 1.5)
+	ok("and in that of a blow", s.wall(mid + Vector3(0, 2.4, 6), mid + Vector3(0, 2.4, -6)) != null)
+	main.walker.turn += PI * 0.5
+	await wait(3.0)
+	near = ((main.walker.position - mid) * Vector3(1, 0, 1)).length()
+	ok("nor does one pass the wall: %.2f m" % near, near < 15.0 and near > 13.0)
+	press(KEY_W, false)
+	press(KEY_SHIFT, false)
+	main.walker.position = mid + Vector3(0, 1, 60)  # as a word that opens a door might do
+	await wait(0.4)
+	ok("whatever carries them out, they stay", ((main.walker.position - mid) * Vector3(1, 0, 1)).length() < 15.0)
+	main.walker.position = mid + Vector3(8, 0.05, -4)  # the glass does not stand between them
+	main.walker.velocity = Vector3.ZERO
+	await frames(4)
+	look(p.at + Vector3.UP)
+	await use(12)
+	await wait(0.6)
+	ok("skills strike in there: %.1f" % p.life, absf(p.life - 83.2) < 0.2)
+	ok("no second one: %s" % s.hud.line.text, not s.outside(main.walker.position))
+	main.walker.position = mid + Vector3(1.5, 0.05, 6.2)
+	await frames(4)
+	look(mid + Vector3.UP * 2.3)
+	await wait(0.5)
+	await after(arrived, 15.0)
+	await shot(hour + "dome-glass-15")
+	main.walker.position = mid + Vector3(-9.0, 0.05, 8.5)
+	await frames(4)
+	look(mid + Vector3.UP * 3.0)
+	await wait(0.6)
+	await shot(hour + "dome-wide")
+	main.walker.position = mid + Vector3(1.5, 0.05, 6.2)
+	await frames(4)
+	look(mid + Vector3.UP * 2.3)
+	await after(arrived, 28.7)
+	await shot(hour + "dome-glass-29")
+	ok("it closes after thirty seconds", await until_(func() -> bool: return s.arena.holds(), 3.0))
+	ok("%.1f s" % (s.now - arrived), absf(s.now - arrived - 30.0) < 0.7)
+	await wait(0.3)
+	await shot(hour + "dome-closes")
+	ok("everybody is home", await until_(func() -> bool: return main.space == 0 and not s.arena.inside(), 3.0))
+	await wait(0.3)
+	ok("exactly where they stood: %.2f m" % main.walker.position.distance_to(home), main.walker.position.distance_to(home) < 0.1)
+	ok(
+		"and look where they looked",
+		absf(main.walker.turn - pose[0]) < 0.01 and absf(main.walker.tilt - pose[1]) < 0.01 and turn == pose[0]
+	)
+	ok("the partner too", p.at.distance_to(theirs_) < 0.1)
+	await shot(hour + "dome-home")
+	press(KEY_W, true)
+	await wait(0.6)
+	press(KEY_W, false)
+	fast = main.walker.position.distance_to(home)
+	ok("they walk, as fast as ever: %.1f m" % fast, fast > 1.0 and s.pace() == 1.0 and main.sky.visible)
+	main.dev.parts.act_partner("goes")
+
+
+func domes() -> void:  # the partner dies in it, the caster dies in it, the world begins anew
+	for how: String in ["partner", "caster", "home"]:
+		stand()
+		await fresh([4, 5, 8, 12, 16])
+		await partner(6.0)
+		main.life.safe = true
+		var p: Dictionary = main.dev.parts.partner
+		p.home = p.at + Vector3(20, 0, 0)
+		var home: Vector3 = main.walker.position
+		await use(16)
+		await until_(func() -> bool: return s.arena.inside(), 4.0)
+		await wait(1.5)
+		if how == "partner":
+			p.life = 0.0
+			p.rest = 0.0
+			ok("somebody dies in it: it closes", await until_(func() -> bool: return main.space == 0, 3.0))
+			ok("whoever lives is home", main.walker.position.distance_to(home) < 0.1)
+			await wait(5.0)
+			ok("whoever died wakes where the dead wake", p.life > 0.0 and p.at.distance_to(p.home) < 0.5)
+		elif how == "caster":
+			main.life.safe = false
+			main.life.becomes(0.0)
+			await wait(1.5)
+			ok("the caster dies: the other one is home", main.space_at(p.at) == 0)
+			await until_(func() -> bool: return not main.life.dead(), 6.0)
+			await wait(0.5)
+			ok(
+				"the caster wakes where the dead wake, not in there, not where it began",
+				main.space == 0 and main.walker.position.distance_to(home) > 1.0 and not s.arena.inside()
+			)
+			main.life.safe = true
+		else:
+			main.play(1)
+			await wait(0.6)
+			ok("a new beginning in the middle of it: outside", main.space == 0 and not s.arena.inside() and s.arena.all.is_empty())
+	main.dev.parts.act_partner("goes")
+
+
+func clones() -> void:
+	var hour := hour_()
+	stand()
+	await fresh([1, 5, 8, 12, 14])
+	main.life.safe = true
+	await use(1)
+	await wait(0.8)
+	var all: Dictionary = s.show_.clones.all
+	ok("four figures: %d" % s.show_.clones.stand().size(), s.show_.clones.stand().size() == 4)
+	ok("with this name", all.values().all(func(q: Dictionary) -> bool: return q.f.label.text == main.menu.player_name()))
+	var off := 0.0
+	for i in 40:
+		await main.get_tree().process_frame
+		for k: Vector3i in all:
+			for n: int in s.judge.clones:
+				if s.judge.clones[n].i == k.z and s.judge.clones[n].stands and all[k].stands:
+					off = maxf(off, Judge.Execution._far(s.judge._feet(n), all[k].f.node.position))
+	ok("one sees them where they are: %.2f m" % off, off < 0.6)
+	look(s.show_.clones.stand()[0] + Vector3.UP * 1.2)
+	await shot(hour + "clones-in")
+	main.walker.turn = 2.3  # to the chest and the boxes at the beginning of the path: the mark must not color them
+	main.walker.tilt = -0.25
+	await frames(3)
+	await shot(hour + "clones-things")
+	var one: Vector3 = s.show_.clones.stand()[0]
+	main.words.knocks(one, 1.5, 0.0, 0.0, 0.0, 1, 99, -1, 10.0)
+	await frames(2)
+	ok("a word of somebody else breaks one", s.show_.clones.stand().size() < 4)
+	await shot(hour + "clones-breaks")
+	await wait(1.4)
+	ok("another one rises", s.show_.clones.stand().size() == 4)
+	await until_(func() -> bool: return not s.show_.has(1, 1), 8.0)
+	await wait(0.2)
+	ok("with the storm they are gone", s.show_.clones.all.is_empty() and s.judge.clones.is_empty())
+	# that of somebody else, from outside
+	await partner(15.0)
+	s.judge.of(99).loadout = PackedInt32Array([1, 2, 8, 9, 15])
+	var p: Dictionary = main.dev.parts.partner
+	s.judge.hears(99, [Judge.BEGIN, 1, 1, p.at + Vector3.UP * 1.7, p.at])
+	main.walker.position = p.at + Vector3(0, 0.1, 12.5)
+	await frames(4)
+	look(p.at + Vector3.UP)
+	await spoken(99)
+	await wait(1.6)
+	await shot(hour + "clones-out-1")
+	await wait(1.2)
+	await shot(hour + "clones-out-2")
+	ok("they wear the name of the partner", all.values().all(func(q: Dictionary) -> bool: return q.f.label.text == "Partner"))
+	one = s.show_.clones.stand()[0]
+	look(one + Vector3.UP)
+	await frames(1)
+	var hit: Array = main.words._body(
+		main.walker.cam.global_position, one + Vector3.UP * 1.0 + main.walker.cam.global_position.direction_to(one) * 3.0
+	)
+	ok("a word aims at them as at a body", not hit.is_empty())
+	main.dev.parts.act_partner("goes")
+
+
+func dive() -> void:  # the partner calls the Leviathan at this place, the eyes stand to the side
+	var hour := hour_()
+	stand()
+	await fresh([4, 5, 8, 12, 14])
+	await partner(26.0)
+	main.life.safe = true
+	var p: Dictionary = main.dev.parts.partner
+	s.judge.of(99).loadout = PackedInt32Array([4, 5, 6, 7, 14])
+	s.judge.hears(99, [Judge.BEGIN, 1, 14, p.at + Vector3.UP * 1.7, p.at])
+	await until_(func() -> bool: return s.show_.live.values().any(func(c: Dictionary) -> bool: return c.id == 14 and c.has("under")), 9.0)
+	var t0: float = s.now
+	var c: Dictionary = s.show_.live.values().filter(func(x: Dictionary) -> bool: return x.id == 14)[0]
+	var goal: Vector3 = c.under
+	var way: Vector3 = (goal - p.at) * Vector3(1, 0, 1)
+	var side: Vector3 = way.normalized().rotated(Vector3.UP, 1.2) if way.length() > 1.0 else Vector3.BACK
+	for i in s.show_.acts:
+		if i.node is MeshInstance3D and i.node.mesh == s.show_.effects.cache.things.serpent[0]:
+			side = i.node.global_basis.z.normalized()
+	var at: Vector3 = goal + side * 27.0
+	main.walker.position = Vector3(at.x, main.ground_at(at.x, at.z) + 0.1, at.z)
+	await frames(3)
+	look(goal + Vector3.UP * 7.5)
+	var i := 0
+	for t: float in [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.3, 2.6, 2.9]:
+		i += 1
+		await after(t0, t)
+		await shot("%sdive-%02d" % [hour, i])
+	main.dev.parts.act_partner("goes")
+
+
+func sky() -> void:  # Judgment, from near, from 120 m and from 400 m
+	var hour := hour_()
+	for far: float in [30.0, 120.0, 380.0]:
+		stand()
+		await fresh([4, 5, 8, 12, 15])
+		await partner(8.0)
+		main.life.safe = true
+		var p: Dictionary = main.dev.parts.partner
+		p.at = main.walker.position + Vector3(0, 0, -far)
+		p.at.y = main.ground_at(p.at.x, p.at.z)
+		await wait(0.4)
+		look(p.at + Vector3.UP * [36.0, 60.0, 60.0][[30.0, 120.0, 380.0].find(far)])
+		s.judge.of(99).loadout = PackedInt32Array([4, 5, 6, 7, 15])
+		s.judge.hears(99, [Judge.BEGIN, 1, 15, p.at + Vector3.UP * 1.7, p.at + Vector3(4, 0, 0)])
+		await spoken(99)
+		await wait(1.2)
+		await shot("%ssky-%d-1" % [hour, far])
+		await wait(2.6)
+		await shot("%ssky-%d-2" % [hour, far])
+	main.dev.parts.act_partner("goes")
+
+
+func hand() -> void:  # the shard over the palm, the own one and that of somebody else
+	var hour := hour_()
+	stand(0.0, -4.0)
+	await fresh([4, 5, 8, 12, 14])
+	await wait(1.2)
+	await shot(hour + "hand-own")
+	ok("the hand is raised", main.me.pose == "bears")
+	await asks(5)
+	await wait(0.7)
+	await shot(hour + "hand-ritual")
+	await wait(2.0)
+	await partner(2.6)
+	main.dev.parts.partner.turn = main.walker.turn + PI * 0.85
+	await wait(1.4)
+	await shot(hour + "hand-theirs")
+	main.words.chosen = "pan"
+	await wait(1.0)
+	ok("put away it sinks", main.me.pose != "bears")
+	main.dev.parts.act_partner("goes")

@@ -4,6 +4,8 @@ The pack lies unchanged in `game/assets/skills/desert-sorcerer/`. It is register
 
 Of its pictures only the icons, the cracks and the two rings are still in use. All other effects have shapes of their own, made by code (VFX.md).
 
+The arena, its hourglass and the figures of sand are conjured by a skill and built by nobody, like the other effects, so they need no `made_of` and no `craft`.
+
 Stand-ins, not final:
 - **Sounds:** the pack has none. `SOUNDS` in `assets.gd` names sounds of this game.
 - **Hand movements:** built from poses the game already had (`SKILLS` in `figure/gestures.gd`). No clips of their own. The seals of the ritual are the beginnings of the tested series of the words `mul`, `rin rag`, `tak mor` and `rag mulu`.

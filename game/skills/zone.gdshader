@@ -13,6 +13,13 @@ instance uniform float opacity = 1.0;
 instance uniform float blows = 0.0;  // how thick the storm is
 instance uniform float seed = 0.0;
 
+float plant(vec3 was) {  // whatever is green, purple or yellow like a plant. Skin, cloth, wood and stone are neither
+	float most = max(was.r, max(was.g, was.b)), least = min(was.r, min(was.g, was.b)), strong = (most - least) / max(most, 1e-3);
+	float green = smoothstep(0.02, 0.14, (was.g - max(was.r * 0.86, was.b)) / max(most, 1e-3));
+	float purple = smoothstep(0.0, 0.07, (min(was.r, was.b) - was.g) / max(most, 1e-3));
+	return max(green, purple) * smoothstep(0.08, 0.2, strong);
+}
+
 float land(vec2 xz, float flat_) {
 	return map_bounds.z == 0.0 ? flat_ : textureLod(heights, (xz - map_bounds.xy) * map_bounds.zw, 0.0).r;
 }
@@ -42,7 +49,17 @@ void fragment() {
 		at += way.xz * min(h / -way.y, 5.0);  // where the eye would meet the earth below the grass
 	vec2 p = (at - mid.xz) / wide;
 	float r = length(p), rough = textureLod(noise, at * 0.09 + seed, 1.0).r - 0.5;
-	float low = (1.0 - smoothstep(0.42, 0.72, h + rough * 0.15)) * smoothstep(-1.2, -0.8, h) * smoothstep(0.7, 1.3, far);
+	float low = (1.0 - smoothstep(0.42, 0.72, h + rough * 0.15));
+	if (kind == 0 && h > 0.3 && h < 1.5)  // heather, flowers and high grass become sand too
+		low = max(low, plant(was) * (1.0 - smoothstep(1.05, 1.5, h)));
+	if (h > 0.03 && h < 1.5) {  // legs and coats keep their colors: round a body only plants turn to sand
+		float body = body_at(world, 0.85);
+		if (body > 0.0) {
+			float dry = smoothstep(0.66, 0.76, was.g / max(was.r, 1e-3)) * smoothstep(0.12, 0.30, (was.g - was.b) / max(was.r, 1e-3)) * smoothstep(0.05, 0.10, was.r);  // dry blades. Skin is redder, cloth darker
+			low *= mix(1.0, max(plant(was) * smoothstep(0.012, 0.045, max(was.r, was.g)), dry), body * smoothstep(0.03, 0.07, h));
+		}
+	}
+	low *= smoothstep(-1.2, -0.8, h) * smoothstep(0.7, 1.3, far);
 	vec3 n = slope(at, mid.y), c = DUNE, light = vec3(0.0);
 	float much = low, dark = 1.0;
 	vec4 storm_ = vec4(0.0);
@@ -68,14 +85,17 @@ void fragment() {
 				float sum = 0.0, bright = 0.0, part = (t1 - t0) / float(looks);
 				for (int i = 0; i < looks; i++) {
 					vec3 q = eye + way * (t0 + part * (float(i) + 0.5)) - mid;
-					float a = TIME * 1.7 / (0.6 + 2.2 * length(q.xz) / wide), sa = sin(a), ca = cos(a);  // it turns, quicker in the middle
+					float a = TIME * 0.85 + 1.9 / (0.6 + 2.2 * length(q.xz) / wide), sa = sin(a), ca = cos(a);  // it turns as one, wound up in the middle. If the middle were quicker, it would be wound to threads after some minutes
 					q.xz = mat2(vec2(ca, sa), vec2(-sa, ca)) * q.xz;
-					float thick = textureLod(noise, q.xz * 0.034 + q.y * 0.021, 1.5).r * 0.6 + textureLod(noise, q.xz * 0.083 - q.y * 0.06, 1.0).g * 0.4;
-					thick = smoothstep(0.30, 0.80, thick) * smoothstep(1.25, 0.3, q.y / high) + 0.16;
+					float thick = textureLod(noise, q.xz * 0.034 + q.y * vec2(0.021, 0.052), 1.5).r * 0.6 + textureLod(noise, q.xz * 0.083 - q.y * vec2(0.06, 0.13), 1.0).g * 0.4;
+					thick = (smoothstep(0.30, 0.80, thick) + 0.16) * smoothstep(1.0, 0.25, q.y / high);  // nothing is left of it at its lid, or one sees the lid
 					sum += thick * part;
 					bright += thick * part * mix(0.68, 1.08, clamp(q.y / high + thick * 0.4, 0.0, 1.0));
 				}
-				float a = 1.0 - exp(-sum * blows), clouds = clamp(bright / max(sum, 1e-4), 0.0, 1.2);
+				float shade = bright / max(sum, 1e-4);
+				float outside = smoothstep(0.95, 1.1, length(e) / max(opacity, 0.001));
+				sum *= mix(1.0, smoothstep(0.0, 1.5, (t1 - t0) / wide), outside);  // seen from outside it thins out to its sides, without an edge
+				float a = 1.0 - exp(-sum * blows), clouds = clamp(shade, 0.0, 1.2);
 				float in_it = 1.0 - smoothstep(0.80, 1.0, length(e) / max(opacity, 0.001));
 				a = 1.0 - (1.0 - a) * (1.0 - in_it * smoothstep(0.0, 5.0, far - t1) * min(blows * 20.0, 0.88) * (0.78 + 0.30 * clouds));  // whoever stands in it hardly sees the world outside, nor its sky
 				vec3 haze = vec3(0.92, 0.43, 0.17) * (0.08 + 0.52 * clamp(day_tint.rgb, 0.0, 1.0));

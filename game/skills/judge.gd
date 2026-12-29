@@ -7,12 +7,14 @@ signal told(v: Array, to: int)  # to 0: everybody
 const Catalog := preload("catalog.gd")
 const Execution := preload("execution.gd")
 # what a player asks: [LOADOUT, five numbers], [BEGIN, request, skill, eyes, goal], [RELEASE, eyes, goal], [AIM, eyes, goal], [STOP], [FELT, number of the blow, health it took], [SHELL, share of the armor that is left],
-# [HOLDS, whether the God Shard of Memory is in their hand]
-enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL, HOLDS }
+# [HOLDS, whether the God Shard of Memory is in their hand], [OUT]: they cannot come into the arena, or have left it
+enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL, HOLDS, OUT }
 # what is told: [CAST, who, token, skill, stage, from, goal, seconds since then, charge, dominion, empowered, cooldown], [BEAT, who, token, kind, index, from, to, seconds since then], [END, who, token, why, where],
-# [HIT, who, skill, victim, number, harm, from where, push, burns, stun], [STACKS, who, how many], [BEAM, who, token, where], [NO, request, why], [ARMOR, who, share], [HOLDER, who, whether they hold the shard]
-enum { CAST, BEAT, END, HIT, STACKS, BEAM, NO, ARMOR, HOLDER }
+# [HIT, who, skill, victim, number, harm, from where, push, burns, stun], [STACKS, who, how many], [BEAM, who, token, where], [NO, request, why], [ARMOR, who, share], [HOLDER, who, whether they hold the shard],
+# [ARENA, whose, token, place, stage, seconds since then, everybody in it], [CLONE, whose, token, index, whether it stands, from, to, seconds since then]
+enum { CAST, BEAT, END, HIT, STACKS, BEAM, NO, ARMOR, HOLDER, ARENA, CLONE }
 enum { RITE, CASTING, ACTIVE }  # the stages of a cast
+enum { OPENS, STANDS, CLOSES }  # and of the arena of Dominion
 const EYE := 1.7
 const TALL := 1.85
 const WIDE := 0.38  # metres round its middle a body is hit, as in words.gd
@@ -22,6 +24,9 @@ var world: Object
 var casters := {}  # player: Caster
 var blows := {}  # number: a blow that has not been answered yet
 var trails := []  # what burns on after its cast
+var arenas := {}  # place: {who, token, stage, t, all: {player: whether they have been seen in it}, many: how many were captured}
+var clones := {}  # number below 0: {who, token, i, from, to, t, long, stands, mid, wide}, the figures of a Sandstorm
+var figures := 0
 var number := 0
 var luck := RandomNumberGenerator.new()  # whom the Leviathan seeks
 
@@ -58,6 +63,8 @@ func forget() -> void:
 	casters.clear()
 	blows.clear()
 	trails.clear()
+	arenas.clear()
+	clones.clear()
 
 
 func drop(who: int) -> void:  # has left
@@ -88,6 +95,11 @@ func snapshot() -> Array:  # for somebody who comes in the middle of it
 				out.append(_cast(who, token, k))
 		if c.stacks:
 			out.append([STACKS, who, c.stacks])
+	for place: int in arenas:
+		if arenas[place].stage != CLOSES:
+			out.append(_arena(place))
+	for n: int in clones:
+		out.append(_clone(n))
 	return out
 
 
@@ -137,6 +149,9 @@ func hears(who: int, v: Array) -> void:
 			told.emit([HOLDER, who, v[1]], 0)
 			if not v[1] and c.run.hands and c.run.casts[c.run.hands].stage != "active":  # what runs goes on, a ritual does not
 				c.run.cancel(c.run.hands, "interrupted")
+		OUT:
+			for place: int in arenas:
+				_leaves(place, who)
 
 
 func _stack(who: int) -> void:
@@ -172,6 +187,8 @@ func _begins(who: int, c: Caster, request: int, id: int, eyes: Vector3, goal: Ve
 		return "cooldown"
 	if d.category == "ultimate" and c.run.status("dominion"):
 		return "dominion"
+	if sheltered(who):
+		return "busy"
 	var why := _reaches(who, d, feet, goal)
 	if why != "":
 		return why
@@ -189,6 +206,8 @@ func _begins(who: int, c: Caster, request: int, id: int, eyes: Vector3, goal: Ve
 func _reaches(who: int, d: Dictionary, feet: Vector3, goal: Vector3) -> String:  # can it go there? -> why not
 	if d.id == 14 and not world.same(who, feet):  # no room for it below a roof of stone
 		return "blocked"
+	if d.id == 16 and (not world.outside(feet) or _free_place() < 0):
+		return "no arena"
 	if d.targeting in ["ground", "channel"]:
 		if Execution._far(feet, goal) > d.range + LAG or absf(goal.y - feet.y) > d.range + 10.0 or not world.same(who, goal):
 			return "too far"
@@ -245,6 +264,8 @@ func advance(dt: float) -> void:
 		c.run.advance(dt)
 		_stones(who, c, dt)
 	_burns(dt)
+	_stands(dt)
+	_wander(dt)
 	for n: int in blows.keys():
 		blows[n].left -= dt
 		if blows[n].left <= 0.0:
@@ -282,6 +303,8 @@ func _changed(token: int, stage: String, _at: float, who: int) -> void:
 	if stage == "casting":
 		if k.skill.charge_limit > 0.0 or k.skill.cast_time > 0.0:
 			told.emit(_cast(who, token, k), 0)
+		if k.skill.id == 16:
+			_opens(who, token)
 		return
 	if stage == "active":
 		if k.skill.category == "normal" and k.skill.damage > 0.0 and c.stacks == Catalog.STACKS:
@@ -291,8 +314,20 @@ func _changed(token: int, stage: String, _at: float, who: int) -> void:
 		k.at = k.origin if k.skill.id == 3 else k.point
 		k.phase = float(token) * 2.4
 		told.emit(_cast(who, token, k), 0)
+		if k.skill.id == 16:
+			for place: int in arenas:
+				if arenas[place].token == token and arenas[place].who == who:
+					arenas[place].stage = STANDS
+					arenas[place].t = 0.0
+					arenas[place].many = arenas[place].all.size() - 1
+					told.emit(_arena(place), 0)
+		elif k.skill.id == 1:
+			_spreads(who, token, k)
 		return
 	told.emit([END, who, token, stage, Vector3.ZERO], 0)
+	for place: int in arenas:
+		if arenas[place].token == token and arenas[place].who == who:
+			_closes(place)
 
 
 func _stop(who: int, token: int, at: Vector3) -> void:  # it has met something
@@ -318,10 +353,13 @@ func _effect(token: int, kind: String, index: int, at: float, from: Vector3, to:
 	match d.id:
 		3:
 			told.emit([BEAT, who, token, "moves", index, k.at, k.at, late], 0)
+			var up: Dictionary = k.get_or_add("up", {})  # whom it has thrown up: that happens once, later it only hurts
 			var from_: Vector3 = k.at - k.origin.direction_to(k.point) * (d.radius + 1.0) + Vector3.UP  # from the side it ran from: a Guard catches nothing that stands right over it
 			for id: int in _on(who, k.at, d.radius):
-				var side: Vector3 = (world.feet(id) - k.at) * Vector3(1, 0, 1)
-				_hits(who, token, id, from_, side.normalized().rotated(Vector3.UP, 1.3) * 2.5 + Vector3.UP * Catalog.THROWS, false, 0.0)
+				var side: Vector3 = (_feet(id) - k.at) * Vector3(1, 0, 1)
+				var push := side.normalized().rotated(Vector3.UP, 1.3) * 2.5 + Vector3.UP * Catalog.THROWS
+				_hits(who, token, id, from_, Vector3.ZERO if up.has(id) else push, false, 0.0)
+				up[id] = true
 		4:
 			_boulder(who, token, k, from, to)
 		5, 9:
@@ -377,19 +415,34 @@ func _place(k: Dictionary, i: int) -> Vector3:  # where rock number i comes down
 	return places[i]
 
 
-# ---- whom it meets
+# ---- whom it meets. A number below 0 is a figure of sand
+func _foes(who: int, at: Vector3) -> Array:
+	var out: Array = world.enemies(who, at).filter(func(id: int) -> bool: return not sheltered(id))
+	for n: int in clones:
+		if clones[n].stands and clones[n].who != who and world.hurts(at, clones[n].from):
+			out.append(n)
+	return out
+
+
+func _feet(id: int) -> Vector3:
+	if id >= 0:
+		return world.feet(id)
+	var q: Dictionary = clones[id]
+	return world.floor_(q.from.lerp(q.to, clampf(q.t / q.long, 0.0, 1.0)) + Vector3.UP * 0.5)
+
+
 func _on(who: int, at: Vector3, wide: float) -> Array:  # on this disk
-	return world.enemies(who, at).filter(
+	return _foes(who, at).filter(
 		func(id: int) -> bool:
-			var p: Vector3 = world.feet(id)
+			var p := _feet(id)
 			return Execution._far(p, at) <= wide and p.y > at.y - 2.5 and p.y < at.y + LIFTS
 	)
 
 
 func _through(who: int, from: Vector3, to: Vector3, thick: float) -> Array:  # on this way, the nearest first: [how far along it, player]
 	var out := []
-	for id: int in world.enemies(who, from):
-		var p: Vector3 = world.feet(id)
+	for id: int in _foes(who, from):
+		var p := _feet(id)
 		var near := Geometry3D.get_closest_points_between_segments(from, to, p + Vector3.UP * WIDE, p + Vector3.UP * (TALL - WIDE))
 		if near[0].distance_to(near[1]) <= thick + WIDE:
 			out.append([from.distance_to(near[0]), id])
@@ -398,7 +451,7 @@ func _through(who: int, from: Vector3, to: Vector3, thick: float) -> Array:  # o
 
 
 func _out(at: Vector3, id: int) -> Vector3:
-	var off: Vector3 = (world.feet(id) - at) * Vector3(1, 0, 1)
+	var off: Vector3 = (_feet(id) - at) * Vector3(1, 0, 1)
 	return off.normalized() if off.length() > 0.2 else Vector3.ZERO
 
 
@@ -406,10 +459,10 @@ func _lock(token: int, _slot: int, who: int) -> Variant:  # Leviathan: under who
 	var k: Dictionary = of(who).run.casts[token]
 	var mid: Vector3 = k.point
 	var far: float = k.skill.range
-	var all: Array = world.enemies(who, mid).filter(
+	var all: Array = world.enemies(who, mid).filter(  # never a figure of sand
 		func(id: int) -> bool:
 			var p: Vector3 = world.feet(id)
-			return Execution._far(p, mid) <= far and absf(p.y - mid.y) <= far
+			return not sheltered(id) and Execution._far(p, mid) <= far and absf(p.y - mid.y) <= far
 	)
 	if all:
 		return world.floor_(world.feet(all[luck.randi_range(0, all.size() - 1)]))
@@ -419,6 +472,9 @@ func _lock(token: int, _slot: int, who: int) -> Variant:  # Leviathan: under who
 
 
 func _hits(who: int, token: int, victim: int, from: Vector3, push: Vector3, burns: bool, stun: float, window := "") -> bool:
+	if victim < 0:
+		_crumbles(victim)
+		return true
 	var c := of(who)
 	if not c.run.hit(token, victim, window):
 		return false
@@ -445,8 +501,8 @@ func _boulder(who: int, token: int, k: Dictionary, from: Vector3, to: Vector3) -
 	if not met and wall == null:
 		return
 	if k.dominion:
-		for id: int in world.enemies(who, end):
-			if world.feet(id).distance_to(end) <= Catalog.SPLASH + 0.5:
+		for id: int in _foes(who, end):
+			if _feet(id).distance_to(end) <= Catalog.SPLASH + 0.5:
 				_hits(who, token, id, end, _out(end, id) * 4.0 + Vector3.UP * 2.0, false, 0.3)  # whoever it struck is not struck twice
 	_stop(who, token, end)
 
@@ -479,8 +535,8 @@ func _tears(who: int, token: int, k: Dictionary, from: Vector3, to: Vector3) -> 
 			var off := way.rotated(Vector3.UP, side * fork.turn)
 			parts.append([root + off * maxf(a - fork.from, 0.0), root + off * (minf(b, fork.to) - fork.from)])
 	for p: Array in parts:
-		for id: int in world.enemies(who, from):
-			var at: Vector3 = world.feet(id)
+		for id: int in _foes(who, from):
+			var at := _feet(id)
 			var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(p[0].x, p[0].z), Vector2(p[1].x, p[1].z))
 			var ground: Vector3 = world.floor_(Vector3(near.x, at.y, near.y))
 			if near.distance_to(Vector2(at.x, at.z)) <= k.skill.radius * 0.5 + WIDE and at.y < ground.y + 2.5:
@@ -535,9 +591,14 @@ func _burns(dt: float) -> void:
 			trails.erase(t)
 		elif t.next <= 0.0 and not t.points.is_empty():
 			t.next += Catalog.TRAIL.every
-			for id: int in world.enemies(t.who, t.points[0]):
-				if t.points.any(func(p: Vector3) -> bool: return p.distance_to(world.feet(id)) < Catalog.TRAIL.wide + 0.2):
-					_blow(t.who, t.id, id, t.much, world.feet(id), Vector3.ZERO, true, 0.0, t.tally)
+			for id: int in _foes(t.who, t.points[0]):
+				var at := _feet(id)
+				if not t.points.any(func(p: Vector3) -> bool: return p.distance_to(at) < Catalog.TRAIL.wide + 0.2):
+					continue
+				if id < 0:
+					_crumbles(id)
+				else:
+					_blow(t.who, t.id, id, t.much, at, Vector3.ZERO, true, 0.0, t.tally)
 
 
 func _stones(who: int, c: Caster, dt: float) -> void:
@@ -559,3 +620,163 @@ func _stones(who: int, c: Caster, dt: float) -> void:
 		if met or wall != null or s.left <= 0.0:
 			c.shots.erase(s)
 			told.emit([BEAT, who, s.token, "impact", s.i, end, end, 0.0], 0)
+
+
+# ---- the arena of Dominion. Each computer moves its own player in and out (arena.gd); here is only who belongs to it, and until when
+func _arena(place: int) -> Array:
+	var a: Dictionary = arenas[place]
+	return [ARENA, a.who, a.token, place, a.stage, a.t, PackedInt32Array(a.all.keys())]
+
+
+func _free_place() -> int:
+	for i in Catalog.PLACES:
+		if not arenas.has(i):
+			return i
+	return -1
+
+
+func sheltered(id: int) -> bool:  # the sand closes round them, or lets them go: nothing hurts them and they do nothing
+	return arenas.values().any(
+		func(a: Dictionary) -> bool: return a.all.has(id) and (a.stage == OPENS or a.stage == CLOSES and a.t < Catalog.DOMINION.closes)
+	)
+
+
+func _opens(who: int, token: int) -> void:  # whoever stands near now is taken along
+	var place := _free_place()
+	var mid: Vector3 = world.feet(who)
+	var all := {who: false}
+	var far: float = Catalog.DOMINION.catches
+	for id: int in world.enemies(who, mid):
+		var p: Vector3 = world.feet(id)
+		if Execution._far(p, mid) <= far and absf(p.y - mid.y) <= far and world.may_take(id) and not _inside(id):
+			all[id] = false
+	arenas[place] = {"who": who, "token": token, "stage": OPENS, "t": 0.0, "all": all, "many": all.size() - 1}
+	told.emit(_arena(place), 0)
+	for id: int in all:
+		var c := of(id)
+		if id != who and c.run.hands:
+			c.run.cancel(c.run.hands, "interrupted")
+
+
+func _inside(id: int) -> bool:
+	return arenas.values().any(func(a: Dictionary) -> bool: return a.stage != CLOSES and a.all.has(id))
+
+
+func _closes(place: int) -> void:
+	var a: Dictionary = arenas[place]
+	if a.stage == CLOSES:
+		return
+	a.stage = CLOSES
+	a.t = 0.0
+	told.emit(_arena(place), 0)
+
+
+func _leaves(place: int, id: int) -> void:  # this one is out, and is not brought back
+	var a: Dictionary = arenas[place]
+	if a.stage == CLOSES or not a.all.erase(id):
+		return
+	if id == a.who or a.many > 0 and a.all.size() < 2 and a.stage == STANDS:
+		of(a.who).run.cancel(a.token, "expired")  # its END closes the arena
+	else:
+		told.emit(_arena(place), 0)
+
+
+func _stands(dt: float) -> void:
+	for place: int in arenas.keys():
+		var a: Dictionary = arenas[place]
+		a.t += dt
+		if a.stage == CLOSES:
+			if a.t > Catalog.DOMINION.rests:
+				arenas.erase(place)
+			continue
+		for id: int in a.all.keys():
+			var p: Variant = world.feet(id)
+			if p != null and a.stage == OPENS:
+				continue
+			var here: bool = p != null and world.place_of(p) == place
+			if here:
+				a.all[id] = true
+			elif p == null or a.all[id] or a.t > Catalog.DOMINION.arrives:  # dead, gone, or never come
+				_leaves(place, id)
+
+
+# ---- the figures of a Sandstorm: they look like whoever has called it and run about in it. Where to, chance decides here; everybody is told each stretch of their way
+func _clone(n: int) -> Array:
+	var q: Dictionary = clones[n]
+	return [CLONE, q.who, q.token, q.i, q.stands, q.from, q.to, q.t]
+
+
+func _spreads(who: int, token: int, k: Dictionary) -> void:
+	for i: int in Catalog.CLONES.many:
+		figures -= 1
+		clones[figures] = {"who": who, "token": token, "i": i, "stands": false, "mid": k.point, "wide": k.skill.radius * Catalog.CLONES.rim}
+		_rises(figures)
+
+
+func _somewhere(q: Dictionary) -> Vector3:
+	return q.mid + Vector3.FORWARD.rotated(Vector3.UP, luck.randf() * TAU) * q.wide * sqrt(luck.randf())
+
+
+func _rises(n: int) -> void:
+	var q: Dictionary = clones[n]
+	q.from = q.mid
+	for i in 4:
+		var p: Vector3 = world.floor_(_somewhere(q))
+		if world.tunnel(q.mid, p):  # not behind a wall
+			q.from = p
+			break
+	q.stands = true
+	_runs_on(n)
+
+
+func _runs_on(n: int) -> void:  # the next stretch of its way
+	var q: Dictionary = clones[n]
+	q.to = q.from
+	q.t = 0.0
+	q.long = 0.25  # no way found: it stands, and tries again
+	for i in 4:
+		var off: Vector3 = (_somewhere(q) - q.from) * Vector3(1, 0, 1)
+		var p: Vector3 = world.floor_(q.from + off.limit_length(Catalog.CLONES.long))
+		if off.length() < Catalog.CLONES.short or not world.tunnel(q.from, p):
+			continue
+		q.to = p
+		q.long = Execution._far(q.from, p) / Catalog.CLONES.speed
+		break
+	told.emit(_clone(n), 0)
+
+
+func _crumbles(n: int) -> void:
+	var q: Dictionary = clones[n]
+	if not q.stands:
+		return
+	q.from = _feet(n)
+	q.to = q.from
+	q.stands = false
+	q.t = 0.0
+	told.emit(_clone(n), 0)
+
+
+func _wander(dt: float) -> void:
+	for n: int in clones.keys():
+		var q: Dictionary = clones[n]
+		if not casters.has(q.who) or not casters[q.who].run.casts.has(q.token):  # the storm is over
+			clones.erase(n)
+			continue
+		q.t += dt
+		if not q.stands:
+			if q.t >= Catalog.CLONES.rises:
+				_rises(n)
+		elif q.t >= q.long:
+			q.from = q.to
+			_runs_on(n)
+
+
+func word_strikes(foot: Vector3, reaches: float, by: int) -> void:  # a word of Kirren (words/words.gd). by: -1 nobody
+	for n: int in clones:
+		var q: Dictionary = clones[n]
+		if not q.stands or q.who == by or not world.hurts(foot, q.from):
+			continue
+		var off := _feet(n) - foot
+		off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, as in words.gd
+		if off.length() < reaches:
+			_crumbles(n)

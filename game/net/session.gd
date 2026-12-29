@@ -27,7 +27,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 123
+const PROTOCOL := 124
 enum {
 	HELLO = 1,
 	WELCOME,
@@ -837,7 +837,8 @@ const ASKS := [
 	[],
 	[TYPE_INT, TYPE_FLOAT],
 	[TYPE_FLOAT],
-	[TYPE_BOOL]
+	[TYPE_BOOL],
+	[]
 ]
 const SAYS := [
 	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT, TYPE_BOOL, TYPE_BOOL, TYPE_FLOAT],
@@ -848,7 +849,9 @@ const SAYS := [
 	[TYPE_INT, TYPE_INT, TYPE_VECTOR3],
 	[TYPE_INT, TYPE_STRING],
 	[TYPE_INT, TYPE_FLOAT],
-	[TYPE_INT, TYPE_BOOL]
+	[TYPE_INT, TYPE_BOOL],
+	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_PACKED_INT32_ARRAY],
+	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_FLOAT]
 ]
 
 
@@ -859,7 +862,7 @@ static func a_skill(v: Variant, all: Array) -> bool:
 		var x: Variant = v[i + 1]
 		if typeof(x) != all[v[0]][i] or x is float and not is_finite(x) or x is Vector3 and not x.is_finite():
 			return false
-		if x is PackedInt32Array and x.size() > 8:
+		if x is PackedInt32Array and x.size() > (64 if all == SAYS else 8):  # everybody in an arena, or the chosen skills
 			return false
 	return true
 

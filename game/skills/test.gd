@@ -21,14 +21,31 @@ class Field:  # flat land, some players, perhaps a wall
 	func feet(id: int) -> Variant:
 		return at.get(id)
 
-	func enemies(id: int, _near: Vector3) -> Array:
-		return at.keys().filter(func(k: int) -> bool: return k != id and at[k] != null) if fights else []
+	func enemies(id: int, near: Vector3) -> Array:
+		return (
+			at.keys().filter(func(k: int) -> bool: return k != id and at[k] != null and place_of(at[k]) == place_of(near)) if fights else []
+		)
 
 	func knows(id: int) -> bool:
 		return not id in strangers
 
 	func same(_id: int, _p: Vector3) -> bool:
 		return true
+
+	func outside(p: Vector3) -> bool:  # neither in a room of Remembrance nor in an arena
+		return p.x < 5000.0
+
+	func hurts(p: Vector3, q: Vector3) -> bool:
+		return fights and place_of(p) == place_of(q)
+
+	var stays := -9  # everybody is in this arena, wherever they stand
+	var riders := []
+
+	func may_take(id: int) -> bool:
+		return not id in riders
+
+	func place_of(p: Vector3) -> int:  # the arenas of this small world lie at x = 10000, 11000 ...
+		return stays if stays >= 0 else -1 if p.x < 9500.0 else roundi((p.x - 10000.0) / 1000.0)
 
 	func wall(from: Vector3, to: Vector3) -> Variant:
 		if from.z > wall_z and to.z <= wall_z:
@@ -242,12 +259,285 @@ func devil() -> void:  # Dust Devil throws up, and a shield can catch it
 	field.at[2] = Vector3(0, 0, -8)
 	cast(3, Vector3(0, 1.7, -20))
 	lasts(4.2)
-	check(not hits().is_empty() and hits().all(func(v: Array) -> bool: return v[7].y >= 7.5 and v[7].y <= 8.5), "it throws people up")
+	check(hits()[0][7].y >= 7.5 and hits()[0][7].y <= 8.5, "it throws people up")
+	field.at[3] = Vector3(0, 0, -28)
+	field.wall_z = -29.0  # there it stays and turns over them
+	judge.of(1).run.ready.clear()
+	field.at[1] = Vector3(0, 0, -20)
+	cast(3, Vector3(0, 1.7, -40))
+	lasts(4.2)
+	var after := hits(3).slice(1)
+	check(hits(3)[0][7].y >= 7.5 and after.size() >= 3, "another cast throws up again")
+	check(after.all(func(v: Array) -> bool: return v[7] == Vector3.ZERO and v[5] == 4.0), "once, later it only hurts: %d" % after.size())
 	check(hits().all(func(v: Array) -> bool: return not v[8]), "a blow, not a burn: Guard and Ward are asked")
 	check(
 		hits().all(func(v: Array) -> bool: return Vector2(v[6].x, v[6].z + 8.0).length() > 0.6 and v[6].z > -8.0),
 		"it comes from the side it ran from, also when it already stands over them: else no Guard could catch it"
 	)
+
+
+func quicksand() -> void:  # five metres
+	for far: float in [4.9, 5.1]:
+		anew([7, 4, 5, 12, 14])
+		check(cast(7, Vector3(0, 0, -10)) == "", "quicksand")
+		var c: Dictionary = judge.of(1).run.casts.values()[0]
+		check((Vector2(far, 0).length() <= c.skill.radius) == (far < 5.0), "it reaches five metres: %.1f" % far)
+
+
+func arena(place := 0) -> Dictionary:
+	return judge.arenas.get(place, {})
+
+
+func enters(place := 0) -> void:  # what the computers of the players do when it stands
+	for id: int in arena(place).all:
+		if field.at.get(id) != null:
+			field.at[id] = Vector3(10000 + 1000 * place + id, 0, 5)
+
+
+func last(kind: int) -> Array:
+	var all := told.filter(func(v: Array) -> bool: return v[0] == kind)
+	return all[-1] if all else []
+
+
+func dominion() -> void:
+	const FIVE := [4, 5, 8, 12, 16]
+	# whom it takes along
+	anew(FIVE)
+	field.at = {1: Vector3.ZERO, 2: Vector3(0, 0, -9.9), 3: Vector3(10.1, 0, 0), 4: Vector3(3, 0, 3), 5: Vector3(0, 30, 0)}
+	field.riders = [4]
+	check(starts(16, Vector3.ZERO) == "", "its ritual")
+	lasts(2.6)
+	check(judge.arenas.is_empty(), "2.7 seconds nothing opens")
+	field.at[3] = Vector3(20, 0, 0)
+	lasts(0.15)
+	check(arena().stage == Judge.OPENS and arena().all.keys() == [1, 2], "those within ten metres, no rider: %s" % [arena().all.keys()])
+	check(last(Judge.ARENA)[4] == Judge.OPENS and last(Judge.ARENA)[6] == PackedInt32Array([1, 2]), "and everybody hears who")
+	# held and unhurt while it opens
+	judge.hears(3, [Judge.LOADOUT, PackedInt32Array([4, 5, 8, 12, 14])])
+	judge.hears(3, [Judge.HOLDS, true])
+	judge.hears(2, [Judge.LOADOUT, PackedInt32Array([4, 5, 8, 12, 14])])
+	judge.hears(2, [Judge.HOLDS, true])
+	check(starts(5, Vector3.ZERO, 2) == "busy", "whoever is held casts nothing")
+	field.at[3] = Vector3(8, 0, -9.9)
+	check(starts(12, Vector3(0, 1.0, -9.9), 3) == "", "somebody outside tries to hurt them")
+	lasts(1.3)
+	check(hits(2).is_empty(), "nothing hurts them")
+	lasts(0.2)
+	check(arena().stage == Judge.STANDS and judge.of(1).run.status("dominion"), "a second and a half later it stands")
+	check(absf(judge.of(1).run.remaining(16) - 110.0) < 0.1, "110 seconds: %.2f" % judge.of(1).run.remaining(16))
+	enters()
+	lasts(0.5)
+	check(judge.of(1).run.casts.size() == 1, "nobody has left")
+	# only its caster is stronger
+	cast(12, field.at[2] + Vector3.UP)
+	lasts(0.5)
+	check(is_equal_approx(harm(2), 16.8), "five of a hundred stronger: %.2f" % harm(2))
+	check(absf(judge.of(1).run.remaining(12) - 6.5) < 0.1, "and it rests as long as ever: %.2f" % judge.of(1).run.remaining(12))
+	cast(12, field.at[1] + Vector3.UP, 2)
+	lasts(0.5)
+	check(is_equal_approx(harm(1), 16.0), "whoever was captured is not: %.2f" % harm(1))
+	field.at[3] = Vector3(0, 0, -5)
+	check(cast(5, Vector3(0, 0, 0), 3) == "", "and outside")
+	lasts(2.0)
+	check(not told.any(func(v: Array) -> bool: return v[0] == Judge.HIT and v[1] == 3), "nobody in there feels it")
+	# thirty seconds
+	var left: float = 30.0 - arena().t
+	lasts(left - 0.1)
+	check(arena().stage == Judge.STANDS, "thirty seconds")
+	lasts(0.2)
+	check(arena().stage == Judge.CLOSES and count(Judge.END, "expired") >= 1, "then it closes")
+	check(last(Judge.ARENA)[6] == PackedInt32Array([1, 2]), "for both")
+	field.at[1] = Vector3.ZERO
+	field.at[2] = Vector3(0, 0, -9.9)
+	lasts(0.5)
+	check(starts(12, Vector3(0, 1.0, -9.9)) == "busy" and judge.of(1).run.casts.is_empty(), "as long as the sand lets them go nobody casts")
+	lasts(8.0)
+	check(judge.arenas.is_empty(), "its place is free again")
+	cast(12, Vector3(0, 1.0, -9.9))
+	lasts(0.5)
+	check(is_equal_approx(harm(2), 16.0), "and nobody is stronger: %.2f" % harm(2))
+	check(cast(16, Vector3.ZERO) == "cooldown", "it still rests")
+
+	# the caster dies, or leaves
+	for how: String in ["dies", "leaves", "goes"]:
+		anew(FIVE)
+		field.at[2] = Vector3(0, 0, -5)
+		cast(16, Vector3.ZERO)
+		lasts(1.6)
+		enters()
+		lasts(1.0)
+		told.clear()
+		match how:
+			"dies":
+				field.at[1] = null
+			"leaves":
+				field.at.erase(1)
+				judge.drop(1)
+			"goes":
+				field.at[1] = Vector3.ZERO
+		lasts(0.1)
+		check(arena().stage == Judge.CLOSES and 2 in last(Judge.ARENA)[6], "the caster %s: it closes, the other one comes home" % how)
+
+	# the captured die, leave, or never come
+	for how: String in ["dies", "leaves", "away", "asks"]:
+		anew(FIVE)
+		field.at = {1: Vector3.ZERO, 2: Vector3(0, 0, -5), 3: Vector3(4, 0, 0)}
+		cast(16, Vector3.ZERO)
+		lasts(1.6)
+		enters()
+		lasts(1.0)
+		field.at[3] = null
+		lasts(0.1)
+		check(arena().stage == Judge.STANDS and last(Judge.ARENA)[6] == PackedInt32Array([1, 2]), "one is dead, one still there")
+		field.at[3] = Vector3(4, 0, 0)
+		lasts(0.5)
+		check(arena().all.keys() == [1, 2], "whoever died is not brought back")
+		match how:
+			"dies":
+				field.at[2] = null
+			"leaves":
+				field.at.erase(2)
+			"away":
+				field.at[2] = Vector3.ZERO
+			"asks":
+				judge.hears(2, [Judge.OUT])
+		lasts(0.1)
+		check(arena().stage == Judge.CLOSES and last(Judge.ARENA)[6] == PackedInt32Array([1]), "the last one %s: it closes" % how)
+	anew(FIVE)
+	field.at[2] = Vector3(0, 0, -5)
+	cast(16, Vector3.ZERO)
+	lasts(1.6)
+	field.at[1] = Vector3(10001, 0, 5)
+	lasts(4.5)
+	check(arena().stage == Judge.CLOSES, "somebody whose game never answers does not hold it open")
+
+	# alone
+	anew(FIVE)
+	field.at.erase(2)
+	cast(16, Vector3.ZERO)
+	lasts(1.6)
+	enters()
+	lasts(29.0)
+	check(arena().stage == Judge.STANDS and arena().all.size() == 1, "nobody near: it opens for the caster alone, for thirty seconds")
+	judge.of(1).run.ready.clear()
+	check(starts(16, field.at[1]) == "dominion", "no second one")
+	judge.hears(2, [Judge.LOADOUT, PackedInt32Array(FIVE)])
+	judge.hears(2, [Judge.HOLDS, true])
+	field.at[2] = Vector3(10003, 0, 5)
+	check(starts(16, Vector3(10003, 0, 5), 2) == "no arena", "nor one inside of it")
+	anew(FIVE)
+	field.fights = false
+	cast(16, Vector3.ZERO)
+	lasts(1.6)
+	check(arena().all.keys() == [1], "in peace nobody is taken along")
+
+	# broken off while it opens
+	anew(FIVE)
+	field.at[2] = Vector3(0, 0, -5)
+	starts(16, Vector3.ZERO)
+	lasts(3.0)
+	judge.hears(1, [Judge.STOP])
+	check(arena().stage == Judge.CLOSES and judge.of(1).run.remaining(16) == 0.0, "broken off: everybody is let go")
+
+	# two at the same time
+	anew(FIVE)
+	field.at = {1: Vector3.ZERO, 2: Vector3(0, 0, -5), 3: Vector3(100, 0, 0), 4: Vector3(100, 0, -5)}
+	judge.hears(3, [Judge.LOADOUT, PackedInt32Array(FIVE)])
+	judge.hears(3, [Judge.HOLDS, true])
+	starts(16, Vector3.ZERO)
+	starts(16, field.at[3], 3)
+	lasts(4.3)
+	check(judge.arenas.size() == 2 and arena(0).all.keys() == [1, 2] and arena(1).all.keys() == [3, 4], "two arenas, each with its own")
+	enters(0)
+	enters(1)
+	lasts(1.0)
+	cast(12, field.at[2] + Vector3.UP)
+	lasts(0.5)
+	check(hits(2).size() == 1 and hits(3).is_empty() and hits(4).is_empty(), "nobody strikes into the other")
+	field.at[2] = null
+	lasts(0.1)
+	check(arena(0).stage == Judge.CLOSES and arena(1).stage == Judge.STANDS, "one ends, the other goes on")
+	check(
+		judge.snapshot().filter(func(v: Array) -> bool: return v[0] == Judge.ARENA).size() == 1,
+		"whoever comes later hears of the one that stands"
+	)
+
+
+func stand_() -> Array:  # the figures that stand
+	return judge.clones.keys().filter(func(n: int) -> bool: return judge.clones[n].stands)
+
+
+func clones() -> void:
+	anew([1, 4, 5, 12, 14])
+	field.at[2] = Vector3(0, 0, -30)
+	cast(1, Vector3.ZERO)
+	lasts(0.1)
+	check(stand_().size() == 4 and count(Judge.CLONE) >= 4, "four figures")
+	check(judge.snapshot().filter(func(v: Array) -> bool: return v[0] == Judge.CLONE).size() == 4, "also for whoever comes later")
+	var ways := {}
+	for i in 20:
+		lasts(0.1)
+		for n: int in stand_():
+			var p := judge._feet(n)
+			check(Vector2(p.x, p.z).length() <= 10.0, "they stay in the storm")
+			ways.get_or_add(n, []).append(p)
+	for n: int in ways:
+		var far := 0.0
+		for i in range(1, ways[n].size()):
+			far += ways[n][i].distance_to(ways[n][i - 1])
+		check(far > 10.0, "each of them runs: %.1f m" % far)
+	# somebody strikes one
+	judge.hears(2, [Judge.LOADOUT, PackedInt32Array([1, 4, 5, 12, 14])])
+	judge.hears(2, [Judge.HOLDS, true])
+	var one: int = stand_()[0]
+	judge.clones[one].from = Vector3(0, 0, -8)
+	judge.clones[one].to = Vector3(0, 0, -8)
+	judge.clones[one].t = 0.0
+	judge.clones[one].long = 60.0
+	told.clear()
+	judge.hears(1, [Judge.STOP])
+	field.at[1] = Vector3(0, 0, 9)
+	check(cast(4, Vector3(0, 1.0, -8), 2) == "", "a boulder at it")
+	judge.hears(2, [Judge.RELEASE, Vector3(0, 1.7, -30), Vector3(0, 1.0, -8)])
+	lasts(1.0)
+	check(not one in stand_() or judge.clones[one].from != Vector3(0, 0, -8), "it has fallen apart")
+	check(count(Judge.HIT) == 0 and judge.of(2).stacks == 0, "nobody is hurt, no shard for it")
+	var fell := told.filter(func(v: Array) -> bool: return v[0] == Judge.CLONE and not v[4])
+	check(fell.size() == 1 and count(Judge.END, "struck") == 1, "one of them, and the stone lies there")
+	lasts(1.2)
+	check(stand_().size() == 4, "a second later there are four again")
+	# a word of Kirren, not the one of its own caster
+	anew([1, 4, 5, 12, 14])
+	cast(1, Vector3.ZERO)
+	lasts(0.1)
+	one = stand_()[0]
+	judge.word_strikes(judge._feet(one), 0.5, 1)
+	check(one in stand_(), "their own words do nothing to them")
+	judge.word_strikes(judge._feet(one), 0.5, 2)
+	check(not one in stand_(), "those of others do")
+	lasts(0.9)
+	check(not one in stand_(), "one second")
+	lasts(0.2)
+	check(one in stand_(), "then it rises")
+	# never sought by the Leviathan
+	anew([1, 4, 5, 12, 14])
+	field.at = {1: Vector3.ZERO, 2: Vector3(0, 0, -15)}
+	judge.hears(2, [Judge.LOADOUT, PackedInt32Array([1, 4, 5, 12, 14])])
+	judge.hears(2, [Judge.HOLDS, true])
+	cast(1, Vector3.ZERO)
+	field.at[1] = null  # dead: only the figures would be there
+	judge.casters[1].run.casts.values()
+	field.at[1] = Vector3(0, 0, 60)
+	cast(14, Vector3.ZERO, 2)
+	var token: int = judge.of(2).run.serial
+	for i in 40:
+		var goal: Vector3 = judge._lock(token, 0, 2)
+		check(not stand_().any(func(n: int) -> bool: return judge._feet(n).distance_to(goal) < 0.001), "it never seeks one")
+	# the storm ends
+	anew([1, 4, 5, 12, 14])
+	cast(1, Vector3.ZERO)
+	lasts(6.1)
+	check(judge.clones.is_empty() and judge.of(1).run.casts.is_empty(), "with the storm they are gone")
 
 
 func rules() -> void:
@@ -423,19 +713,20 @@ func rules() -> void:
 
 	# 16 Dominion of the Sands
 	anew([4, 6, 13, 12, 16])
+	field.stays = 0
 	cast(12, Vector3(10, 1.7, 0))
 	lasts(1.5)
 	var rests := judge.of(1).run.remaining(12)
 	check(cast(16, Vector3.ZERO) == "", "the sand form")
-	lasts(1.1)
-	check(absf(rests - judge.of(1).run.remaining(12) - 1.1 - Catalog.rite(16)) < 0.03, "what rested already goes on as it was")
+	lasts(1.6)
+	check(absf(rests - judge.of(1).run.remaining(12) - 1.6 - Catalog.rite(16)) < 0.03, "what rested already goes on as it was")
 	cast(4, AHEAD)
 	lasts(2.0)
 	judge.hears(1, [Judge.RELEASE, EYES, AHEAD])
 	field.at[3] = Vector3(2, 0, -10)
 	lasts(1.0)
-	check(is_equal_approx(harm(2), 23.0) and hits(3).size() == 1, "stronger, and stones fly: %.1f" % harm(2))
-	check(absf(judge.of(1).run.remaining(4) - 5.4) < 0.05, "ready sooner: %.2f" % judge.of(1).run.remaining(4))
+	check(is_equal_approx(harm(2), 21.0) and hits(3).size() == 1, "stronger, and stones fly: %.1f" % harm(2))
+	check(absf(judge.of(1).run.remaining(4) - 7.0) < 0.05, "ready as late as ever: %.2f" % judge.of(1).run.remaining(4))
 	cast(6, AHEAD)
 	lasts(0.1)
 	cast(13, Vector3(0, 0, -10))
@@ -444,13 +735,14 @@ func rules() -> void:
 	check(rocks.size() == 4, "four rocks: %d" % rocks.size())
 	judge.of(1).loadout = PackedInt32Array([4, 6, 13, 12, 14])
 	check(cast(14, AHEAD) == "dominion", "no other ultimate")
-	lasts(6.0)
+	lasts(24.0)
 	check(not judge.of(1).run.status("dominion"), "it ends")
 
 	# the same with spikes, a lance and a crack
 	anew([5, 10, 12, 4, 16])
+	field.stays = 0
 	cast(16, Vector3.ZERO)
-	lasts(1.1)
+	lasts(1.6)
 	field.at = {1: Vector3.ZERO, 2: Vector3(4.2, 0, -10)}
 	cast(5, Vector3(0, 0, -10))
 	lasts(2.0)
@@ -498,7 +790,7 @@ func rules() -> void:
 	lasts(2.0)
 	judge.of(1).stacks = 3
 	var late := judge.snapshot()
-	check(late.size() == 3 and late[1][4] == Judge.ACTIVE and late[1][7] > 0.9, "somebody who comes later sees it")
+	check(late.size() == 4 and late[1][4] == Judge.ACTIVE and late[1][7] > 0.4, "somebody who comes later sees it")
 	field.at[1] = null
 	told.clear()
 	lasts(0.1)
@@ -552,6 +844,9 @@ func _initialize() -> void:
 	shard()
 	leviathan()
 	devil()
+	quicksand()
+	dominion()
+	clones()
 	rules()
 	for id in range(1, 18):
 		var d := Catalog.definition(id)

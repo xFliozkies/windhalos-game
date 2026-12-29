@@ -12,11 +12,17 @@ const Look := {
 	"sun": preload("sun.gdshader"),
 	"memory": preload("memory.gdshader"),
 	"aura": preload("aura.gdshader"),
-	"serpent": preload("serpent.gdshader")
+	"serpent": preload("serpent.gdshader"),
+	"sky": preload("skylight.gdshader")
 }
 # what one sees: [mesh, shader, its values]
 const THINGS := {
 	"dust": ["ball", "puff", {}],
+	"veil": ["ball", "puff", {"thick": 0.42, "frays": 1.0}],
+	"pillar-1": ["tube-tall", "sky", {"tint": Vector3(1.0, 0.86, 0.55), "power": 0.95}],
+	"pillar-2": ["tube-tall", "sky", {"tint": Vector3(1.0, 0.58, 0.18), "power": 0.42}],
+	"sky-sign": ["sky-sign", "sky", {"kind": 1}],
+	"shafts": ["shafts", "sky", {"kind": 2, "power": 0.42}],
 	"smoke": ["ball", "puff", {"tint": Vector3(0.62, 0.52, 0.46), "thick": 0.7}],
 	"grains": ["grit", "grit", {}],
 	"embers": ["grit", "grit", {"glows": 1.0}],
@@ -160,6 +166,32 @@ static func notches() -> ArrayMesh:  # small stones of gold that stand out of a 
 	return _facets(all)
 
 
+static func shafts() -> ArrayMesh:  # rays that fall out of a circle in the sky: seven slim cones, 1 high, their tops on it
+	var points := PackedVector3Array()
+	var out := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var index := PackedInt32Array()
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 21
+	for i in 7:
+		var a := i * TAU / 7.0 + luck.randf_range(-0.25, 0.25)
+		var top := Vector3(cos(a), 0, sin(a)) * luck.randf_range(0.55, 1.0)
+		var foot := top * luck.randf_range(1.15, 1.45) + Vector3.DOWN * luck.randf_range(0.7, 1.0)
+		var thick := luck.randf_range(0.03, 0.06)
+		var first := points.size()
+		for k in 13:
+			var w := k * TAU / 12.0
+			var way := Vector3(cos(w), 0, sin(w))
+			for low in 2:
+				points.append((foot if low else top) + way * thick * (2.4 if low else 1.0))
+				out.append(way)
+				uv.append(Vector2(k / 12.0 + i * 0.37, low))
+		for k in 12:
+			var q := first + k * 2
+			index.append_array([q, q + 1, q + 2, q + 2, q + 1, q + 3])
+	return _surface(points, {Mesh.ARRAY_NORMAL: out, Mesh.ARRAY_TEX_UV: uv}, index)
+
+
 static func _hoop(wide: float, thick: float) -> TorusMesh:
 	var m := TorusMesh.new()
 	m.inner_radius = wide - thick
@@ -173,7 +205,12 @@ static func make() -> Dictionary:  # name: [mesh, material]
 	var ball := SphereMesh.new()
 	ball.radial_segments = 24
 	ball.rings = 12
+	var flat := PlaneMesh.new()
+	flat.size = Vector2.ONE * 2.0
 	var meshes := {
+		"tube-tall": sheet(28, 24, func(u: float, v: float) -> Vector3: return Vector3(cos(u * TAU), v, sin(u * TAU))),
+		"sky-sign": flat,
+		"shafts": shafts(),
 		"ball": ball,
 		"grit": grit(),
 		"tube": sheet(28, 18, func(u: float, v: float) -> Vector3: return Vector3(cos(u * TAU), v, sin(u * TAU))),

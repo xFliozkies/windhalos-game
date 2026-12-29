@@ -1,10 +1,39 @@
 # Desert Sorcerer
 
-Phases 1 to 9 and the rework are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
+
+## The second round, after the owner had played it (2026-12-29)
+
+The shard floats over the open hand. One press is one cast. Dust Devil holds people in the air, Quicksand is 5 m wide, the Leviathan dives straight down. Dominion is an arena of its own with an hourglass. Figures of sand run in the Sandstorm. The light of Judgment stands in the sky. `PROTOCOL` is 124.
+
+Windows, Godot 4.8, Vulkan, RTX 5060 Laptop.
+
+| Test, on the final code | Result |
+|---|---|
+| rules / effects without the game | 562 and 108 checks, 0 faults |
+| `once,keys` / `hits` / `hits` in the desert / `hurt,hangs` / `domes`, all without a window | 41, 24, 24, 26 and 6 checks, 0 faults |
+| `dome,dive,clones,sky` with pictures; `sky,clones` at midnight | 27 and 8 checks, 0 faults; looked at |
+| host and guest without a window, `blows` | 15 and 16 checks, 0 faults, the same circles on both |
+| host and guest without a window, `dome` | 20 and 23 checks, 0 faults |
+| friends, materials, remembrance | no faults |
+| `check`, 189 walkers | 0 stopped without a reason, 0 through the land |
+
+1920 x 1080, High, vsync off. **Measured before the last changes of the shaders `zone`, `wall` and `ring`:**
+
+| | middle | longest |
+|---|---|---|
+| nothing | 10.0 ms | 19.2 ms |
+| five skills at once, three rounds | 11.5 to 11.9 ms | 20 to 35 ms, single pictures when a skill begins; something else ran on the computer |
+| Judgment | 10.7 to 11.4 ms | 20.3 ms |
+| Dominion | 9.7 ms | 24.5 ms, the picture in which one steps into the arena, behind the closed sheet of sand (60 to 66 ms before) |
+
+Measured again on the final code the computer itself ran at less than half its speed (nothing: 24 to 28 ms, five skills 25 to 29, Judgment 24 to 26, Dominion 19 to 21). No skill stands out there, but the numbers cannot be compared with those above.
+
+**Not tested:** Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert (`check --at`), riding, climbing, sitting or reading while the sand of Dominion closes, two Dominions at once in the running game (only in the rules). Highland, red land and desert were looked at, not compared with older pictures.
 
 ## The rework: solid effects, rituals, the God Shard of Memory (2026-12-29)
 
-Every skill is now a ritual of Kirren first, works only while the God Shard of Memory is chosen on the mouse wheel, and is drawn with solid, lit shapes. The Leviathan, Judgment, Dominion and Dust Devil have new rules (SKILLS.md). `PROTOCOL` is 123.
+Every skill is a ritual of Kirren first, works only while the God Shard of Memory is chosen on the mouse wheel, and is drawn with solid, lit shapes. The Leviathan, Judgment, Dominion and Dust Devil have new rules (SKILLS.md). `PROTOCOL` was 123.
 
 Windows, Godot 4.8, Vulkan, RTX 5060 Laptop, one game at a time.
 
@@ -28,7 +57,7 @@ Windows, Godot 4.8, Vulkan, RTX 5060 Laptop, one game at a time.
 
 A game reserves 8591 MB without the skills and 8716 MB with them. On the card it stayed at 4531 MB, and outside of its own store the number of nodes did not grow.
 
-**Not tested:** host and guest together (`--as host`, `--as guest`). One game reserves 8.7 GB also on Low in a small window, and the second did not fit into the 16 GB of this computer. So over a real line nobody has seen yet: the ritual of the other, the same five circles on both, the refusal without the shard, leaving in Dominion and coming late. The rules of all this and the form of each message are tested without a game. Also not: Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert.
+**Not tested then:** host and guest together (`--as host`, `--as guest`). One game reserves 8.7 GB also on Low in a small window, and the second did not fit into the 16 GB of this computer. So over a real line nobody has seen yet: the ritual of the other, the same five circles on both, the refusal without the shard, leaving in Dominion and coming late. The rules of all this and the form of each message are tested without a game. Also not: Linux, two computers, a slow or lossy line, a weak chip, `check --route 1`, the checks of the desert.
 
 **Open:** there is no place in the world yet where one finds the God Shard of Memory: one absorbed shard is enough for now. The license of the pack. A fitted Dominion figure. Sounds and hand movements of its own.
 

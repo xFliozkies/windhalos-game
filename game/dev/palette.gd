@@ -381,7 +381,11 @@ func _head() -> void:
 			(
 				"Desert"
 				if main.space_at(main.walker.position) == 2
-				else "Below the sand" if main.space_at(main.walker.position) == 3 else "Red land" if main.share > 0.5 else "Highland"
+				else (
+					"Arena"
+					if main.space >= main.ARENA
+					else "Below the sand" if main.space_at(main.walker.position) == 3 else "Red land" if main.share > 0.5 else "Highland"
+				)
 			),
 			main.day.clock()
 		]

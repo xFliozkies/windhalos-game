@@ -8,11 +8,13 @@ const Form := preload("form.gd")
 const Gestures := preload("../figure/gestures.gd")
 const Rite := preload("rite.gd")
 const Zone := preload("zone.gd")
+const Clones := preload("clones.gd")
 const FAR := 170.0
 const LOOSE := -1  # things that outlive their cast
 const MARKS := -7
 const BITS := 70  # stones that fly about at the same time
-const LEAP := {"bend": 9.0, "lift": 6.0, "comes": 0.45, "long": 30.0}  # the way of the Leviathan: a circle of so many metres round a point so high; seconds of the warning until it breaks out; metres of its body
+const LEAP := {"up": 10.0, "round": 6.5, "comes": 0.45, "long": 30.0}  # the way of the Leviathan: so many metres straight up out of the sand, a half circle with this radius, and as far straight down again; seconds of the warning until it breaks out; metres of its body
+const HIGH := 150.0  # metres above the ground the sign of Judgment stands in the sky
 const SUNNY := 16.0  # metres above the ground the small sun of Judgment stands
 const STEP := {"every": 0.85, "wide": 0.95, "lasts": 6.0, "most": 60}  # what Dominion leaves behind: metres between two of them, metres each, seconds, how many at once
 const GOLD := Color(1.0, 0.84, 0.52)
@@ -21,6 +23,8 @@ var main: Node3D
 var effects: Effects
 var live := {}  # Vector2i(player, token): a cast
 var hands := {}  # player: {id, begun, t}, what the hands do
+var clones: Clones
+var spun := {}  # player: seconds since Dust Devil has thrown them up
 var stacks := {}
 var forms := {}  # player: Form
 var orbits := {}  # player: the shards that fly round them
@@ -56,6 +60,8 @@ func _ready() -> void:
 	effects.terrain = _terrain
 	effects.darkens = _dusky
 	add_child(effects)
+	clones = Clones.new(self)
+	add_child(clones)
 	for i in 14:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "Sounds" if AudioServer.get_bus_index("Sounds") >= 0 else "Master"
@@ -80,7 +86,7 @@ func _ready() -> void:
 
 func _terrain(center: Vector3) -> Dictionary:
 	var region: int = main.space_at(center)
-	if region == 3 or absf(center.y - main.ground_at(center.x, center.z)) > 0.7:  # a room, a stone or a roof: flat
+	if region >= 3 or absf(center.y - main.ground_at(center.x, center.z)) > 0.7:  # a room, a stone or a roof: flat
 		return {"texture": null, "bounds": Vector4.ZERO}
 	return {"texture": main.sheets[region].fine_height, "bounds": main.spread(main.grid(center.z))}
 
@@ -100,6 +106,9 @@ func warm() -> void:  # behind the loading picture everything is drawn once
 		for w: String in Catalog.words(id):
 			Rite.letter(w).get_mesh_arrays()
 			await main.breathe()
+	effects.cache.things["sky-letters"] = [_circle_of_letters(), effects.cache.things["sky-sign"][1].duplicate()]
+	effects.cache.things["sky-letters"][1].set_shader_parameter("kind", 3)
+	await main.breathe()
 	var cam: Camera3D = main.walker.cam
 	var at: Vector3 = cam.global_position - cam.global_basis.z * 5.0
 	for key: String in effects.cache.things:
@@ -127,8 +136,11 @@ func warm() -> void:  # behind the loading picture everything is drawn once
 	var decoy: Node3D = main.pattern.copy()
 	add_child(decoy)
 	decoy.global_position = at
+	clones.warm()
+	skills.arena.warm()
 	for i in 3:
 		await RenderingServer.frame_post_draw
+	skills.arena.cools()
 	decoy.queue_free()
 	rite.queue_free()
 	lamp.queue_free()
@@ -136,6 +148,21 @@ func warm() -> void:  # behind the loading picture everything is drawn once
 	if gem:
 		gem.hide()
 	forget()
+
+
+func _circle_of_letters() -> ArrayMesh:  # the words of Judgment round the circle in the sky, one mesh, 1 wide. One reads them from below
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var said: PackedStringArray = Catalog.words(15)
+	var many := 20
+	for i in many:
+		var a := i * TAU / many
+		var lies := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI * 0.5)
+		var place := Vector3(sin(a), 0, cos(a)) * 0.865
+		var word: Mesh = Rite.letter(said[i % said.size()])
+		for k in word.get_surface_count():
+			tool.append_from(word, k, Transform3D(lies.scaled_local(Vector3(0.40, 0.40, 0.05)), place))
+	return tool.commit()
 
 
 func forget() -> void:
@@ -161,6 +188,9 @@ func forget() -> void:
 	bits.clear()
 	hands.clear()
 	stacks.clear()
+	for who: int in spun.keys():
+		_spins(who, 99.0)
+	clones.forget()
 	marks([])
 	effects.clear()
 	shook = 0.0
@@ -176,6 +206,7 @@ func drop(who: int) -> void:  # has left
 	_orbit(who, 0)
 	stacks.erase(who)
 	hands.erase(who)
+	spun.erase(who)
 	trodden.erase(who)
 	_gem(who, false)
 	if rites.has(who):
@@ -228,7 +259,7 @@ func _palm(who: int) -> Vector3:  # between the hands
 
 
 func _say(key: String, at: Vector3, db := 0.0, pitch := 1.0) -> void:
-	if not effects.cache.sounds.has(key) or not near(at):
+	if not is_inside_tree() or not effects.cache.sounds.has(key) or not near(at):  # not in it: the game is being closed
 		return
 	var p := ears[ear]
 	ear = (ear + 1) % ears.size()
@@ -432,6 +463,9 @@ func hears(v: Array) -> void:
 				)
 				if not v[8]:
 					_say("stone", at + Vector3.UP, -7.0)
+				if v[2] == 3 and v[7] != Vector3.ZERO:
+					spun[v[3]] = 0.0
+					_say("wind", at + Vector3.UP, -3.0, 1.5)
 		Judge.STACKS:
 			var before: int = stacks.get(v[1], 0)
 			stacks[v[1]] = v[2]
@@ -446,6 +480,8 @@ func hears(v: Array) -> void:
 				c.goal = v[3]
 		Judge.HOLDER:
 			_gem(v[1], v[2])
+		Judge.CLONE:
+			clones.hears(v, late)
 		Judge.ARMOR:
 			if forms.has(v[1]):
 				forms[v[1]].share = v[2]
@@ -520,6 +556,33 @@ func _lifts(c: Dictionary) -> void:  # the ritual is over, the hands begin
 			_say("sun", _feet(c.who) + Vector3.UP * 2.0, -4.0)
 		16:
 			_say("changes", _feet(c.who) + Vector3.UP, -2.0)
+			_closes_round(c)
+
+
+func _closes_round(c: Dictionary) -> void:  # Dominion: walls of sand rise round everybody in reach and close over them
+	c.at = _feet(c.who) if _feet(c.who).is_finite() else c.from
+	var at: Vector3 = c.at
+	var wide: float = Catalog.DOMINION.catches
+	var long: float = c.d.cast_time
+	_desert(c, 0.16, 0)
+	for i in 4:
+		_act(
+			effects.project(LOOSE, "wall%d" % (i % 2), at, wide, long + 2.0, false),
+			long + 0.9,
+			func(n: Node3D, t_: float) -> void:
+				var t: float = t_ + c.t * float(t_ == 0.0)
+				var k := smoothstep(0.0, 0.7, t)
+				var shuts := smoothstep(0.35, long, t)
+				var r := lerpf(wide * (1.45 + 0.10 * i), wide * (1.0 - 0.13 * i), shuts)
+				n.scale = Vector3(r, 1.0 + 1.6 * k, r)
+				n.rotation.y = t * (0.5 + 0.2 * i)
+				n.set_instance_shader_parameter(&"opacity", k * (1.0 - smoothstep(long, long + 0.9, t)))
+		)
+	for i in 10:
+		_spout(skills.floor_(at + Vector3(cos(i * TAU / 10.0), 0, sin(i * TAU / 10.0)) * wide), 1.8, 4.5, 1.2)
+	_shake(at, 0.6)
+	_say("wind", at + Vector3.UP * 2.0, 4.0, 0.8)
+	_say("rumbles", at, 0.0, 0.8)
 
 
 func _rises(c: Dictionary) -> void:  # the sun of Judgment: a ball of fire, two shells of glow, three rings that turn round it, and the ring that carries the caster
@@ -528,6 +591,15 @@ func _rises(c: Dictionary) -> void:  # the sun of Judgment: a ball of fire, two 
 	c.sun = effects.solid(c.key, "sun", c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false)
 	c.glow = []
 	c.hoops = []
+	c.sign = effects.solid(c.key, "sky-sign", c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false)
+	c.verse = effects.solid(c.key, "sky-letters", c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false)
+	c.pillar = []
+	for key: String in ["pillar-1", "pillar-2"]:
+		c.pillar.append(effects.solid(c.key, key, c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false))
+	c.shafts = effects.solid(c.key, "shafts", c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false)
+	for n: MeshInstance3D in c.pillar + [c.sign, c.verse, c.shafts]:
+		if n:
+			n.extra_cull_margin = 50.0
 	for i in 2:
 		c.glow.append(effects.solid(c.key, "corona", c.at, Vector3.ONE * 0.01, 60.0, Vector3.ZERO, false))
 	for key: String in ["band", "hoop", "notches", "band", "notches"]:  # the last two below the feet
@@ -645,6 +717,8 @@ func _begins(c: Dictionary) -> void:  # it is let go
 			_say("roars", from + Vector3.UP, -3.0, 0.5)
 			_say("wind", from + Vector3.UP * 3.0, 3.0, 0.7)
 		16:
+			if deserts.has(c.key):
+				deserts[c.key].ends()
 			_form(c.who).goal = 1.0
 			effects.project(LOOSE, "wave", from, 6.0, 0.7)
 			effects.project(LOOSE, "steps", from, 3.4, 9.0)
@@ -736,10 +810,19 @@ func _erupts(c: Dictionary, at: Vector3, wide: float) -> void:  # Sand Spikes, a
 	_shake(at, 0.5)
 
 
-func _leaps(c: Dictionary, i: int, at: Vector3, late: float) -> void:  # Leviathan: it breaks out some metres away, flies in a high arc and comes down on this place when the warning ends
+static func path_of(s: float) -> Vector2:  # where the way of the Leviathan is after so many metres: across, from -round to +round, and up. The same as in serpent.gdshader
+	var turn := clampf((s - LEAP.up) / LEAP.round, 0.0, PI)
+	return Vector2(0.0, minf(s, LEAP.up) - maxf(s - LEAP.up - PI * LEAP.round, 0.0)) + Vector2(-cos(turn), sin(turn)) * LEAP.round
+
+
+static func path_long() -> float:  # metres from the sand to the sand
+	return 2.0 * LEAP.up + PI * LEAP.round
+
+
+func _leaps(c: Dictionary, i: int, at: Vector3, late: float) -> void:  # Leviathan: it breaks straight up out of the sand some metres away, turns over in a half circle and dives straight down into this place when the warning ends
 	if not near(at):
 		return
-	var half: float = sqrt(LEAP.bend * LEAP.bend - LEAP.lift * LEAP.lift)  # metres on the ground from the middle of its way to each end
+	var half: float = LEAP.round  # metres on the ground from the middle of its way to each end
 	var way: Vector3 = (c.from - at) * Vector3(1, 0, 1)  # it comes from the side, now left, now right: so whoever called it sees the whole of it. But never from beyond the rim
 	way = way.normalized() if way.length() > 3.0 else Vector3.FORWARD.rotated(Vector3.UP, c.token + i * 2.4)
 	var side := 1.0 if (c.token + i) % 2 else -1.0
@@ -750,12 +833,14 @@ func _leaps(c: Dictionary, i: int, at: Vector3, late: float) -> void:  # Leviath
 	var from: Vector3 = skills.floor_(at + way * half * 2.0)
 	var along := (at - from).normalized()
 	var stands := Basis(along, Vector3.UP, along.cross(Vector3.UP)).orthonormalized()
-	var whole: float = LEAP.bend * (PI + 2.0 * asin(LEAP.lift / LEAP.bend))
+	var base := (from + at) * 0.5
+	base.y = at.y  # so its mouth is at the ground of the place it strikes in the very moment of the blow
+	var whole := path_long()
 	var long: float = Catalog.WARNING + Catalog.DIVE
-	var n := effects.solid(LOOSE, "serpent", (from + at) * 0.5, Vector3.ONE, long + 1.0, Vector3.ZERO, false)
+	var n := effects.solid(LOOSE, "serpent", base, Vector3.ONE, long + 1.0, Vector3.ZERO, false)
 	if n == null:
 		return
-	n.global_transform = Transform3D(stands, (from + at) * 0.5)
+	n.global_transform = Transform3D(stands, base)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	n.extra_cull_margin = 60.0  # its shader lays it somewhere else
 	n.hide()
@@ -773,7 +858,7 @@ func _leaps(c: Dictionary, i: int, at: Vector3, late: float) -> void:  # Leviath
 					seen.next = t + 0.09
 					_dust(from, 1, 2.5, 1.8, 1.6)
 				return
-			var gone: float = whole * (k + 0.055 * sin(TAU * k) if k < 1.0 else 1.0 + (k - 1.0) * 1.35)  # a little slower where it is highest
+			var gone: float = whole * (k + 0.045 * sin(TAU * k) if k < 1.0 else 1.0 + (k - 1.0) * 1.283)  # a little slower where it is highest, and into the sand as fast as it came
 			b.set_instance_shader_parameter(&"gone", gone)
 			if not seen.out:
 				seen.out = true
@@ -786,16 +871,24 @@ func _leaps(c: Dictionary, i: int, at: Vector3, late: float) -> void:  # Leviath
 				_say("roars", from + Vector3.UP * 6.0, 5.0, 0.62)
 			if t > seen.next:  # sand runs off its body, and boils where the body goes through the land
 				seen.next = t + 0.05
-				var a: float = (gone - luck.randf() * LEAP.long) / LEAP.bend - asin(LEAP.lift / LEAP.bend)
-				var p: Vector3 = b.global_transform * Vector3(-cos(a) * LEAP.bend, sin(a) * LEAP.bend + LEAP.lift, 0.0)
-				if p.y > from.y:
-					effects.solid(LOOSE, "grains", p, Vector3.ONE * 3.5, 1.2, Vector3.DOWN * 4.0)
-					effects.solid(LOOSE, "dust", p, Vector3.ONE * luck.randf_range(1.2, 2.4), 1.1, Vector3.DOWN * 2.5)
+				var q := path_of(gone - luck.randf() * LEAP.long)
+				var p: Vector3 = b.global_transform * Vector3(q.x, q.y, 0.0)
+				if p.y > from.y + 1.5:  # it trickles down along the body: long thin veils, no balls
+					effects.solid(LOOSE, "grains", p, Vector3(2.4, 4.2, 2.4), 1.2, Vector3.DOWN * 5.0)
+					var wide := luck.randf_range(1.0, 1.9)
+					effects.solid(LOOSE, "veil", p, Vector3(wide, wide * 2.6, wide), 1.2, Vector3.DOWN * 4.5)
 				if gone < LEAP.long:
-					_dust(from, 1, 2.6, 2.4, 2.5)
+					_boils(from, 2.6)
 				if gone > whole:
-					_dust(at, 1, 2.8, 2.6, 2.5)
+					_boils(at, 2.8)
 	)
+
+
+func _boils(at: Vector3, wide: float) -> void:  # sand that a body throws up where it goes through the land: low and broad, so that one cloud runs into the next
+	for i in 2:
+		var off := _around(1.0).normalized() * wide * luck.randf_range(0.6, 1.1)
+		var s := luck.randf_range(2.6, 3.8)
+		effects.solid(LOOSE, "veil", at + off + Vector3.UP * 0.1, Vector3(s, s * 0.75, s), 1.3, off * 0.7 + Vector3.UP * 1.3)
 
 
 func _breach(c: Dictionary, at: Vector3) -> void:  # and down it comes
@@ -817,6 +910,8 @@ func _ends(k: Vector2i, why: String, at: Vector3) -> void:
 		return
 	if deserts.has(c.key):
 		deserts[c.key].ends()
+	if c.id == 1:
+		clones.ends(k.x, k.y)
 	match c.id:
 		2:
 			if is_instance_valid(c.get("decoy")):
@@ -900,6 +995,7 @@ func _process(dt: float) -> void:
 			hands.erase(who)
 	_fall(dt)
 	_goes_on(dt)
+	_bodies()
 	for who: int in forms.keys():
 		var f: Form = forms[who]
 		if not is_instance_valid(f.figure) or f.over():
@@ -909,6 +1005,9 @@ func _process(dt: float) -> void:
 	for who: int in stacks.keys() + main.friends.all.keys():
 		var many: int = stacks.get(who, 0) if _feet(who).is_finite() else 0
 		_orbit(who, many + (5 if has(who, 16) else 0))
+	for who: int in spun.keys():
+		_spins(who, dt)
+	clones.tick(dt)
 	for who: int in gems:
 		_floats(who, dt)
 	for id: int in main.friends.all:  # sand on the wind has no body
@@ -928,6 +1027,29 @@ func _process(dt: float) -> void:
 		if storm and c.id == 1 and c.begun and c.who != main.net.me:
 			veil.set_shader_parameter("mid", c.at)
 	sheet.visible = thick > 0.0
+
+
+func _spins(who: int, dt: float) -> void:  # held up in the air by Dust Devil: the body turns, and sand runs round it
+	spun[who] += dt
+	var body := _figure(who)
+	var long: float = 2.0 * Catalog.THROWS / 13.0 + Catalog.HANGS
+	var x: float = spun[who] / long
+	var from := _feet(who)
+	if body and who != main.net.me:
+		body.rotation.y = PI + (TAU * 3.0 * smoothstep(0.0, 1.0, x) if x < 1.0 else 0.0)
+	if x >= 1.0:
+		spun.erase(who)
+		return
+	if from.is_finite() and near(from) and luck.randf() < dt * 40.0 * much():
+		var off := _around(1.0).normalized() * 0.8
+		effects.solid(
+			LOOSE,
+			"grains" if luck.randf() < 0.6 else "dust",
+			from + off + Vector3.UP * luck.randf_range(-0.6, 1.6),
+			Vector3.ONE * 1.1,
+			0.6,
+			off.rotated(Vector3.UP, 1.5) * 6.0
+		)
 
 
 func _moves(k: Vector2i, c: Dictionary, dt: float) -> void:
@@ -1084,13 +1206,14 @@ func _moves(k: Vector2i, c: Dictionary, dt: float) -> void:
 			if c.has("under"):  # the ground boils where it will come down
 				for i in _often(c, "a", 0.07, dt):
 					var off := _around(1.0).normalized()
+					var s := luck.randf_range(2.4, 3.4)
 					effects.solid(
 						c.key,
-						"dust",
-						c.under + off * luck.randf_range(1.0, 5.5) + Vector3.UP * 0.2,
-						Vector3(1.8, 1.1, 1.8),
-						0.9,
-						off * 2.0 + Vector3.UP * 1.2
+						"veil",
+						c.under + off * luck.randf_range(1.0, 5.5) + Vector3.UP * 0.1,
+						Vector3(s, s * 0.55, s),
+						1.1,
+						off * 1.4 + Vector3.UP * 0.7
 					)
 			if from.is_finite():
 				_shines(c, from, dt)
@@ -1174,6 +1297,23 @@ func _treads(who: int, from: Vector3) -> void:  # Dominion: the land below every
 	effects.solid(LOOSE, "grains", p + Vector3.UP * 0.2, Vector3.ONE * 0.8, 0.5, Vector3.UP * 1.2)
 
 
+func _bodies() -> void:  # whatever turns the land to sand or lays a mark on it leaves them as they are (ground.gdshaderinc)
+	var all := PackedVector4Array()
+	var eye: Vector3 = main.walker.cam.global_position
+	var feet: Array[Vector3] = [main.walker.position]
+	for id: int in main.friends.all:
+		feet.append(main.friends.all[id].node.global_position)
+	for q: Dictionary in clones.all.values():
+		feet.append(q.f.node.global_position)
+	feet.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(eye) < b.distance_squared_to(eye))
+	for p in feet.slice(0, 16):  # shortcut: the sixteen nearest
+		all.append(Vector4(p.x, p.y, p.z, 1.0))
+	for variants: Dictionary in effects.projected.values():
+		for k: String in variants:
+			variants[k].set_shader_parameter("bodies", all)
+			variants[k].set_shader_parameter("many_bodies", all.size())
+
+
 func _goes_on(dt: float) -> void:  # what no longer asks for its cast: columns of sand, rock round a hole, the Leviathan, the deserts, the circles of the rituals
 	if level != main.level:
 		level = main.level
@@ -1232,7 +1372,14 @@ func _gem(who: int, on: bool) -> void:
 		gems.erase(who)
 
 
-func _floats(who: int, dt: float) -> void:  # the God Shard of Memory beside them, and between their hands during a ritual
+func _bowl(who: int) -> Vector3:  # the hollow of the right hand
+	if who == main.net.me:
+		return main.me.palms()[1]
+	var b := _figure(who)
+	return b.skeleton.global_transform * b.arms.hollow(1) if b else Vector3.INF
+
+
+func _floats(who: int, dt: float) -> void:  # the God Shard of Memory over their open right hand, and between both during a ritual
 	var n: MeshInstance3D = gems[who]
 	var own: bool = who == main.net.me
 	var from := _feet(who)
@@ -1244,17 +1391,15 @@ func _floats(who: int, dt: float) -> void:  # the God Shard of Memory beside the
 		n.mesh = effects.cache.things.crystal[0]
 		n.material_override = effects.cache.things.crystal[1]
 	var speaks: bool = hands.get(who, {}).get("stage", Judge.ACTIVE) == Judge.RITE
-	var turn: float = main.walker.turn if own else main.friends.all[who].node.rotation.y
-	var to := from + Vector3(0.52, 1.42 + 0.05 * sin(clock * 1.8), -0.18).rotated(Vector3.UP, turn)
-	var size := 0.30
-	if speaks:
-		to = _palm(who) + Vector3.UP * 0.09
-		size = 0.20
-	elif eyes:
-		var cam: Camera3D = main.walker.cam
-		to = cam.global_position + cam.global_basis * Vector3(0.44, -0.27 + 0.008 * sin(clock * 1.8), -0.85)
-	if eyes:
-		size *= 0.62
+	var rests_: bool = hands.has(who) and not speaks  # the hands throw something: it waits a little higher, out of their way
+	var size := 0.15 if eyes else 0.22
+	var up: Vector3 = main.walker.cam.global_basis.y if eyes else Vector3.UP
+	var to := _bowl(who) + up * (size * 0.62 + (0.035 if eyes else 0.05) + 0.006 * sin(clock * 1.8))
+	if eyes:  # over the middle of the palm as the eyes see it, not over the ball of the thumb
+		to -= main.walker.cam.global_basis.x * 0.05
+	if speaks or rests_:
+		to = _palm(who) + up * (0.09 if speaks else 0.16)
+		size *= 0.85
 	var k: float = move_toward(n.get_meta("k", 0.0), 1.0 if speaks else 0.0, dt * 4.0)
 	n.set_meta("k", k)
 	var rests: Vector3 = n.get_meta("off", Vector3.ZERO)  # it glides from one place to the other, but stays with whoever walks
@@ -1264,7 +1409,7 @@ func _floats(who: int, dt: float) -> void:  # the God Shard of Memory beside the
 	rests = rests.lerp(Vector3.ZERO, 1.0 - exp(-dt * 11.0))
 	n.set_meta("off", rests)
 	n.global_transform = Transform3D(Basis(Vector3.UP, clock * (0.7 + 5.0 * k)).scaled(Vector3.ONE * size), to + rests)
-	n.set_instance_shader_parameter(&"lit", 0.42 + 0.08 * sin(clock * 2.1) + 0.8 * k)
+	n.set_instance_shader_parameter(&"lit", 0.50 + 0.06 * sin(clock * 2.1) + 0.5 * k)
 
 
 func _flies_boulder(c: Dictionary, dt: float) -> void:
@@ -1379,6 +1524,7 @@ func _sun(c: Dictionary, from: Vector3, dt: float) -> void:
 	if c.begun:
 		c.at = c.at.lerp(c.goal, 1.0 - exp(-dt * 12.0))
 	var sun: Vector3 = c.at + Vector3.UP * (SUNNY - 3.0 * (1.0 - rises))
+	_heaven(c, rises, ends, calm)
 	var big := 4.4 * rises * ends + 0.01
 	if c.sun:
 		c.sun.global_transform = Transform3D(Basis(Vector3.UP, clock * 0.4).scaled(Vector3.ONE * big), sun)
@@ -1439,6 +1585,32 @@ func _sun(c: Dictionary, from: Vector3, dt: float) -> void:
 	for i in _often(c, "b", 0.7, dt):
 		effects.project(LOOSE, "wave", c.at, 3.2, 0.5)
 	_shake(c.at, 0.16)
+
+
+func _heaven(c: Dictionary, rises: float, ends: float, calm: bool) -> void:  # the light of Judgment comes from high above, out of a golden circle in the sky, through the small sun onto the land. Seen from far away
+	var soft := 0.5 if calm else 1.0
+	var beat := 1.0 if calm else 1.0 + 0.05 * sin(clock * 7.0)
+	var above: Vector3 = c.at + Vector3.UP * HIGH
+	var wide := 62.0 * (0.35 + 0.65 * rises) * (0.6 + 0.4 * ends)
+	if c.sign:
+		c.sign.global_transform = Transform3D(Basis(Vector3.UP, clock * 0.10).scaled(Vector3(wide, 1.0, wide)), above)
+		c.sign.set_instance_shader_parameter(&"opacity", rises * ends * soft)
+	if c.verse:
+		c.verse.global_transform = Transform3D(Basis(Vector3.UP, clock * -0.06).scaled(Vector3(wide, wide, wide)), above)
+		c.verse.set_instance_shader_parameter(&"opacity", rises * ends * soft)
+	var comes := smoothstep(0.25, 1.0, rises) * ends * soft
+	for i in 2:
+		if c.pillar[i]:
+			var thick: float = [2.1, 5.2][i] * beat * lerpf(0.4, 1.0, comes)
+			c.pillar[i].global_transform = Transform3D(
+				Basis(Vector3.UP, clock * [0.3, -0.2][i]).scaled(Vector3(thick, HIGH, thick)), c.at + Vector3.DOWN * 0.5
+			)
+			c.pillar[i].set_instance_shader_parameter(&"opacity", comes * (1.0 if c.begun else 0.55))
+	if c.shafts:
+		c.shafts.global_transform = Transform3D(
+			Basis(Vector3.UP, clock * -0.07).scaled(Vector3(wide * 0.72, HIGH * 0.72, wide * 0.72)), above
+		)
+		c.shafts.set_instance_shader_parameter(&"opacity", comes * 0.8)
 
 
 func _fall(dt: float) -> void:
@@ -1518,15 +1690,16 @@ func _hand(who: int) -> float:  # for figure/gestures.gd, below 0: they rest
 
 func arms(id: int, f: Dictionary, dt: float) -> bool:  # those of a friend. -> they belong to a skill (net/friends.gd)
 	var x := _hand(id)
-	if x < 0.0 and not f.get("sands", false):
+	var bears: bool = x < 0.0 and gems.has(id) and f.life > 0.0
+	if x < 0.0 and not bears and not f.get("sands", false):
 		return false
 	var b: Node3D = f.figure
-	f.sands = x >= 0.0 or b.arms.much > 0.0
-	b.arms.gestures.follow("skill" if x >= 0.0 else "away", maxf(x, 0.0))
+	f.sands = x >= 0.0 or bears or b.arms.much > 0.0
+	b.arms.gestures.follow("skill" if x >= 0.0 else "bears" if bears else "away", maxf(x, 0.0))
 	var eyes := Transform3D(
 		f.node.global_basis.scaled_local(b.scale), f.node.global_position + f.node.global_basis * Vector3(0, 1.46, -0.07)
 	)
-	b.gesture(eyes, x >= 0.0, dt)
+	b.gesture(eyes, x >= 0.0 or bears, dt)
 	return true
 
 
@@ -1538,6 +1711,17 @@ func mine(_dt: float) -> void:  # the own hands, and the own body while it is sa
 		me.seals = x
 		if x < 17.0 * Gestures.SPAN:
 			me.shine(_palm(main.net.me), 0.55, GOLD)
+	elif (
+		x < 0.0
+		and me.pose == "away"
+		and gems.has(main.net.me)
+		and not main.life.dead()
+		and not main.walker.held
+		and main.walker.rides == null
+	):
+		me.pose = "bears"
+		me.seals = 0.0
+		me.shine(me.palms()[1] + Vector3.UP * 0.1, 0.35, GOLD)
 	if hidden(main.net.me):
 		me.figure.visible = false
 		me.hands.visible = false

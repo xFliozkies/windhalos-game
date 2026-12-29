@@ -103,7 +103,7 @@ func _activate(token: int) -> bool:
 	c.locked = null
 	c.arrives = _far(c.origin, c.point) / d.speed if d.id == 9 else 0.0
 	c.beats = Catalog.beats(d.id, c.dominion, c.arrives)
-	c.cools = d.cooldown * (Catalog.DOMINION.cooldown if c.dominion else 1.0)
+	c.cools = d.cooldown
 	ready[d.id] = c.active + c.cools
 	if d.targeting != "channel":
 		hands = 0

@@ -68,7 +68,7 @@ func say(text: String) -> void:
 func casts(id: int) -> void:  # the name in letters everybody can read, and how it is spoken
 	var d := Catalog.definition(id)
 	line.text = d.name
-	under.text = d.phrase
+	under.text = "Hold its key: charge      Let go: throw" if id == 4 else d.phrase
 	stays = 1.6
 
 
@@ -91,7 +91,7 @@ func _process(dt: float) -> void:
 	)  # only with the God Shard of Memory
 	if main.dev and main.dev.parts.clear:
 		hides = true
-	var busy: bool = skills.aiming > 0 or stays > 0.0 or skills.stacks > 0 or skills.loadout.count(0) > 0
+	var busy: bool = skills.binds() or stays > 0.0 or skills.stacks > 0 or skills.loadout.count(0) > 0
 	for id: int in skills.loadout:
 		busy = busy or skills.left(id) > 0.0
 	idle = 0.0 if busy else idle + dt
@@ -100,15 +100,7 @@ func _process(dt: float) -> void:
 	bar.visible = dark > 0.0
 	if bar.visible:
 		bar.queue_redraw()
-	if skills.aiming > 0 and stays <= 0.0:
-		var d := Catalog.definition(skills.aiming)
-		line.text = d.name
-		under.text = (
-			"Hold the left button: charge      Let go: throw      Right: leave it"
-			if d.targeting == "charged"
-			else "Left button: cast      Right: leave it      up to %d m" % d.range
-		)
-	var on: bool = (stays > 0.0 or skills.aiming > 0) and not main.menu.open and not main.menu.at_home and not is_open()
+	var on: bool = stays > 0.0 and not main.menu.open and not main.menu.at_home and not is_open()
 	line.modulate.a = move_toward(line.modulate.a, 1.0 if on else 0.0, dt * 6.0)
 	under.modulate.a = line.modulate.a
 	if is_open() and (main.menu.open or main.walker.held or not skills.holding()):
@@ -118,6 +110,7 @@ func _process(dt: float) -> void:
 func _draws() -> void:
 	var font: Font = main.menu.font
 	var icons: Dictionary = skills.show_.effects.cache.icons if skills.show_.effects.cache.loaded else {}
+	var speaks: int = skills.casting().get("id", 0)
 	for i in 5:
 		var id: int = skills.loadout[i]
 		var at := Vector2((SIDE + GAP) * i + (GAP if i == 4 else 0.0), 0.0)
@@ -135,8 +128,8 @@ func _draws() -> void:
 			var t := "%d" % ceili(left) if left >= 1.0 else "%.1f" % left
 			bar.draw_string_outline(font, at + Vector2(0, 41), t, HORIZONTAL_ALIGNMENT_CENTER, SIDE, 27, 8, Color(0, 0, 0, 0.75))
 			bar.draw_string(font, at + Vector2(0, 41), t, HORIZONTAL_ALIGNMENT_CENTER, SIDE, 27, main.menu.INK)
-		var gold: bool = skills.aiming == id or i == 4 and left <= 0.0
-		bar.draw_rect(box, main.menu.GOLD if gold else Color(main.menu.INK, 0.35), false, 3.0 if skills.aiming == id else 1.5)
+		var gold: bool = speaks == id or i == 4 and left <= 0.0
+		bar.draw_rect(box, main.menu.GOLD if gold else Color(main.menu.INK, 0.35), false, 3.0 if speaks == id else 1.5)
 		var goes := _goes(id)
 		if goes > 0.0:  # it is at work: a line that grows shorter
 			bar.draw_rect(Rect2(at + Vector2(0, SIDE - 5), Vector2(SIDE * goes, 5)), Color(0.35, 0.95, 0.88))
@@ -191,8 +184,21 @@ func _page() -> void:
 	page.add_child(all)
 	page.add_child(main.menu.full(main.menu.shade(Color(0.13, 0.10, 0.07, 0.90), Color(0.13, 0.10, 0.07, 0.0), Vector2(1, 0))))
 	page.add_child(main.menu.label("Desert Sorcerer", 44, Vector2(120, 80)))
-	page.add_child(
-		main.menu.label("Choose a place below, then the skill for it.", 23, Vector2(120, 142), Color(main.menu.INK, 0.72), main.menu.thin)
+	(
+		page
+		. add_child(
+			(
+				main
+				. menu
+				. label(
+					"Choose a place below, then the skill for it. One press of its key casts it, and only a blow, the menu or the wheel break it off.",
+					23,
+					Vector2(120, 142),
+					Color(main.menu.INK, 0.72),
+					main.menu.thin
+				)
+			)
+		)
 	)
 	grid.columns = 7
 	grid.position = Vector2(120, 210)
@@ -272,6 +278,7 @@ func _explain(id: int) -> void:
 			)
 		)
 	else:
+		parts.append("Hold its key to charge, let go to throw" if id == 4 else "One press of its key casts it")
 		parts.append("A ritual of %.1f s, ready again after %d s" % [Catalog.rite(id), d.cooldown])
 	if d.range > 0.0:
 		parts.append("Reaches %d m" % d.range)

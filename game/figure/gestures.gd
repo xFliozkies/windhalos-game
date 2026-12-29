@@ -2,6 +2,7 @@ extends RefCounted
 # What two hands do: springs carry them from pose to pose (poses.json), and the series of seals is one movement worked out beforehand (seals.bin).
 # Skeleton, skin, poses and series come from tools/hands/: there every moment was tested on the real skin, so that no hand goes through the other or through itself.
 # Everything in the space of the eyes: metres, x right, y up, -z ahead. Nothing here draws. hands.gd shows it before the player's own eyes, arms.gd on the figure that others see.
+const Desert := preload("../skills/catalog.gd")
 const DIG := ["thumb", "index", "middle", "ring", "pinky"]
 const FIRST := [2, 5, 8, 12, 16]  # number of the first bone of each finger in hand_rig.json
 const COUNT := 35  # 19 bones, and 16 helpers: one at each joint, turned half as far, so that the skin keeps its volume in a bend
@@ -111,6 +112,12 @@ static func _load() -> void:
 				"finger": raw[k].k_fing
 			}
 	poses["void"] = {"hands": [poses.away.hands[0], poses.push.hands[1]], "arm": 170.0, "finger": 190.0}  # one hand alone, so none can touch the other
+	var bowl: PackedFloat32Array = poses.heart.hands[1].duplicate()  # the right palm turned up like a bowl, the God Shard of Memory floats over it (skills/show.gd)
+	var turned := Quaternion(Vector3.UP, 0.35) * Quaternion(Vector3.RIGHT, 0.02) * Quaternion(Vector3.BACK, -2.85)
+	var bears := [0.215, -0.205, -0.42, turned.x, turned.y, turned.z, turned.w, 0.36, -0.46, -0.16]
+	for i in bears.size():
+		bowl[i] = bears[i]
+	poses["bears"] = {"hands": [poses.away.hands[0], bowl], "arm": 70.0, "finger": 90.0}
 
 
 func _init() -> void:
@@ -171,6 +178,8 @@ func follow(name_: String, x: float, holds := 0) -> void:
 		_cast(x)
 	elif name_ == "void":
 		_void(x)
+	elif name_ == "skill":
+		_skill(x)
 	elif works.has(name_):
 		work(x, name_)
 	else:
@@ -253,6 +262,177 @@ func _cast(x: float) -> void:
 	for h in both:
 		h.push = Vector3(0.010 * blow, 0.008 * blow, 0.028 * blow)
 		h.open = 0.4 * blow
+
+
+# The skills of the Desert Sorcerer (skills/show.gd). x: SPAN times the number of the skill, plus the seconds since the hands began, from RELEASED on since it was let go,
+# from RITES on since its ritual began: for every word of Kirren one seal, played by _rite().
+# They are put together out of the poses there are, no hand crosses the other. No clips of their own yet: these are stand-ins.
+# Each moment: [second, pose, push of the left hand, push of the right one (outward, up, toward the eyes), how far the fingers open, below 0: they grip]
+const SPAN := 30.0
+const RELEASED := 10.0
+const RITES := 20.0
+const BOOKS := ["mul", "rin_rag", "tak_mor", "rag_mulu"]  # the series that are long enough for three seals. They begin alike and part quickly
+const WHICH := [1, 0, 3, 2, 2, 0, 3, 3, 2, 2, 1, 0, 2, 1, 0, 3, 1]  # which of them skill 1, 2, 3 ... takes
+const SKILLS := {
+	1:
+	[
+		[],
+		[
+			[0.0, "push", Vector3(0, 0.04, 0), Vector3(0.05, 0.08, 0.02), 0.2],
+			[0.3, "shout", Vector3(0.20, 0.03, 0.03), Vector3(0.20, 0.03, 0.03), 0.6]
+		]
+	],
+	2: [[], [[0.0, "heart", Vector3.ZERO, Vector3.ZERO, 0.0], [0.25, "swept", Vector3(0, -0.02, 0), Vector3(0.06, 0, 0), 0.4]]],
+	3:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0, 0.04, 0), Vector3(0, -0.04, 0), 0.1],
+			[0.22, "press", Vector3(0, -0.04, 0.03), Vector3(0, 0.04, -0.03), 0.1],
+			[0.44, "press", Vector3(0, 0.04, 0), Vector3(0, -0.04, 0), 0.1],
+			[0.6, "shout", Vector3.ZERO, Vector3.ZERO, 0.5]
+		]
+	],
+	4:
+	[
+		[
+			[0.0, "grasp", Vector3(0.01, -0.10, 0), Vector3(0, -0.12, 0), 0.3],
+			[0.4, "grasp", Vector3(0.02, -0.04, 0), Vector3(0.02, 0.05, 0.03), -0.7]
+		],
+		[[0.0, "push", Vector3.ZERO, Vector3(0, 0.02, 0), 0.6], [0.35, "grasp", Vector3(0, -0.03, 0), Vector3(0, -0.03, 0), 0.2]]
+	],
+	5:
+	[
+		[[0.0, "shout", Vector3(0.03, -0.14, 0.04), Vector3(0.03, -0.14, 0.04), 0.2]],
+		[[0.0, "grasp", Vector3(0.03, 0.10, 0), Vector3(0.03, 0.10, 0), 0.9], [0.4, "grasp", Vector3.ZERO, Vector3.ZERO, 0.3]]
+	],
+	6: [[], [[0.0, "fan", Vector3.ZERO, Vector3(0, 0.03, 0), 0.6], [0.3, "swept", Vector3.ZERO, Vector3(0.03, 0.02, -0.02), 0.5]]],
+	7:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.03, -0.10, 0.04), Vector3(0.03, -0.10, 0.04), 0.4],
+			[0.35, "grasp", Vector3(0.05, -0.12, 0), Vector3(0.05, -0.12, 0), 0.3],
+			[0.6, "grasp", Vector3(0, -0.10, 0.02), Vector3(0, -0.10, 0.02), -0.8]
+		]
+	],
+	8: [[], [[0.0, "press", Vector3.ZERO, Vector3.ZERO, -0.7], [0.35, "heart", Vector3(0.01, 0, 0), Vector3(0.01, 0, 0), -0.5]]],
+	9:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.0, -0.16, 0.05), Vector3(0.0, -0.16, 0.05), -0.2],
+			[0.8, "grasp", Vector3(0.12, 0.08, 0), Vector3(0.12, 0.08, 0), 0.7]
+		]
+	],
+	10: [[], [[0.0, "lash", Vector3.ZERO, Vector3(0, 0.12, 0.12), 0.0], [0.16, "lash", Vector3(0, -0.02, 0), Vector3(0, -0.11, 0), 0.1]]],
+	11:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0, 0, 0.03), Vector3(0, 0, -0.03), 0.1],
+			[0.14, "press", Vector3(0, 0, -0.03), Vector3(0, 0, 0.03), 0.1],
+			[0.28, "press", Vector3(0, 0, 0.03), Vector3(0, 0, -0.03), 0.1],
+			[0.42, "shout", Vector3(0.02, -0.12, 0.02), Vector3(0.02, -0.12, 0.02), 0.6]
+		]
+	],
+	12: [[], [[0.0, "bury", Vector3.ZERO, Vector3(0, 0.03, 0.10), -0.4], [0.16, "lash", Vector3.ZERO, Vector3(0, 0.02, -0.02), 0.1]]],
+	13:
+	[
+		[],
+		[
+			[0.0, "shout", Vector3(0.04, 0.10, 0.06), Vector3(0.04, 0.10, 0.06), 0.4],
+			[0.4, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.0],
+			[0.55, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.7],
+			[0.7, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.0],
+			[0.85, "shout", Vector3(0.02, -0.08, 0.03), Vector3(0.02, -0.08, 0.03), 0.7]
+		]
+	],
+	14:
+	[
+		[],
+		[
+			[0.0, "grasp", Vector3(0.05, 0.12, 0), Vector3(0.05, 0.12, 0), -0.6],
+			[0.5, "shout", Vector3(0.02, -0.15, 0.04), Vector3(0.02, -0.15, 0.04), 0.4],
+			[1.0, "grasp", Vector3(0.06, 0.12, -0.02), Vector3(0.06, 0.12, -0.02), 0.5]
+		]
+	],
+	15:
+	[
+		[
+			[0.0, "swept", Vector3.ZERO, Vector3(-0.04, 0.12, 0.06), 0.4],
+			[1.0, "shout", Vector3(0.05, 0.12, 0.04), Vector3(0.05, 0.12, 0.04), 0.2],
+			[2.0, "push", Vector3(0, 0.02, 0), Vector3(0, 0.06, 0.02), 0.3]
+		],
+		[[0.0, "push", Vector3(0, -0.03, 0), Vector3(0, 0.01, -0.01), 0.4]]
+	],
+	16:
+	[
+		[
+			[0.0, "heart", Vector3(0.02, 0.02, 0), Vector3(0.02, 0.02, 0), -0.4],
+			[0.45, "shout", Vector3(0.02, 0.02, 0.05), Vector3(0.02, 0.02, 0.05), 0.4]
+		],
+		[[0.0, "shout", Vector3(0.24, 0.03, 0.06), Vector3(0.24, 0.03, 0.06), 0.7]]
+	],
+	17:
+	[
+		[],
+		[
+			[0.0, "press", Vector3(0.03, -0.05, 0), Vector3(0.03, -0.05, 0), 0.5],
+			[0.25, "press", Vector3(0, -0.05, 0), Vector3(0, -0.05, 0), -0.4]
+		]
+	]
+}
+const HOLDS := {
+	1: 1.0,
+	2: 0.7,
+	3: 1.0,
+	4: 0.6,
+	5: 0.7,
+	6: 0.9,
+	7: 1.0,
+	8: 1.0,
+	9: 1.4,
+	10: 0.6,
+	11: 0.9,
+	12: 0.6,
+	13: 1.0,
+	14: 1.5,
+	15: 6.0,
+	16: 0.8,
+	17: 0.6
+}  # seconds the hands stay after it was let go
+
+
+func _skill(x: float) -> void:
+	var id := floori(x / SPAN)
+	var t := x - id * SPAN
+	if t >= RITES:
+		_rite(id, t - RITES)
+		return
+	var all: Array = SKILLS[id][1 if t >= RELEASED or SKILLS[id][0].is_empty() else 0]
+	t -= RELEASED if t >= RELEASED else 0.0
+	var i := 0
+	while i < all.size() - 1 and t >= all[i + 1][0]:
+		i += 1
+	var a: Array = all[i]
+	var k := smoothstep(0.0, 0.18, t - a[0])
+	var before: Array = all[maxi(i - 1, 0)]
+	pose(a[1])
+	_strain = 0.35 + 0.35 * smoothstep(0.5, 2.0, t)
+	for s in 2:
+		both[s].push = (before[2 + s] as Vector3).lerp(a[2 + s], k)
+		both[s].open = lerpf(before[4], a[4], k)
+
+
+# Only the beginning of a series, quicker or slower, never two of them mixed: so every moment is one that was tested, and no hand crosses the other
+func _rite(id: int, t: float) -> void:
+	var book: String = BOOKS[WHICH[id - 1]]
+	var closes: Array = SERIES if book == "mul" else CALL_SERIES
+	var each := Desert.word(id)
+	var k := mini(floori(t / each), Desert.words(id).size() - 1)
+	var u := clampf(t / each - k, 0.0, 1.0)
+	seal(lerpf(closes[k - 1] if k else 0.0, closes[k], u * u * (3.0 - 2.0 * u)), book)
 
 
 # The void (hom/hom.gd): the right palm toward the thing, the word on its back before the eyes. x: how far the void stands open before them, then the hand keeps to the side

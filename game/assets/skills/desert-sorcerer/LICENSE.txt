@@ -1,0 +1,33 @@
+Windhalos Desert Sorcerer Pack - License
+Copyright (c) 2026 VANIE20. All rights reserved.
+
+This license covers the models, textures, icons, decals, particle pictures,
+reference pictures and texts in this folder ("the pack"). It does not cover
+the code of the game.
+
+1. Where it comes from
+   The idea and the direction are by VANIE20, who made the pack for the game
+   Windhalos. The pictures were generated with ChatGPT (OpenAI), the 3D models
+   were made with Claude (Anthropic).
+
+2. What is allowed
+   a) The Windhalos project and those who work on it may use, change, copy and
+      publish the pack as part of Windhalos: in its repository, its builds,
+      its updates, and pictures and videos about the game.
+   b) Players may download the pack as part of Windhalos, play with it, and
+      publish pictures, videos and streams of the game.
+   c) Whoever copies the repository in order to contribute to Windhalos may
+      copy the pack with it for that purpose.
+
+3. What is not allowed without written permission of VANIE20
+   a) Using the pack, or parts of it, in another game, product or project.
+   b) Selling it or passing it on by itself, apart from Windhalos.
+   c) Saying that one has made it oneself.
+
+4. What was generated
+   These terms hold as far as VANIE20 has rights in the generated works. The
+   terms of the generators that were used hold beside them.
+
+5. No warranty
+   The pack is provided "as is", without warranty of any kind. VANIE20 is not
+   liable for any damage that comes from its use, as far as the law allows.

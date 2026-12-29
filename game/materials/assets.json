@@ -1,4 +1,9 @@
 [
+ {"files": "assets/skills/desert-sorcerer/models/*.glb", "kind": "wonder", "what": "Temporary spell manifestations, including conjured armor and lance"},
+ {"files": "assets/skills/desert-sorcerer/*.png", "kind": "picture"},
+ {"files": "assets/skills/desert-sorcerer/manifest.json", "kind": "text"},
+ {"files": "assets/skills/desert-sorcerer/README.md", "kind": "text"},
+ {"files": "assets/skills/desert-sorcerer/LICENSE.txt", "kind": "text"},
  {"files": "assets/flora/*", "kind": "nature"},
  {"files": "assets/tree/*", "kind": "nature"},
  {"files": "assets/rocks/*", "kind": "nature"},

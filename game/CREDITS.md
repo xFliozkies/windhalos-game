@@ -161,3 +161,5 @@ Movements of works and climbing, taken over by scripts of our own (`../tools/cra
 > THE SOFTWARE.
 
 The layers of wood on fresh cuts (`assets/goods/oak-rings_*.jpg`) are pictures made with Gemini for this game on 2026-12-27, painted into outlines of our own (`../tools/craft/rings.py`).
+
+The Desert Sorcerer models, textures, icons and transformation reference in `assets/skills/desert-sorcerer/` come from the `Windhalos-Desert-Sorcerer-Merged` pack. Idea and direction: VANIE20, who made it for this game (2026-12-29). The pictures were generated with ChatGPT by OpenAI, the 3D models were made with Claude by Anthropic. License: for Windhalos only, `assets/skills/desert-sorcerer/LICENSE.txt`.

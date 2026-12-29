@@ -222,12 +222,14 @@ func heals() -> void:  # after the ritual: the shard in the chest is the one tha
 # ---- wounds
 # A power hits this player: a word of somebody. by: as in hurts()
 func strikes(much: float, by := -1, slowly := false) -> void:
-	hurts(MOST if main.ritual.holds == 0 and by != 0 else much, by, slowly)
+	hurts(MOST if main.ritual.holds == 0 and by != 0 else main.skills.shields(much) if main.skills and by != 0 else much, by, slowly)
 
 
 # much: of 100. by: whose blow, 0 this player, -1 nobody. slowly: a little in every frame, as fire does
 func hurts(much: float, by := -1, slowly := false) -> void:
 	if much <= 0.0 or safe or dead() or main.walker.held or main.menu.at_home:
+		return
+	if main.skills and main.skills.arena.holds():  # the sand of Dominion closes round them (skills/arena.gd)
 		return
 	if by > 0 and not main.net.fights:
 		return

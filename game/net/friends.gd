@@ -194,29 +194,32 @@ func _process(dt: float) -> void:
 		# nobody sees into the other space
 		if not n.visible:
 			continue
-		var d := cam.global_position.distance_to(n.position + Vector3.UP * 2.0)
-		var l: Label3D = f.label
-		var s: Sprite3D = f.mic
-		var near: bool = d < 130.0 and f.life > 0.0
-		l.visible = near
-		s.visible = near
-		if not near:
-			continue
-		var px := 0.0044 * maxf(1.0, d / 7.0)
-		var clear := 1.0 - smoothstep(95.0, 130.0, d)
-		var look := show_sign(f.flags)
-		var big := 1.0 + 0.10 * sin(now / 90.0) if f.flags & 2 else 1.0
-		l.pixel_size = px
-		l.position.y = 2.02 + px * SIZE * 0.6
-		s.position.y = l.position.y
-		l.modulate.a = clear
-		l.outline_modulate.a = 0.55 * clear
-		s.texture = sign_(look[0])
-		s.modulate = look[1]
-		s.modulate.a *= clear
-		s.pixel_size = px * 0.80 * big
-		var wide: float = l.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x
-		s.offset = Vector2((wide * 0.5 + 46.0) / (0.80 * big), 0.0)
+		tag(f, cam.global_position, f.life > 0.0 and not (main.skills and main.skills.show_.hidden(id)))
+
+
+func tag(f: Dictionary, eye: Vector3, shows: bool) -> void:  # the name over the head, and whether the voice is on
+	var d := eye.distance_to(f.node.position + Vector3.UP * 2.0)
+	var l: Label3D = f.label
+	var s: Sprite3D = f.mic
+	l.visible = shows and d < 130.0
+	s.visible = l.visible
+	if not l.visible:
+		return
+	var px := 0.0044 * maxf(1.0, d / 7.0)
+	var clear := 1.0 - smoothstep(95.0, 130.0, d)
+	var look := show_sign(f.flags)
+	var big := 1.0 + 0.10 * sin(Time.get_ticks_msec() / 90.0) if f.flags & 2 else 1.0
+	l.pixel_size = px
+	l.position.y = 2.02 + px * SIZE * 0.6
+	s.position.y = l.position.y
+	l.modulate.a = clear
+	l.outline_modulate.a = 0.55 * clear
+	s.texture = sign_(look[0])
+	s.modulate = look[1]
+	s.modulate.a *= clear
+	s.pixel_size = px * 0.80 * big
+	var wide: float = l.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x
+	s.offset = Vector2((wide * 0.5 + 46.0) / (0.80 * big), 0.0)
 
 
 func _floor(p: Vector3, foot: float) -> float:
@@ -267,6 +270,8 @@ func acts(id: int, f: Dictionary, air: bool, dt: float) -> void:  # walks, jumps
 		if arm:
 			b.gesture(b.global_transform, f.tool.y > 0.0, dt)
 			return
+	if main.skills and not busy and f.word == 0.0 and main.skills.show_.arms(id, f, dt):
+		return
 	if main.words and not busy and (f.word > 0.0 or f.casts):
 		f.casts = f.word > 0.0 or b.arms.much > 0.0
 		b.arms.gestures.follow("cast" if f.word > 0.0 else "away", f.word)

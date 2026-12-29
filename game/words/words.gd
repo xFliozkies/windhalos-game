@@ -32,7 +32,8 @@ const LIST := {
 	"ren": ["ren, speak!  Throws back everybody round you", 1],
 	"rin rag": ["rin rag, wake, Wrath!  Calls the storm", 1],
 	"tak mor": ["tak mor, break the land!", 1],
-	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1]
+	"rag mulu": ["rag mulu, Wrath does not sleep!  Answers blows", 1],
+	"malo kir": ["malo kir, shard of memory.  1 2 3 4 R: the skills of the desert, K: choose them", 1]  # no word that is thrown (skills/skills.gd)
 }  # word: what it means, and how many God Shards one must have absorbed. "pan" is hand  # its seals and all that follows: ritual/ritual.gd. No right button
 const PAUSE := 0.35  # seconds without the wheel until the seals begin: words one only passes start none
 const FROM := 6.0  # metres: a word that is thrown at once
@@ -129,7 +130,7 @@ func knocks(foot: Vector3, reaches: float, least: float, most: float, up: float,
 	if only > 0:
 		return false
 	var w: CharacterBody3D = main.walker
-	if w.held or main.space_at(w.position) != main.space_at(foot):
+	if w.held or main.space_at(w.position) != main.space_at(foot) or main.skills and main.skills.arena.holds():
 		return false
 	var off: Vector3 = w.position - foot
 	off.y += clampf(-off.y, 0.0, 1.6)  # the nearest part of the body, not only the feet
@@ -213,12 +214,20 @@ func state() -> float:
 
 
 func may() -> bool:
-	return not (main.hom and main.hom.busy()) and not main.walker.held and main.walker.rides == null and not main.menu.open and not main.menu.typing
+	return (
+		not (main.hom and main.hom.busy())
+		and not main.walker.held
+		and main.walker.rides == null
+		and not main.menu.open
+		and not main.menu.typing
+	)
 
 
 func turn(by: int) -> void:  # the wheel
 	var r: Node3D = main.ritual
 	if r.t > Gestures.SEALS and r.t != Gestures.STANDS or r.s > 0.0 or not may():
+		return
+	if main.skills and main.skills.holds_hands():  # a skill of the desert needs them (skills/skills.gd)
 		return
 	if wake.heavy():
 		wake.refuses()
@@ -371,6 +380,10 @@ func _body(from: Vector3, end: Vector3) -> Array:  # the first of the other play
 		var hit := meets(from, end, n.global_position)
 		if hit and (out.is_empty() or from.distance_squared_to(hit[0]) < from.distance_squared_to(out[0])):
 			out = [hit[0], hit[1], n.global_position]
+	for p: Vector3 in main.skills.show_.clones.stand() if main.skills else []:  # and the figures of a Sandstorm (skills/clones.gd)
+		var hit := meets(from, end, p)
+		if hit and (out.is_empty() or from.distance_squared_to(hit[0]) < from.distance_squared_to(out[0])):
+			out = [hit[0], hit[1], p]
 	return out
 
 

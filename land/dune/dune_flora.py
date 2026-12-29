@@ -1,4 +1,5 @@
-"""What grows in the desert: date palms, umbrella acacias, scrub, dry grass, barrel cacti, prickly pears, reeds. Writes plants.bin (every plant in three levels: name_0 near, _1, _2 far) and grown.bin (where each one stands).
+"""What grows in the desert: date palms, umbrella acacias, scrub, dry grass, barrel cacti, prickly pears, reeds. Writes plants.bin (every plant in three levels: name_0 near, _1, _2 far), grown.bin (where each one stands),
+and what the water of the oasis mirrors: oasis.png (its trees, side by side) and oasis.json (where they stand, and the ridge round it).
 Colors stand in the points themselves. The two large numbers of a point: how far the wind bends it (0 at the ground), and how much it flutters."""
 
 from concurrent.futures import ProcessPoolExecutor
@@ -556,6 +557,55 @@ def scatter(land, rocks):
     return out
 
 
+def oasis(land, kinds, pieces):
+    """What stands round the water, for game/shaders/dune_water.gdshader: a picture of each tree as seen from its middle, and the line of the ridge."""
+    import json
+
+    from PIL import Image, ImageDraw
+
+    from where import OUT
+
+    WIDE, HIGH, FINER, EMPTY = 128, 192, 4, 4  # pixels of one picture, how much larger it is painted, and how many stay empty round it
+    e, shapes, trees, sheets = P.POND, {q[0]: q[1:] for q in pieces}, [], []
+    for name in ("palm_a", "palm_b", "palm_c", "acacia"):
+        p, _, c, _, t = shapes[name + "_1"]
+        for x, y, z, turn, size, _, _ in kinds[name]:
+            if np.hypot(x - e["x"], z - e["z"]) > 45:
+                continue
+            out = unit(np.array([x - e["x"], z - e["z"]]))  # from the water to the tree
+            q = (
+                np.stack([p[:, 0] * np.cos(turn) + p[:, 2] * np.sin(turn), p[:, 1], -p[:, 0] * np.sin(turn) + p[:, 2] * np.cos(turn)], 1)
+                * size
+            )
+            u, far = q[:, 2] * out[0] - q[:, 0] * out[1], q[:, 0] * out[0] + q[:, 2] * out[1]
+            half, high = np.abs(u).max() * 1.08, (q[:, 1].max() + 0.5) * 1.05
+            full = (WIDE * FINER, HIGH * FINER)
+            at = np.stack([(u / half * 0.5 + 0.5) * full[0], (1 - (q[:, 1] + 0.5) / high) * full[1]], 1)
+            color = (c[t].astype(float).mean(1)[:, :3] * (0.55 + 0.45 * c[t][..., 3:].mean(1) / 255) + 0.5).astype(int)
+            sheet = Image.new(
+                "RGBA", full, (*color.mean(0).astype(int).tolist(), 0)
+            )  # the middle color where nothing is, or the edges would turn dark
+            draw = ImageDraw.Draw(sheet)
+            for k in np.argsort(-far[t].mean(1), kind="stable"):
+                draw.polygon([tuple(v) for v in at[t[k]]], fill=(*color[k].tolist(), 255))
+            a = np.asarray(sheet).astype(float).reshape(HIGH, FINER, WIDE, FINER, 4)
+            alpha = a[..., 3:].mean((1, 3))
+            tone = np.where(alpha > 0, (a[..., :3] * a[..., 3:]).mean((1, 3)) / np.maximum(alpha, 1e-6), a[0, 0, 0, 0, :3])
+            alpha[:EMPTY] = 0
+            alpha[:, :EMPTY] = 0
+            alpha[:, -EMPTY:] = 0
+            sheets.append(np.concatenate([tone, alpha], 2))
+            trees.append([round(float(v), 3) for v in (x, y, z, half, high)])
+    Image.fromarray((np.concatenate(sheets, 1) + 0.5).astype(np.uint8)).save(OUT / "oasis.png")
+    away, ridge = np.arange(40.0, 420.0, 1.0), []
+    for a in (np.arange(256) + 0.5) * 2 * np.pi / 256:  # from north by east
+        up = land.at(e["x"] + np.sin(a) * away, e["z"] - np.cos(a) * away) - e["level"]
+        k = int(np.argmax(up / away))
+        ridge.append([round(float(up[k]), 2), float(away[k])])
+    json.dump(dict(trees=trees, ridge=ridge), open(OUT / "oasis.json", "w"))
+    print("round the water:", len(trees), "trees, the ridge %.0f to %.0f m away" % (min(r[1] for r in ridge), max(r[1] for r in ridge)))
+
+
 def main():
     import json
 
@@ -570,6 +620,7 @@ def main():
     land.wash = np.asarray(Image.open(OUT / "fine_grows.png"))[..., 2] / 255
     out = scatter(land, json.load(open(OUT / "rocks.json"))["big"])
     write_places("grown.bin", out)
+    oasis(land, out, pieces)
 
 
 if __name__ == "__main__":

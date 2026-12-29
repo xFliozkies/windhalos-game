@@ -21,6 +21,77 @@ const SUNK := 0.75
 const LONG := 30.0  # metres a beam reaches
 const GOLD := Color(1.0, 0.80, 0.46)
 const REACH := Vector2(7.4, 7.0)  # half the paving, east and south
+const GLASS := """shader_type spatial;  // the polished face of a mirror: what stands before it, along the ray it really throws back
+render_mode unshaded;
+#define MIRRORS
+#include "res://shaders/dune.gdshaderinc"
+instance uniform vec4 woken = vec4(0.0);  // these three in this order, as in kit.gdshader: the parts of one thing share them
+instance uniform float open = 1.0;
+instance uniform float blown = 0.0;
+uniform float back = 0.0;  // 1: the gilded back, on a disc of its own: rings and rays beaten into it from behind
+varying vec3 world;
+varying vec3 side;
+varying vec2 at;
+varying vec3 right;
+varying vec3 up;
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	side = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	right = normalize(MODEL_MATRIX[0].xyz);
+	up = normalize(MODEL_MATRIX[1].xyz);
+	at = VERTEX.xy;
+}
+float raised(vec2 p) {  // metres
+	float r = length(p), a = atan(p.y, p.x) / TAU * 16.0, ray = abs(fract(a) - 0.5) * r * TAU / 16.0;
+	float h = 0.007 * (1.0 - smoothstep(0.004, 0.016, abs(r - 0.415))) + 0.005 * (1.0 - smoothstep(0.003, 0.012, abs(r - 0.165)));
+	h += 0.006 * (1.0 - smoothstep(0.004, 0.018, ray + max(r - 0.30, 0.0) * 0.22)) * smoothstep(0.180, 0.200, r) * (1.0 - smoothstep(0.350, 0.375, r));
+	h += 0.012 * (1.0 - smoothstep(0.02, 0.115, r));
+	return h + 0.0007 * texture(noise, p * 1.4).r;
+}
+void fragment() {
+	vec3 v = normalize(world - CAMERA_POSITION_WORLD), n = normalize(side);
+	if (back > 0.5) {
+		float far = length(at), e = 0.003;
+		if (far > 0.478)
+			discard;
+		vec2 leans = vec2(raised(at + vec2(e, 0.0)) - raised(at - vec2(e, 0.0)), raised(at + vec2(0.0, e)) - raised(at - vec2(0.0, e))) / (2.0 * e);
+		vec3 o = normalize(n - (right * leans.x + up * leans.y) * 0.9), r = reflect(v, o);
+		float dust = texture(noise, at * 0.45 + 0.2).g, sun = max(dot(r, sky_sun.xyz), 0.0);
+		vec3 low = lies(world.xz, sand_color(world.xz)), high = sky_color(vec3(r.x, max(r.y, 0.12), r.z));
+		vec3 c = mix(low, high, smoothstep(-0.25, 0.45, r.y)) * 0.85 + beam() * (max(dot(o, sun_dir.xyz), 0.0) * 0.30 + pow(sun, 24.0) * 0.9 * step(0.0, sky_sun.y));
+		c *= vec3(1.0, 0.70, 0.34) * (0.74 + 0.42 * smoothstep(0.001, 0.008, raised(at)));
+		ALBEDO = mix(c, low * 0.8, 0.06 + 0.20 * smoothstep(0.35, 0.80, dust));
+		FOG = air(world, CAMERA_POSITION_WORLD);
+	} else {
+	vec4 worn = texture(noise, at * 1.3), fine = texture(noise, at * vec2(9.0, 0.7) + 0.3);
+	vec3 r = reflect(v, normalize(n + vec3(worn.r - 0.5, worn.g - 0.5, worn.b - 0.5) * 0.012));  // hammered by hand: not quite even
+	vec3 c = sky_color(vec3(r.x, max(r.y, 0.0), r.z)) + glow(r);
+	float sun = max(dot(r, sky_sun.xyz), 0.0);
+	c += beam() * (smoothstep(0.9993, 0.9998, sun) * 6.0 + pow(sun, 60.0) * 0.35) * step(0.0, sky_sun.y);
+	if (r.y < 0.45) {  // the sand and the crests
+		float q = 1.0, was = 0.0, low = 0.0;
+		for (int i = 0; i < 14; i++) {
+			vec3 h = world + r * q;
+			float under = textureLod(fine_height, on(fine_map, h.xz), 0.0).r - h.y;
+			if (under > 0.0) {
+				vec3 p = world + r * mix(was, q, low / max(low + under, 0.001));
+				vec4 f = air(p, world);
+				c = mix(lies(p.xz, sand_color(p.xz)), f.rgb, f.a);
+				break;
+			}
+			low = -under;
+			was = q;
+			q *= 1.45;
+		}
+	}
+	float bare = 0.86 + 0.10 * fine.g - 0.12 * smoothstep(0.50, 0.80, worn.g) - 0.35 * smoothstep(0.375, 0.415, length(at));  // clouded in patches, dull at the rim
+	ALBEDO = c * vec3(0.96, 0.90, 0.78) * bare + SAND * day_tint.rgb * 0.05 + woken.rgb * woken.w * 0.12;
+	FOG = air(world, CAMERA_POSITION_WORLD);
+	}
+}
+"""
+var glass: ShaderMaterial
+var gilt: ShaderMaterial
 var part: Node3D  # desert.gd
 var quest: Node3D
 var main: Node3D
@@ -166,6 +237,26 @@ func mirror(w: String) -> void:
 		"free": false
 	}
 	mirrors[w].merge(beam())
+	if glass == null:
+		glass = ShaderMaterial.new()
+		glass.shader = Shader.new()
+		glass.shader.code = GLASS
+		if main.dune.mats.has("water"):  # not without a picture
+			for n: String in ["plain", "sand_warm", "sand_pale"]:
+				glass.set_shader_parameter(n, main.dune.mats.water.get_shader_parameter(n))
+		gilt = glass.duplicate()
+		gilt.set_shader_parameter("back", 1.0)
+	var face: MeshInstance3D = mirrors[w].face
+	face.set_surface_override_material((face.mesh.get_meta("made") as PackedStringArray).find("Mirror"), glass)
+	var disc := QuadMesh.new()
+	disc.size = Vector2.ONE * 0.96
+	var behind := MeshInstance3D.new()
+	behind.mesh = disc
+	behind.material_override = gilt
+	behind.position.z = -0.0585
+	behind.rotation.y = PI
+	behind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	face.add_child(behind)
 	for side: float in [0.5, 1.0, 1.5]:  # on its front it has an eye
 		plaque(w, m, Vector3(0, 0.56, 0.225).rotated(Vector3.UP, side * PI), Vector3(0, side * PI, 0))
 
@@ -341,7 +432,7 @@ func shade(from: Vector3, to_sun: Vector3) -> bool:  # does a dune stand before 
 	return false
 
 
-func meets(from: Vector3, way: Vector3, w: String) -> Array:  # where a beam ends: place, what: the name of a cup, "sand" or "". From the middle of the desert
+func meets(from: Vector3, way: Vector3, w: String) -> Array:  # where a beam ends: place, what: the name of a cup, "sand", "sky" where it met nothing, or "". From the middle of the desert
 	var hit := State.meets(from + main.DESERT, way, "obelisk_" + w)
 	if hit.cup != "":
 		return [from + way * hit.far, hit.cup]
@@ -359,7 +450,7 @@ func meets(from: Vector3, way: Vector3, w: String) -> Array:  # where a beam end
 		if over < 0.02:
 			return [p, "sand"]
 		t += maxf(over / falls, 0.03)
-	return [from + way * far, ""]
+	return [from + way * far, "sky" if far >= LONG else ""]
 
 
 func shine(w: String, sun: Dictionary) -> bool:  # the light of a mirror as it stands: does it throw any, and where to? lands() goes on in the next picture
@@ -396,16 +487,17 @@ func lands(w: String, warm_: bool) -> void:
 		o.end,
 		o.strong * (0.46 if warm_ and o.cup == w else 0.36),
 		2.0 if o.cup != "" else 1.0 if hit[1] == "sand" else -1.0,
-		faces
+		faces,
+		1.0 if hit[1] == "sky" else 0.0
 	)
 
 
-func draw(o: Dictionary, a: Vector3, z: Vector3, strong: float, spot: float, faces: Vector3) -> void:  # from the middle of the desert
+func draw(o: Dictionary, a: Vector3, z: Vector3, strong: float, spot: float, faces: Vector3, ends := 0.0) -> void:  # from the middle of the desert
 	o.beam.visible = true
 	o.spot.visible = spot > 0.0
 	var from := Vector4(a.x + main.DESERT.x, a.y, a.z + main.DESERT.z, 0.30)
 	var to := Vector4(z.x + main.DESERT.x, z.y, z.z + main.DESERT.z, 0.30)
-	tell(o.beam, {&"begin": from, &"end": to, &"strong": snappedf(strong, 0.002)})
+	tell(o.beam, {&"begin": from, &"end": to, &"strong": snappedf(strong, 0.002), &"ends": ends})
 	if spot > 0.0:
 		tell(o.spot, {&"begin": from, &"end": to, &"strong": snappedf(strong * 1.4, 0.002), &"mode": spot, &"faces": faces})
 
@@ -486,7 +578,8 @@ func warm(on: bool) -> void:
 # ---- the stones are cut on a thread, always with the same dice. y is up; what is carved is a dark face a hair before the stone
 class Cutter:
 	extends "res://remembrance/door.gd".Mason
-	const DARK := Color(0.5, 0.0, 0.6, 0.12)
+	const DARK := Color(1.0, 0.0, 0.0, 1.0)  # see remembrance_door.gdshader, part 3
+	const EDGE := Color(1.0, 1.0, 0.0, 1.0)
 	var steps: Array[Transform3D] = []  # where the plinths lie
 	var slabs := []  # [frame, half its size]: to find what lies on top somewhere
 	var ground: Callable
@@ -621,10 +714,14 @@ class Cutter:
 		carve(PackedVector2Array([a + side * 0.6, b + side, b - side, a - side * 0.6]), Vector2.ZERO)
 
 	func carve(p: PackedVector2Array, at: Vector2) -> void:
-		tone = DARK
 		var i := Geometry2D.triangulate_polygon(p)
-		for k in range(0, i.size(), 3):
-			face(range(3).map(func(j: int) -> Vector3: return Vector3(p[i[k + j]].x + at.x, p[i[k + j]].y + at.y, 0.146)), Vector3.BACK)
+		for q: Array in [[EDGE, -0.006, 0.143], [DARK, 0.0, 0.146]]:  # the lower edge of the cut looks up to the sky
+			tone = q[0]
+			for k in range(0, i.size(), 3):
+				face(
+					range(3).map(func(j: int) -> Vector3: return Vector3(p[i[k + j]].x + at.x, p[i[k + j]].y + at.y + q[1], q[2])),
+					Vector3.BACK
+				)
 
 	func plate() -> ArrayMesh:  # drawn lying: x to the east, y to the north
 		var p := PackedVector2Array()

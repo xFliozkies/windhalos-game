@@ -9,7 +9,9 @@ const STEP := 0.82  # metres from one foot to the other
 const REST := 0.62  # so much of a step before and after it a foot stands still
 const WIDE := 0.105  # so far beside the middle it sets them
 const MARKS := 48  # as in dune.gdshaderinc
-const FALSE_WAY := 9.0
+const FALSE_END := 10.9  # so far from the marker the false one gets: up to there its way is free (land/dune/dune_way.py)
+const APART := 3.6  # so many metres from the true one it comes out of the sand: nobody takes the two for one
+const LATEST := 7.2  # but never further from the marker than this: it would be gone before one has seen it
 const ANKLE := 0.19
 const HIP := Vector3(0, 0.9, 0)
 const ARM := Vector3(0.157, -0.54, 0.118)  # from the shoulder of its left arm to the hand, as it is made
@@ -19,6 +21,7 @@ var main: Node3D
 var looks := {}  # surface -> material
 var true_: Figure
 var false_: Figure
+var false_goes := 0.0  # metres
 var leg := -1
 var to := 0.0  # where it is by the last word of the host, carried on since
 var pace := 0.0
@@ -337,8 +340,14 @@ func call_(i: int) -> void:
 	var a: float = quest.State.false_ways[i]
 	var from: Vector3 = quest.State.place("marker_%d" % i) - main.DESERT
 	var line := PackedVector3Array()
-	for k in ceili(FALSE_WAY) + 1:
-		line.append(ground(from + Vector3(cos(a), 0, sin(a)) * (1.9 + k)))
+	var way := Vector3(cos(a), 0, sin(a))
+	var other: Vector3 = quest.State.on_way(i, 0.0) - main.DESERT - from
+	var begins := 1.9
+	while begins < LATEST and (way * begins).distance_to(Vector3(other.x, 0, other.z)) < APART:
+		begins += 0.1
+	false_goes = FALSE_END - begins
+	for k in ceili(false_goes) + 1:
+		line.append(ground(from + way * (begins + k)))
 	false_.begin(line, 0.0, atan2(cos(a), sin(a)))
 	false_.seen = 0.004
 
@@ -389,8 +398,8 @@ func tick(dt: float) -> void:
 	walk(dt)
 	if false_.seen > 0.0:
 		false_.v = 2.6 * smoothstep(0.0, 0.8, blows - 0.6)
-		false_.s = minf(false_.s + false_.v * dt, FALSE_WAY)
-		false_.seen = clampf(blows / 1.6, 0.005, 1.0) * (1.0 - smoothstep(FALSE_WAY - 4.0, FALSE_WAY - 0.8, false_.s))
+		false_.s = minf(false_.s + false_.v * dt, false_goes)
+		false_.seen = clampf(blows / 1.6, 0.005, 1.0) * (1.0 - smoothstep(false_goes * 0.45, false_goes - 0.6, false_.s))
 		false_.pose(dt, turn_to(Vector3.ZERO, false_.on(false_.s)), Vector3.ZERO, 0.0, 0.0, Vector3.ZERO)
 	drift()
 	reach(dt)

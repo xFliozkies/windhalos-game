@@ -96,11 +96,17 @@ ROUTES = dict(
 )  # fmt: skip
 # The bends at which each place comes into sight. Before them no sand lets it through
 GAPS = dict(oasis=(-651, 644), court=(-877, 645), door=(-897, 756))
-# The ways people walk between them, only a little trodden
+# The lines that heights, stones, plants and stalls keep to. Never change them: where these stand comes out of one row of random numbers, and one more or less free spot moves everything after it
 WAYS = [
     spline([(4, 322), (3, 306), (-4, 286), (-20, 262), (-34, 236), (-38, 214)], 1.0),
     spline([(-808, 222), (-846, 236)], 1.0),  # into Veyrath by its gate. Nothing is trodden between there and here: nobody has gone that way for long
     spline([(-38, 214), (-8, 206), (28, 186), (60, 166), (84, 146), (96, 128), (128, 92), (176, 44), (226, 2), (276, -36), (300, -54), (322, -64)], 1.0),
+]  # fmt: skip
+# The ways people really walk, only a little trodden: what one sees on the sand, and place.json. Only color. The one to Azhara goes through the opening of the great arch and round the house,
+# where the line above leads into rock and wall. tools/check_desert_memory.py measures how much is free beside it
+TRODDEN = [
+    *WAYS[:2],
+    spline([(-38, 214), (-8, 206), (38.7, 179.7), (59.8, 176), (81.7, 175.8), (91.2, 171.6), (99.2, 164.2), (103.4, 155.3), (110, 147.9), (117.8, 140.2), (124.1, 131.4), (127.5, 119), (132, 102), (146, 78), (176, 44), (226, 2), (262, -25), (276, -37.5), (285, -50), (296, -56), (306, -58), (316.5, -61)], 1.0),
 ]  # fmt: skip
 
 

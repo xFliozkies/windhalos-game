@@ -24,6 +24,7 @@ EYE = 2.0  # metres over the ground
 MARGIN = 1.0  # so much sand at least stands over the line of sight
 STEEP = 22.0  # degrees, along the way
 WIDE = 1.2  # so far from the middle of the way nothing stands
+FREE = 1.5  # and beside a trodden way, metres
 OUTPOSTS = dict(outpost_0=(-754, -860, "small", 311), outpost_1=(863, 852, "large", 61), outpost_2=(886, -891, "medium", 63))
 TALL = dict(palm_a=9.6, palm_b=7.6, palm_c=11.2, acacia=5.2)  # to the top of the crown
 TOPS = dict(
@@ -200,6 +201,48 @@ def ways():
         tell(not on, f"nothing stands on the way {n} {on[:5] or ''}")
 
 
+def trodden():
+    """What one sees as a way on the sand (dune_ground.py paints it up to 420 m from the middle) must be free to walk: no house, wall, well, no rock that stops one, and not the arch."""
+    from scipy import ndimage
+
+    import dune_rocks as R
+
+    size = {s[1]: s[3] for s in R.SHAPES if s[0] == "rock"} | dict(shoulder=(9.6, 9.0, 4.6), split=(3.6, 9.0, 2.1))
+    solid = []
+    for kind, _, at in V.stands():
+        box = V.SIZE.get(kind) or dict(wall=(-3.4, 3.4, -0.35, 0.35), well=(-1.1, 1.1, -1.1, 1.1)).get(kind)
+        solid.append((kind, box or (-1.0, 1.0, -1.0, 1.0), at))
+    for kind, x, _, z, turn, _, s in ROCKS:
+        a, high, b = (v * s for v in size[kind])
+        if high > R.SOLID:
+            solid.append((kind, (-a, a, -b, b), dict(x=x, z=z, turn=turn)))
+    g = 0.25  # the foot of the arch, as high as a player: how far is its rock?
+    u, v = np.meshgrid(np.arange(-52, 50, g), np.arange(-16, 16, g))
+    body = R.arch_shape(R.ARCH_TOP, (10.0, 12.5, 9.0), 6.8, 1.15, 301, 0.95)  # as shape() in dune_rocks.py makes it
+    rock = np.min([body(u.ravel(), np.full(u.size, y), v.ravel()) for y in (0.4, 1.0, 1.7)], 0).reshape(u.shape) < 0
+    off = ndimage.distance_transform_edt(~rock) * g
+    for i, way in enumerate(PLACE["ways"]):
+        w = np.array(way)
+        w = w[np.abs(w).max(1) < 420]
+        if not len(w):
+            print(f"      way {i} is not painted", flush=True)
+            continue
+        near = []
+        for kind, (x0, x1, z0, z1), at in solid:
+            a, b = P.turned(w[:, 0], w[:, 1], at)
+            a, b = np.maximum(x0 - a, a - x1), np.maximum(z0 - b, b - z1)
+            d = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0)
+            near.append((float(d.min()), kind, w[int(d.argmin())]))
+        a, b = P.turned(w[:, 0], w[:, 1], P.ARCH)
+        m = (np.abs(a + 1) < 50) & (np.abs(b) < 15.5)
+        if m.any():
+            d = off[((b[m] + 16) / g).astype(int), ((a[m] + 52) / g).astype(int)]
+            near.append((float(d.min()), "great arch", w[m][int(d.argmin())]))
+        near.sort(key=lambda q: q[0])
+        bad = ["%s %.1f m at %.0f, %.0f" % (k, d, *p) for d, k, p in near if d < FREE]
+        tell(not bad, f"the trodden way {i} is free, nearest {near[0][1]} {near[0][0]:.1f} m {bad[:5] or ''}")
+
+
 def guided():
     """The way the guide really takes (dune_way.py). Everything is measured here anew, against all that was built."""
     file = DATA / "way.json"
@@ -286,7 +329,7 @@ def rest():
     tell(y.min() > P.POND["level"] - 0.5, f"and no hollow ({y.min():.1f} to {y.max():.1f} m)")
 
 
-for part in (anchors, sights, ways, guided, groove, rest):
+for part in (anchors, sights, ways, trodden, guided, groove, rest):
     print(part.__name__)
     part()
 print("%d faults." % len(faults) if faults else "No faults.")

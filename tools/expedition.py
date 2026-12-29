@@ -415,6 +415,19 @@ def ball(name: str, made: str, at, half, tip=(0, 0, 0), wide=10, rows=7) -> dict
     return skin(name, made, p @ np.stack([x, y, np.cross(x, y)]) + np.array(at))
 
 
+def limb(name: str, made: str, rings: np.ndarray, wide=10) -> dict:
+    """A round thing along a bent line: middle of each ring, half as thick across, half as wide along z."""
+    q = along(len(rings) * 2 - 1, rings)
+    q[:, 3:] = np.maximum(q[:, 3:], 0.0008)
+    ahead = np.gradient(q[:, :3], axis=0)
+    across = np.cross(ahead, [0, 0, 1.0])
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    along_z = np.cross(across, ahead)
+    along_z /= np.linalg.norm(along_z, axis=1, keepdims=True)
+    a = np.linspace(0, 2 * np.pi, wide, endpoint=False)[None, :, None]
+    return skin(name, made, q[:, None, :3] + np.cos(a) * across[:, None] * q[:, None, 3:4] + np.sin(a) * along_z[:, None] * q[:, None, 4:5])
+
+
 def robe(pack: list[dict]) -> list[dict]:
     out = [p for p in pack if p["name"] in ("Part.002", "Part.003", "detail")]
     for p in out:  # pins and clasp lie on the new cape
@@ -472,13 +485,17 @@ def robe(pack: list[dict]) -> list[dict]:
             -1,
         )
         out.append(skin(f"Sleeve{n}", "Night", at))
-        for middle, half, tip in (
-            ((0.322, 0.765, 0.088), (0.030, 0.085, 0.040), (0.1, -1, 0.25)),
-            ((0.329, 0.675, 0.114), (0.0125, 0.066, 0.0125), (0.06, -1, 0.22)),
-            ((0.325, 0.700, 0.086), (0.022, 0.044, 0.028), (0.05, -1, -0.1)),
-            ((0.304, 0.735, 0.112), (0.0125, 0.046, 0.0135), (-0.3, -1, 0.5)),
-        ):  # a hand: palm, the finger that points, those that are bent, thumb
-            out.append(ball(f"Sleeve{n}", "Jet", np.array(middle) * [side, 1, 1], half, np.array(tip) * [side, 1, 1], 8, 6))
+        # a hand that hangs: wrist and palm, the finger that points, three that are bent into the palm, the thumb before them. Middle of each ring, half as thick, half as wide
+        for rings in (
+            [(0.317, 0.835, 0.076, 0.018, 0.025), (0.320, 0.785, 0.082, 0.019, 0.029), (0.323, 0.745, 0.087, 0.018, 0.037), (0.324, 0.712, 0.089, 0.014, 0.037), (0.324, 0.698, 0.089, 0.003, 0.026)],
+            [(0.324, 0.735, 0.115, 0.009, 0.010), (0.326, 0.700, 0.117, 0.0098, 0.0098), (0.328, 0.665, 0.119, 0.0086, 0.0086), (0.3285, 0.632, 0.121, 0.0076, 0.0076), (0.328, 0.608, 0.122, 0.0058, 0.0058), (0.3275, 0.602, 0.122, 0.001, 0.001)],
+            *(
+                [(0.324, 0.725, z, 0.009, 0.0092), (0.327, 0.697, z, 0.0098, 0.0094), (0.322, 0.673 + up, z, 0.0092, 0.0090), (0.303, 0.667 + up, z, 0.0082, 0.0084), (0.294, 0.684 + up, z, 0.0072, 0.0076), (0.296, 0.698 + up, z, 0.001, 0.001)]
+                for z, up in ((0.0965, 0.0), (0.0780, 0.003), (0.0605, 0.010))
+            ),
+            [(0.318, 0.775, 0.104, 0.012, 0.012), (0.309, 0.745, 0.121, 0.0115, 0.0115), (0.302, 0.716, 0.128, 0.0098, 0.0098), (0.299, 0.692, 0.128, 0.0074, 0.0074), (0.299, 0.686, 0.128, 0.001, 0.001)],
+        ):  # fmt: skip
+            out.append(limb(f"Sleeve{n}", "Jet", np.array(rings) * [side, 1, 1, 1, 1]))
         # the boot, from heel to toe, and its shaft
         a = round_(12)
         q = along(9, [(-0.118, 0.045, 0.004, 0.004), (-0.105, 0.052, 0.040, 0.050), (-0.05, 0.062, 0.046, 0.060), (0.05, 0.050, 0.050, 0.048), (0.14, 0.038, 0.048, 0.037), (0.205, 0.028, 0.034, 0.026), (0.232, 0.022, 0.004, 0.004)])  # fmt: skip

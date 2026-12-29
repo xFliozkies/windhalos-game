@@ -42,6 +42,7 @@ const PAINTED := {
 }
 const PICTURES := {"base": "BaseColor", "relief": "NormalGL", "orm": "ORM"}
 const GLOWS := {"Gold": 1.0, "Light": 1.0, "Quartz": 1.0, "Mirror": 1.0, "Blue": 0.35}  # who takes the light of "woken"; the rest a little
+const CUPS := {"Blue": 0.0, "Turquoise": 0.9, "Limestone": 0.0, "Sandstone": 0.0}  # in the desert only signs, rims and the middle of a cup wake; glaze and stone keep their color
 # What one bumps into. A part that is not named has nothing: small things, cloth, what the player turns
 const ROUND := [
 	"Sanctuary_Column",
@@ -259,7 +260,7 @@ func _surface(n: String, look: String) -> ShaderMaterial:
 	m.set_shader_parameter("rough", p.rough)
 	m.set_shader_parameter("metal", p.metal)
 	m.set_shader_parameter("shines", Vector3.ZERO if n == "Quartz" else Vector3(p.shines.r, p.shines.g, p.shines.b))
-	m.set_shader_parameter("takes", GLOWS.get(n, 0.05))
+	m.set_shader_parameter("takes", CUPS[n] if look == "desert" and n in CUPS else GLOWS.get(n, 0.05))
 	m.set_shader_parameter("crystal", 1.0 if n == "Quartz" else 0.0)
 	m.set_shader_parameter("hall", 0.0 if look in ["desert", "memory"] else 1.0)
 	if look == "memory":  # first the depth alone, then the picture: so only its nearest surface shows, not the inside

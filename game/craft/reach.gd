@@ -93,7 +93,7 @@ func begin(l: Spot) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if main.walker == null or main.menu.open or main.menu.typing or main.hom.open > 0.0:
+	if main.walker == null or main.hom == null or main.menu.open or main.menu.typing or main.hom.open > 0.0:
 		return
 	var mine: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or main.menu.testing
 	if not mine:

@@ -25,10 +25,16 @@ vec3 sand_tone(vec2 p) {
     float n = textureLod(noise, p / 410.0, 0.0).r * 0.55 + textureLod(noise, p / 67.0, 1.0).g * 0.45;
     return mix(sand_warm.rgb, sand_pale.rgb, smoothstep(0.32, 0.68, n)) * vec3(1.10, 1.17, 1.27);
 }
+// How much gravel lies here. Where it ends sand reaches over it with the wind, over some metres: fine_grows itself ends sharply
+float gravel(vec2 p) {
+    vec2 q = crosswise(p);
+    float a = textureLod(noise, vec2(q.x / 23.0, q.y / 90.0), 3.0).r - 0.5, b = textureLod(noise, vec2(q.x / 9.0 + 0.3, q.y / 41.0), 3.0).g - 0.5;
+    vec2 u = on(fine_map, p + wind.xy * (a * 5.0 + b * 2.0));
+    return (textureLod(fine_grows, u, 1.5).b + textureLod(fine_grows, u, 3.0).b + textureLod(fine_grows, u, 4.0).b) / 3.0;
+}
 // The one color of the ground: whatever stands on it, lies on it or is half covered by it takes it from here
 vec3 sand_color(vec2 p) {
-    vec4 g = textureLod(fine_grows, on(fine_map, p), 0.0);
-    return mix(SAND, WASH, g.b * 0.75) * sand_tone(p);
+    return mix(SAND, WASH, gravel(p) * 0.75) * sand_tone(p);
 }
 // One picture laid twice, moved by an amount that changes slowly from place to place: the eye finds no repeat (after Inigo Quilez)
 struct Two {
@@ -96,6 +102,38 @@ vec4 round_about(sampler2D base, sampler2D relief, vec3 at, vec3 n, float wide, 
 }
 float over_ground(vec3 world) {
     return world.y - textureLod(fine_height, on(fine_map, world.xz), 0.0).r;
+}
+
+#ifdef MIRRORS  // for whatever throws a picture of the land back: water, the mirrors of the court
+uniform vec4 plain;  // sun and sky together at the approved hour (dune.gd, apply()); times day_tint, without the sky: the sun now
+vec3 beam() {
+    return max(day_tint.rgb * plain.rgb - shade_color.rgb, vec3(0.0));
+}
+vec3 lies(vec2 p, vec3 c) {  // something of this color on the land, in the light it has there
+    vec2 u = on(fine_map, p);
+    vec4 l = textureLod(fine_light, u, 1.0);
+    vec3 n = vec3(l.r * 2.0 - 1.0, 0.0, l.g * 2.0 - 1.0);
+    n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.02));
+    return c * (ambient(n) * l.a + beam() * max(dot(n, sun_dir.xyz), 0.0) * sunlit(textureLod(fine_sun, u, 0.0).ra));
+}
+#endif
+
+uniform vec4 house[2];  // two corners of a box of stone that small fires do not shine through (remembrance/door.gd). w 0: there is none
+vec3 fire_light(vec3 world, vec3 n) {  // lamp_light(), but not through that house
+    if (house[0].w < 0.5 || lamps_mid.w <= 0.0 || distance(world, lamps_mid.xyz) > 48.0)
+        return lamp_light(world, n);
+    vec3 sum = vec3(0.0), a = world + n * 0.03;
+    for (int i = 0; i < 12; i++) {
+        vec3 q = lamps[i].xyz - a;
+        float r2 = dot(q, q);
+        if (r2 > 90.0 || lamps[i].w <= 0.0)
+            continue;
+        vec3 way = q + vec3(1e-4), s = (house[0].xyz - a) / way, e = (house[1].xyz - a) / way, lo = min(s, e), hi = max(s, e);
+        float r = sqrt(r2), inside = min(min(min(hi.x, hi.y), hi.z), 1.0) - max(max(max(lo.x, lo.y), lo.z), 0.0);
+        float t = wind.w * 1.7 + lamps[i].w * 17.0, beat = 0.88 + 0.07 * sin(t * 3.1) + 0.05 * sin(t * 7.3 + 1.0), edge = 1.0 - r2 / 90.0;
+        sum += vec3(1.0, 0.43, 0.13) * (0.22 + 0.78 * max(dot(n, q / max(r, 0.01)), 0.0)) * edge * edge * beat * 3.4 / (r2 + 0.7) * (1.0 - smoothstep(0.0, 0.45, inside * r));
+    }
+    return sum * lamps_mid.w;
 }
 
 #ifdef GROUND  // the sand itself. dune.gd makes this shader: a head of three lines, and this include
@@ -192,7 +230,9 @@ void fragment() {
         m = vec4(0.0, texture(wide_more, uw).ra, 0.0);
     }
     if (k > 0.0) {
-        g = mix(g, texture(fine_grows, uf), k);
+        vec4 here = texture(fine_grows, uf);
+        here.b = gravel(p);
+        g = mix(g, here, k);
         l = mix(l, texture(fine_light, uf), k);
         way = mix(way, texture(fine_sun, uf).ra, k);
         m = mix(m, texture(fine_more, uf), k);
@@ -296,7 +336,7 @@ void fragment() {
     ALBEDO = c;
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
-    EMISSION = c * (ambient(o) * l.a * mix(0.6, 1.0, open_) + lamp_light(world, o));
+    EMISSION = c * (ambient(o) * l.a * mix(0.6, 1.0, open_) + fire_light(world, o));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

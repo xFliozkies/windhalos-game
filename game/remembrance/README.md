@@ -40,7 +40,7 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 |---|---|
 | `quest.gd` | the controller. **What a part is and what it may use stands at its top.** Also E, J, the offers, and `beginning()`: a run at any stage, made by the rules themselves |
 | `desert.gd` | the part in the desert, stages 1 to 5: Azhara, Veyrath, the dunes, the oasis and the stair under the door. Its top lists them and explains how one gets below a land that has no hole |
-| `court.gd` | the carved stone in the canyon and the court: mirrors, cups, dial, paving, the line to the door, and the beam. It decides nothing: rays and light come from the functions under "the court" in `state.gd` |
+| `court.gd` | the carved stone in the canyon and the court: mirrors, cups, dial, paving, the line to the door, and the beam. The faces of the mirrors have a shader of their own (`GLASS`): it follows the ray they really throw back to the sky or the sand. It decides nothing: rays and light come from the functions under "the court" in `state.gd` |
 | `test_court.gd` | canyon and court, played under a sun the test sets: wrong hour, wrong order, aimed at night and caught at noon, the real scene against the rule, what it costs, all of it on foot |
 | `door.gd` | the door of two hands: gatehouse, leaves, both puzzles, the view that goes to them, the dust. Its top says how. Shader: `../shaders/remembrance_door.gdshader` |
 | `test_door.gd` | the door, played: nothing hovers, mouse and keys, back and anew, two at one leaf, it opens, on foot down the stair |
@@ -61,14 +61,14 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `book.gd` | the Ancient Book in the hands: the open book and the gloves on the camera, its words drawn once on two sheets. Models in `MODELS`, the letters in `FACE`. The measure of the stone is only drawn as cuts, never as a number |
 | `../../tools/expedition.py` | makes 21 models of the kit and the two paintings out of the pack Expedition v2, and corrects the number on `Coordinate_Tablet`; how to run it stands at its top. Do not edit those files by hand. `Sanctuary_Door`, cairn, banner and compass are not in the world yet |
 | `journal.gd` | the journal, key J |
-| `test_base.gd` | the test of the frame around it, and the tour with pictures and with the cost on the graphics card (`--part cost`) |
+| `test_base.gd` | the test of the frame around it, and the tour with pictures with the cost on the graphics card (`--part cost`) and with whole pictures in play at 1920 x 1080 at six places (`--part frames [--quality low] [--only court,door]`: middle, 95 and 99 of 100, the worst; nothing else may run then) |
 | `test_desert.gd` | stages 1 to 5 without the court, played with real keys: right, wrong, again, saved and loaded in between |
 | `test_guide.gd` | the way over the dunes on real feet, in five parts: walking all of it, running ahead, standing still, walking away and back, closing the game in each leg. In every picture the feet against the sand one sees, stones, slope, and the place the host has it |
 | `test_halls.gd` | stages 6 to 8, played the same way, and walks across each room in many directions |
 | `test_gift.gd` | stage 9: played, skipped, little motion, no sound, saved before, in and after it, with the shard already owned, two of one run, the oasis |
 | `test_kingdom.gd` | stage 10 by keys: the whole way, out and in again, 22 ways across, against each edge, through the water |
 | `test_journey.gd` | from one stage into the next: the gift, the gate, the city, the arch, the oasis, and the same on another day |
-| `tour_journey.gd` | pictures of these ways: `--quest-tour DIR --part journey` |
+| `tour_journey.gd` | pictures of these ways: `--quest-tour DIR --part journey`. With `--walk --longest 1500` instead the whole desert on real keys, from the book to the open stair (`--legs dunes,court`: some of it); in each picture it looks for jumps of the view, floating feet and places where one gets stuck |
 | `tour_kingdom.gd` | its pictures and its cost: `--quest-tour DIR --part kingdom --quest kingdom [--only 01,08 or cost or ways]` |
 | `tour_gift.gd` | its pictures and its cost: `--quest-tour DIR --part gift --gift poses,scene,flow,rooms,cost` |
 

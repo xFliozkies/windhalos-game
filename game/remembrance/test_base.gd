@@ -35,7 +35,7 @@ class Body:
 		pass
 
 
-# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,canyon,court,court_dial,court_beams,court_cost,tablets,opening,seal,cost] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
+# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,water,canyon,court,court_dial,court_beams,court_cost,tablets,opening,seal,cost,frames] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
 # desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. seal: closed, open, down the stair, the vestibule and back.
 # Every line begins with "tour:"; one that says FAULT is one.
 class Tour:
@@ -51,7 +51,7 @@ class Tour:
 		main = m
 		walker = m.walker
 		quest = m.remembrance
-		m.get_tree().create_timer(150.0).timeout.connect(m.get_tree().quit)
+		m.get_tree().create_timer(float(main.args.get("longest", "150"))).timeout.connect(m.get_tree().quit)
 		main.play()
 		main.get_tree().process_frame.connect(clock)
 		tell(
@@ -78,7 +78,8 @@ class Tour:
 				main.get_tree().process_frame.disconnect(t.clock)
 			else:
 				await call(part)
-		tell("the clock was never changed: %s" % fine(main.day.ahead == hour))
+		if not main.args.has("walk"):  # there T is held
+			tell("the clock was never changed: %s" % fine(main.day.ahead == hour))
 		tell(
 			(
 				"while playing the quest needed %.1f ms of one picture at most, less than 10: %s"
@@ -468,6 +469,22 @@ class Tour:
 		await sides("d8-at-the-stone")
 		quest.process_mode = Node.PROCESS_MODE_INHERIT
 
+	# --part guide_two [--calm]: the true and the false one at each marker, in the moment one has to choose, from where one has called
+	func guide_two() -> void:
+		await begin("dunes")
+		var g: Node3D = quest.guide
+		var store: RefCounted = quest.bridge.store.state
+		for i in int(quest.State.quest.markers):
+			store.run_of(quest.bridge.store.token).cairn = i
+			await called(i)
+			await until_(func() -> bool: return g.false_.s > 1.2, 6.0)
+			var from: Vector3 = main.DESERT + g.true_.at(g.true_.s)
+			var other: Vector3 = main.DESERT + g.false_.at(g.false_.s)
+			tell("marker %d: %.1f m between the two: %s" % [i, from.distance_to(other), fine(from.distance_to(other) > 3.0)])
+			await look_at_((from + other) * 0.5 + Vector3.UP)
+			await shot("two-%d" % i)
+			g.away()
+
 	func called(i: int) -> void:
 		await stand(quest.State.on_way(i, 0.0) - (quest.State.on_way(i, 3.0) - quest.State.on_way(i, 0.0)), 0.0)
 		await look_at_(quest.State.on_way(i, 0.5) + Vector3.UP)
@@ -540,6 +557,87 @@ class Tour:
 		await wait(7.5)
 		await shot("d5-card")
 		quest.hud.card.visible = false
+
+	# --part water [--quality low]: the oasis from two banks, at dawn, noon, dusk and night. What stands before one's eyes must also stand in the water
+	func water() -> void:
+		await begin("oasis")
+		var o: Vector3 = quest.place("oasis")
+		for h: Array in [["dawn", 6.7], ["noon", 12.0], ["dusk", 17.3], ["night", 23.0]]:
+			hour(h[1])
+			await wait(0.5)
+			for q: Array in [
+				["south", Vector3(-1.0, 0, 13.4), Vector3(4, 0.4, -14)], ["west", Vector3(-13.5, 0, 9.6), Vector3(9, 0.4, -5)]
+			]:
+				await stand(o + q[1], 0.0)
+				await look_at_(o + q[2])
+				await wait(0.4)
+				await shot("w-%s-%s" % [q[0], h[0]])
+				if h[0] == "noon":
+					mirrored(q[0], o.y)
+
+	# --part above: the oasis as whoever stands on a high crest or flies there sees it
+	func above() -> void:
+		var o: Vector3 = quest.place("oasis")
+		await stand(o + Vector3(0, 0, 16), 0.0)
+		var cam := Camera3D.new()
+		cam.far = 9000.0
+		cam.fov = 60.0
+		main.add_child(cam)
+		for q: Array in [["high", Vector3(50, 75, 95)], ["crest", Vector3(-70, 26, 60)]]:
+			cam.look_at_from_position(o + q[1], o)
+			cam.make_current()
+			await wait(1.0)
+			await shot("above-" + q[0])
+		cam.queue_free()
+		walker.cam.make_current()
+
+	func bright(d: PackedByteArray) -> float:
+		var sum := 0.0
+		for n in d:
+			sum += n
+		return sum / d.size()
+
+	func mirrored(bank: String, level: float) -> void:  # every palm and acacia in the picture: is its crown darker than the sky over it, and is it so in the water too?
+		var cam: Camera3D = walker.cam
+		var p := main.get_viewport().get_texture().get_image()
+		var share := p.get_height() / main.get_viewport().get_visible_rect().size.y
+		var seen := 0
+		for kind: Dictionary in main.dune.kinds_of("res://data/dune/grown.bin"):
+			if not main.dune.TRUNKS.has(kind.name) or not (kind.name.begins_with("palm") or kind.name == "acacia"):
+				continue
+			var v: PackedFloat32Array = kind.rows
+			for i in range(0, v.size(), 12):
+				var size := Vector3(v[i], v[i + 4], v[i + 8]).length()
+				var high: float = {"palm_a": 8.4, "palm_b": 6.2, "palm_c": 10.0, "acacia": 4.4}[kind.name] * size
+				var crown: Vector3 = main.DESERT + Vector3(v[i + 3], v[i + 7] + high, v[i + 11])
+				if crown.distance_to(cam.global_position) > 60.0:
+					continue
+				var pairs := []
+				for y: float in [-1.0, 1.0]:  # in the water, and before the sky
+					var a := Vector3(crown.x, level + y * (crown.y - level), crown.z)
+					var b := a + Vector3.UP * y * 5.0
+					var t := (cam.global_position.y - level) / maxf(cam.global_position.y - a.y, 0.01)
+					var hit := cam.global_position.lerp(a, t)
+					if cam.is_position_behind(a) or (y < 0.0 and main.depth_at(hit.x, hit.z) < 0.15):
+						break
+					var light := []
+					for c: Vector3 in [a, b]:
+						var at := Rect2i(Vector2i(cam.unproject_position(c) * share) - Vector2i(10, 10), Vector2i(20, 20))
+						if Rect2i(Vector2i.ZERO, p.get_size()).encloses(at):
+							light.append(p.get_region(at).get_data())
+					if light.size() < 2:
+						break
+					pairs.append(light.map(bright))
+				if pairs.size() < 2 or pairs[1][0] > pairs[1][1] * 0.9:
+					continue
+				seen += 1
+				tell(
+					(
+						"%s bank, %s: %.0f before a sky of %.0f, in the water %.0f of %.0f: %s"
+						% [bank, kind.name, pairs[1][0], pairs[1][1], pairs[0][0], pairs[0][1], fine(pairs[0][0] < pairs[0][1] * 0.93)]
+					)
+				)
+		tell("%s bank, trees looked at: %d: %s" % [bank, seen, fine(seen > 0)])
 
 	# --part canyon: the carved stone and the bare one. court: the court from 1, 2, 5 and 15 m on four sides at noon, in the morning, at dusk and at night. court_dial: the dial at both cuts, a cup. court_beams:
 	# a beam that misses, one that catches, all three caught. The hours are set here, whatever --sun says
@@ -861,6 +959,149 @@ class Tour:
 		await begin("hall")
 		await wait(1.0)
 		await measure("the door, everything open", port)
+
+	# --part frames [--quality low]: how long whole pictures take in play along the way, at 1920 x 1080, with the quest and without it. Nothing else may run.
+	# --only church,village,guide,oasis,court,door: some of them
+	func frames() -> void:
+		main.get_window().size = Vector2i(1920, 1080)
+		var port: RID = main.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(port, true)
+		tell("%s, %s, %s" % [RenderingServer.get_video_adapter_name(), main.get_viewport().get_visible_rect().size, main.level])
+		var only: String = main.args.get("only", "church,village,guide,oasis,court,door")
+		for n: String in only.split(","):
+			var each := Callable()
+			match n:
+				"church":
+					await stand(quest.place("church") + Vector3(0, 0.1, 8), 0.0)
+					await look_at_(quest.place("church") + Vector3(0, 2.5, -9))
+				"village":
+					await begin("tablet")
+					await stand(main.DESERT + Vector3(-150, 0, 243), 40.0)
+				"guide":
+					await begin("dunes")
+					await called(0)
+					await follow_(20.0, 4.0)
+					each = func(_i: int) -> void:
+						var p: Vector3 = quest.State.on_way(0, maxf(quest.guide.true_.s - 4.0, 0.0))
+						walker.position = Vector3(p.x, main.ground_at(p.x, p.z) + 0.03, p.z)
+						walker.velocity = Vector3.ZERO
+				"oasis":
+					await begin("oasis")
+					await stand(quest.place("oasis") + Vector3(-1.0, 0, 13.4), 0.0)
+					await look_at_(quest.place("oasis") + Vector3(0, 0.4, -6))
+				"court":
+					await begin("court")
+					hour(12.0)
+					for w: String in ["moon", "star", "sun"]:
+						await aimed(w, Vector3.ZERO, "f")
+					await stand(quest.place("court") + Vector3(1.5, 0, -11.0), 0.0)
+					await look_at_(quest.place("court") + Vector3(0, 0.8, 4.0))
+				"door":
+					await begin("seal")
+					await at_leaf(4)
+					each = func(i: int) -> void:
+						if i % 60 == 0:  # to and fro: always a stone on its way
+							var cells: Array = quest.parts[0].door.leaves[4].cells
+							var free: int = cells.find(0)
+							click(4, free - 1 if free % 4 > 0 else free + 1)
+			await wait(1.5)
+			# in turns, for what settles after one has come would count for the first: everything, nothing of it, only what is seen, only what works
+			for how: String in ["with the quest", "without it", "only drawn", "only at work", "with the quest", "without it"]:
+				if n in ["guide", "door"] and how.begins_with("only"):
+					continue  # there the quest leads
+				quest.visible = how in ["with the quest", "only drawn"]
+				quest.process_mode = Node.PROCESS_MODE_INHERIT if how in ["with the quest", "only at work"] else Node.PROCESS_MODE_DISABLED
+				await wait(0.3)
+				var whole: Array[float] = []
+				var card: Array[float] = []
+				var last := Time.get_ticks_usec()
+				for i in 700:
+					if each.is_valid() and quest.process_mode == Node.PROCESS_MODE_INHERIT:
+						each.call(i)
+					var built := pipelines_()
+					await RenderingServer.frame_post_draw
+					var now := Time.get_ticks_usec()
+					if i >= 30:
+						whole.append((now - last) / 1000.0)
+						if now - last > 20000:  # whose is it? A picture that is long with the quest asleep is not the quest's
+							tell(
+								(
+									"%s %s: picture %d took %.1f ms, new pipelines %d"
+									% [n, how, i, (now - last) / 1000.0, pipelines_() - built]
+								)
+							)
+						card.append(RenderingServer.viewport_get_measured_render_time_gpu(port))
+					last = now
+				whole.sort()
+				card.sort()
+				var many_ := whole.size()
+				tell(
+					(
+						"%s %s: picture %.2f ms in the middle, 95 of 100 under %.2f, 99 under %.2f, worst %.2f; card %.2f in the middle, 95 under %.2f; %s"
+						% [
+							n,
+							how,
+							whole[many_ / 2],
+							whole[many_ * 95 / 100],
+							whole[many_ * 99 / 100],
+							whole[-1],
+							card[many_ / 2],
+							card[many_ * 95 / 100],
+							"the card limits" if card[many_ / 2] > whole[many_ / 2] * 0.85 else "the processor limits"
+						]
+					)
+				)
+			quest.visible = true
+			quest.process_mode = Node.PROCESS_MODE_INHERIT
+			if n == "door":
+				await tap(KEY_E)
+
+	func pipelines_() -> int:  # compiled while playing: each may hold a picture
+		var all := 0
+		for i: int in [
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION
+		]:
+			all += RenderingServer.get_rendering_info(i)
+		return all
+
+	# --part each: who in the quest needs the time? One node after the other sleeps, in the village, and the middle of 200 pictures is told
+	func each() -> void:
+		main.get_window().size = Vector2i(1920, 1080)
+		await begin("tablet")
+		await stand(main.DESERT + Vector3(-150, 0, 243), 40.0)
+		await wait(2.0)
+		tell("everything at work: %.2f ms" % await middle())
+		for c: Node in quest.get_children():
+			var was_: int = c.process_mode
+			c.process_mode = Node.PROCESS_MODE_DISABLED
+			await wait(0.1)
+			var took := await middle()
+			c.process_mode = was_ as Node.ProcessMode
+			tell(
+				(
+					"%s (%s) sleeps: %.2f ms"
+					% [c.name, (c.get_script() as Script).resource_path.get_file() if c.get_script() else c.get_class(), took]
+				)
+			)
+		quest.set_process(false)
+		tell("quest.gd itself sleeps: %.2f ms" % await middle())
+		quest.set_process(true)
+		tell("everything at work: %.2f ms" % await middle())
+		quest.process_mode = Node.PROCESS_MODE_DISABLED
+		tell("all of it sleeps: %.2f ms" % await middle())
+		quest.process_mode = Node.PROCESS_MODE_INHERIT
+
+	func middle() -> float:
+		var took: Array[float] = []
+		var last := Time.get_ticks_usec()
+		for i in 200:
+			await RenderingServer.frame_post_draw
+			took.append((Time.get_ticks_usec() - last) / 1000.0)
+			last = Time.get_ticks_usec()
+		took.sort()
+		return took[100]
 
 	func measure(what: String, port: RID) -> void:
 		var got := []

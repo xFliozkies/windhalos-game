@@ -422,6 +422,21 @@ func water() -> void:
 	var p: Dictionary = place.pond
 	var q := PlaneMesh.new()
 	q.size = Vector2(p.rx, p.rz) * 2.6
+	var seen: Dictionary = main.read(DATA + "oasis.json")  # what stands round it, for the mirror
+	var trees := PackedVector4Array()
+	var tall := PackedFloat32Array()
+	for e: Array in seen.trees:
+		trees.append(Vector4(e[0] + main.DESERT.x, e[1], e[2] + main.DESERT.z, e[3]))
+		tall.append(e[4])
+	var ridge := PackedFloat32Array()
+	for e: Array in seen.ridge:
+		ridge.append_array([e[0], e[1]])
+	var line := Image.create_from_data(seen.ridge.size(), 1, false, Image.FORMAT_RGF, ridge.to_byte_array())
+	mats.water.set_shader_parameter("crest", ImageTexture.create_from_image(line))
+	mats.water.set_shader_parameter("stand", main.picture(DATA + "oasis.png"))
+	mats.water.set_shader_parameter("trees", trees)
+	mats.water.set_shader_parameter("tall", tall)
+	mats.water.set_shader_parameter("pond", Vector4(p.x + main.DESERT.x, p.level, p.z + main.DESERT.z, trees.size()))
 	node(q, Transform3D(Basis(), Vector3(p.x, p.level, p.z)), mats.water, false)
 
 
@@ -533,6 +548,8 @@ func apply(l: Dictionary) -> void:  # look_dune.json
 	for n: String in ["rock", "rock_out", "building", "water", "ground", "ground_open", "ground_trail", "plant", "cloth", "drift", "plume"]:
 		tell(mats[n], l.ground)
 		tell(mats[n], l.get(n.get_slice("_", 0), {}))
+	var light := Color(l.sun.color).srgb_to_linear() * float(l.sun.energy) + Color(l.shade.color).srgb_to_linear() * float(l.shade.energy)
+	mats.water.set_shader_parameter("plain", Vector4(light.r, light.g, light.b, 1.0))
 	for q: Array in melting:
 		tell(q[0], l.ground)
 		tell(q[0], l.rock)

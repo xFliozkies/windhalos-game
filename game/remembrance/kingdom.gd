@@ -61,7 +61,7 @@ var asked := 0.0  # until then the arch does not ask again
 func _init() -> void:
 	space = 3
 	shell = Node3D.new()
-	shell.visible = false
+	show_(false)
 
 
 func _ready() -> void:
@@ -146,7 +146,7 @@ func step_over() -> void:  # while nothing but light is to be seen
 	w.turn = turn
 	w.tilt = 0.0
 	w.reset_physics_interpolation()
-	shell.visible = goes == "in"
+	show_(goes == "in")
 	if goes == "in":
 		inside = true
 		entered.emit()
@@ -199,7 +199,7 @@ static func deck(x: float) -> float:  # the back of the bridge
 # ---- each frame while one is in the space of the sanctuary
 func tick(dt: float) -> void:
 	var here: bool = main.golden_at(main.walker.position)
-	shell.visible = here or quest.warming
+	show_(here or quest.warming)
 	if here != inside and not quest.warming:  # set down here by --quest, or taken away by the quest
 		inside = here
 		if here and me().distance_to(quest.place("kingdom_entry") - main.SANCTUARY) < 1.0:
@@ -231,8 +231,13 @@ func once(key: String, now: bool, lines := []) -> void:  # each line one time in
 		quest.voice(key, [key] + lines)
 
 
+func show_(on: bool) -> void:  # it works only while it is shown: its people cost 8 ms of every picture, wherever one is
+	shell.visible = on
+	shell.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
 func leave() -> void:
-	shell.visible = false
+	show_(false)
 	inside = false
 	hear(false)
 
@@ -248,7 +253,6 @@ func hear(on: bool) -> void:
 		if is_instance_valid(p):
 			p.queue_free()
 	sings.clear()
-	shell.process_mode = Node.PROCESS_MODE_INHERIT if on or quest.warming else Node.PROCESS_MODE_DISABLED
 	if not on:
 		quest.hush(said.keys())
 		said.clear()

@@ -199,10 +199,10 @@ def points(g):
     return np.meshgrid(g["x"] + np.arange(g["nx"]) * g["s"], g["z"] + np.arange(g["nz"]) * g["s"])
 
 
-def distance_to_ways(x, z):
+def distance_to_ways(x, z, lines=P.WAYS):
     way = np.full(x.shape, 99.0, np.float32)
     m = (np.abs(x) < 420) & (np.abs(z) < 420)
-    way[m] = spatial.cKDTree(np.concatenate(P.WAYS)).query(np.stack([x[m], z[m]], 1), workers=-1)[0]
+    way[m] = spatial.cKDTree(np.concatenate(lines)).query(np.stack([x[m], z[m]], 1), workers=-1)[0]
     return way
 
 
@@ -248,8 +248,15 @@ def shelter(x, z):
     import dune_village as V
 
     out = np.zeros(x.shape, np.float32)
-    for kind, _, at in V.stands():
-        if kind in V.SIZE:
+    door = (
+        "door",
+        0,
+        dict(x=P.DOOR["x"], z=P.DOOR["z"], turn=0.0),
+    )  # the gatehouse over the stair (game/remembrance/door.gd): nothing blows through its doorway
+    for kind, _, at in [*V.stands(), door]:
+        if kind == "door":
+            x0, x1, z0, z1, reach = -2.1, 2.1, -1.2, 5.6, 8.0
+        elif kind in V.SIZE:
             x0, x1, z0, z1 = V.SIZE[kind]
             reach = 13.0 if kind == "tower" else 8.0
         elif kind == "wall":
@@ -275,7 +282,7 @@ def lies(name, g, h):  # what lies where: green, path, bare ground with stones, 
     ripple = smooth(-0.42, 0.22, fbm(x, z, 47, 84, 2) + 0.3) * (1 - slip)
     green, wet, path = [np.zeros_like(h)] * 3
     if name == "fine":
-        e, way = shore(x, z), distance_to_ways(x, z)
+        e, way = shore(x, z), distance_to_ways(x, z, P.TRODDEN)
         green = (1 - smooth(1.15, 2.1, e + 0.35 * grad(x / 6, z / 6, 86))) * smooth(0.94, 1.03, e)
         wet = 1 - smooth(0.99, 1.16, e)
         path = 1 - smooth(0.7, 2.0, way + 0.5 * grad(x / 3, z / 3, 87))
@@ -288,6 +295,9 @@ def lies(name, g, h):  # what lies where: green, path, bare ground with stones, 
             far = np.hypot(a / (42 if q is P.ARCH else 11), b / (17 if q is P.ARCH else 7)) + 0.3 * grad(x / 7, z / 7, 89)
             wash = np.maximum(wash, 1 - smooth(0.7, 1.25, far))
         wash = wash * (1 - green)
+        # dry herbs further out, in patches: from a crest the hollow is no empty bowl. Only color; no plant is placed by it
+        dry = (1 - smooth(1.6, 5.2, e + 1.6 * grad(x / 19, z / 19, 90))) * smooth(-0.15, 0.40, grad(x / 9, z / 9, 91))
+        green = np.maximum(green, 0.42 * dry * smooth(0.94, 1.03, e))
         crests(h, x, z, steep)
     c = lambda *a: np.clip(np.stack(a, -1), 0, 1)  # noqa: E731
     picture(c(green, path, wash, shelter(x, z) if name == "fine" else np.zeros_like(h)), f"{name}_grows.png")
@@ -310,7 +320,7 @@ def main():
         for j in jobs:
             picture(*j.result())
     json.dump(
-        dict(fine=P.FINE, far=P.FAR, sun=SUN.tolist(), pond=P.POND, court=P.COURT, door=P.DOOR, canyon=P.CANYON, routes=P.ROUTES, gaps=P.GAPS, gate=P.GATE, arch=P.ARCH, stand=P.STAND, ways=[w.round(2).tolist() for w in P.WAYS], villages=P.VILLAGES),
+        dict(fine=P.FINE, far=P.FAR, sun=SUN.tolist(), pond=P.POND, court=P.COURT, door=P.DOOR, canyon=P.CANYON, routes=P.ROUTES, gaps=P.GAPS, gate=P.GATE, arch=P.ARCH, stand=P.STAND, ways=[w.round(2).tolist() for w in P.TRODDEN], villages=P.VILLAGES),
         open(OUT / "place.json", "w"),
     )  # fmt: skip
     print("the desert, %.1f s" % (time.time() - t0))

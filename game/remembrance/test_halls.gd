@@ -183,15 +183,17 @@ func test_wrong_ways_with_paintings() -> void:
 	await way([[0.0, -20.5], [4.4, -23.0], [8.2, -23.0]])
 	var want: Array = quest.State.quest.murals
 	var was: Array = quest.snap.murals.duplicate()
+	# they hang by chance, and one order in 23 is solved by exchanging the last two: then another one is taken
+	var other := 1 if was[0] == want[0] and was[1] == want[1] else 2
 	await take(3)
-	await before(2)
-	await use("exchanges two", picture(2), "DO_SWAP")
+	await before(other)
+	await use("exchanges two", picture(other), "DO_SWAP")
 	ok(
 		"they hang the other way round",
-		await until(func() -> bool: return quest.snap.murals[2] == was[3] and quest.snap.murals[3] == was[2])
+		await until(func() -> bool: return quest.snap.murals[other] == was[3] and quest.snap.murals[3] == was[other])
 	)
-	ok("they slide to their places", await until(func() -> bool: return absf(hall.boards[was[3]].z - hall.PLACES[2]) < 0.06))
-	await use("the other one", picture(2), "DO_LOOK")
+	ok("they slide to their places", await until(func() -> bool: return absf(hall.boards[was[3]].z - hall.PLACES[other]) < 0.06))
+	await use("the other one", picture(other), "DO_LOOK")
 	await tap(KEY_E)
 	await before(3)
 	await use("and back", picture(3), "DO_SWAP")

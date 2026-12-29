@@ -40,6 +40,33 @@ const SCENE := 7.0  # seconds
 static var FILM := Transform3D(Basis(), at_ + main_desert() + Vector3(0.35, 1.72, 7.3)).looking_at(
 	at_ + main_desert() + Vector3(0.0, 1.32, 3.9)
 )  # from there one sees both leaves, and between them the stair
+const DEEP := """shader_type spatial;  // the way on at the foot of the stair: one sees some metres of a passage, before it is dark. It is drawn on a flat piece, by asking where the eye would meet its walls
+render_mode unshaded, shadows_disabled;
+#include "res://shaders/air.gdshaderinc"
+#include "res://shaders/place.gdshaderinc"
+varying vec3 at;
+varying vec3 way;
+void vertex() {
+	at = VERTEX;
+	way = VERTEX - (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+}
+void fragment() {
+	vec3 v = normalize(way), half_ = vec3(1.0, 1.0, 0.0), s = (sign(v) * half_ - at) / (v + vec3(1e-5));
+	float t = min(s.x, s.y);
+	vec3 p = at + v * t, n = s.x < s.y ? vec3(-sign(v.x), 0.0, 0.0) : vec3(0.0, -sign(v.y), 0.0);
+	vec2 u = s.x < s.y ? vec2(p.z, p.y) : vec2(p.z, p.x), cell = vec2(u.x / 0.9 + 0.5 * floor(u.y / 0.5), u.y / 0.5);
+	vec2 edge = abs(fract(cell) - 0.5);
+	float joint = max(smoothstep(0.475, 0.495, edge.x), smoothstep(0.46, 0.485, edge.y)), own = texture(noise, floor(cell) * 0.137).r;
+	vec3 c = vec3(0.40, 0.23, 0.12) * (0.75 + 0.5 * own) * (0.8 + 0.4 * texture(noise, u / 1.7).g) * (1.0 - 0.6 * joint);
+	float beat = 0.92 + 0.05 * sin(wind.w * 5.3) + 0.03 * sin(wind.w * 12.1), light_ = 0.0;
+	for (int i = 0; i < 2; i++) {  // the two lanterns before it, and far in the glow of the first room
+		vec3 q = vec3(i == 0 ? -0.78 : 0.78, -0.63, 0.75) - p;
+		light_ += (0.25 + 0.75 * max(dot(n, normalize(q)), 0.0)) / (dot(q, q) + 0.8);
+	}
+	float far = exp(-abs(p.z + 7.5) * 0.45) * 0.10;
+	ALBEDO = c * vec3(1.0, 0.55, 0.24) * (light_ * 0.55 * exp(p.z * 0.22) + far) * beat;
+}
+"""
 var open := false
 var stair := Node3D.new()
 var snap := {}
@@ -106,7 +133,15 @@ func plan() -> void:
 	jobs.append(func() -> void: of_stair("Flagstone_2m", at_ + Vector3(0, -2.17, -1.15), 0.0, true))
 	for y: float in [-0.10, 0.02]:  # the roof of the tunnel, and over it the edge that holds the sand
 		jobs.append(func() -> void: of_stair("Flagstone_2m", at_ + Vector3(0, y, -1.55 if y < 0.0 else -1.49), 0.0, true))
-	jobs.append(func() -> void: night(Vector3(X, FLOOR, DOOR - STEP - 0.15), Vector2(2.2, 2.0)).reparent(stair, false))
+	jobs.append(
+		func() -> void:
+			var m := ShaderMaterial.new()
+			m.shader = Shader.new()
+			m.shader.code = DEEP
+			var into := night(Vector3(X, FLOOR, DOOR - STEP - 0.15), Vector2(2.2, 2.0))
+			into.material_override = m
+			into.reparent(stair, false)
+	)
 	jobs.append(slope)
 	jobs.append_array(door.jobs())
 	offers.append_array(door.offers())

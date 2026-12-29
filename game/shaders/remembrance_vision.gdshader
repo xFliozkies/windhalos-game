@@ -50,7 +50,7 @@ void fragment() {
     // the ripples of dune_water.gdshader, or the city would lie on the water and not in it
     float puff = front(p);
     vec2 a = texture(noise, (p - w * t * 0.42) / 3.1).gb - 0.5, b = fine > 0.5 ? texture(noise, (p.yx - w.yx * t * 0.30 + 3.0) / 1.7).gb - 0.5 : a * 0.5;
-    vec2 s = (a * 0.6 + b * 0.4) * mix(0.025, 0.070, puff);
+    vec2 s = (a * 0.6 + b * 0.4) * mix(0.025, 0.070, puff) * smoothstep(-0.10, 0.55, depth);
     vec3 n = normalize(vec3(s.x, 1.0, s.y)), r = reflect(v, n);
     r.y = abs(r.y) + 0.002;
     float edge = smoothstep(0.0, 0.10, depth);

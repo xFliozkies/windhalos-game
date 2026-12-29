@@ -1,11 +1,13 @@
 shader_type spatial;  // the door of two hands (remembrance/door.gd). part 0: the painted face of a stone, 1: sand that lies against the walls, 2: the whole picture, that closes over the joints,
-// 3: hewn stone. COLOR of it: green its tone, blue how far inside, alpha how much sky comes there
+// 3: hewn stone. COLOR of it: red 0.5 as it is, 0.65 rubbed pale, 1 carved; green its tone (carved: 0 in the depth, 1 the edge that catches light), blue how far inside, alpha how much sky comes there
+// 4: the bed the painted stones slide in; "gap" says where it lies open
 render_mode specular_disabled, ambient_light_disabled;
 #include "dune.gdshaderinc"
 uniform float part = 0.0;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float alive = 1.0;  // 0: dead stone, the picture can only be guessed
 uniform float whole = 0.0;  // part 2: how much of it is there
+uniform vec4 gap = vec4(0.0);  // part 4: middle and half width of what is open, in parts of the board
 uniform float dressed = 0.0;  // part 3: 1 for the leaves, that were smoothed before they were carved
 varying vec3 at;
 varying vec3 world;
@@ -20,7 +22,7 @@ void vertex() {
 }
 void fragment() {
     vec3 n = normalize(side), o = n, c;
-    float open_ = 1.0;
+    float open_ = 1.0, outside = 1.0;
     if (part > 0.5 && part < 1.5) {
         float d = distance(world, CAMERA_POSITION_WORLD), low = over_ground(world);
         vec2 u = crosswise(world.xz) / 1.5;
@@ -32,7 +34,7 @@ void fragment() {
         float grain = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
         if (low < 0.035 * grain)  // it ends in the sand of the ground without a line
             discard;
-    } else if (part > 2.5) {
+    } else if (part > 2.5 && part < 3.5) {
         vec3 own = normalize((vec4(n, 0.0) * MODEL_MATRIX).xyz);
         float low = over_ground(world), d = distance(world, CAMERA_POSITION_WORLD), inner = COLOR.b;
         vec4 t = round_about(stone_base, stone_relief, at, own, 2.0, mix(0.55, 0.30, dressed), o, open_);
@@ -51,6 +53,25 @@ void fragment() {
         c = mix(c, sand, max(lies, blown * 0.30) * (1.0 - 0.7 * inner));
         open_ *= COLOR.a;
         c *= 1.22 - 0.35 * inner;
+        c *= 1.0 + 0.45 * step(0.6, COLOR.r) * step(COLOR.r, 0.8);
+        if (COLOR.r > 0.8) {  // cut into it: the pattern of the rock ends at its edge
+            c = mix(STONE * 0.36, mix(STONE, SAND * 0.70, 0.62) * 1.5, COLOR.g) * (0.88 + 0.24 * n1.g);
+            o = n;
+            open_ = 0.8;
+        }
+        outside = max(1.0 - step(0.5, inner), step(COLOR.g, 0.01) * step(COLOR.r, 0.55)) * (1.0 - dressed);  // and what is behind the joints
+    } else if (part > 3.5) {
+        vec2 p = vec2(UV.x - 0.5, 0.5 - UV.y) - gap.xy, in_ = gap.zw - abs(p);
+        vec4 rock = texture(stone_base, UV * 0.8), cut = texture(stone_relief, UV * 0.8);
+        c = mix(STONE, SAND * 0.70, 0.45) * mix(1.0, dot(rock.rgb / STONE, vec3(0.3333)), 0.6) * 0.92;
+        // two grooves worn by the stones, and the shade of those that stand round it: most of it falls from above
+        float cell = min(gap.z, gap.w) * 2.0, rail = abs(abs(p.y) - cell * 0.27);
+        c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.009, rail));
+        c *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.004, abs(rail - 0.011)));
+        float top = gap.w - p.y;
+        open_ = (1.0 - 0.72 * exp(-max(top, 0.0) / 0.045)) * (1.0 - 0.55 * exp(-max(in_.x, 0.0) / 0.022)) * (1.0 - 0.35 * exp(-max(gap.w + p.y, 0.0) / 0.018));
+        o = normalize(n + vec3(cut.rg * 2.0 - 1.0, 0.0) * 0.4);
+        c *= open_;
     } else {
         vec2 p = UV;
         vec4 wide = texture(noise, p * 0.9 + 0.13), fine_ = texture(noise, p * 4.7 + 0.41);
@@ -80,7 +101,7 @@ void fragment() {
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
     float back = max(0.45 - o.y, 0.0) * (1.0 - smoothstep(0.0, 3.0, over_ground(world)));
-    EMISSION = c * ((ambient(o) + bounce_color.rgb * back * 0.8) * open_ + lamp_light(world, o));
+    EMISSION = c * ((ambient(o) + bounce_color.rgb * back * 0.8) * open_ + (outside > 0.5 && (part > 2.5 || part > 0.5 && part < 1.5) ? fire_light(world, o) : lamp_light(world, o)));
     FOG = air(world, CAMERA_POSITION_WORLD);
 }
 void light() {

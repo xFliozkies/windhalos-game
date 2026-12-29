@@ -139,6 +139,14 @@ func stands() -> void:
 	var sand := painted(null, 1.0)
 	shown(cut.drift, sand, self)
 	heap = shown(cut.heap, sand, self)
+	# what the small fires do not shine through; from outside, for its walls lean and are rough
+	var at: Vector3 = main.DESERT + position
+	var box_: Array[Vector4] = [
+		Vector4(at.x - OUTER + 0.17, at.y - 3.0, at.z + BACK + 0.15, 1.0), Vector4(at.x + OUTER - 0.17, at.y + TOP, at.z + FRONT - 0.2, 1.0)
+	]
+	for m: ShaderMaterial in coats + [main.dune.mats.get("ground"), main.dune.mats.get("ground_open"), main.dune.mats.get("ground_trail")]:
+		if m:
+			m.set_shader_parameter("house", box_)
 
 
 func shown(m: Mesh, with: Material, on: Node3D) -> MeshInstance3D:
@@ -202,6 +210,7 @@ func paint() -> void:
 				e.set_surface_override_material(made.find(SIDES[n]), m)
 				e.set_surface_override_material(made.find("Limestone"), quest.kit.mats.desert.Sandstone)
 			else:  # it has lain in the wind for longer than gold keeps its shine
+				e.set_surface_override_material(made.find("Jet"), quest.kit.mats.desert.Sandstone)
 				e.set_surface_override_material(made.find("Gold"), quest.kit.mats.desert.Oxide)
 				e.set_surface_override_material(made.find("Blue"), quest.kit.mats.desert.Sandstone)
 		var q := QuadMesh.new()
@@ -210,6 +219,11 @@ func paint() -> void:
 		l.over.position.z = 0.0742
 		l.over.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		l.over.visible = false
+		var bed := QuadMesh.new()
+		bed.size = Vector2.ONE * 1.05
+		l.bed = shown(bed, painted(null, 4.0), l.board)
+		l.bed.position.z = 0.0385
+		l.bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lay(n, true)
 
 
@@ -360,6 +374,14 @@ func lay(n: int, all: bool) -> void:  # every stone where it belongs
 	if all:
 		l.goes.clear()
 		l.sinks = -1.0
+		gap(n, l.cells.find(0), l.cells.find(0))
+
+
+func gap(n: int, a: int, b: int) -> void:  # the bed is open there, or while a stone glides from one to the other between the two
+	if leaves[n].has("bed"):
+		var middle := (place(n, a) + place(n, b)) * 0.5
+		var far := (place(n, a) - place(n, b)).abs() * 0.5 + Vector3.ONE * 0.5 / n
+		leaves[n].bed.material_override.set_shader_parameter("gap", Vector4(middle.x, middle.y, far.x, far.y) / 1.05)
 
 
 func moves(n: int, before: Array) -> void:
@@ -370,6 +392,7 @@ func moves(n: int, before: Array) -> void:
 		l.sinks = 0.0
 		quest.play("sand", part.quest.place("leaf_" + SIDES[n].to_lower()), false)
 		return
+	gap(n, before.find(0), l.cells.find(0))
 	for t: int in gone:
 		l.goes[t] = {"from": l.tiles[t].position, "to": place(n, l.cells.find(t)), "t": 0.0}
 		puff.reparent(l.board, false)
@@ -598,6 +621,7 @@ func stones(dt: float) -> void:
 			l.tiles[t].position = g.from.lerp(g.to, smoothstep(0.0, 1.0, g.t))
 			if g.t >= 1.0:
 				l.goes.erase(t)
+				gap(n, l.cells.find(0), l.cells.find(0))
 		if l.whole >= 0.0 and l.whole < 1.0 and l.goes.is_empty():
 			l.whole = 1.0 if quest.calm() else minf(l.whole + dt / JOINS, 1.0)
 			joined(n)
@@ -924,14 +948,36 @@ class Mason:
 		var was := leaning
 		leaning = false
 		var y := (LINTEL + TOP) * 0.5 - 0.01
-		var z := FRONT + 0.012 - y * LEANS
+		var z := FRONT + 0.028 - y * LEANS
+		tone = Color(1.0, 0.0, 0.0, 1.0)  # round everything the stone is cut away, and there it is dark
+		for i in 28:
+			face(
+				(
+					[Vector3(0, y, z + 0.002)]
+					+ [i, i + 1].map(
+						func(k: int) -> Vector3: return Vector3(cos(k * TAU / 28.0) * 0.205, y + sin(k * TAU / 28.0) * 0.205, z + 0.002)
+					)
+				),
+				Vector3.BACK
+			)
+		tone = Color(0.65, 1.0, 0.0, 1.0)
 		disc(Vector3(0, y, z), 0.185, 0.06, 0.0, TAU, 0.0)
 		for s: float in [-1.0, 1.0]:
 			for row in 3:
 				for i in 9 - row * 2:
 					var a := 0.215 + i * 0.105
 					var on := Transform3D(Basis(Vector3.BACK, s * (0.05 + 0.02 * i)), Vector3(s * a, y + 0.10 - row * 0.085 - i * 0.004, z))
+					tone = Color(1.0, 0.0, 0.0, 1.0)
+					var dark := [
+						Vector3(-s * 0.004, -0.050, 0.002),
+						Vector3(s * 0.108, -0.050, 0.002),
+						Vector3(s * 0.108, 0.043, 0.002),
+						Vector3(-s * 0.004, 0.043, 0.002)
+					]
+					face(dark.map(func(q: Vector3) -> Vector3: return on * q), Vector3.BACK)
+					tone = Color(0.65, 0.5, 0.0, 1.0)
 					block(Vector3(0, -0.038, -0.03), Vector3(s * 0.099, 0.038, 0.026 - row * 0.006), 0.008, 0.004, on)
+		tone = Color(0.5, 0.5, 0.0, 1.0)
 		leaning = was
 
 	func disc(at: Vector3, wide: float, high: float, from: float, to: float, hole: float) -> void:  # a raised round, or a part of one
@@ -1004,6 +1050,7 @@ class Mason:
 			var x := 0.17 + i * 0.122
 			block(Vector3(s * x, 0.23, z - 0.02), Vector3(s * (x + 0.058), low - 0.21, z + 0.012), 0.012, 0.004)
 		var at := Vector3(s * end, high + 0.10, z)
+		tone.r = 0.65
 		var from := PI * 0.5 if s > 0.0 else 0.0
 		disc(at, 0.14, 0.05, from, from + PI * 0.5, 0.0)
 		disc(at, 0.215, 0.035, from, from + PI * 0.5, 0.18)
@@ -1011,6 +1058,7 @@ class Mason:
 			var t := from + PI * 0.5 * (i + 0.5) / 5.0
 			var on := Transform3D(Basis(Vector3.BACK, t), at)
 			block(Vector3(0.245, -0.014, -0.02), Vector3(0.36, 0.016, 0.034), 0.006, 0.002, on)
+		tone.r = 0.5
 		tone.a = 1.0
 
 	# ---- the sand that the wind has laid against the walls. moves: only what lies before the closed leaves

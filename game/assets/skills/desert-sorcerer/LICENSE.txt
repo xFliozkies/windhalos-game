@@ -6,8 +6,9 @@ reference pictures and texts in this folder ("the pack"). It does not cover
 the code of the game.
 
 1. Where it comes from
-   VANIE20 made the pack for the game Windhalos with generators of 3D models
-   and pictures.
+   The idea and the direction are by VANIE20, who made the pack for the game
+   Windhalos. The pictures were generated with ChatGPT (OpenAI), the 3D models
+   were made with Claude (Anthropic).
 
 2. What is allowed
    a) The Windhalos project and those who work on it may use, change, copy and

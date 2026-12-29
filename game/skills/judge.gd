@@ -7,13 +7,13 @@ signal told(v: Array, to: int)  # to 0: everybody
 const Catalog := preload("catalog.gd")
 const Execution := preload("execution.gd")
 # what a player asks: [LOADOUT, five numbers], [BEGIN, request, skill, eyes, goal], [RELEASE, eyes, goal], [AIM, eyes, goal], [STOP], [FELT, number of the blow, health it took], [SHELL, share of the armor that is left],
-# [HOLDS, whether the God Shard of Memory is in their hand], [OUT]: they cannot come into the arena, or have left it
-enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL, HOLDS, OUT }
+# [HOLDS, whether the God Shard of Memory is in their hand], [OUT]: they cannot come into the arena, or have left it. [GO, eyes, goal]: the ritual is over, now they cast it
+enum { LOADOUT, BEGIN, RELEASE, AIM, STOP, FELT, SHELL, HOLDS, OUT, GO }
 # what is told: [CAST, who, token, skill, stage, from, goal, seconds since then, charge, dominion, empowered, cooldown], [BEAT, who, token, kind, index, from, to, seconds since then], [END, who, token, why, where],
 # [HIT, who, skill, victim, number, harm, from where, push, burns, stun], [STACKS, who, how many], [BEAM, who, token, where], [NO, request, why], [ARMOR, who, share], [HOLDER, who, whether they hold the shard],
 # [ARENA, whose, token, place, stage, seconds since then, everybody in it], [CLONE, whose, token, index, whether it stands, from, to, seconds since then]
 enum { CAST, BEAT, END, HIT, STACKS, BEAM, NO, ARMOR, HOLDER, ARENA, CLONE }
-enum { RITE, CASTING, ACTIVE }  # the stages of a cast
+enum { RITE, CASTING, ACTIVE, READY }  # the stages of a cast. READY comes after RITE: it waits in the hands until they cast it
 enum { OPENS, STANDS, CLOSES }  # and of the arena of Dominion
 const EYE := 1.7
 const TALL := 1.85
@@ -123,6 +123,9 @@ func hears(who: int, v: Array) -> void:
 				c.run.release(c.run.hands)
 		AIM:
 			_aims(who, c, v[1], v[2])
+		GO:
+			if c.run.hands and c.run.casts[c.run.hands].stage == "ready" and _aims(who, c, v[1], v[2]):
+				c.run.go(c.run.hands)
 		STOP:
 			if c.run.hands:
 				c.run.cancel(c.run.hands, "interrupted")
@@ -216,7 +219,7 @@ func _reaches(who: int, d: Dictionary, feet: Vector3, goal: Vector3) -> String: 
 	return ""
 
 
-func _renew(_token: int, who: int) -> Array:  # the ritual is over: where does it go now
+func _renew(_token: int, who: int) -> Array:  # it is cast: where does it go now
 	var c := of(who)
 	var d: Dictionary = c.run.casts[c.run.hands].skill
 	var feet: Variant = world.feet(who)
@@ -274,7 +277,7 @@ func advance(dt: float) -> void:
 
 func _cast(who: int, token: int, k: Dictionary) -> Array:
 	var c := of(who)
-	var stage: int = {"ritual": RITE, "casting": CASTING, "active": ACTIVE}[k.stage]
+	var stage: int = {"ritual": RITE, "ready": READY, "casting": CASTING, "active": ACTIVE}[k.stage]
 	var since: float = c.run.now - (k.active if stage == ACTIVE else k.start)
 	return [
 		CAST,
@@ -297,7 +300,7 @@ func _changed(token: int, stage: String, _at: float, who: int) -> void:
 	if stage == "targeting":
 		return
 	var k: Dictionary = c.run.casts.get(token, {})
-	if stage == "ritual":
+	if stage in ["ritual", "ready"]:
 		told.emit(_cast(who, token, k), 0)
 		return
 	if stage == "casting":

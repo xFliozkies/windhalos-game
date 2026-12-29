@@ -8,7 +8,7 @@ DIR must exist. GODOT is the engine in `.local/`.
 | `GODOT --headless --path game --script res://skills/preview.gd` | loading and effects; without `--headless` and with `-- DIR` also pictures |
 | `uv run play.py friends` | messages, also broken ones |
 | `uv run play.py --skills DIR --part keys` | real keys and mouse, the shard on the wheel, rituals and how they break off, the bar, the list |
-| `... --part once` | one press is one cast, whatever else is pressed |
+| `... --part once` | clicks and keys again and again: nothing before the ritual is over, then one cast |
 | `... --part hangs` | how long Dust Devil holds whom |
 | `... --part dome` and `--part domes` | a whole Dominion with the partner, with pictures; its other ends |
 | `... --part clones` | the figures of a Sandstorm |

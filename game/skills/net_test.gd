@@ -132,9 +132,18 @@ func host_blows() -> void:
 			break
 		rested(2)
 		await wait(0.15)
-	ok("the guest breaks one", s.show_.clones.stand().size() < 4)
-	ok("no stack for it, and nobody is hurt", s.judge.of(2).stacks <= before and lost == hurt)
-	ok("another one rises", await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 2.5))
+	var age: float = s.show_.live.values().reduce(func(m: float, c: Dictionary) -> float: return c.t if c.id == 1 else m, -1.0)
+	ok("the guest breaks one, %.1f s after the storm began" % age, s.show_.clones.stand().size() < 4)
+	# the lance goes on through the figure: whoever stands behind it is struck too, and only that brings a stack
+	var struck := lost > hurt
+	ok(
+		"no stack for it: %d before, %d now, this one lost %.0f" % [before, s.judge.of(2).stacks, lost - hurt],
+		s.judge.of(2).stacks - before == int(struck) or not struck and s.judge.of(2).stacks < before
+	)
+	ok(
+		"another one rises, unless the storm ends first",
+		await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 2.5) or age > 4.8
+	)
 	ok("all go with the storm", await until_(func() -> bool: return s.show_.clones.all.is_empty(), 9.0))
 	await wait(2.0)
 
@@ -179,7 +188,7 @@ func guest_blows() -> void:
 	main.words.chosen = s.SHARD
 	await wait(0.8)
 	await at_other(1)
-	await asks(12)  # one press, and then many others
+	await asks(12)  # many clicks during the ritual change nothing
 	for i in 6:
 		click([MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT][i % 2], true)
 		await frames(1)
@@ -198,6 +207,11 @@ func guest_blows() -> void:
 	ok("and still up there: %.1f m" % (other().y - ground), other().y > ground + 1.0)
 	# the figures
 	put(0.0, -13.0, 180.0)
+	await until_(func() -> bool: return rite(1), 12.0)
+	s.cools.clear()
+	await asks(12)  # it is ready before the figures are there: the storm is short
+	await said_()
+	ok("the lance waits", waits())
 	ok("four figures", await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 12.0))
 	ok("they wear the name of the host", s.show_.clones.all.values().all(func(q: Dictionary) -> bool: return q.f.label.text == "Mara"))
 	await wait(0.6)
@@ -206,17 +220,24 @@ func guest_blows() -> void:
 		if s.show_.clones.stand().size() < 4:
 			break
 		s.cools.clear()
-		await asks(12)
-		while rite(2):  # the eyes follow the nearest until the lance flies
+		if not waits():
+			await asks(12)
+		var t0: float = s.now
+		while rite(2) or s.now - t0 < 0.1:  # the eyes follow the nearest until the lance flies
 			var all: Array = s.show_.clones.stand()
 			var from: Vector3 = main.walker.position
 			all.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(from) < b.distance_to(from))
 			if not all.is_empty():
 				look(all[0] + Vector3.UP * 1.0)
 			await main.get_tree().process_frame
+		await goes()
 		await until_(func() -> bool: return s.show_.clones.stand().size() < 4, 0.6)
-	ok("one falls apart", s.show_.clones.stand().size() < 4)
-	ok("another one rises", await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 2.5))
+	var age: float = s.show_.live.values().reduce(func(m: float, c: Dictionary) -> float: return c.t if c.id == 1 else m, -1.0)
+	ok("one falls apart, %.1f s after the storm began" % age, s.show_.clones.stand().size() < 4)
+	ok(
+		"another one rises, unless the storm ends first",
+		await until_(func() -> bool: return s.show_.clones.stand().size() == 4, 2.5) or age > 4.8
+	)
 	ok("all go with the storm", await until_(func() -> bool: return s.show_.clones.all.is_empty(), 9.0))
 
 

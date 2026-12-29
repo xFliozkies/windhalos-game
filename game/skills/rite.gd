@@ -82,6 +82,8 @@ func tick(dt: float, feet: Vector3, lies: Vector3, ahead: float, calm: bool) -> 
 	var full := opens * (1.0 + 0.45 * gone if well else 1.0 - gone)  # well done it flies apart, broken it falls together
 	var glows := (1.0 - gone) * (0.8 if calm else 1.0)
 	var beat := 1.0 - fmod(t, each) / each if spoken() < words.size() else 0.0
+	if spoken() >= words.size() and id != Catalog.RESONANCE:  # all is said: it waits, and breathes
+		beat = 0.6 if calm else 0.75 + 0.45 * sin(t * 5.0)
 	for i in rings.size():
 		var wide: float = [WIDE, WIDE * 1.16, WIDE * 0.62, WIDE * 1.08][i] * full
 		rings[i].transform = Transform3D(

@@ -1,7 +1,7 @@
 extends Node
 # The skills of the Desert Sorcerer, as the player has them. They answer only while the mouse wheel stands on the God Shard of Memory (SHARD, a place in LIST of words/words.gd). 1 2 3 4 choose a normal skill, R the ultimate, K opens the list to put others in their places (hud.gd).
-# One press is one cast: the hands begin its ritual at once, one seal for each word of Kirren, and only at the end of it something happens. Its goal lies on the ground until then and follows the eyes.
-# Whatever else is pressed meanwhile does nothing. Only a stun, death, the menu or the wheel that puts the shard away break it off, and it costs nothing. Boulder Hurl charges as long as its key is held.
+# A key begins the ritual of its skill at once, one seal for each word of Kirren. Then the skill waits in the hands, for as long as they like, and the left button casts it. Its goal lies on the ground until then and follows the eyes.
+# Whatever else is pressed meanwhile does nothing. Only a stun, death, the menu or the wheel that puts the shard away break it off, and it costs nothing. Boulder Hurl charges as long as the left button is held.
 # Who may cast what, and whom it hits, the host decides (judge.gd). Here are the keys, the words to and from the host, and what a blow does to the player of this computer.
 # What one sees and hears: show.gd. What is still missing: ../../docs/desert-sorcerer/
 const Judge := preload("judge.gd")
@@ -33,8 +33,7 @@ var hud: Hud
 var arena: Arena
 var loadout := PackedInt32Array(Catalog.FIRST)
 var aiming := 0  # the skill that waits for free hands
-var charging := 0.0  # seconds the key of the boulder has been held
-var lifts := KEY_1  # and which key that is
+var charging := 0.0  # seconds the left button has been held for the boulder
 var swallowed := {}  # buttons that went down while the hands were bound: nobody hears of them, nor that they are let go
 var waits := 0.0  # seconds it still waits
 var request := 0
@@ -185,7 +184,7 @@ func hears(v: Array) -> void:
 					shell = Catalog.ARMOR.bears
 				if v[3] == 9 and v[4] == Judge.ACTIVE:
 					_dives(v[6])
-				hud.casts(v[3])
+				hud.casts(v[3], v[4] == Judge.READY)
 		Judge.END:
 			var c: Dictionary = show_.live.get(Vector2i(v[1], v[2]), {})
 			if me and not c.is_empty():
@@ -410,7 +409,7 @@ func _soars(dt: float) -> bool:  # Judgment of the Sun: they rise off the ground
 	var w: CharacterBody3D = main.walker
 	var c := casting()
 	if soars.is_empty():
-		if c.get("id", 0) != 15 or c.stage == Judge.RITE:
+		if c.get("id", 0) != 15 or c.stage in [Judge.RITE, Judge.READY]:
 			return false
 		soars = {"from": w.position.y, "t": 0.0, "ends": "", "pictures": 0}
 	soars.t += dt
@@ -450,6 +449,10 @@ func casting() -> Dictionary:  # the own cast that needs the hands
 
 func binds() -> bool:  # the hands perform a skill, or are about to, or the sand of an arena closes round them: whatever else is pressed does nothing
 	return aiming > 0 or asked > 0.0 or arena.holds() or not casting().is_empty()
+
+
+func lies_ready() -> bool:  # its ritual is over, it waits for the left button
+	return casting().get("stage", Judge.RITE) == Judge.READY
 
 
 func holds_hands() -> bool:  # they are sand, or under the ground: the wheel cannot put anything away
@@ -506,7 +509,6 @@ func pick(id: int) -> void:  # its key
 	else:
 		aiming = id
 		waits = PATIENCE
-		lifts = KEYS[loadout.find(id)]
 		if _free_hands():
 			_commit()
 
@@ -532,8 +534,6 @@ func _commit() -> void:  # the hands are free: the ritual begins, or one hears w
 		say(WHY[spot[1]])
 		return
 	request += 1
-	if d.targeting == "charged":
-		charging = 0.001
 	asked = 0.001
 	if free:
 		judge.of(main.net.me).run.ready.clear()
@@ -570,6 +570,8 @@ func _input(e: InputEvent) -> void:
 	if not _awake() or main.hom.open > 0.0:
 		return
 	if binds() and _is_swallowed(e):
+		if lies_ready() and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_goes()
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -596,6 +598,17 @@ func _is_swallowed(e: InputEvent) -> bool:  # what the hands do not do while the
 		return false
 	swallowed[e.button_index] = true
 	return true
+
+
+func _goes() -> void:  # the left button: now it is cast. The boulder is lifted, and charges until the button is let go
+	var c := casting()
+	var spot := _spot(c.d)
+	if spot[1] != "":
+		say(WHY[spot[1]])
+		return
+	if c.id == 4:
+		charging = 0.001
+	ask([Judge.GO, main.walker.cam.global_position, spot[0]])
 
 
 func _throws() -> void:
@@ -627,11 +640,11 @@ func tick(dt: float) -> void:
 				say(WHY.busy)
 	if charging > 0.0:
 		charging += dt
-		if not Input.is_physical_key_pressed(lifts):
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_throws()
 	var c := casting()
 	if not c.is_empty():
-		main.walker.rooted = main.walker.rooted or c.id == 15 or Catalog.ultimate(c.id) and c.stage == Judge.RITE
+		main.walker.rooted = main.walker.rooted or c.id == 15 and c.stage != Judge.READY or Catalog.ultimate(c.id) and c.stage == Judge.RITE
 		if _breaks():
 			ask([Judge.STOP])
 	said -= dt
@@ -650,7 +663,7 @@ func tick(dt: float) -> void:
 func _marks() -> void:  # the goal on the ground, and how far it can lie
 	var all := []
 	var c := casting()
-	var id: int = c.id if c and (c.stage == Judge.RITE or c.id == 4) else 0  # until the ritual is over one can still choose, and a boulder goes where one looks at last
+	var id: int = c.id if c and (c.stage in [Judge.RITE, Judge.READY] or c.id == 4) else 0  # until it is cast one can still choose, and a boulder goes where one looks at last
 	var d := Catalog.definition(id)
 	if id and d.targeting != "self":
 		var spot := _spot(d)

@@ -27,7 +27,7 @@ const Invite := preload("invite.gd")
 # raise PROTOCOL with every change of the messages
 const PORT := 24877
 const CALL := 24878
-const PROTOCOL := 124
+const PROTOCOL := 125
 enum {
 	HELLO = 1,
 	WELCOME,
@@ -838,7 +838,8 @@ const ASKS := [
 	[TYPE_INT, TYPE_FLOAT],
 	[TYPE_FLOAT],
 	[TYPE_BOOL],
-	[]
+	[],
+	[TYPE_VECTOR3, TYPE_VECTOR3]
 ]
 const SAYS := [
 	[TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT, TYPE_BOOL, TYPE_BOOL, TYPE_FLOAT],

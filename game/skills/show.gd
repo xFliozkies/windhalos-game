@@ -508,6 +508,10 @@ func _casts(v: Array, late: float) -> void:
 	if c.stage == Judge.RITE:
 		_speaks(c.who, c.id, c.t)
 		return
+	if c.stage == Judge.READY:  # the circle stays and glows. Whoever comes only now sees it too
+		if not rites.has(c.who):
+			_speaks(c.who, c.id, c.t + Catalog.rite(c.id))
+		return
 	if rites.has(c.who):
 		rites[c.who].ends(true)
 	if c.stage == Judge.ACTIVE:
@@ -905,7 +909,7 @@ func _ends(k: Vector2i, why: String, at: Vector3) -> void:
 	live.erase(k)
 	if hands.has(c.who) and hands[c.who].id == c.id and (not c.begun or c.id == 15):
 		hands.erase(c.who)
-	if c.stage == Judge.RITE and rites.has(c.who):
+	if c.stage in [Judge.RITE, Judge.READY] and rites.has(c.who):
 		rites[c.who].ends(false)
 		return
 	if deserts.has(c.key):
@@ -1053,7 +1057,7 @@ func _spins(who: int, dt: float) -> void:  # held up in the air by Dust Devil: t
 
 
 func _moves(k: Vector2i, c: Dictionary, dt: float) -> void:
-	if c.stage == Judge.RITE:
+	if c.stage in [Judge.RITE, Judge.READY]:
 		return
 	var from := _feet(c.who) if c.who else Vector3.INF
 	match c.id:
@@ -1390,7 +1394,7 @@ func _floats(who: int, dt: float) -> void:  # the God Shard of Memory over their
 	if n.mesh == null and effects.cache.loaded:
 		n.mesh = effects.cache.things.crystal[0]
 		n.material_override = effects.cache.things.crystal[1]
-	var speaks: bool = hands.get(who, {}).get("stage", Judge.ACTIVE) == Judge.RITE
+	var speaks: bool = hands.get(who, {}).get("stage", Judge.ACTIVE) in [Judge.RITE, Judge.READY]
 	var rests_: bool = hands.has(who) and not speaks  # the hands throw something: it waits a little higher, out of their way
 	var size := 0.15 if eyes else 0.22
 	var up: Vector3 = main.walker.cam.global_basis.y if eyes else Vector3.UP
@@ -1685,6 +1689,8 @@ func _hand(who: int) -> float:  # for figure/gestures.gd, below 0: they rest
 	if not hands.has(who):
 		return -1.0
 	var h: Dictionary = hands[who]
+	if h.stage == Judge.READY:  # they stay in the last seal
+		return h.id * Gestures.SPAN + Gestures.RITES + minf(Catalog.rite(h.id) + h.t, 9.9)
 	return h.id * Gestures.SPAN + [Gestures.RITES, 0.0, Gestures.RELEASED][h.stage] + minf(h.t, 9.9)
 
 

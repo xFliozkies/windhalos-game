@@ -109,17 +109,14 @@ func use(id: int, long := 0.0) -> void:  # with the keys, as a player does
 		await lets_go()
 
 
-func asks(id: int) -> void:  # its key: the ritual begins. That of the boulder stays down
+func asks(id: int) -> void:  # its key: the ritual begins
 	var k: Key = s.KEYS[s.loadout.find(id)]
-	if id == 4:
-		press(k, true)
-	else:
-		await tap(k)
+	await tap(k)
 	await frames(4)
 
 
 func lets_go() -> void:
-	press(s.KEYS[s.loadout.find(4)], false)
+	click(MOUSE_BUTTON_LEFT, false)
 	await frames(2)
 
 
@@ -128,7 +125,31 @@ func rite(who := 0) -> bool:  # 0: this player
 	return s.show_.live.values().any(func(c: Dictionary) -> bool: return c.who == who and c.stage == Judge.RITE)
 
 
-func spoken(who := 0) -> void:  # until the ritual is over
+func waits(who := 0) -> bool:  # it is ready, and waits for the left button
+	who = who if who else main.net.me
+	return s.show_.live.values().any(func(c: Dictionary) -> bool: return c.who == who and c.stage == Judge.READY)
+
+
+func spoken(who := 0) -> void:  # until the ritual is over, and then it is cast
+	await said_(who)
+	await goes(who)
+
+
+func goes(who := 0) -> void:  # the left button. For the boulder it stays down
+	if not waits(who):
+		return
+	if who and who != main.net.me:
+		s.judge.hears(who, [Judge.GO, s.judge.of(who).eyes, s.judge.of(who).goal])
+		return
+	var heavy: bool = s.casting().id == 4
+	click(MOUSE_BUTTON_LEFT, true)
+	await frames(2)
+	if not heavy:
+		click(MOUSE_BUTTON_LEFT, false)
+		await frames(1)
+
+
+func said_(who := 0) -> void:  # until the ritual is over
 	var t := 0.0
 	while rite(who) and t < 6.0:
 		await main.get_tree().process_frame
@@ -196,9 +217,25 @@ func keys() -> void:
 	await wait(0.4)
 	await tap(KEY_3)
 	await frames(2)
-	await spoken()
+	await said_()
+	await wait(1.2)
+	ok(
+		"spoken to its end it waits: " + s.hud.under.text,
+		waits() and s.left(11) == 0.0 and s.show_.rites.has(1) and "Left" in s.hud.under.text
+	)
+	await shot("keys-2-ready")
+	await right()
+	await tap(KEY_1)
+	ok("the right button and the keys do not take it away", waits() and s.casting().id == 11)
+	main.walker.tilt = 0.9
+	await frames(3)
+	await goes()
+	ok("into the sky it does not go, and stays ready: " + s.hud.line.text, waits() and s.hud.line.text in s.WHY.values())
+	main.walker.tilt = deg_to_rad(-10.0)
+	await frames(3)
+	await goes()
 	await frames(2)
-	ok("spoken to its end it casts", s.show_.has(1, 11) and s.left(11) > 12.0)
+	ok("the left button casts it", s.show_.has(1, 11) and s.left(11) > 12.0)
 	await shot("keys-3-rests")
 	await tap(KEY_3)
 	ok("it rests: no goal", s.aiming == 0)
@@ -247,11 +284,16 @@ func keys() -> void:
 	s.cools.clear()
 	s.judge.of(1).run.ready.clear()
 	await asks(4)
-	await lets_go()
-	await spoken()
+	click(MOUSE_BUTTON_LEFT, true)
 	await frames(2)
+	await lets_go()
+	await said_()
+	await wait(0.3)
+	ok("a click during the ritual throws nothing", waits())
+	await goes()
+	await lets_go()
 	var flies: Array = s.show_.live.values().filter(func(c: Dictionary) -> bool: return c.id == 4 and c.begun)
-	ok("let go too early it flies after the ritual, weakly", flies.size() == 1 and flies[0].charge == 0.0)
+	ok("a short click after it does, weakly", flies.size() == 1 and flies[0].charge < 0.3)
 	await wait(2.2)
 	await word("tak")
 	await wait(1.2)
@@ -521,6 +563,7 @@ func hurt() -> void:  # the partner does it to this player
 	await wait(0.4)
 	s.judge.of(99).loadout = PackedInt32Array([4, 5, 8, 12, 15])
 	s.judge.hears(99, [Judge.BEGIN, 200, 5, p.at + Vector3.UP * 1.7, main.walker.position])
+	await spoken(99)
 	await wait(2.2)
 	ok("in peace nobody is hurt", main.life.health == 100.0)
 	main.net.fights = true
@@ -805,7 +848,10 @@ func once() -> void:  # one press is one cast: whatever else is pressed meanwhil
 			if begun.is_empty():  # afterwards it rests, and says so
 				text = s.hud.line.text
 		ok(
-			'%s: pressed on and on, it comes, and once: %s, said %s, "%s"' % [Catalog.definition(id).name, begun, said, text],
+			(
+				'%s: clicked on and on, it comes after the ritual, and once: %s, said %s, "%s"'
+				% [Catalog.definition(id).name, begun, said, text]
+			),
 			began and begun.values() == [id] and said.is_empty() and not text in s.WHY.values()
 		)
 		s.judge.told.disconnect(hears)
@@ -1133,6 +1179,10 @@ func hand() -> void:  # the shard over the palm, the own one and that of somebod
 	await asks(5)
 	await wait(0.7)
 	await shot(hour + "hand-ritual")
+	await said_()
+	await wait(0.6)
+	await shot(hour + "hand-ready")
+	await goes()
 	await wait(2.0)
 	await partner(2.6)
 	main.dev.parts.partner.turn = main.walker.turn + PI * 0.85

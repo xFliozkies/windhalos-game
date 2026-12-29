@@ -17,7 +17,7 @@
 | `effects.gd` | hands out these shapes and takes them back: `solid()` stands or flies, `project()` lies on the land |
 | `test.gd`, `preview.gd`, `play_test.gd`, `net_test.gd` | see TESTING.md |
 
-A cast has three stages (`RITE`, `CASTING`, `ACTIVE` in `judge.gd`). In the ritual nothing happens yet: the eyes still lead the goal, and only at its end the host takes origin and goal anew, checks them, and starts the cooldown. Broken off, it costs nothing.
+A cast has four stages (`RITE`, `READY`, `CASTING`, `ACTIVE` in `judge.gd`). In the ritual nothing happens yet, and then the skill waits for the left button: only at that click the host takes origin and goal anew, checks them, and starts the cooldown. Broken off, it costs nothing.
 
 **The arenas are spaces of their own** (`main.gd`: `ARENA_LINE`, `ARENAS`, `arena_at()`): z above 14336, eight places beside each other in x, space 4 to 11. Whatever asks whether two things are in the same space (`space_at()`) keeps them apart from each other and from the world, so nobody sees, hears or strikes from one into another. The host gives out the place and says who is in it, when it stands and when it closes; each computer moves only its own player and remembers where they stood. In there `arena.lights()` puts its own light over that of the day in each picture; the next word of `day.gd` takes it away again. The maps of the land stay laid while one is in there (`enter_space()`): to hand them over cost a picture of 60 ms.
 

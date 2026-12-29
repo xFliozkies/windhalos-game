@@ -65,10 +65,10 @@ func say(text: String) -> void:
 	stays = 1.8
 
 
-func casts(id: int) -> void:  # the name in letters everybody can read, and how it is spoken
+func casts(id: int, ready := false) -> void:  # the name in letters everybody can read, and how it is spoken
 	var d := Catalog.definition(id)
 	line.text = d.name
-	under.text = "Hold its key: charge      Let go: throw" if id == 4 else d.phrase
+	under.text = ("Hold the left button: charge      Let go: throw" if id == 4 else "Left button: cast it") if ready else d.phrase
 	stays = 1.6
 
 
@@ -100,7 +100,7 @@ func _process(dt: float) -> void:
 	bar.visible = dark > 0.0
 	if bar.visible:
 		bar.queue_redraw()
-	var on: bool = stays > 0.0 and not main.menu.open and not main.menu.at_home and not is_open()
+	var on: bool = (stays > 0.0 or skills.lies_ready()) and not main.menu.open and not main.menu.at_home and not is_open()
 	line.modulate.a = move_toward(line.modulate.a, 1.0 if on else 0.0, dt * 6.0)
 	under.modulate.a = line.modulate.a
 	if is_open() and (main.menu.open or main.walker.held or not skills.holding()):
@@ -191,7 +191,7 @@ func _page() -> void:
 				main
 				. menu
 				. label(
-					"Choose a place below, then the skill for it. One press of its key casts it, and only a blow, the menu or the wheel break it off.",
+					"Choose a place below, then the skill for it. Its key begins the ritual, then the left button casts it. Only a blow, the menu or the wheel break it off.",
 					23,
 					Vector2(120, 142),
 					Color(main.menu.INK, 0.72),
@@ -278,7 +278,9 @@ func _explain(id: int) -> void:
 			)
 		)
 	else:
-		parts.append("Hold its key to charge, let go to throw" if id == 4 else "One press of its key casts it")
+		parts.append(
+			"After the ritual hold the left button to charge, let go to throw" if id == 4 else "After the ritual the left button casts it"
+		)
 		parts.append("A ritual of %.1f s, ready again after %d s" % [Catalog.rite(id), d.cooldown])
 	if d.range > 0.0:
 		parts.append("Reaches %d m" % d.range)

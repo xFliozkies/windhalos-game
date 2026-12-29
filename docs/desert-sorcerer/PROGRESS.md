@@ -2,9 +2,15 @@
 
 Phases 1 to 9, the rework and the second round are built and tested on one Windows computer (2026-12-29). Not pushed or merged yet: the license of the pack is open. The parts on Phase 1 and 2 below describe those phases as they were; how it works now: ARCHITECTURE.md.
 
+## Cast by a click (2026-12-29)
+
+The owner wished it so after the second round: the key only begins the ritual, then the skill waits, and the left button casts it. `PROTOCOL` is 125. On this code, all without a window: rules 618 and effects 108 checks, `once` 4, `keys` 41, `hits` 24, `hurt` 20, `hangs` 6, `domes` 6, friends: no faults. Host and guest: `blows` 15 and 17, `dome` 20 and 23 checks, 0 faults. In `blows` the guest sometimes misses the running figures; if it strikes one in the last second of the storm no other can rise, so the test allows that.
+
+The tables below are from the code before it.
+
 ## The second round, after the owner had played it (2026-12-29)
 
-The shard floats over the open hand. One press is one cast. Dust Devil holds people in the air, Quicksand is 5 m wide, the Leviathan dives straight down. Dominion is an arena of its own with an hourglass. Figures of sand run in the Sandstorm. The light of Judgment stands in the sky. `PROTOCOL` is 124.
+The shard floats over the open hand. One press was one cast. Dust Devil holds people in the air, Quicksand is 5 m wide, the Leviathan dives straight down. Dominion is an arena of its own with an hourglass. Figures of sand run in the Sandstorm. The light of Judgment stands in the sky. `PROTOCOL` was 124.
 
 Windows, Godot 4.8, Vulkan, RTX 5060 Laptop.
 

@@ -215,7 +215,8 @@ func good_spells() -> Array:  # skills, as skills/skills.gd asks for them
 		[5, 1, 9.5],
 		[6, 0.5],
 		[7, true],
-		[8]
+		[8],
+		[9, place(1), place(1)]
 	]
 
 
@@ -258,6 +259,8 @@ func bad_spells() -> Array:
 		[7, 1],
 		[8, true],
 		[9],
+		[9, place(1), Vector3(0, NAN, 0)],
+		[10],
 		[-1],
 		["BEGIN"],
 		[],

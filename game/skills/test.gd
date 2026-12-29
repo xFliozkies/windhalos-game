@@ -86,11 +86,16 @@ func starts(id: int, goal: Vector3, who := 1) -> String:  # its ritual begins. -
 	return ""
 
 
-func cast(id: int, goal: Vector3, who := 1) -> String:  # and it is spoken to its end. -> why not
+func cast(id: int, goal: Vector3, who := 1) -> String:  # it is spoken to its end, and cast. -> why not
 	var why := starts(id, goal, who)
 	if why == "":
 		lasts(Catalog.rite(id) + 0.005)
+		go(goal, who)
 	return why
+
+
+func go(goal: Vector3, who := 1) -> void:  # the left button
+	judge.hears(who, [Judge.GO, field.at[who] + Vector3.UP * 1.7, goal])
 
 
 func lasts(seconds: float, answers := true) -> void:
@@ -138,15 +143,21 @@ func rituals() -> void:
 		check(k.stage == "ritual" and count(Judge.CAST) == 1 and told[0][4] == Judge.RITE and hits().is_empty(), "%d: nothing yet" % id)
 		check(judge.of(1).run.remaining(id) == 0.0 and beats_("impact").is_empty(), "%d: it does not rest yet" % id)
 		lasts(0.1)
-		check(count(Judge.CAST) == 2 and told[1][4] != Judge.RITE, "%d: then it goes on" % id)
+		check(count(Judge.CAST) == 2 and told[1][4] == Judge.READY and k.stage == "ready", "%d: then it is ready" % id)
+		lasts(8.0)
+		check(count(Judge.CAST) == 2 and hits().is_empty() and judge.of(1).run.remaining(id) == 0.0, "%d: and waits" % id)
+		go(field.at[2])
+		go(field.at[2])
+		check(count(Judge.CAST) == 3 and told[2][4] in [Judge.CASTING, Judge.ACTIVE], "%d: cast once, whoever asks twice" % id)
+		judge.hears(1, [Judge.STOP])
 	check(Catalog.rite(Catalog.RESONANCE) == 0.0, "the passive one is not cast")
 
 	# broken off it costs nothing: the player says so, dies, or puts the shard away
-	for how: String in ["stop", "death", "away"]:
+	for how: String in ["stop", "death", "away", "stop ", "death ", "away "]:  # with a space: when it is ready already
 		anew()
 		starts(5, field.at[2])
-		lasts(0.6)
-		match how:
+		lasts(0.6 if how == how.strip_edges() else 2.0)
+		match how.strip_edges():
 			"stop":
 				judge.hears(1, [Judge.STOP])
 			"death":
@@ -163,27 +174,37 @@ func rituals() -> void:
 	anew([12, 5, 8, 4, 14])
 	field.at[3] = Vector3(-10, 0, -2)
 	starts(12, AHEAD)
+	go(AHEAD)
 	lasts(0.5)
 	field.at[1] = Vector3(0, 0, -2)
-	judge.hears(1, [Judge.AIM, EYES + Vector3(0, 0, -2), Vector3(-10, 1.2, -2)])
-	lasts(2.0)
+	lasts(1.0)
+	go(Vector3(-10, 1.2, -2))
+	lasts(1.0)
 	check(hits(2).is_empty() and hits(3).size() == 1, "it goes where one looks at the end")
 	anew()
 	starts(5, field.at[2])
-	lasts(0.5)
-	judge.hears(1, [Judge.AIM, EYES, Vector3(0, 0, -80)])
-	lasts(4.0)
-	check(count(Judge.NO) == 1 and count(Judge.END) == 1 and hits().is_empty(), "a goal too far at the end: nothing")
-	check(judge.of(1).run.remaining(5) == 0.0, "and it costs nothing")
+	lasts(1.5)
+	go(Vector3(0, 0, -80))
+	lasts(2.0)
+	check(count(Judge.NO) == 1 and count(Judge.END) == 0 and hits().is_empty(), "a goal too far: nothing")
+	check(judge.of(1).run.remaining(5) == 0.0 and judge.of(1).run.hands > 0, "it costs nothing and stays ready")
+	go(field.at[2])
+	lasts(2.0)
+	check(hits().size() == 1, "a better one, and it comes")
 
-	# Boulder Hurl let go during the ritual
+	# Boulder Hurl: what is pressed during the ritual does nothing
 	anew()
 	starts(4, AHEAD)
 	lasts(0.3)
+	go(AHEAD)
 	judge.hears(1, [Judge.RELEASE, EYES, AHEAD])
-	check(judge.of(1).run.hands > 0 and hits().is_empty(), "let go early: the ritual goes on")
 	lasts(2.5)
-	check(is_equal_approx(harm(), 12.0) and judge.of(1).run.hands == 0, "and it flies with the least charge: %.1f" % harm())
+	judge.hears(1, [Judge.RELEASE, EYES, AHEAD])
+	check(judge.of(1).run.hands > 0 and hits().is_empty() and count(Judge.CAST) == 2, "too early: the ritual goes on, then it waits")
+	go(AHEAD)
+	judge.hears(1, [Judge.RELEASE, EYES, AHEAD])
+	lasts(1.0)
+	check(is_equal_approx(harm(), 12.0) and judge.of(1).run.hands == 0, "a short click: the least charge: %.1f" % harm())
 
 
 func shard() -> void:  # the God Shard of Memory
@@ -310,6 +331,8 @@ func dominion() -> void:
 	check(judge.arenas.is_empty(), "2.7 seconds nothing opens")
 	field.at[3] = Vector3(20, 0, 0)
 	lasts(0.15)
+	check(judge.arenas.is_empty(), "nor when it is only ready")
+	go(Vector3.ZERO)
 	check(arena().stage == Judge.OPENS and arena().all.keys() == [1, 2], "those within ten metres, no rider: %s" % [arena().all.keys()])
 	check(last(Judge.ARENA)[4] == Judge.OPENS and last(Judge.ARENA)[6] == PackedInt32Array([1, 2]), "and everybody hears who")
 	# held and unhurt while it opens
@@ -320,9 +343,11 @@ func dominion() -> void:
 	check(starts(5, Vector3.ZERO, 2) == "busy", "whoever is held casts nothing")
 	field.at[3] = Vector3(8, 0, -9.9)
 	check(starts(12, Vector3(0, 1.0, -9.9), 3) == "", "somebody outside tries to hurt them")
-	lasts(1.3)
-	check(hits(2).is_empty(), "nothing hurts them")
-	lasts(0.2)
+	lasts(1.22)
+	go(Vector3(0, 1.0, -9.9), 3)
+	lasts(0.22)
+	check(hits(2).is_empty() and judge.of(3).run.remaining(12) > 0.0, "nothing hurts them")
+	lasts(0.08)
 	check(arena().stage == Judge.STANDS and judge.of(1).run.status("dominion"), "a second and a half later it stands")
 	check(absf(judge.of(1).run.remaining(16) - 110.0) < 0.1, "110 seconds: %.2f" % judge.of(1).run.remaining(16))
 	enters()
@@ -434,8 +459,8 @@ func dominion() -> void:
 	# broken off while it opens
 	anew(FIVE)
 	field.at[2] = Vector3(0, 0, -5)
-	starts(16, Vector3.ZERO)
-	lasts(3.0)
+	cast(16, Vector3.ZERO)
+	lasts(0.3)
 	judge.hears(1, [Judge.STOP])
 	check(arena().stage == Judge.CLOSES and judge.of(1).run.remaining(16) == 0.0, "broken off: everybody is let go")
 
@@ -446,7 +471,10 @@ func dominion() -> void:
 	judge.hears(3, [Judge.HOLDS, true])
 	starts(16, Vector3.ZERO)
 	starts(16, field.at[3], 3)
-	lasts(4.3)
+	lasts(2.72)
+	go(Vector3.ZERO)
+	go(field.at[3], 3)
+	lasts(1.58)
 	check(judge.arenas.size() == 2 and arena(0).all.keys() == [1, 2] and arena(1).all.keys() == [3, 4], "two arenas, each with its own")
 	enters(0)
 	enters(1)
@@ -692,7 +720,7 @@ func rules() -> void:
 	anew([4, 5, 8, 12, 15])
 	cast(15, Vector3(0, 0, -10))
 	lasts(1.9)
-	check(hits().is_empty() and count(Judge.CAST) == 2, "the sun is summoned")
+	check(hits().is_empty() and count(Judge.CAST) == 3, "the sun is summoned")
 	check(absf(Catalog.rite(15) + Catalog.definition(15).cast_time - 4.5) < 0.5, "about four and a half seconds until it burns")
 	lasts(1.0)
 	check(hits().size() >= 2 and cast(8, Vector3.ZERO) == "busy", "it burns, and the hands are bound")
@@ -806,7 +834,10 @@ func rules() -> void:
 	starts(5, Vector3(0, 0, -10))
 	asks += 1
 	judge.hears(2, [Judge.BEGIN, asks, 5, Vector3(0, 1.7, -10), Vector3.ZERO])
-	lasts(Catalog.rite(5) + 2.0)
+	lasts(Catalog.rite(5) + 0.01)
+	go(Vector3(0, 0, -10))
+	go(Vector3.ZERO, 2)
+	lasts(2.0)
 	check(hits(1).size() == 1 and hits(2).size() == 1, "two at the same time")
 
 
@@ -829,13 +860,15 @@ func apply_hit(token: int, target: int, amount: float) -> bool:
 	return true
 
 
-func confirms(token: int, from: Vector3, to: Vector3) -> bool:  # and the ritual is spoken to its end
+func confirms(token: int, from: Vector3, to: Vector3) -> bool:  # the ritual is spoken to its end, and it is cast
 	var yes := run.confirm(token, from, to)
 	if yes:
 		var long := Catalog.rite(run.casts[token].skill.id)
 		run.advance(long - 0.001)
 		check(run.casts[token].stage == "ritual", "nothing before the ritual is over")
+		check(not run.go(token), "nor can it be cast")
 		run.advance(0.001 + 1e-9)
+		check(run.casts[token].stage == "ready" and run.go(token), "then it can")
 	return yes
 
 

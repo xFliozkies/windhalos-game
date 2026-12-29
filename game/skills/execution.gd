@@ -12,7 +12,7 @@ var last_request := 0
 var now := 0.0
 var validate: Callable  # Host checks availability, resources, space and collision.
 var retarget: Callable  # Returns the place of the next warning or null for a missed one.
-var renew: Callable  # At the end of the ritual: [origin, goal] as they are now, or nothing if it cannot go there.
+var renew: Callable  # When the ready skill is cast: [origin, goal] as they are now, or nothing if it cannot go there.
 var resolve: Callable  # Host checks target, guard and PvP policy before applying damage.
 
 
@@ -58,21 +58,30 @@ func _fits(d: Dictionary, origin: Vector3, point: Vector3) -> bool:
 	return validate.call(d.id, point)
 
 
-func _spoken(token: int) -> void:  # the ritual is over: only now the skill begins, at the newest goal
+func _spoken(token: int) -> void:  # the ritual is over: the skill lies ready in the hands, for as long as they like
+	var c: Dictionary = casts[token]
+	c.start += Catalog.rite(c.skill.id)
+	c.stage = "ready"
+	changed.emit(token, "ready", c.start)
+
+
+func go(token: int) -> bool:  # and now it begins, at the newest goal. Where it cannot go there it stays ready
+	if token != hands or not casts.has(token) or casts[token].stage != "ready":
+		return false
 	var c: Dictionary = casts[token]
 	var d: Dictionary = c.skill
 	var line: Array = renew.call(token) if renew.is_valid() else [c.origin, c.point]
 	if line.is_empty() or not _fits(d, line[0], line[1]):
-		cancel(token)
-		return
+		return false
 	c.origin = line[0]
 	c.point = line[1]
-	c.start += Catalog.rite(d.id)
+	c.start = now
 	c.stage = "casting"
 	c.dominion = d.category == "normal" and status("dominion")  # from the warning on, so that it shows what will be hit
 	changed.emit(token, "casting", c.start)
-	if c.has("let_go") or d.charge_limit == 0.0 and d.cast_time == 0.0:
+	if d.charge_limit == 0.0 and d.cast_time == 0.0:
 		_activate(token)
+	return true
 
 
 static func _far(a: Vector3, b: Vector3) -> float:  # over the land: a goal may lie deep below or high above
@@ -82,9 +91,6 @@ static func _far(a: Vector3, b: Vector3) -> float:  # over the land: a goal may 
 func release(token: int) -> bool:
 	if token != hands or not casts.has(token) or casts[token].skill.charge_limit <= 0.0:
 		return false
-	if casts[token].stage == "ritual":  # too early: it is thrown as soon as the ritual is over
-		casts[token].let_go = true
-		return true
 	return casts[token].stage == "casting" and _activate(token)
 
 
@@ -96,7 +102,7 @@ func _activate(token: int) -> bool:
 	if not validate.call(d.id, c.point):
 		cancel(token)
 		return false
-	c.charge = 0.0 if c.has("let_go") else minf(now - c.start, d.charge_limit)
+	c.charge = minf(now - c.start, d.charge_limit)
 	c.active = now if d.charge_limit > 0.0 else c.start + d.cast_time
 	c.stage = "active"
 	c.travel = 0.0
@@ -125,8 +131,6 @@ func advance(dt: float) -> void:
 		var c: Dictionary = casts[token]
 		if c.stage == "ritual" and now >= c.start + Catalog.rite(c.skill.id):
 			_spoken(token)
-			if not casts.has(token):
-				continue
 		if c.stage == "casting" and c.skill.charge_limit == 0.0 and now >= c.start + c.skill.cast_time:
 			_activate(token)
 		elif c.stage == "active":

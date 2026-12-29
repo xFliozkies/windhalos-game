@@ -19,6 +19,7 @@ const PLINTH := 0.08
 const DIAL := 1.6  # how large the dial is, and how deep it stands
 const SUNK := 0.75
 const LONG := 30.0  # metres a beam reaches
+const STEP := 0.25  # so far at least from one look at the sand to the next: its heights lie a metre apart
 const GOLD := Color(1.0, 0.80, 0.46)
 const REACH := Vector2(7.4, 7.0)  # half the paving, east and south
 const GLASS := """shader_type spatial;  // the polished face of a mirror: what stands before it, along the ray it really throws back
@@ -444,12 +445,23 @@ func meets(from: Vector3, way: Vector3, w: String) -> Array:  # where a beam end
 		far = minf(far, stone.position.distance_to(from + main.DESERT))
 	var falls := 0.65 - way.y  # no dune is steeper: so fast at most the sand comes nearer
 	var t := 0.8
-	while t < far and falls > 0.0:
+	var was := t
+	while t <= far and falls > 0.0:
 		var p := from + way * t
 		var over: float = p.y - part.sand(p.x, p.z)
 		if over < 0.02:
-			return [p, "sand"]
-		t += maxf(over / falls, 0.03)
+			for i in 5 if t > was else 0:  # it went in between the last look and this one: halved until it is a centimetre
+				var middle_ := (was + t) * 0.5
+				p = from + way * middle_
+				if p.y - part.sand(p.x, p.z) < 0.02:
+					t = middle_
+				else:
+					was = middle_
+			return [from + way * t, "sand"]
+		if t == far:
+			break
+		was = t
+		t = minf(t + maxf(over / falls, STEP), far)
 	return [from + way * far, "sky" if far >= LONG else ""]
 
 

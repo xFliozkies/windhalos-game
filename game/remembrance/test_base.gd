@@ -35,8 +35,10 @@ class Body:
 		pass
 
 
-# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part desert,azhara,veyrath,dunes,guide_waits,guide_hill,oasis,water,canyon,court,court_dial,court_beams,court_cost,tablets,opening,seal,cost,frames] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
-# desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. seal: closed, open, down the stair, the vestibule and back.
+# The same in the running game, with pictures: uv run play.py --quest-tour DIR [--part NAME,NAME] [--quality low] [--calm] [--quest-save FILE]. DIR must exist.
+# Parts: church, church_tour, book, desert, azhara, veyrath, dunes, guide_waits, guide_hill, guide_two, oasis, water, canyon, court, court_dial, court_beams, court_cost,
+# tablets, gate, leaves, seal, hall, echo, trial, mirage, rooms, cost, frames; and journey, gift, kingdom, each in its own file tour_NAME.gd.
+# desert: to the tablet, the prompt, the page, the journal, the settings, the survey stone. gate: the door from afar. leaves: its two boards. seal: closed, open, down the stair, the vestibule and back.
 # Every line begins with "tour:"; one that says FAULT is one.
 class Tour:
 	extends RefCounted
@@ -107,7 +109,7 @@ class Tour:
 		many = 0
 
 	func wait(s: float) -> void:
-		await main.get_tree().create_timer(s).timeout
+		await walker.get_tree().create_timer(s).timeout
 
 	func press(k: Key, on: bool) -> void:
 		var e := InputEventKey.new()
@@ -1679,6 +1681,7 @@ func test_a_quest_that_cannot_be_read_is_left_out() -> void:
 
 func test_one_can_leave_while_it_loads() -> void:  # whoever waits for a thread has to answer it meanwhile, see threads.gd. Else this never ends
 	var longest := 0
+	var before := Node.get_orphan_node_ids().size()
 	for ms: int in [0, 300, 1000, 2500]:
 		made("leave.json")
 		var end := Time.get_ticks_msec() + ms
@@ -1687,6 +1690,7 @@ func test_one_can_leave_while_it_loads() -> void:  # whoever waits for a thread 
 		away()
 		longest = maxi(longest, Time.get_ticks_msec() - t)
 	ok("at four moments, and soon (%.1f s at most)" % (longest / 1000.0), longest < 8000)
+	same("and nothing of it stays behind", Node.get_orphan_node_ids().size(), before)
 
 
 func church() -> void:

@@ -2,8 +2,11 @@ extends "res://remembrance/test_base.gd"
 # Remembrance from one stage into the next, with real keys and real physics: the ways between parts that are each tested alone elsewhere. Where somebody is set down, the test says so.
 # uv run play.py remembrance
 # needs the land
-# parts: end
-const PLAYED := {"end": ["it_sleeps_until_somebody_comes", "from_the_gift_into_the_kingdom_and_home", "from_the_oasis_on_another_day"]}
+# parts: end slow
+const PLAYED := {
+	"end": ["it_sleeps_until_somebody_comes", "from_the_gift_into_the_kingdom_and_home", "from_the_oasis_on_another_day"],
+	"slow": ["the_walk_steers_as_well_on_a_slow_computer"]
+}
 var gift: Node3D
 var city: Node3D
 var news := []
@@ -143,3 +146,25 @@ func test_from_the_oasis_on_another_day() -> void:  # the game was closed meanwh
 	await stand(Vector3(bank.x, main.ground_at(bank.x, bank.z) + 0.05, bank.z))
 	await from_the_bank()
 	same("nothing is given a second time", news.count("reward"), 0)
+
+
+func test_the_walk_steers_as_well_on_a_slow_computer() -> void:  # tour_journey.gd, --walk: with 25 pictures a second it went round a point on the free floor of a house until it gave up (2026-12-29)
+	await open_("slow.json", "tablet")
+	var tour: RefCounted = load("res://remembrance/tour_journey.gd").new()
+	tour.main = main
+	tour.walker = walker
+	tour.quest = quest
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 120
+	for each: int in [25, 60, 0]:
+		Engine.max_fps = each
+		tour.faults = 0
+		await stand(tour.home("center", 3.1, -2.3) + Vector3.UP * 0.05, PI)
+		var began := Time.get_ticks_msec()
+		for q: Array in [[2.9, -1.0], [2.4, 1.6], [-1.2, 1.6], [-2.6, 2.4], [-2.6, 7.5]]:  # out of the merchant's house, as in the walk
+			await tour.on(tour.home("center", q[0], q[1]), 0.35, 20.0)
+		var s := (Time.get_ticks_msec() - began) / 1000.0
+		ok("%d pictures a second: out of the house in %.1f s, %d times stuck" % [each, s, tour.faults], tour.faults == 0 and s < 9.0)
+	Engine.max_fps = 0
+	Engine.time_scale = FASTER
+	Engine.physics_ticks_per_second = 120 * FASTER

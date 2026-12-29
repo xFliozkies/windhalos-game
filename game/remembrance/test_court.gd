@@ -8,7 +8,14 @@ const PLAYED := {
 	"hand": ["round_every_stone", "a_mirror_turns_in_the_hand", "somebody_else_turns_one"],
 	"light": ["the_wrong_hour", "in_their_order"],
 	"wait": ["aimed_at_night_caught_at_noon"],
-	"scene": ["the_real_scene_lets_the_light_through", "what_one_sees_is_the_rule", "the_dial_tells_the_window", "it_costs_little"],
+	"scene":
+	[
+		"the_real_scene_lets_the_light_through",
+		"what_one_sees_is_the_rule",
+		"a_beam_ends_where_it_meets_the_sand",
+		"the_dial_tells_the_window",
+		"it_costs_little"
+	],
 	"walk": ["from_the_water_to_a_woken_door"]
 }
 const NEAR := 0.45  # degrees a hand can aim
@@ -293,6 +300,62 @@ func test_what_one_sees_is_the_rule() -> void:
 			o.erase("held")
 	same("cup or no cup, the beam and the rule agree", faults, [])
 	ok("within %.1f cm at the cup" % (worst * 100.0), worst < 0.05)
+
+
+class Counted:  # the sand of the desert, and how often one has asked for it
+	extends Node3D
+	var of: Node3D
+	var asked := 0
+	var under := Callable()  # another ground than the real one
+
+	func sand(x: float, z: float) -> float:
+		asked += 1
+		return under.call(x, z) if under.is_valid() else of.sand(x, z)
+
+
+func test_a_beam_ends_where_it_meets_the_sand() -> void:  # and soon: one that grazed it once asked for the ground hundreds of times in one picture
+	var counted := Counted.new()
+	counted.of = part
+	court.part = counted
+	var most := 0
+	var worst := 0.0
+	var ways := 0
+	var skims := 0
+	for w: String in rules.quest.obelisks.order:
+		var from: Vector3 = rules.pivot(w) - main.DESERT
+		for turn: int in range(0, 360, 6):
+			for up: float in [-24.0, -12.0, -8.0, -6.0, -5.0, -4.0, -3.5, -3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 1.0, 3.0]:
+				var way := Vector3.BACK.rotated(Vector3.RIGHT, deg_to_rad(-up)).rotated(Vector3.UP, deg_to_rad(turn))
+				counted.asked = 0
+				var hit: Array = court.meets(from, way, w)
+				most = maxi(most, counted.asked)
+				ways += 1
+				if hit[1] != "sand":
+					continue
+				var t := 0.8  # the slow way: each centimetre
+				while part.sand(from.x + way.x * t, from.z + way.z * t) < from.y + way.y * t - 0.02:
+					t += 0.01
+				var off := absf(from.distance_to(hit[0]) - t)
+				if off > 0.05:  # a ripple lower than a finger that it only brushed
+					skims += 1
+				else:
+					worst = maxf(worst, off)
+				if off > 0.05:
+					var deep := 0.0
+					while t < from.distance_to(hit[0]) - 0.05:
+						deep = maxf(deep, part.sand(from.x + way.x * t, from.z + way.z * t) - (from.y + way.y * t))
+						t += 0.01
+					ok("%s, turned %d, %.1f up: it went through %.1f cm of sand" % [w, turn, up, deep * 100.0], deep < 0.01)
+	ok("%d beams, the ground asked for %d times at most in one picture, less than 130" % [ways, most], most < 130)
+	var eye: Vector3 = rules.pivot("moon") - main.DESERT
+	var up_ := Vector3(cos(0.2), sin(0.2), 0.0)  # and the worst ground there could be: a slope three centimetres below the beam, all the way
+	counted.under = func(x: float, _z: float) -> float: return eye.y + (x - eye.x) * tan(0.2) - 0.03
+	counted.asked = 0
+	same("along a slope it goes on into the sky", court.meets(eye, up_, "moon")[1], "sky")
+	ok("and has asked for the ground %d times, less than 130" % counted.asked, counted.asked < 130)
+	court.part = part
+	counted.free()
+	ok("at the right place within %.1f cm, %d brushed a ripple" % [worst * 100.0, skims], worst < 0.05)
 
 
 func test_the_dial_tells_the_window() -> void:  # where the tip of its shadow falls, against the two cuts

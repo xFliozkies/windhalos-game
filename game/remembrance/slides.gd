@@ -1,7 +1,7 @@
 extends RefCounted
 
-
 const DIGITS := "0123456789abcdef"
+static var starts := {3: scramble(3, 18), 4: scramble(4, 36)}  # it takes some milliseconds. Made when this file is loaded, and from then on only read, so that a thread may ask too
 
 
 static func pack(cells: Array) -> String:
@@ -24,7 +24,7 @@ static func unpack(text: String, side: int) -> Array:
 
 
 static func initial(side: int) -> Array:
-	return scramble(side, 18 if side == 3 else 36, [])
+	return starts[side].duplicate()  # shift() changes what it is given
 
 
 static func solved(side: int) -> Array:

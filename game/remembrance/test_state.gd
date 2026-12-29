@@ -133,6 +133,14 @@ func test_slides() -> void:
 			slides.shift(replay, side, move)
 		same("legal path to solution", replay, slides.solved(side))
 		same("shuffled", cells != slides.solved(side), true)
+		var began: Array = slides.initial(side)
+		var mine: Array = slides.initial(side)
+		slides.shift(mine, side, mine.find(0) - 1 if mine.find(0) % side else mine.find(0) + 1)
+		same(
+			"a stone moved in one copy moves in no other",
+			[mine != began, slides.initial(side)],
+			[true, slides.scramble(side, 18 if side == 3 else 36)]
+		)
 		same("fixed seed", cells, slides.scramble(side, 32))
 		var copy := cells.duplicate()
 		copy.sort()
@@ -1239,6 +1247,79 @@ func test_two_games_with_one_file() -> void:  # found by the review of 2026-12-2
 		[s.token == two.token, s.state.has_shard(s.token, "remembrance")],
 		[true, true]
 	)
+	clear()
+
+
+func two_games() -> Array:  # both have read the same file, and go on from there
+	put(file(), JSON.stringify({"v": 2, "token": A}.merged(q.to_dict())))
+	return [Store.new(file()), Store.new(file())]
+
+
+func plays(s: Store) -> void:  # what is done from now on is done in this one
+	q = s.state
+
+
+func test_two_games_in_the_same_stage() -> void:  # found by the review of 2026-12-29: a mirror caught in the other one was lost
+	clear()
+	to_court(A)
+	sky = at_hour(12.0)
+	turn("moon")
+	wait(0.5)
+	var games := two_games()
+	plays(games[0])
+	turn("star")
+	wait(0.5)
+	var angle: Array = [see(A).obelisks.star.yaw, see(A).obelisks.star.pitch]
+	same("the first has caught two", [caught(), games[0].save()], [["moon", "star"], true])
+	plays(games[1])
+	turn("star", 12.0, cup("moon"))
+	turn("sun", 12.0, cup("moon"))
+	var own: float = see(A).obelisks.sun.yaw
+	same("the second has one, and saves", [caught(), games[1].save()], [["moon"], true])
+	for s: Store in [games[1], Store.new(file())]:
+		plays(s)
+		same(
+			"no catch is lost, and its mirror stands as it did",
+			[caught(), see(A).obelisks.star.yaw, see(A).obelisks.star.pitch],
+			[["moon", "star"]] + angle
+		)
+		same("the one that nobody has caught stays as it was turned here", [see(A).stage, see(A).obelisks.sun.yaw], ["court", own])
+	games = two_games()
+	games[0].state.run_of(A).obelisks.star.latched = false  # each has one that the other has not
+	games[0].state.run_of(A).obelisks.sun.latched = true
+	games[0].save()
+	games[1].state.dirty = true
+	games[1].save()
+	plays(Store.new(file()))
+	same("together they have all three: the door wakes", [caught().size(), see(A).stage], [3, "seal"])
+	clear()
+
+
+func test_two_games_look_for_the_pieces() -> void:
+	clear()
+	to_veyrath(A)
+	var games := two_games()
+	for i in 2:
+		plays(games[i])
+		for f: String in [["left"], ["center", "right"]][i]:
+			same("game %d finds %s" % [i, f], act(A, "take_fragment", {"fragment": f}, "fragment_" + f), "ok")
+		games[i].save()
+	plays(Store.new(file()))
+	same("what either has found is found", see(A).fragments, {"left": "found", "center": "found", "right": "found"})
+	games = two_games()
+	for i in 2:
+		plays(games[i])
+		for f: String in [["left"], ["center", "right"]][i]:
+			same("game %d lays %s" % [i, f], act(A, "place_fragment", {"fragment": f, "slot": f}, "elder_table"), "ok")
+		games[i].save()
+	for s: Store in [games[1], Store.new(file())]:
+		plays(s)
+		same(
+			"the tablet is whole, and the dunes are open",
+			[see(A).fragments.values(), see(A).stage],
+			[["placed", "placed", "placed"], "dunes"]
+		)
+		ok("and what is written on it is known", "noon_riddle" in s.state.players[A].clues)
 	clear()
 
 

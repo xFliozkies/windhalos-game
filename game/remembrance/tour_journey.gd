@@ -196,13 +196,13 @@ func on(to: Vector3, near := 0.5, seconds := 60.0, run := false) -> bool:  # W, 
 			while Time.get_ticks_msec() < until_:
 				press(KEY_W, true)
 				walker.turn = atan2(-(to.x - walker.position.x), -(to.z - walker.position.z)) + off
-				await main.get_tree().process_frame
+				await walker.get_tree().process_frame
 			best = INF
 			since = Time.get_ticks_msec()
 		press(KEY_W, true)
 		press(KEY_SHIFT, run and d.length() > 3.0)
-		walker.turn = lerp_angle(walker.turn, atan2(-d.x, -d.y), minf(d.length() * 0.1, 0.25))
-		await main.get_tree().process_frame
+		steer(d)
+		await walker.get_tree().process_frame
 		if gone > LOOKS:
 			await look()
 	press(KEY_W, false)
@@ -213,6 +213,10 @@ func on(to: Vector3, near := 0.5, seconds := 60.0, run := false) -> bool:  # W, 
 		wrong("stuck on the way to %.1v" % (to - main.DESERT))
 	await wait(0.25)
 	return there
+
+
+func steer(d: Vector2) -> void:  # by the time and not by the picture: with few of them it would circle round a near point for ever
+	walker.turn = lerp_angle(walker.turn, atan2(-d.x, -d.y), 1.0 - exp(-walker.get_process_delta_time() * 25.0))
 
 
 func path(points: Array, run := false) -> void:
@@ -418,7 +422,7 @@ func walk_dunes() -> void:
 			var apart := Vector2(eyes.x, eyes.z).length()  # who comes nearer stands in it, and sees nothing
 			press(KEY_W, apart > 3.6)
 			press(KEY_SHIFT, apart > 7.0)
-			walker.turn = lerp_angle(walker.turn, atan2(-eyes.x, -eyes.z), 0.12)
+			steer(Vector2(eyes.x, eyes.z))
 			walker.tilt = -0.10
 			await main.get_tree().process_frame
 			if done > whole * (0.3 + 0.3 * shown_) and shown_ < 3:

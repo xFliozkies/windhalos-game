@@ -67,7 +67,7 @@ Oasis, court and seal lie hidden: each is seen only at the bend before it. The p
 | `test_halls.gd` | stages 6 to 8, played the same way, and walks across each room in many directions |
 | `test_gift.gd` | stage 9: played, skipped, little motion, no sound, saved before, in and after it, with the shard already owned, two of one run, the oasis |
 | `test_kingdom.gd` | stage 10 by keys: the whole way, out and in again, 22 ways across, against each edge, through the water |
-| `test_journey.gd` | from one stage into the next: the gift, the gate, the city, the arch, the oasis, and the same on another day |
+| `test_journey.gd` | from one stage into the next: the gift, the gate, the city, the arch, the oasis, and the same on another day; and that the walk below steers as well with 25 pictures a second |
 | `tour_journey.gd` | pictures of these ways: `--quest-tour DIR --part journey`. With `--walk --longest 1500` instead the whole desert on real keys, from the book to the open stair (`--legs dunes,court`: some of it); in each picture it looks for jumps of the view, floating feet and places where one gets stuck |
 | `tour_kingdom.gd` | its pictures and its cost: `--quest-tour DIR --part kingdom --quest kingdom [--only 01,08 or cost or ways]` |
 | `tour_gift.gd` | its pictures and its cost: `--quest-tour DIR --part gift --gift poses,scene,flow,rooms,cost` |

@@ -37,6 +37,7 @@ const KNOWN := {
 	"kingdom_remembered": "kingdom"
 }
 const SLOTS: Array[String] = ["left", "center", "right"]
+const LIES: Array[String] = ["hidden", "found", "placed"]  # a piece only goes on
 # accepted; everything else is a refusal
 const ACCEPTED: Array[String] = [
 	"ok", "again", "wrong_fragment", "not_aligned", "wrong_order", "too_dark", "wrong_hour", "wrong_plate", "false_shard"
@@ -257,17 +258,17 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 		var run: Dictionary = other.runs[id]
 		run.members = run.members.map(func(t: String) -> String: return to if t == from else t)
 		if runs.has(id):
-			if quest.stages.find(run.stage) > quest.stages.find(runs[id].stage):  # the same run, and the other has come further
+			var ours: Dictionary = runs[id]
+			var further: bool = quest.stages.find(run.stage) > quest.stages.find(ours.stage)
+			if further:  # the same run, and the other has come further
+				_gather(ours, run)
 				for k: String in run:
 					if not k in ["id", "members", "plates"]:
-						runs[id][k] = run[k]
-				_touch(runs[id])
-			elif run.stage == runs[id].stage and _boards(run, runs[id]):
-				_opens(runs[id])
-				_touch(runs[id])
-			elif run.cairn > runs[id].cairn:
-				runs[id].cairn = run.cairn
-				_touch(runs[id])
+						ours[k] = run[k]
+			if further or _gather(run, ours):
+				_go_on(ours)
+				lit.erase(id)
+				_touch(ours)
 		elif runs.size() < MOST_RUNS and not run.members.any(func(t: String) -> bool: return member_of.has(t)):
 			runs[id] = run
 			for t: String in run.members:
@@ -275,14 +276,34 @@ func join(other: RefCounted, from: String, to: String) -> void:  # what a second
 			dirty = true
 
 
-static func _boards(from: Dictionary, to: Dictionary) -> bool:  # a board that was finished in one game is finished
+static func _gather(from: Dictionary, to: Dictionary) -> bool:  # what was found, laid, caught, reached or finished in one game is so in both
 	var any := false
-	for side in [3, 4]:
+	for f: String in SLOTS:
+		if LIES.find(from.fragments[f]) > LIES.find(to.fragments[f]):
+			to.fragments[f] = from.fragments[f]
+			any = true
+	for w: String in quest.obelisks.order:
+		if from.obelisks[w].latched and not to.obelisks[w].latched:
+			to.obelisks[w] = from.obelisks[w]  # with the angles it was caught at
+			any = true
+	for side: int in [3, 4]:
 		var key := "picture" if side == 3 else "inscription"
 		if _whole_board(from, side) and not _whole_board(to, side):
 			to[key] = from[key]
 			any = true
+	if from.cairn > to.cairn:
+		to.cairn = from.cairn
+		any = true
 	return any
+
+
+func _go_on(run: Dictionary) -> void:  # together two games may have all that a stage asks for
+	if quest.stages.find(run.stage) < quest.stages.find("dunes") and _all_placed(run):
+		_rise(run, "dunes")
+		_learn(run, "noon_riddle")
+	if run.stage == "court" and _all_latched(run):
+		_rise(run, "seal")
+	_opens(run)
 
 
 func _own_book(me: Dictionary) -> void:
@@ -612,7 +633,7 @@ func _place(run: Dictionary, token: String, args: Dictionary, here: Dictionary) 
 	run.fragments[f] = "placed"
 	_touch(run)
 	_event(run, "fragment_placed", token, here, {"fragment": f})
-	if run.fragments.values().all(func(s: String) -> bool: return s == "placed"):
+	if _all_placed(run):
 		_rise(run, "dunes")
 		_learn(run, "noon_riddle")
 		_event(run, "tablet_whole", token, here)
@@ -935,6 +956,10 @@ func _shine(run: Dictionary, dt: float, here: Dictionary, sun: Dictionary) -> vo
 	if _all_latched(run):
 		_rise(run, "seal")
 		_open_door(run, "", here)  # whoever finished both boards before there was a door
+
+
+static func _all_placed(run: Dictionary) -> bool:
+	return run.fragments.values().all(func(s: String) -> bool: return s == "placed")
 
 
 static func _all_latched(run: Dictionary) -> bool:

@@ -76,6 +76,7 @@ func _ready() -> void:
 	held.visible = false
 	held.scale = Vector3.ONE * SMALL
 	main.walker.cam.add_child(held)
+	held.add_child(leaf)  # at once, or it stays behind when the game is closed while it loads
 
 
 func _exit_tree() -> void:
@@ -100,7 +101,6 @@ func build() -> void:  # one of the jobs of desert.gd: now the kit is there
 		(leaf if n == "leaf" else held).add_child(e)
 	leaf.position.y = 0.004
 	leaf.visible = false
-	held.add_child(leaf)
 	for n: String in [MODELS.open, MODELS.hands]:
 		var thing: Node3D = quest.kit.make(n)
 		if thing == null:

@@ -6,7 +6,7 @@ extends "res://remembrance/test_base.gd"
 const PLAYED := {
 	"azhara": ["the_house_of_the_archivist", "it_stays_open_after_a_new_start"],
 	"veyrath": ["the_children", "three_pieces_in_three_houses", "the_table_of_the_elder", "a_new_journey_begins_from_the_beginning"],
-	"dunes": ["what_the_sand_does_not_tell_too_early", "from_marker_to_marker", "with_little_motion"],
+	"dunes": ["what_the_sand_does_not_tell_too_early", "news_cost_little_far_from_the_door", "from_marker_to_marker", "with_little_motion"],
 	"oasis": ["the_water_is_silent_too_early", "moon_star_sun", "again_out_of_the_journal"],
 	"moved": ["an_old_journey_is_set_on_safe_sand", "the_paintings_are_lit"],
 	"way": ["on_foot_from_veyrath_to_the_door"]
@@ -234,6 +234,19 @@ func test_what_the_sand_does_not_tell_too_early() -> void:
 	await use("one may ask", quest.place("marker_0") + Vector3.UP * 0.95, "DO_GUST")
 	ok("but it does not answer yet", await until(func() -> bool: return said("SAY_TOO_EARLY")))
 	ok("and nobody comes", not quest.guide.there and quest.guide.marks.is_empty())
+
+
+func test_news_cost_little_far_from_the_door() -> void:  # each made the door shuffle its stones anew: 4.5 ms of one picture, and 20 on a slow computer
+	await open_("news.json", "dunes")
+	await stand(quest.place("marker_1") + Vector3(1.6, 0.1, -1.6))
+	var took := []
+	for i in 15:
+		await process_frame
+		var from := Time.get_ticks_usec()
+		quest._told(quest.snap)
+		took.append(Time.get_ticks_usec() - from)
+	took.sort()
+	ok("%.2f ms in the middle, less than 1.5" % (took[7] / 1000.0), took[7] < 1500)
 
 
 func test_from_marker_to_marker() -> void:
